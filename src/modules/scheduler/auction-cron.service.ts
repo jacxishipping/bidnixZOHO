@@ -68,14 +68,16 @@ export class AuctionCronService {
     let queued = 0;
 
     for (const account of accounts) {
-      // Prefer broker, then dealer owner
+      // Prefer dealer owner, then fallback to broker
       let actor: { id: string; email: string; role: string } | null = null;
 
-      const broker = account.dealer?.brokers?.[0];
-      if (broker) {
-        actor = { id: broker.user.id, email: broker.user.email ?? '', role: broker.user.role };
-      } else if (account.dealer?.owner) {
+      if (account.dealer?.owner) {
         actor = { id: account.dealer.owner.id, email: account.dealer.owner.email ?? '', role: account.dealer.owner.role };
+      } else {
+        const broker = account.dealer?.brokers?.[0];
+        if (broker) {
+          actor = { id: broker.user.id, email: broker.user.email ?? '', role: broker.user.role };
+        }
       }
 
       if (!actor) {

@@ -189,7 +189,7 @@ export class AnalyticsService {
           COUNT(*)::bigint AS total
         FROM "Bid" AS bid
         INNER JOIN "Vehicle" AS vehicle ON vehicle."id" = bid."vehicleId"
-        WHERE vehicle."auctionAccountId" IN (${Prisma.join(accountIds)})
+        WHERE vehicle."auctionAccountId" IN (${Prisma.join(accountIds.map(id => Prisma.sql`${id}::uuid`))})
           AND vehicle."deletedAt" IS NULL
           AND bid."createdAt" >= NOW() - INTERVAL '13 days'
         GROUP BY DATE_TRUNC('day', bid."createdAt")
@@ -219,7 +219,7 @@ export class AnalyticsService {
         COUNT(*)::bigint AS total
       FROM "Bid" AS bid
       INNER JOIN "Vehicle" AS vehicle ON vehicle."id" = bid."vehicleId"
-      WHERE vehicle."dealerId" IN (${Prisma.join(dealerIds)})
+      WHERE vehicle."dealerId" IN (${Prisma.join(dealerIds.map(id => Prisma.sql`${id}::uuid`))})
         AND vehicle."deletedAt" IS NULL
         AND bid."createdAt" >= NOW() - INTERVAL '13 days'
       GROUP BY DATE_TRUNC('day', bid."createdAt")

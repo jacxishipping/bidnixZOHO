@@ -466,8 +466,8 @@ export class AuctionAccountsService {
   }
 
   async getAutomationAccount(id: string, actor: AuthUser): Promise<AuctionAutomationAccount> {
-    if (actor.role !== Role.ADMIN && actor.role !== Role.DEALER) {
-      throw new ForbiddenException('Only admin and dealer users can run auction automation');
+    if (actor.role !== Role.ADMIN && actor.role !== Role.DEALER && actor.role !== Role.BROKER) {
+      throw new ForbiddenException('Only admin, dealer, and broker users can run auction automation');
     }
 
     const account = await this.prisma.auctionAccount.findFirst({

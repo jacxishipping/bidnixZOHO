@@ -517,7 +517,7 @@ export class RbacGuard implements CanActivate {
         select: { dealerId: true },
       });
 
-      if (!account || !dealerIds.includes(account.dealerId)) {
+      if (!account || (dealerIds.length > 0 && !dealerIds.includes(account.dealerId))) {
         throw new ForbiddenException('Access outside assigned dealer is not allowed');
       }
     }
