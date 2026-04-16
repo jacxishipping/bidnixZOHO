@@ -1,0 +1,173 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
+
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
+import { PrismaService } from '../../database/prisma.service';
+import {
+  QUEUE_NAMES,
+  CopartBidJobData,
+  AuctionSyncJobData,
+} from './queue.constants';
+
+const QUEUE_OPERATION_TIMEOUT_MS = 3000;
+
+@Injectable()
+export class QueueService {
+  private readonly logger = new Logger(QueueService.name);
+
+  constructor(
+    @InjectQueue(QUEUE_NAMES.COPART_BID) private readonly bidQueue: Queue<CopartBidJobData>,
+    @InjectQueue(QUEUE_NAMES.AUCTION_SYNC) private readonly syncQueue: Queue<AuctionSyncJobData>,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  private async withTimeout<T>(promise: Promise<T>, label: string, timeoutMs = QUEUE_OPERATION_TIMEOUT_MS): Promise<T> {
+    return Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+      }),
+    ]);
+  }
+
+  private async ensureQueueAvailable(queue: Queue, label: string) {
+    const client = await this.withTimeout(queue.client, `${label} client connection`);
+    await this.withTimeout(client.ping(), `${label} ping`);
+  }
+
+  private async resolveDealerId(actor: AuthUser): Promise<string> {
+    const broker = await this.prisma.broker.findFirst({
+      where: { userId: actor.id, deletedAt: null },
+      select: { dealerId: true },
+    });
+    return broker?.dealerId ?? '';
+  }
+
+  private async resolveSyncDealerId(actor: AuthUser, accountId: string): Promise<string> {
+    const actorDealerId = await this.resolveDealerId(actor);
+
+    if (actorDealerId) {
+      return actorDealerId;
+    }
+
+    const account = await this.prisma.auctionAccount.findUnique({
+      where: { id: accountId },
+      select: { dealerId: true },
+    });
+
+    return account?.dealerId ?? '';
+  }
+
+  async enqueueBid(params: {
+    accountId: string;
+    vehicleId: string;
+    lotNumber?: string;
+    amount: number;
+    actor: AuthUser;
+  }) {
+    const dealerId = await this.resolveDealerId(params.actor);
+
+    await this.ensureQueueAvailable(this.bidQueue, 'Copart bid queue');
+
+    const job = await this.withTimeout(this.bidQueue.add(
+      'place-bid',
+      {
+        accountId: params.accountId,
+        vehicleId: params.vehicleId,
+        lotNumber: params.lotNumber,
+        amount: params.amount,
+        actorId: params.actor.id,
+        actorEmail: params.actor.email,
+        actorRole: params.actor.role,
+        dealerId,
+      },
+      {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: { count: 100 },
+        removeOnFail: { count: 50 },
+      },
+    ), 'Copart bid queue add');
+
+    this.logger.log(`Enqueued bid job ${job.id}: lot=${params.lotNumber ?? params.vehicleId}`);
+
+    return {
+      jobId: job.id,
+      status: 'queued',
+      message: `Bid of $${params.amount} queued for processing`,
+    };
+  }
+
+  async enqueueSync(params: {
+    accountId: string;
+    actor: AuthUser;
+    source: 'manual' | 'cron';
+  }) {
+    const dealerId = await this.resolveSyncDealerId(params.actor, params.accountId);
+    const jobId = `sync-${params.accountId}-${Date.now()}`;
+
+    await this.ensureQueueAvailable(this.syncQueue, 'Auction sync queue');
+
+    const job = await this.withTimeout(this.syncQueue.add(
+      'sync-account',
+      {
+        accountId: params.accountId,
+        actorId: params.actor.id,
+        actorEmail: params.actor.email,
+        actorRole: params.actor.role,
+        dealerId,
+        source: params.source,
+      },
+      {
+        jobId,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10000 },
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 25 },
+      },
+    ), 'Auction sync queue add');
+
+    this.logger.log(`Enqueued sync job ${job.id}: account=${params.accountId}`);
+
+    return {
+      jobId: job.id,
+      status: 'queued',
+      message: 'Auction sync queued for processing',
+    };
+  }
+
+  async getBidJobStatus(jobId: string) {
+    const job = await this.bidQueue.getJob(jobId);
+    if (!job) return null;
+
+    const state = await job.getState();
+    return {
+      jobId: job.id,
+      status: state,
+      data: job.data,
+      result: job.returnvalue,
+      failedReason: job.failedReason,
+      attemptsMade: job.attemptsMade,
+      processedOn: job.processedOn,
+      finishedOn: job.finishedOn,
+    };
+  }
+
+  async getSyncJobStatus(jobId: string) {
+    const job = await this.syncQueue.getJob(jobId);
+    if (!job) return null;
+
+    const state = await job.getState();
+    return {
+      jobId: job.id,
+      status: state,
+      data: job.data,
+      result: job.returnvalue,
+      failedReason: job.failedReason,
+      attemptsMade: job.attemptsMade,
+      processedOn: job.processedOn,
+      finishedOn: job.finishedOn,
+    };
+  }
+}

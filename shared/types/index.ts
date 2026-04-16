@@ -1,0 +1,221 @@
+// ── Roles ──────────────────────────────────────────────────────
+export type AppRole = 'admin' | 'dealer' | 'broker' | 'customer';
+
+// ── Pagination ─────────────────────────────────────────────────
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+// ── Auth ───────────────────────────────────────────────────────
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: AppRole;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  user: AuthUser;
+  access_token: string;
+  refresh_token: string;
+}
+
+// ── Enums (string unions matching Prisma enums) ────────────────
+export type BidStatus = 'pending' | 'submitted' | 'outbid' | 'won' | 'lost' | 'cancelled';
+export type VehicleStatus = 'watching' | 'bidding' | 'won' | 'lost';
+export type AuctionPlatform = 'copart' | 'iaai';
+
+// ── Dealer ─────────────────────────────────────────────────────
+export interface DealerOwner {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface Dealer {
+  id: string;
+  name: string;
+  ownerId: string;
+  createdAt: string;
+  updatedAt: string;
+  owner: DealerOwner;
+}
+
+export interface CreateDealerPayload {
+  name: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPassword: string;
+}
+
+export interface UpdateDealerPayload {
+  name: string;
+  ownerId: string;
+}
+
+// ── Broker ─────────────────────────────────────────────────────
+export interface BrokerPerformance {
+  totalBids: number;
+  winRate: number;
+}
+
+export interface BrokerListItem {
+  id: string;
+  brokerCode: string;
+  userId: string;
+  dealerId: string;
+  user: { name: string; email: string };
+  dealer: { name: string };
+  performance: BrokerPerformance;
+}
+
+export interface CreateBrokerPayload {
+  name: string;
+  email: string;
+  password: string;
+  dealerId: string;
+}
+
+export interface UpdateBrokerPayload {
+  dealerId: string;
+}
+
+// ── Customer ───────────────────────────────────────────────────
+export interface CustomerHistory {
+  totalVehicles: number;
+  totalPurchases: number;
+  totalSpent: number;
+}
+
+export interface CustomerProfile {
+  id: string;
+  customerCode: string | null;
+  user: { id: string; name: string; email: string; role: string };
+  dealer: { id: string; name: string };
+  history: CustomerHistory;
+}
+
+export interface CreateCustomerPayload {
+  name: string;
+  email: string;
+  password: string;
+  dealerId: string;
+}
+
+export interface UpdateCustomerPayload {
+  dealerId: string;
+}
+
+// ── Vehicle ────────────────────────────────────────────────────
+export interface Vehicle {
+  id: string;
+  lotNumber: string;
+  year?: number | null;
+  make?: string | null;
+  model?: string | null;
+  vin?: string | null;
+  location?: string | null;
+  titleCode?: string | null;
+  damage?: string | null;
+  odometer?: string | null;
+  estimatedValue?: number | null;
+  auctionDate?: string | null;
+  description?: string | null;
+  platform: AuctionPlatform;
+  status: VehicleStatus;
+  dealerId: string;
+  brokerId: string;
+  customerId: string;
+  createdAt: string;
+}
+
+export interface CreateVehiclePayload {
+  lotNumber: string;
+  platform: AuctionPlatform;
+  status: VehicleStatus;
+  dealerId: string;
+  brokerId: string;
+  customerId: string;
+}
+
+// ── Bid ────────────────────────────────────────────────────────
+export interface Bid {
+  id: string;
+  amount: number | string;
+  vehicleId: string;
+  brokerId: string;
+  customerId: string;
+  status: BidStatus;
+  createdAt: string;
+}
+
+export interface CreateBidPayload {
+  amount: number;
+  vehicleId: string;
+  brokerId: string;
+  customerId: string;
+  status?: BidStatus;
+}
+
+// ── Purchase ───────────────────────────────────────────────────
+export interface Purchase {
+  id: string;
+  vehicleId: string;
+  finalPrice: number | string;
+  fees: number | string;
+  totalCost: number | string;
+  customerId: string;
+  dealerId: string;
+  createdAt: string;
+}
+
+export interface PurchaseSummary {
+  totalRevenue: number;
+  totalPurchases: number;
+}
+
+export interface PurchaseListResponse extends PaginatedResponse<Purchase> {
+  summary?: PurchaseSummary;
+}
+
+export interface CreatePurchasePayload {
+  vehicleId: string;
+  customerId: string;
+  dealerId: string;
+  finalPrice: number;
+  fees: number;
+}
+
+// ── Analytics ──────────────────────────────────────────────────
+export interface DashboardAnalytics {
+  overview: {
+    totalDealers: number;
+    totalBrokers: number;
+    bidsToday: number;
+    winsToday: number;
+  };
+  charts: {
+    bidsOverTime: Array<{ date: string; bids: number }>;
+    winsVsLosses: { wins: number; losses: number };
+  };
+}
+
+// ── Dealer option (dropdown) ───────────────────────────────────
+export interface DealerOption {
+  id: string;
+  name: string;
+}
+
+// ── API Error ──────────────────────────────────────────────────
+export interface ApiErrorResponse {
+  statusCode: number;
+  message: string | string[];
+  error?: string;
+  fields?: Record<string, string[]>;
+}

@@ -1,0 +1,95 @@
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors } from '../constants/colors';
+
+interface Props {
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+  /** Primary message (alias for title) */
+  message?: string;
+  title?: string;
+  subtitle?: string;
+}
+
+export const EmptyState = ({ icon = 'archive-outline', title, message, subtitle }: Props) => (
+  <View style={styles.container}>
+    <View style={styles.card}>
+      <View style={styles.eyebrow}>
+        <Text style={styles.eyebrowText}>Status</Text>
+      </View>
+      <View style={styles.iconWrap}>
+        <Ionicons name={icon} size={30} color={Colors.highlightSoft} />
+      </View>
+      <Text style={styles.title}>{title ?? message ?? 'Nothing here yet'}</Text>
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    </View>
+  </View>
+);
+
+export default EmptyState;
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    paddingVertical: 56,
+    paddingHorizontal: 20,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+    borderRadius: 24,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
+  },
+  eyebrow: {
+    alignSelf: 'center',
+    marginBottom: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  eyebrowText: {
+    fontSize: 11,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+  },
+  iconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 21,
+    maxWidth: 280,
+  },
+});

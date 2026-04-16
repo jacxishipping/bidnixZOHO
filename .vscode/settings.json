@@ -1,0 +1,6 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "npx next": true,
+        "npx nest": true
+    }
+}

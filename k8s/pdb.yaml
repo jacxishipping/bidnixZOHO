@@ -1,0 +1,39 @@
+# ─────────────────────────────────────────────────────────────
+# Pod Disruption Budgets: Ensure minimum availability
+# during voluntary disruptions (node upgrades, scaling)
+# ─────────────────────────────────────────────────────────────
+
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend-pdb
+  namespace: jxbidding
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: frontend
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-pdb
+  namespace: jxbidding
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: backend
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: browserless-pdb
+  namespace: jxbidding
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: browserless

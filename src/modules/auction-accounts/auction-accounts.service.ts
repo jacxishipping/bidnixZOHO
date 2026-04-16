@@ -1,0 +1,1082 @@
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { AccessGrantStatus, AuctionAccount, Prisma } from '@prisma/client';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
+
+import { Role } from '../../common/enums/role.enum';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
+import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import { RedisCacheService } from '../../common/redis/redis-cache.service';
+import { AppConfigService } from '../../config/app-config.service';
+import { PrismaService } from '../../database/prisma.service';
+
+import { AuctionAccountQueryDto } from './dto/auction-account-query.dto';
+import { CreateAuctionAccountDto } from './dto/create-auction-account.dto';
+import { CreateAccessGrantDto } from './dto/create-access-grant.dto';
+import { UpdateAuctionAccountDto } from './dto/update-auction-account.dto';
+
+type PublicAuctionAccount = Omit<AuctionAccount, 'password' | 'email' | 'sessionPayload'> & { email: string };
+
+export type AuctionSessionCookie = {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  expires?: number;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None' | 'Default';
+};
+
+export type AuctionSessionState = {
+  savedAt: string;
+  expiresAt: string;
+  cookies: AuctionSessionCookie[];
+};
+
+export type AuctionAutomationAccount = {
+  id: string;
+  dealerId: string;
+  platform: AuctionAccount['platform'];
+  status: string;
+  email: string;
+  password: string;
+};
+
+export type CopartSelectorHit = {
+  selector: string;
+  value: string;
+};
+
+export type CopartDetectedModule = {
+  key: string;
+  label: string;
+  url: string | null;
+  available: boolean;
+};
+
+export type CopartDashboardCounter = {
+  label: string;
+  value: string;
+  url: string | null;
+};
+
+export type CopartPageRow = {
+  values: Record<string, string>;
+  primaryUrl: string | null;
+  imageUrl?: string | null;
+  normalized?: Record<string, string | number | string[] | null>;
+};
+
+export type CopartPageSnapshot = {
+  key: string;
+  label: string;
+  url: string;
+  headers: string[];
+  rows: CopartPageRow[];
+  rowCount: number;
+  emptyMessage: string | null;
+};
+
+export type CopartSyncSummary = {
+  synced: boolean;
+  dealerId: string;
+  brokerId: string | null;
+  customerId: string | null;
+  brokerCode?: string | null;
+  customerCode?: string | null;
+  vehiclesCreated: number;
+  vehiclesUpdated: number;
+  bidsCreated: number;
+  bidsSkipped: number;
+  skippedRows: number;
+  warnings: string[];
+};
+
+export type CopartBidDiagnosticEntry = {
+  step: string;
+  status: 'info' | 'success' | 'error';
+  message: string;
+  at: string;
+};
+
+export type CopartBidExecutionAudit = {
+  lotNumber: string;
+  vehicleId: string;
+  amount: number;
+  accepted: boolean;
+  message: string;
+  checkedAt: string;
+  currentUrl: string;
+  liveBidStatus: string | null;
+  liveCurrentBid: number | null;
+  liveMaxBid: number | null;
+  diagnostics: CopartBidDiagnosticEntry[];
+};
+
+export type AuctionRunDetails = {
+  platform: 'copart';
+  authenticated: boolean;
+  usedCachedSession: boolean;
+  extractedData: string;
+  currentUrl: string;
+  checkedAt: string;
+  cookieExpiresAt: string | null;
+  loginMode: 'cached' | 'fresh';
+  accountName?: string | null;
+  greeting?: string | null;
+  selectorHits?: CopartSelectorHit[];
+  modules?: CopartDetectedModule[];
+  dashboardCounters?: CopartDashboardCounter[];
+  visibleSections?: string[];
+  pageSnapshots?: CopartPageSnapshot[];
+  syncSummary?: CopartSyncSummary;
+  lastBidExecution?: CopartBidExecutionAudit;
+};
+
+type LiveVehicleRecord = Prisma.VehicleGetPayload<{
+  include: {
+    bids: {
+      orderBy: { createdAt: 'desc' };
+      take: 1;
+    };
+  };
+}>;
+
+type CopartNormalizedRow = Record<string, string | number | string[] | null>;
+
+export type CopartLiveLaneRow = {
+  lotNumber: string;
+  referenceLabel: string;
+  vehicleId: string | null;
+  label: string;
+  auctionState: 'live-now' | 'later-today' | 'unknown';
+  location: string | null;
+  auctionDate: string | null;
+  imageUrl: string | null;
+  sourceUrl: string | null;
+  currentBid: number | null;
+  myMaxBid: number | null;
+  invoiceAmount: number | null;
+  bidStatus: string | null;
+  paymentStatus: string | null;
+  status: string | null;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  damage: string | null;
+  titleCode: string | null;
+  saleTitle: string | null;
+  laneName: string | null;
+  condition: string | null;
+  itemNumbers: string | null;
+  sellerName: string | null;
+  sellerHighlights: string[];
+  estimatedValue: number | null;
+  localStatus: string | null;
+  latestTrackedBid: number | null;
+};
+
+export type CopartLiveLane = {
+  key: string;
+  label: string;
+  rowCount: number;
+  emptyMessage: string | null;
+  rows: CopartLiveLaneRow[];
+};
+
+export type CopartLiveFeedResponse = {
+  accountId: string;
+  dealerId: string;
+  accountEmail: string;
+  accountName: string | null;
+  lastRunStatus: string | null;
+  checkedAt: string | null;
+  cookieExpiresAt: string | null;
+  loginMode: AuctionRunDetails['loginMode'] | null;
+  extractedData: string | null;
+  dashboardCounters: CopartDashboardCounter[];
+  lastBidExecution: CopartBidExecutionAudit | null;
+  liveNowRows: CopartLiveLaneRow[];
+  laterTodayRows: CopartLiveLaneRow[];
+  lanes: CopartLiveLane[];
+};
+
+type AccountGrantVisibility = {
+  canViewInvoices: boolean;
+  canViewPayments: boolean;
+  canSeeAuctionName: boolean;
+  canSeeSellerName: boolean;
+  canSeeExactFees: boolean;
+  canSeeMaxBid: boolean;
+  canSeeUnscheduledVehicles: boolean;
+  canPlaceLiveBids: boolean;
+};
+
+@Injectable()
+export class AuctionAccountsService {
+  private readonly encryptionKey: Buffer;
+  private readonly logger = new Logger(AuctionAccountsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: AppConfigService,
+    private readonly redisCache: RedisCacheService,
+  ) {
+    const rawKey = this.configService.auctionCredentialsEncryptionKey;
+
+    if (!rawKey) {
+      throw new Error('AUCTION_CREDENTIALS_ENCRYPTION_KEY environment variable is required');
+    }
+
+    this.encryptionKey = createHash('sha256').update(rawKey).digest();
+  }
+
+  async create(dto: CreateAuctionAccountDto): Promise<PublicAuctionAccount> {
+    await this.ensureDealerExists(dto.dealerId);
+
+    const account = await this.prisma.auctionAccount.create({
+      data: {
+        dealerId: dto.dealerId,
+        platform: dto.platform,
+        email: this.encrypt(dto.email),
+        password: this.encrypt(dto.password),
+        status: dto.status,
+      },
+    });
+
+    return this.toPublic(account);
+  }
+
+  async findAll(query: AuctionAccountQueryDto, actor: AuthUser): Promise<PaginatedResponse<PublicAuctionAccount>> {
+    const { limit, offset } = normalizePagination(query);
+    const dealerIds = await this.resolveDealerIdsForActor(actor);
+
+    const where: Prisma.AuctionAccountWhereInput = {
+      dealerId: query.dealerId ? query.dealerId : { in: dealerIds },
+      platform: query.platform,
+      deletedAt: null,
+    };
+
+    const [accounts, total] = await Promise.all([
+      this.prisma.auctionAccount.findMany({
+        where,
+        include: {
+          accessGrants: {
+            where: { status: 'active' },
+            select: {
+              id: true,
+              brokerId: true,
+              customerId: true,
+              status: true,
+              canViewLiveBids: true,
+              canPlacePreBids: true,
+              canPlaceLiveBids: true,
+              createdAt: true,
+            },
+          },
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        skip: offset,
+        take: limit,
+      }),
+      this.prisma.auctionAccount.count({ where }),
+    ]);
+
+    return {
+      data: accounts.map((account) => ({
+        ...this.toPublic(account),
+        accessGrants: account.accessGrants,
+      })),
+      total,
+      limit,
+      offset,
+    };
+  }
+
+  async getCopartLiveFeed(actor: AuthUser): Promise<CopartLiveFeedResponse> {
+    const dealerIds = await this.resolveDealerIdsForActor(actor);
+
+    if (dealerIds.length === 0) {
+      throw new NotFoundException('No dealer scope found for this user');
+    }
+
+    const { account, visibility } = await this.resolveCopartAccountForActor(actor, dealerIds);
+
+    if (!account) {
+      throw new NotFoundException('No Copart account is connected for this workspace');
+    }
+
+    const details = this.parseAuctionRunDetails(account.lastRunDetails);
+    const pageSnapshots = details?.pageSnapshots ?? [];
+    const lotNumbers = Array.from(
+      new Set(
+        pageSnapshots.flatMap((snapshot) =>
+          snapshot.rows
+            .map((row) => {
+              const normalized = this.getNormalizedRow(row);
+              const lotNumber = normalized.lotNumber;
+              return typeof lotNumber === 'string' ? lotNumber : null;
+            })
+            .filter((lotNumber): lotNumber is string => Boolean(lotNumber)),
+        ),
+      ),
+    );
+
+    const vehicles = lotNumbers.length > 0
+      ? await this.prisma.vehicle.findMany({
+          where: {
+            dealerId: account.dealerId,
+            auctionAccountId: account.id,
+            lotNumber: { in: lotNumbers },
+          },
+          include: {
+            bids: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        })
+      : [];
+
+    const vehiclesByLotNumber = new Map(vehicles.map((vehicle) => [vehicle.lotNumber, vehicle] as const));
+
+    const baseLanes = pageSnapshots.map((snapshot) => {
+      const rows = snapshot.rows
+        .map((row) => this.toCopartLiveRow(row, vehiclesByLotNumber, visibility))
+        .filter((entry): entry is CopartLiveLaneRow => Boolean(entry));
+
+      return {
+        key: snapshot.key,
+        label: snapshot.label,
+        rowCount: rows.length,
+        emptyMessage: rows.length > 0 ? null : snapshot.emptyMessage,
+        rows,
+      };
+    });
+
+    const lanes = this.expandLiveFeedLanes(baseLanes);
+    const accountEmail = this.decrypt(account.email);
+
+    return {
+      accountId: account.id,
+      dealerId: account.dealerId,
+      accountEmail,
+      accountName: details?.accountName ?? null,
+      lastRunStatus: account.lastRunStatus,
+      checkedAt: details?.checkedAt ?? account.lastRunAt?.toISOString() ?? null,
+      cookieExpiresAt: details?.cookieExpiresAt ?? account.lastSessionExpiresAt?.toISOString() ?? null,
+      loginMode: details?.loginMode ?? null,
+      extractedData: details?.extractedData ?? account.lastExtractedValue ?? null,
+      dashboardCounters: details?.dashboardCounters ?? [],
+      lastBidExecution: details?.lastBidExecution ?? null,
+      liveNowRows: this.getLiveNowRows(lanes),
+      laterTodayRows: this.getLaterTodayRows(lanes),
+      lanes,
+    };
+  }
+
+  private sessionCacheKey(accountId: string): string {
+    return `session:copart:${accountId}`;
+  }
+
+  async loadSessionState(accountId: string): Promise<AuctionSessionState | null> {
+    // Try Redis cache first
+    const cached = await this.redisCache.get(this.sessionCacheKey(accountId));
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached) as AuctionSessionState;
+        if (parsed && Date.parse(parsed.expiresAt) > Date.now()) {
+          this.logger.debug(`Session cache hit for account ${accountId}`);
+          return parsed;
+        }
+      } catch { /* fall through to DB */ }
+    }
+
+    // Fall back to DB
+    const account = await this.prisma.auctionAccount.findUnique({
+      where: { id: accountId },
+      select: { sessionPayload: true },
+    });
+
+    if (!account?.sessionPayload) {
+      return null;
+    }
+
+    try {
+      const parsed = JSON.parse(this.decrypt(account.sessionPayload)) as AuctionSessionState;
+
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.cookies) || typeof parsed.expiresAt !== 'string') {
+        return null;
+      }
+
+      if (Date.parse(parsed.expiresAt) <= Date.now()) {
+        await this.clearSessionState(accountId);
+        return null;
+      }
+
+      // Populate Redis cache from DB
+      const ttlSeconds = Math.floor((Date.parse(parsed.expiresAt) - Date.now()) / 1000);
+      if (ttlSeconds > 0) {
+        await this.redisCache.set(this.sessionCacheKey(accountId), JSON.stringify(parsed), ttlSeconds);
+      }
+
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveSessionState(accountId: string, sessionState: AuctionSessionState): Promise<void> {
+    // Save to DB (encrypted)
+    await this.prisma.auctionAccount.update({
+      where: { id: accountId },
+      data: {
+        sessionPayload: this.encrypt(JSON.stringify(sessionState)),
+      },
+    });
+
+    // Cache in Redis
+    const ttlSeconds = Math.floor((Date.parse(sessionState.expiresAt) - Date.now()) / 1000);
+    if (ttlSeconds > 0) {
+      await this.redisCache.set(this.sessionCacheKey(accountId), JSON.stringify(sessionState), ttlSeconds);
+    }
+  }
+
+  async clearSessionState(accountId: string): Promise<void> {
+    await this.prisma.auctionAccount.update({
+      where: { id: accountId },
+      data: {
+        sessionPayload: null,
+      },
+    });
+
+    await this.redisCache.del(this.sessionCacheKey(accountId));
+  }
+
+  async remove(id: string): Promise<void> {
+    const account = await this.prisma.auctionAccount.findUnique({ where: { id } });
+
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
+    }
+
+    await this.prisma.softDelete('auctionAccount', { id });
+  }
+
+  async getAutomationAccount(id: string, actor: AuthUser): Promise<AuctionAutomationAccount> {
+    if (actor.role !== Role.ADMIN && actor.role !== Role.DEALER) {
+      throw new ForbiddenException('Only admin and dealer users can run auction automation');
+    }
+
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        dealer: {
+          select: {
+            ownerId: true,
+          },
+        },
+      },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
+    }
+
+    if (actor.role === Role.DEALER && account.dealer.ownerId !== actor.id) {
+      throw new ForbiddenException('Dealer can only access auction accounts for owned dealers');
+    }
+
+    return {
+      id: account.id,
+      dealerId: account.dealerId,
+      platform: account.platform,
+      status: account.status,
+      email: this.decrypt(account.email),
+      password: this.decrypt(account.password),
+    };
+  }
+
+  async getAccessibleAutomationAccount(id: string, actor: AuthUser): Promise<AuctionAutomationAccount> {
+    const dealerIds = await this.resolveDealerIdsForActor(actor);
+
+    if (dealerIds.length === 0) {
+      throw new ForbiddenException('No dealer scope found for this user');
+    }
+
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: { id, deletedAt: null },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
+    }
+
+    if (!dealerIds.includes(account.dealerId)) {
+      throw new ForbiddenException('You do not have access to this auction account');
+    }
+
+    if (actor.role === Role.BROKER || actor.role === Role.CUSTOMER) {
+      const grant = await this.resolveAccountGrantForActor(account.id, account.dealerId, actor, true);
+
+      if (!grant || !grant.canPlaceLiveBids) {
+        throw new ForbiddenException('You do not have live bidding access for this auction account');
+      }
+    }
+
+    return {
+      id: account.id,
+      dealerId: account.dealerId,
+      platform: account.platform,
+      status: account.status,
+      email: this.decrypt(account.email),
+      password: this.decrypt(account.password),
+    };
+  }
+
+  async updateRunMetadata(
+    id: string,
+    data: {
+      lastRunStatus: string;
+      lastExtractedValue?: string | null;
+      lastRunDetails?: AuctionRunDetails | null;
+      lastSessionExpiresAt?: Date | null;
+      lastRunAt: Date;
+    },
+  ): Promise<void> {
+    await this.prisma.auctionAccount.update({
+      where: { id },
+      data: {
+        lastRunStatus: data.lastRunStatus,
+        lastExtractedValue: data.lastExtractedValue ?? null,
+        lastRunDetails: data.lastRunDetails ?? Prisma.JsonNull,
+        lastSessionExpiresAt: data.lastSessionExpiresAt ?? null,
+        lastRunAt: data.lastRunAt,
+      },
+    });
+  }
+
+  parseAuctionRunDetails(value: Prisma.JsonValue | null): AuctionRunDetails | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return null;
+    }
+
+    return value as unknown as AuctionRunDetails;
+  }
+
+  private async ensureDealerExists(dealerId: string): Promise<void> {
+    const dealer = await this.prisma.dealer.findUnique({ where: { id: dealerId } });
+
+    if (!dealer) {
+      throw new BadRequestException('Dealer does not exist');
+    }
+  }
+
+  private async resolveDealerIdsForActor(actor: AuthUser): Promise<string[]> {
+    if (actor.role === Role.ADMIN) {
+      const dealers = await this.prisma.dealer.findMany({
+        select: { id: true },
+      });
+
+      return dealers.map((dealer) => dealer.id);
+    }
+
+    if (actor.role === Role.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      return dealers.map((dealer) => dealer.id);
+    }
+
+    if (actor.role === Role.BROKER) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      return broker ? [broker.dealerId] : [];
+    }
+
+    if (actor.role === Role.CUSTOMER) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      return customer ? [customer.dealerId] : [];
+    }
+
+    return [];
+  }
+
+  private getNormalizedRow(row: CopartPageRow): CopartNormalizedRow {
+    const normalized = row.normalized;
+
+    if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+      return {};
+    }
+
+    return normalized as CopartNormalizedRow;
+  }
+
+  private toCopartLiveRow(
+    row: CopartPageRow,
+    vehiclesByLotNumber: Map<string, LiveVehicleRecord>,
+    visibility?: AccountGrantVisibility,
+  ): CopartLiveLaneRow | null {
+    const normalized = this.getNormalizedRow(row);
+    const rawLotNumber = typeof normalized.lotNumber === 'string' ? normalized.lotNumber.trim() : '';
+    const laneName = typeof normalized.lane === 'string' ? normalized.lane : null;
+    const condition = typeof normalized.condition === 'string' ? normalized.condition : null;
+    const itemNumbers = typeof normalized.itemNumbers === 'string' ? normalized.itemNumbers : null;
+    const hasLaneSummary = Boolean(laneName || condition || itemNumbers);
+
+    if (!rawLotNumber && !hasLaneSummary) {
+      return null;
+    }
+
+    const lotNumber = rawLotNumber || [laneName, itemNumbers, condition]
+      .filter((value): value is string => Boolean(value && value.trim()))
+      .join('-')
+      .replace(/\s+/g, '-')
+      .toLowerCase();
+    const vehicle = vehiclesByLotNumber.get(lotNumber);
+    const latestTrackedBid = vehicle?.bids[0] ? Number(vehicle.bids[0].amount) : null;
+    const year = typeof normalized.year === 'number' ? normalized.year : vehicle?.year ?? null;
+    const make = typeof normalized.make === 'string' ? normalized.make : vehicle?.make ?? null;
+    const model = typeof normalized.model === 'string' ? normalized.model : vehicle?.model ?? null;
+    const saleTitle = typeof normalized.saleTitle === 'string' ? normalized.saleTitle : vehicle?.saleTitle ?? null;
+    const normalizedLabel = typeof normalized.label === 'string' ? normalized.label.trim() : '';
+    const summaryLabel = [condition, laneName ? `Lane ${laneName}` : null, itemNumbers ? `Items ${itemNumbers}` : null]
+      .filter((value): value is string => Boolean(value && value.trim()))
+      .join(' · ');
+    const label = [year, make, model]
+      .filter((value): value is string | number => value !== null && value !== undefined && String(value).trim().length > 0)
+      .map((value) => String(value).trim())
+      .join(' ')
+      || normalizedLabel
+      || summaryLabel
+      || saleTitle
+      || `Lot ${lotNumber}`;
+    const referenceLabel = rawLotNumber ? `Lot #${rawLotNumber}` : summaryLabel || 'Auction Summary';
+
+    const auctionDate = typeof normalized.auctionDate === 'string'
+      ? normalized.auctionDate
+      : vehicle?.auctionDate?.toISOString() ?? null;
+
+    if (visibility && !visibility.canSeeUnscheduledVehicles && !auctionDate) {
+      return null;
+    }
+
+    const sellerName = visibility && !visibility.canSeeSellerName
+      ? null
+      : typeof normalized.sellerName === 'string' ? normalized.sellerName : vehicle?.sellerName ?? null;
+
+    const sellerHighlights = visibility && !visibility.canSeeSellerName
+      ? []
+      : Array.isArray(normalized.sellerHighlights)
+        ? normalized.sellerHighlights.filter((value): value is string => typeof value === 'string')
+        : vehicle?.sellerHighlights ?? [];
+
+    const myMaxBid = visibility && !visibility.canSeeMaxBid
+      ? null
+      : typeof normalized.myMaxBid === 'number' ? normalized.myMaxBid : latestTrackedBid;
+
+    const invoiceAmount = visibility && (!visibility.canViewInvoices || !visibility.canSeeExactFees)
+      ? null
+      : typeof normalized.invoiceAmount === 'number' ? normalized.invoiceAmount : null;
+
+    const paymentStatus = visibility && !visibility.canViewPayments
+      ? null
+      : typeof normalized.paymentStatus === 'string' ? normalized.paymentStatus : null;
+
+    const visibleSaleTitle = visibility && !visibility.canSeeAuctionName ? null : saleTitle;
+    const auctionState = this.resolveAuctionState(normalized.auctionState);
+
+    return {
+      lotNumber,
+      referenceLabel,
+      vehicleId: vehicle?.id ?? null,
+      label: visibility && !visibility.canSeeAuctionName ? referenceLabel : label,
+      auctionState,
+      location: typeof normalized.location === 'string' ? normalized.location : vehicle?.location ?? null,
+      auctionDate,
+      imageUrl: typeof normalized.imageUrl === 'string' ? normalized.imageUrl : vehicle?.imageUrl ?? row.imageUrl ?? null,
+      sourceUrl: typeof normalized.sourceUrl === 'string' ? normalized.sourceUrl : row.primaryUrl ?? vehicle?.sourceUrl ?? null,
+      currentBid: typeof normalized.currentBid === 'number' ? normalized.currentBid : latestTrackedBid,
+      myMaxBid,
+      invoiceAmount,
+      bidStatus: typeof normalized.bidStatus === 'string' ? normalized.bidStatus : null,
+      paymentStatus,
+      status: vehicle?.status ?? (typeof normalized.bidStatus === 'string' ? normalized.bidStatus : null),
+      year,
+      make,
+      model,
+      damage: typeof normalized.damage === 'string' ? normalized.damage : vehicle?.damage ?? null,
+      titleCode: typeof normalized.titleCode === 'string' ? normalized.titleCode : vehicle?.titleCode ?? null,
+      saleTitle: visibleSaleTitle,
+      laneName,
+      condition,
+      itemNumbers,
+      sellerName,
+      sellerHighlights,
+      estimatedValue: typeof normalized.estimatedValue === 'number' ? normalized.estimatedValue : vehicle?.estimatedValue ?? null,
+      localStatus: vehicle?.status ?? null,
+      latestTrackedBid,
+    };
+  }
+
+  private expandLiveFeedLanes(lanes: CopartLiveLane[]): CopartLiveLane[] {
+    return lanes.flatMap((lane) => {
+      if (lane.key !== 'todays-auctions') {
+        return [lane];
+      }
+
+      const liveNowRows = lane.rows.filter((row) => row.auctionState === 'live-now');
+      const laterTodayRows = lane.rows.filter((row) => row.auctionState === 'later-today');
+      const unsortedRows = lane.rows.filter((row) => row.auctionState === 'unknown');
+
+      if (liveNowRows.length === 0 && laterTodayRows.length === 0) {
+        return [lane];
+      }
+
+      const expandedLanes: CopartLiveLane[] = [
+        {
+          key: 'live-right-now',
+          label: 'Live Right Now',
+          rowCount: liveNowRows.length,
+          emptyMessage: liveNowRows.length > 0 ? null : 'No Copart auctions are live right now.',
+          rows: liveNowRows,
+        },
+        {
+          key: 'later-today',
+          label: 'Later Today',
+          rowCount: laterTodayRows.length,
+          emptyMessage: laterTodayRows.length > 0 ? null : 'No later Copart auctions were detected for today.',
+          rows: laterTodayRows,
+        },
+      ];
+
+      if (unsortedRows.length > 0) {
+        expandedLanes.push({
+          ...lane,
+          label: "Today's Auctions",
+          rowCount: unsortedRows.length,
+          rows: unsortedRows,
+        });
+      }
+
+      return expandedLanes;
+    });
+  }
+
+  private getLiveNowRows(lanes: CopartLiveLane[]): CopartLiveLaneRow[] {
+    const liveRightNowLane = lanes.find((lane) => lane.key === 'live-right-now');
+
+    if (liveRightNowLane?.rows.length) {
+      return liveRightNowLane.rows;
+    }
+
+    const todaysAuctionLane = lanes.find((lane) => lane.key === 'todays-auctions');
+
+    if (todaysAuctionLane?.rows.length) {
+      return todaysAuctionLane.rows;
+    }
+
+    return lanes
+      .filter((lane) => lane.key !== 'lots-won')
+      .flatMap((lane) => lane.rows);
+  }
+
+  private getLaterTodayRows(lanes: CopartLiveLane[]): CopartLiveLaneRow[] {
+    return lanes.find((lane) => lane.key === 'later-today')?.rows ?? [];
+  }
+
+  private resolveAuctionState(value: CopartNormalizedRow[string]): 'live-now' | 'later-today' | 'unknown' {
+    return value === 'live-now' || value === 'later-today' ? value : 'unknown';
+  }
+
+  private encrypt(value: string): string {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.encryptionKey, iv);
+
+    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+
+    return `${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+  }
+
+  private decrypt(payload: string): string {
+    const [ivB64, tagB64, encryptedB64] = payload.split(':');
+
+    if (!ivB64 || !tagB64 || !encryptedB64) {
+      throw new Error('Invalid encrypted payload format');
+    }
+
+    const iv = Buffer.from(ivB64, 'base64');
+    const tag = Buffer.from(tagB64, 'base64');
+    const encrypted = Buffer.from(encryptedB64, 'base64');
+
+    const decipher = createDecipheriv('aes-256-gcm', this.encryptionKey, iv);
+    decipher.setAuthTag(tag);
+
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+  }
+
+  private toPublic(account: AuctionAccount): PublicAuctionAccount {
+    const { password, email, sessionPayload, ...rest } = account;
+    return {
+      ...rest,
+      email: this.decrypt(email),
+    };
+  }
+
+  private async resolveCopartAccountForActor(actor: AuthUser, dealerIds: string[]) {
+    const visibility = await this.resolveVisibilityForActor(actor);
+
+    if (actor.role !== Role.BROKER && actor.role !== Role.CUSTOMER) {
+      const account = await this.prisma.auctionAccount.findFirst({
+        where: {
+          dealerId: { in: dealerIds },
+          platform: 'copart',
+          deletedAt: null,
+        },
+        orderBy: [
+          { lastRunAt: 'desc' },
+          { updatedAt: 'desc' },
+        ],
+      });
+
+      return { account, visibility };
+    }
+
+    const grantWhere = await this.buildActorGrantWhere(actor);
+
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: {
+        dealerId: { in: dealerIds },
+        platform: 'copart',
+        deletedAt: null,
+        accessGrants: {
+          some: {
+            ...grantWhere,
+            canViewLiveBids: true,
+          },
+        },
+      },
+      orderBy: [
+        { lastRunAt: 'desc' },
+        { updatedAt: 'desc' },
+      ],
+    });
+
+    return { account, visibility };
+  }
+
+  private async resolveAccountGrantForActor(accountId: string, dealerId: string, actor: AuthUser, requireLiveBidAccess: boolean) {
+    if (actor.role !== Role.BROKER && actor.role !== Role.CUSTOMER) {
+      return null;
+    }
+
+    const grantWhere = await this.buildActorGrantWhere(actor);
+
+    return this.prisma.auctionAccountAccessGrant.findFirst({
+      where: {
+        auctionAccountId: accountId,
+        dealerId,
+        ...grantWhere,
+        ...(requireLiveBidAccess ? { canPlaceLiveBids: true } : {}),
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  private async buildActorGrantWhere(actor: AuthUser): Promise<Prisma.AuctionAccountAccessGrantWhereInput> {
+    const now = new Date();
+
+    if (actor.role === Role.BROKER) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+
+      if (!broker) {
+        throw new ForbiddenException('Broker profile not found');
+      }
+
+      return {
+        status: AccessGrantStatus.active,
+        AND: [
+          {
+            OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+          },
+          {
+            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+          },
+        ],
+        OR: [
+          { brokerId: broker.id },
+          { brokerId: null, customerId: null },
+        ],
+      };
+    }
+
+    if (actor.role === Role.CUSTOMER) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+
+      if (!customer) {
+        throw new ForbiddenException('Customer profile not found');
+      }
+
+      return {
+        status: AccessGrantStatus.active,
+        AND: [
+          {
+            OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+          },
+          {
+            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+          },
+        ],
+        OR: [
+          { customerId: customer.id },
+          { brokerId: null, customerId: null },
+        ],
+      };
+    }
+
+    return {
+      status: AccessGrantStatus.active,
+    };
+  }
+
+  private async resolveVisibilityForActor(actor: AuthUser): Promise<AccountGrantVisibility> {
+    if (actor.role !== Role.CUSTOMER) {
+      return {
+        canViewInvoices: true,
+        canViewPayments: true,
+        canSeeAuctionName: true,
+        canSeeSellerName: true,
+        canSeeExactFees: true,
+        canSeeMaxBid: true,
+        canSeeUnscheduledVehicles: true,
+        canPlaceLiveBids: actor.role === Role.BROKER,
+      };
+    }
+
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId: actor.id },
+      select: {
+        id: true,
+        policy: {
+          select: {
+            canSeeAuctionName: true,
+            canSeeSellerName: true,
+            canSeeExactFees: true,
+            canSeeMaxBid: true,
+            canSeeUnscheduledVehicles: true,
+          },
+        },
+      },
+    });
+
+    if (!customer) {
+      throw new ForbiddenException('Customer profile not found');
+    }
+
+    const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+      where: {
+        ...(await this.buildActorGrantWhere(actor)),
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        canViewInvoices: true,
+        canViewPayments: true,
+        hideMaxBidFromCustomer: true,
+        canPlaceLiveBids: true,
+      },
+    });
+
+    return {
+      canViewInvoices: grant?.canViewInvoices ?? true,
+      canViewPayments: grant?.canViewPayments ?? true,
+      canSeeAuctionName: customer.policy?.canSeeAuctionName ?? true,
+      canSeeSellerName: customer.policy?.canSeeSellerName ?? true,
+      canSeeExactFees: customer.policy?.canSeeExactFees ?? false,
+      canSeeMaxBid: grant?.hideMaxBidFromCustomer ? false : customer.policy?.canSeeMaxBid ?? false,
+      canSeeUnscheduledVehicles: customer.policy?.canSeeUnscheduledVehicles ?? false,
+      canPlaceLiveBids: grant?.canPlaceLiveBids ?? false,
+    };
+  }
+
+  async update(id: string, dto: UpdateAuctionAccountDto): Promise<PublicAuctionAccount> {
+    const account = await this.prisma.auctionAccount.findUnique({ where: { id } });
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
+    }
+
+    const { email, password, status, platform } = dto;
+    const dataToUpdate: Prisma.AuctionAccountUpdateInput = {};
+
+    if (platform) dataToUpdate.platform = platform;
+    if (email) dataToUpdate.email = this.encrypt(email);
+    if (password) dataToUpdate.password = this.encrypt(password);
+    if (status) dataToUpdate.status = status;
+
+    const updatedAccount = await this.prisma.auctionAccount.update({
+      where: { id },
+      data: dataToUpdate,
+    });
+
+    return this.toPublic(updatedAccount);
+  }
+
+  async createAccessGrant(accountId: string, actor: AuthUser, dto: CreateAccessGrantDto) {
+    const account = await this.prisma.auctionAccount.findUnique({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
+    }
+
+    return this.prisma.auctionAccountAccessGrant.create({
+      data: {
+        auctionAccountId: accountId,
+        dealerId: account.dealerId,
+        grantedByUserId: actor.id,
+        customerId: dto.customerId,
+        brokerId: dto.brokerId,
+        status: dto.status ?? AccessGrantStatus.active,
+        canViewLiveBids: dto.canViewLiveBids ?? true,
+        canPlacePreBids: dto.canPlacePreBids ?? true,
+        canPlaceLiveBids: dto.canPlaceLiveBids ?? true,
+        canViewInvoices: dto.canViewInvoices ?? true,
+        canViewPayments: dto.canViewPayments ?? true,
+        hideAuctionCredentials: dto.hideAuctionCredentials ?? true,
+        hideMaxBidFromCustomer: dto.hideMaxBidFromCustomer ?? true,
+        requireLogoutCode: dto.requireLogoutCode ?? false,
+      },
+    });
+  }
+
+  async removeAccessGrant(accountId: string, grantId: string, actor: AuthUser) {
+    const grant = await this.prisma.auctionAccountAccessGrant.findUnique({ where: { id: grantId } });
+    if (!grant || grant.auctionAccountId !== accountId) {
+      throw new NotFoundException('Access grant not found');
+    }
+
+    await this.prisma.auctionAccountAccessGrant.update({
+      where: { id: grantId },
+      data: {
+        status: AccessGrantStatus.revoked,
+      },
+    });
+  }
+}

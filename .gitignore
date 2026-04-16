@@ -1,0 +1,15 @@
+node_modules
+.next
+dist
+*.tsbuildinfo
+.env
+.env.local
+.env.docker
+.env.development.local
+.env.test.local
+.env.production.local
+.vercel
+.env*.local
+session-cookies.json
+storage/auction-sessions/
+error-copart-*.png

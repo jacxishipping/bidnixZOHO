@@ -1,0 +1,942 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useGet } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
+import { DashboardSkeleton } from '@/components/LoadingSkeletons';
+import ProgressiveImage from '@/components/ProgressiveImage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Colors from '@/constants/colors';
+
+type DashboardSummary = {
+  totalBids: number;
+  wonBids: number;
+  activeLots: number;
+  openBids: number;
+  totalSpent: number;
+  totalVehicles: number;
+  wonPurchases: number;
+};
+
+type RecentBid = {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  vehicleId: string;
+  vehicle?: {
+    lotNumber: string;
+    year: number | null;
+    make: string | null;
+    model: string | null;
+    imageUrl?: string | null;
+    auctionDate?: string | null;
+    location?: string | null;
+  };
+  customer?: {
+    id: string;
+    name: string;
+  } | null;
+};
+
+type DashboardVehicle = {
+  id: string;
+  lotNumber: string;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  status: string;
+  imageUrl?: string | null;
+  saleTitle?: string | null;
+  location?: string | null;
+  auctionDate?: string | null;
+  estimatedValue?: number | null;
+};
+
+type Purchase = {
+  id: string;
+  totalCost: number;
+  purchaseDate: string;
+  status: string;
+  vehicle?: {
+    id: string;
+    lotNumber: string;
+    year: number | null;
+    make: string | null;
+    model: string | null;
+  };
+};
+
+type NotificationItem = {
+  id: string;
+};
+
+function formatMoney(value: number) {
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+  return `$${value.toLocaleString()}`;
+}
+
+function vehicleName(vehicle?: { year?: number | null; make?: string | null; model?: string | null }) {
+  return [vehicle?.year, vehicle?.make, vehicle?.model].filter(Boolean).join(' ');
+}
+
+function cleanSaleTitle(value?: string | null) {
+  return value?.replace(/\s*\|\s*Copart$/i, '').trim() ?? null;
+}
+
+function formatStatusLabel(value: string) {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function relativeAuctionLabel(value?: string | null) {
+  if (!value) {
+    return 'No sale date';
+  }
+
+  const diff = new Date(value).getTime() - Date.now();
+  const days = Math.round(diff / 86_400_000);
+
+  if (Number.isNaN(days)) {
+    return 'No sale date';
+  }
+
+  if (days === 0) {
+    return 'Today';
+  }
+
+  if (days === 1) {
+    return 'Tomorrow';
+  }
+
+  if (days > 1) {
+    return `In ${days} days`;
+  }
+
+  if (days === -1) {
+    return 'Yesterday';
+  }
+
+  return `${Math.abs(days)} days ago`;
+}
+
+export default function DashboardScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const logout = useAuthStore((state) => state.logout);
+  const user = useAuthStore((state) => state.user);
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'recommended'>('dashboard');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [menuVisible, setMenuVisible] = useState(false);
+
+  const { data: bidsData, error: bidsError, refreshing: bidsRefreshing, initialLoading: bidsInitialLoading, refresh: refreshBids, lastUpdatedAt: bidsUpdatedAt } = useGet<RecentBid>('/bids', {
+    pageSize: 100,
+  });
+  const { data: vehiclesData, error: vehiclesError, refreshing: vehiclesRefreshing, initialLoading: vehiclesInitialLoading, refresh: refreshVehicles, lastUpdatedAt: vehiclesUpdatedAt } = useGet<DashboardVehicle>('/vehicles', {
+    pageSize: 100,
+  });
+  const { data: purchasesData, error: purchasesError, refreshing: purchasesRefreshing, initialLoading: purchasesInitialLoading, refresh: refreshPurchases, lastUpdatedAt: purchasesUpdatedAt } = useGet<Purchase>('/purchases', {
+    pageSize: 50,
+  });
+  const { data: unreadAlertsData, refreshing: alertsRefreshing, refresh: refreshUnreadAlerts } = useGet<NotificationItem>('/notifications', {
+    pageSize: 1,
+    params: { unreadOnly: true },
+  });
+
+  const loading = bidsInitialLoading || vehiclesInitialLoading || purchasesInitialLoading;
+  const refreshing = bidsRefreshing || vehiclesRefreshing || purchasesRefreshing || alertsRefreshing;
+  const unreadAlerts = unreadAlertsData?.total ?? 0;
+  const dashboardError = bidsError ?? vehiclesError ?? purchasesError;
+
+  useEffect(() => {
+    const timer = setInterval(refreshUnreadAlerts, 30000);
+    return () => clearInterval(timer);
+  }, [refreshUnreadAlerts]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshBids(), refreshVehicles(), refreshPurchases(), refreshUnreadAlerts()]);
+  }, [refreshBids, refreshPurchases, refreshUnreadAlerts, refreshVehicles]);
+
+  const refreshLabel = useMemo(() => {
+    if (refreshing) {
+      return 'Refreshing broker desk…';
+    }
+
+    const latest = [bidsUpdatedAt, vehiclesUpdatedAt, purchasesUpdatedAt].filter((value): value is number => typeof value === 'number').sort((left, right) => right - left)[0];
+
+    if (!latest) {
+      return 'Live Copart broker workspace';
+    }
+
+    return `Updated ${new Date(latest).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }, [bidsUpdatedAt, purchasesUpdatedAt, refreshing, vehiclesUpdatedAt]);
+
+  const summary = useMemo<DashboardSummary>(() => {
+    const bids = bidsData?.data ?? [];
+    const vehicles = vehiclesData?.data ?? [];
+    const purchases = purchasesData?.data ?? [];
+    const wonBids = bids.filter((bid) => bid.status === 'won').length;
+    const openBids = bids.filter((bid) => ['pending', 'submitted', 'outbid'].includes(bid.status)).length;
+    const activeLots = vehicles.filter((vehicle) => ['watching', 'bidding'].includes(vehicle.status)).length;
+    const totalSpent = bids
+      .filter((bid) => bid.status === 'won')
+      .reduce((sum, bid) => sum + Number(bid.amount), 0);
+
+    return {
+      totalBids: bidsData?.total ?? bids.length,
+      wonBids,
+      activeLots,
+      openBids,
+      totalSpent,
+      totalVehicles: vehiclesData?.total ?? vehicles.length,
+      wonPurchases: purchasesData?.total ?? purchases.length,
+    };
+  }, [bidsData, purchasesData, vehiclesData]);
+
+  const recentBids = useMemo(() => (bidsData?.data ?? []).slice(0, 4), [bidsData]);
+  const activeVehicles = useMemo(
+    () => (vehiclesData?.data ?? []).filter((vehicle) => ['watching', 'bidding', 'won'].includes(vehicle.status)).slice(0, 4),
+    [vehiclesData],
+  );
+  const attentionBids = useMemo(
+    () => (bidsData?.data ?? []).filter((bid) => ['outbid', 'pending', 'submitted'].includes(bid.status)).slice(0, 3),
+    [bidsData],
+  );
+  const recentPurchases = useMemo(() => (purchasesData?.data ?? []).slice(0, 3), [purchasesData]);
+
+  const recommendedVehicles = useMemo(
+    () => [...(vehiclesData?.data ?? [])].filter((vehicle) => ['watching', 'bidding', 'won'].includes(vehicle.status)).slice(0, 6),
+    [vehiclesData],
+  );
+
+  const dashboardTiles = useMemo(
+    () => [
+      { key: 'auctions', label: 'Auctions', icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'live-bidding', label: 'Live Auctions', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/live-bidding' as never) },
+      { key: 'finder', label: 'Finder', icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'quick-picks', label: 'Quick Picks', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/live-bidding') },
+      { key: 'saved-searches', label: 'Saved searches', icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist' as never), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
+      { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
+      { key: 'won', label: 'Won', icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
+      { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
+      { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
+      ...(user?.role === 'customer' ? [{ key: 'account', label: 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account' as never) }] : []),
+      { key: 'visitor-sign-in', label: 'Visitor sign-in', icon: 'create-outline' as const, onPress: () => router.push('/(tabs)/auction-accounts' as never) },
+      {
+        key: 'help',
+        label: 'Help',
+        icon: 'help-outline' as const,
+        onPress: () => {
+          if (dashboardError) {
+            Alert.alert('Broker desk status', dashboardError);
+            return;
+          }
+
+          Alert.alert('Broker desk', refreshLabel);
+        },
+      },
+    ],
+    [dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases],
+  );
+
+  const handleLogout = useCallback(async () => {
+    await logout();
+    router.replace('/(auth)/login');
+  }, [logout, router]);
+
+  const drawerSections = useMemo(
+    () => [
+      {
+        title: 'My Account',
+        items: [
+          { label: 'Account Settings', onPress: () => setMenuVisible(false) },
+          { label: 'Document Upload', onPress: () => setMenuVisible(false) },
+          { label: 'Visitor Sign-In', onPress: () => { setMenuVisible(false); router.push('/(tabs)/auction-accounts' as never); } },
+          { label: 'Sign Out', onPress: () => { setMenuVisible(false); void handleLogout(); } },
+        ],
+      },
+      {
+        title: 'Inventory',
+        items: [
+          { label: 'Live Auctions', onPress: () => { setMenuVisible(false); router.push('/(tabs)/live-bidding' as never); } },
+          { label: 'Vehicle Finder', onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+          { label: 'Quick Picks', onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+          { label: 'Watchlist', onPress: () => { setMenuVisible(false); router.push('/(tabs)/watchlist' as never); } },
+          { label: 'Saved Searches', onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+        ],
+      },
+      {
+        title: 'Bid Status',
+        items: [
+          { label: 'My Bids', onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
+          { label: 'Lots Won', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
+          { label: 'Lots Lost', onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
+        ],
+      },
+      {
+        title: 'Payments',
+        items: [
+          { label: 'Payments Due', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
+          { label: 'History', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
+          { label: 'Deposits & Funds', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
+        ],
+      },
+    ],
+    [handleLogout, router],
+  );
+
+  const openLotsSearch = useCallback(() => {
+    const query = searchQuery.trim();
+
+    if (query) {
+      router.push(`/(tabs)/lots?search=${encodeURIComponent(query)}`);
+      return;
+    }
+
+    router.push('/(tabs)/lots');
+  }, [router, searchQuery]);
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.brandBlueLight} />}
+      showsVerticalScrollIndicator={false}
+    >
+      <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
+        <View style={styles.drawerOverlay}>
+          <TouchableOpacity style={styles.drawerBackdrop} activeOpacity={1} onPress={() => setMenuVisible(false)} />
+          <View style={styles.drawerPanel}>
+            <View style={styles.drawerTopRow}>
+              <View style={styles.drawerSelectPill}><Text style={styles.drawerSelectText}>USA</Text><Ionicons name="chevron-down" size={16} color={Colors.white} /></View>
+              <View style={styles.drawerSelectPill}><Text style={styles.drawerSelectText}>English</Text><Ionicons name="chevron-down" size={16} color={Colors.white} /></View>
+              <TouchableOpacity style={styles.drawerCloseButton} onPress={() => setMenuVisible(false)}>
+                <Ionicons name="menu-outline" size={22} color={Colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            {drawerSections.map((section) => (
+              <View key={section.title} style={styles.drawerSection}>
+                <Text style={styles.drawerSectionTitle}>{section.title}</Text>
+                <View style={styles.drawerDivider} />
+                {section.items.map((item) => (
+                  <TouchableOpacity key={item.label} style={styles.drawerItem} onPress={item.onPress}>
+                    <Text style={styles.drawerItemText}>{item.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ))}
+          </View>
+        </View>
+      </Modal>
+
+      <View style={styles.topRow}>
+        <TouchableOpacity style={styles.topIconButton} onPress={() => setMenuVisible(true)}>
+          <Ionicons name="menu-outline" size={24} color={Colors.textPrimary} />
+        </TouchableOpacity>
+
+        <View style={styles.searchShell}>
+          <TextInput
+            style={styles.searchInput}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onSubmitEditing={openLotsSearch}
+            returnKeyType="search"
+            placeholder="Make, Model, VIN or Keyword"
+            placeholderTextColor={Colors.textSecondary}
+          />
+          <TouchableOpacity style={styles.avatarButton} onPress={openLotsSearch}>
+            <Ionicons name={searchQuery.trim() ? 'search-outline' : 'person-outline'} size={22} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity style={styles.topIconButton} onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={22} color={Colors.textPrimary} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.tabRow}>
+        <TouchableOpacity style={styles.tabButton} onPress={() => setActiveTab('dashboard')}>
+          <Text style={[styles.tabLabel, activeTab === 'dashboard' && styles.tabLabelActive]}>Dashboard</Text>
+          {activeTab === 'dashboard' ? <View style={styles.tabIndicator} /> : null}
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.tabButton} onPress={() => setActiveTab('recommended')}>
+          <Text style={[styles.tabLabel, activeTab === 'recommended' && styles.tabLabelActiveAlt]}>Recommended</Text>
+          {activeTab === 'recommended' ? <View style={styles.tabIndicator} /> : null}
+        </TouchableOpacity>
+      </View>
+
+      {loading ? (
+        <DashboardSkeleton />
+      ) : activeTab === 'dashboard' ? (
+        <View style={styles.dashboardGrid}>
+          {dashboardTiles.map((tile, index) => (
+            <DashboardTile
+              key={tile.key}
+              icon={tile.icon}
+              label={tile.label}
+              onPress={tile.onPress}
+              badge={tile.badge}
+              centered={index === dashboardTiles.length - 1}
+            />
+          ))}
+        </View>
+      ) : (
+        <View style={styles.recommendedWrap}>
+          <View style={styles.recommendedHeaderCard}>
+            <Text style={styles.recommendedEyebrow}>Broker desk</Text>
+            <Text style={styles.recommendedTitle}>{user?.name ?? user?.email ?? 'User'}</Text>
+            <Text style={styles.recommendedMeta}>{refreshLabel}</Text>
+          </View>
+
+          <View style={styles.recommendedStatsRow}>
+            <MiniMetric label="Open bids" value={String(summary.openBids)} />
+            <MiniMetric label="Watchlist" value={String(summary.activeLots)} />
+            <MiniMetric label="Alerts" value={String(unreadAlerts)} />
+          </View>
+
+          {recommendedVehicles.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="car-outline" size={18} color={Colors.textSecondary} />
+              <Text style={styles.emptyCardText}>No recommended lots available yet.</Text>
+            </View>
+          ) : (
+            recommendedVehicles.map((vehicle) => (
+              <TouchableOpacity key={vehicle.id} style={styles.recommendedCard} onPress={() => router.push(`/lot/${vehicle.id}`)}>
+                <ProgressiveImage uri={vehicle.imageUrl} style={styles.recommendedImageWrap} imageStyle={styles.recommendedImage} placeholderLabel="No photo" />
+                <View style={styles.recommendedCopy}>
+                  <View style={styles.recommendedTopRow}>
+                    <Text style={styles.recommendedLot}>Lot {vehicle.lotNumber}</Text>
+                    <Text style={styles.recommendedStatus}>{formatStatusLabel(vehicle.status)}</Text>
+                  </View>
+                  <Text style={styles.recommendedVehicleName} numberOfLines={1}>{vehicleName(vehicle) || 'Unknown vehicle'}</Text>
+                  <Text style={styles.recommendedVehicleMeta} numberOfLines={1}>{cleanSaleTitle(vehicle.saleTitle) ?? vehicle.location ?? 'Auction lane'}</Text>
+                  <View style={styles.recommendedFooter}>
+                    <Text style={styles.recommendedFooterText}>{relativeAuctionLabel(vehicle.auctionDate)}</Text>
+                    <Text style={styles.recommendedFooterValue}>{vehicle.estimatedValue != null ? formatMoney(vehicle.estimatedValue) : '—'}</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))
+          )}
+
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Needs Attention</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/bids')}>
+                <Text style={styles.seeAll}>Open bids</Text>
+              </TouchableOpacity>
+            </View>
+            {attentionBids.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="checkmark-circle-outline" size={18} color={Colors.success} />
+                <Text style={styles.emptyCardText}>No bid actions waiting right now.</Text>
+              </View>
+            ) : (
+              attentionBids.map((bid) => (
+                <TouchableOpacity key={bid.id} style={styles.attentionCard} onPress={() => router.push(`/lot/${bid.vehicleId}`)}>
+                  <View style={styles.attentionCopy}>
+                    <Text style={styles.attentionStatus}>{bid.status.toUpperCase()}</Text>
+                    <Text style={styles.attentionTitle} numberOfLines={1}>
+                      {bid.vehicle?.lotNumber ? `Lot ${bid.vehicle.lotNumber}` : 'Tracked lot'}
+                      {vehicleName(bid.vehicle) ? ` · ${vehicleName(bid.vehicle)}` : ''}
+                    </Text>
+                    <Text style={styles.attentionMeta}>
+                      {formatMoney(Number(bid.amount))}
+                      {bid.customer?.name ? ` · ${bid.customer.name}` : ''}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        </View>
+      )}
+
+      {dashboardError ? (
+        <View style={styles.inlineErrorCard}>
+          <Ionicons name="cloud-offline-outline" size={16} color={Colors.warning} />
+          <Text style={styles.inlineErrorText}>{dashboardError}</Text>
+        </View>
+      ) : null}
+
+    </ScrollView>
+  );
+}
+
+function DashboardTile({
+  icon,
+  label,
+  badge,
+  onPress,
+  centered,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  badge?: number;
+  onPress: () => void;
+  centered?: boolean;
+}) {
+  return (
+    <TouchableOpacity style={[tileStyles.tile, centered && tileStyles.tileCentered]} onPress={onPress} activeOpacity={0.85}>
+      {badge ? (
+        <View style={tileStyles.badge}>
+          <Text style={tileStyles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </View>
+      ) : null}
+      <View style={tileStyles.iconRing}>
+        <Ionicons name={icon} size={34} color={Colors.highlightSoft} />
+      </View>
+      <Text style={tileStyles.label}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function MiniMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={metricStyles.card}>
+      <Text style={metricStyles.label}>{label}</Text>
+      <Text style={metricStyles.value}>{value}</Text>
+    </View>
+  );
+}
+
+const tileStyles = StyleSheet.create({
+  tile: {
+    width: '47.5%',
+    minHeight: 136,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    backgroundColor: Colors.card,
+    borderRadius: 17,
+    paddingVertical: 16,
+    paddingHorizontal: 11,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.black,
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 7,
+  },
+  tileCentered: {
+    width: '47.5%',
+    alignSelf: 'center',
+  },
+  iconRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2,
+    borderColor: Colors.highlightSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(152,176,255,0.06)',
+  },
+  badge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.highlightSoft,
+  },
+  badgeText: {
+    color: Colors.background,
+    fontSize: 9,
+    fontWeight: '700',
+  },
+  label: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+});
+
+const metricStyles = StyleSheet.create({
+  card: {
+    flex: 1,
+    minHeight: 68,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+  },
+  label: {
+    fontSize: 10,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  value: {
+    fontSize: 18,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+});
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    paddingHorizontal: 0,
+    paddingTop: 16,
+    paddingBottom: 100,
+    gap: 16,
+  },
+  drawerOverlay: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  drawerBackdrop: {
+    flex: 1,
+  },
+  drawerPanel: {
+    width: '82%',
+    backgroundColor: Colors.card,
+    paddingTop: 18,
+    paddingHorizontal: 18,
+    paddingBottom: 28,
+  },
+  drawerTopRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  drawerSelectPill: {
+    flex: 1,
+    minHeight: 54,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.textPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  drawerSelectText: {
+    color: Colors.white,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  drawerCloseButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  drawerSection: {
+    marginBottom: 18,
+  },
+  drawerSectionTitle: {
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  drawerDivider: {
+    height: 3,
+    width: '100%',
+    borderRadius: 2,
+    backgroundColor: Colors.textPrimary,
+    marginBottom: 8,
+  },
+  drawerItem: {
+    paddingVertical: 9,
+  },
+  drawerItemText: {
+    color: Colors.white,
+    fontSize: 15,
+    fontWeight: '400',
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  topIconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.cardAlt,
+  },
+  searchShell: {
+    flex: 1,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Colors.cardAlt,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 14,
+    paddingRight: 8,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    color: Colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  avatarButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: Colors.textPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  tabButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingBottom: 0,
+  },
+  tabLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    paddingBottom: 10,
+  },
+  tabLabelActive: {
+    color: Colors.highlightSoft,
+  },
+  tabLabelActiveAlt: {
+    color: Colors.white,
+  },
+  tabIndicator: {
+    height: 2,
+    width: '100%',
+    backgroundColor: Colors.highlightSoft,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+  },
+  dashboardGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingHorizontal: 16,
+    justifyContent: 'space-between',
+  },
+  recommendedWrap: {
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  recommendedHeaderCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 4,
+  },
+  recommendedEyebrow: {
+    fontSize: 11,
+    color: Colors.highlightSoft,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    fontWeight: '700',
+  },
+  recommendedTitle: {
+    fontSize: 20,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  recommendedMeta: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  recommendedStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  inlineErrorCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+  },
+  inlineErrorText: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  section: {
+    gap: 12,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    letterSpacing: -0.2,
+  },
+  seeAll: {
+    fontSize: 12,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+  },
+  recommendedCard: {
+    flexDirection: 'row',
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  emptyCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyCardText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+  },
+  attentionCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 15,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.warning,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  attentionCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  attentionStatus: {
+    fontSize: 10,
+    color: Colors.warning,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  attentionTitle: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  attentionMeta: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  recommendedImageWrap: {
+    width: 104,
+    height: 104,
+  },
+  recommendedImage: {
+    backgroundColor: Colors.inputBg,
+  },
+  recommendedCopy: {
+    flex: 1,
+    padding: 12,
+    gap: 4,
+  },
+  recommendedTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  recommendedLot: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  recommendedStatus: {
+    fontSize: 10,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  recommendedVehicleName: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  recommendedVehicleMeta: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    lineHeight: 15,
+  },
+  recommendedFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 'auto',
+  },
+  recommendedFooterText: {
+    fontSize: 10,
+    color: Colors.textMuted,
+  },
+  recommendedFooterValue: {
+    fontSize: 13,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+  },
+});
+

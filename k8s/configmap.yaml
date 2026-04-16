@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+# ConfigMap: Non-secret environment configuration
+# ─────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jxbidding-config
+  namespace: jxbidding
+data:
+  NODE_ENV: "production"
+  BACKEND_PORT: "4000"
+  FRONTEND_PORT: "3000"
+  REDIS_URL: "redis://redis-svc.jxbidding.svc.cluster.local:6379"
+  BROWSERLESS_URL: "ws://browserless-svc.jxbidding.svc.cluster.local:3000"
+  BROWSERLESS_TOKEN: "jxbidding-scraper"
+  AUCTION_SYNC_ENABLED: "true"
+  AUCTION_SYNC_CRON: "*/15 * * * *"
+  # Set this to your actual public API URL
+  NEXT_PUBLIC_API_URL: "https://api.yourdomain.com/api"

@@ -1,0 +1,1202 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+
+import MobileHeader from '@/components/MobileHeader';
+import EmptyState from '@/components/EmptyState';
+import StatusBadge from '@/components/StatusBadge';
+import { ScreenLoadingState } from '@/components/LoadingState';
+import { useGetOne, useMutation } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Colors from '@/constants/colors';
+
+type DashboardCounter = {
+  label: string;
+  value: string;
+  url: string | null;
+};
+
+type BidDiagnosticEntry = {
+  step: string;
+  status: 'info' | 'success' | 'error';
+  message: string;
+  at: string;
+};
+
+type BidExecutionAudit = {
+  lotNumber: string;
+  vehicleId: string;
+  amount: number;
+  accepted: boolean;
+  message: string;
+  checkedAt: string;
+  currentUrl: string;
+  liveBidStatus: string | null;
+  liveCurrentBid: number | null;
+  liveMaxBid: number | null;
+  diagnostics: BidDiagnosticEntry[];
+};
+
+type LiveLaneRow = {
+  lotNumber: string;
+  vehicleId: string | null;
+  label: string;
+  location: string | null;
+  auctionDate: string | null;
+  imageUrl: string | null;
+  sourceUrl: string | null;
+  currentBid: number | null;
+  myMaxBid: number | null;
+  invoiceAmount: number | null;
+  bidStatus: string | null;
+  paymentStatus: string | null;
+  status: string | null;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  damage: string | null;
+  titleCode: string | null;
+  saleTitle: string | null;
+  sellerName: string | null;
+  sellerHighlights: string[];
+  estimatedValue: number | null;
+  localStatus: string | null;
+  latestTrackedBid: number | null;
+};
+
+type LiveLane = {
+  key: string;
+  label: string;
+  rowCount: number;
+  emptyMessage: string | null;
+  rows: LiveLaneRow[];
+};
+
+type CopartLiveFeed = {
+  accountId: string;
+  dealerId: string;
+  lastRunStatus: string | null;
+  checkedAt: string | null;
+  loginMode: 'cached' | 'fresh' | null;
+  extractedData: string | null;
+  dashboardCounters: DashboardCounter[];
+  lastBidExecution: BidExecutionAudit | null;
+  liveNowRows: LiveLaneRow[];
+  lanes: LiveLane[];
+};
+
+type RemoteBidResponse = {
+  accountId: string;
+  vehicleId: string;
+  lotNumber: string;
+  amount: number;
+  remoteAccepted: boolean;
+  message: string;
+  diagnostics: BidDiagnosticEntry[];
+};
+
+const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
+
+const formatMoney = (value: number | null) => {
+  if (value == null) {
+    return null;
+  }
+
+  return `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+};
+
+const formatStatus = (value?: string | null) =>
+  value ? value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()) : 'Pending';
+
+const formatSaleLabel = (value?: string | null) => {
+  if (!value) {
+    return 'Sale time pending';
+  }
+
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return 'Sale time pending';
+  }
+
+  const diffDays = Math.round((parsed.getTime() - Date.now()) / 86_400_000);
+
+  if (diffDays === 0) {
+    return `Today · ${parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }
+
+  if (diffDays === 1) {
+    return `Tomorrow · ${parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }
+
+  if (diffDays > 1 && diffDays <= 7) {
+    return `In ${diffDays} days`;
+  }
+
+  return parsed.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+
+const laneAccent: Record<string, string> = {
+  'todays-auctions': Colors.highlightSoft,
+  'my-bids': Colors.gold,
+  'lots-won': Colors.success,
+};
+
+export default function LiveBiddingScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const user = useAuthStore((state) => state.user);
+  const canPlaceBid = user?.role === 'broker';
+
+  const {
+    data,
+    refreshing,
+    initialLoading,
+    error,
+    refresh,
+    lastUpdatedAt,
+  } = useGetOne<CopartLiveFeed>('/auction-accounts/copart-live');
+  const placeBid = useMutation<RemoteBidResponse, { accountId: string; vehicleId: string; lotNumber: string; amount: number }>('post', '/auction-accounts/copart-live/bids');
+
+  const [activeLaneKey, setActiveLaneKey] = useState<string>('todays-auctions');
+  const [bidModalVisible, setBidModalVisible] = useState(false);
+  const [diagnosticsModalVisible, setDiagnosticsModalVisible] = useState(false);
+  const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
+  const [bidAmount, setBidAmount] = useState('');
+
+  const lanes = useMemo(
+    () =>
+      [...(data?.lanes ?? [])].sort(
+        (left, right) => laneOrder.indexOf(left.key) - laneOrder.indexOf(right.key),
+      ),
+    [data?.lanes],
+  );
+
+  const liveNowRows = useMemo(() => (data?.liveNowRows ?? []).slice(0, 3), [data?.liveNowRows]);
+
+  useEffect(() => {
+    if (lanes.length === 0) {
+      return;
+    }
+
+    const todaysLane = lanes.find((lane) => lane.key === 'todays-auctions' && lane.rows.length > 0);
+    const firstPopulatedLane = lanes.find((lane) => lane.rows.length > 0);
+    const nextLaneKey = todaysLane?.key ?? firstPopulatedLane?.key ?? lanes[0].key;
+
+    if (!lanes.some((lane) => lane.key === activeLaneKey) || activeLaneKey !== nextLaneKey) {
+      setActiveLaneKey(nextLaneKey);
+    }
+  }, [activeLaneKey, lanes]);
+
+  const activeLane = useMemo(() => {
+    if (lanes.length === 0) {
+      return null;
+    }
+
+    return lanes.find((lane) => lane.key === activeLaneKey) ?? lanes[0];
+  }, [activeLaneKey, lanes]);
+
+  const statusText = useMemo(() => {
+    if (refreshing) {
+      return 'Refreshing Copart live lane…';
+    }
+
+    if (data?.checkedAt) {
+      return `Synced ${new Date(data.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${data.loginMode === 'cached' ? 'cached session' : 'fresh session'}`;
+    }
+
+    if (lastUpdatedAt) {
+      return `Updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+
+    return 'Copart live lane';
+  }, [data?.checkedAt, data?.loginMode, lastUpdatedAt, refreshing]);
+
+  const quickStats = useMemo(() => {
+    const laneCards = lanes.map((lane) => ({
+      label: lane.label,
+      value: String(lane.rows.length),
+    }));
+
+    if (laneCards.length >= 3) {
+      return laneCards.slice(0, 3);
+    }
+
+    return data?.dashboardCounters.slice(0, 3).map((counter) => ({
+      label: counter.label,
+      value: counter.value,
+    })) ?? [];
+  }, [data?.dashboardCounters, lanes]);
+
+  const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl'> | null) => {
+    if (!row?.sourceUrl) {
+      Alert.alert('Unavailable', 'This Copart lot does not have a direct link yet.');
+      return;
+    }
+
+    if (!data?.accountId) {
+      Alert.alert('Sync required', 'The secure auction session is not ready yet. Refresh the live lane and try again.');
+      return;
+    }
+
+    router.push({
+      pathname: '/live-auction',
+      params: {
+        accountId: data.accountId,
+        lotNumber: row.lotNumber,
+        vehicleId: row.vehicleId ?? undefined,
+        sourceUrl: row.sourceUrl,
+      },
+    } as never);
+  }, [data?.accountId, router]);
+
+  const openBidModal = useCallback((row: LiveLaneRow) => {
+    if (!row.vehicleId) {
+      Alert.alert('Sync required', 'This lot has not been linked to a local vehicle record yet, so in-app bidding is not available.');
+      return;
+    }
+
+    const seed = row.myMaxBid ?? row.currentBid ?? row.latestTrackedBid ?? 0;
+    const nextBid = seed > 0 ? Math.round((seed + 100) / 25) * 25 : 500;
+
+    setSelectedRow(row);
+    setBidAmount(String(nextBid));
+    setBidModalVisible(true);
+  }, []);
+
+  const submitBid = useCallback(async () => {
+    if (!selectedRow?.vehicleId || !data?.accountId) {
+      return;
+    }
+
+    const parsedAmount = Number.parseFloat(bidAmount.replace(/[^0-9.]/g, ''));
+
+    if (!parsedAmount || parsedAmount <= 0) {
+      Alert.alert('Invalid amount', 'Enter a valid bid amount to continue.');
+      return;
+    }
+
+    try {
+      await placeBid.mutate({
+        accountId: data.accountId,
+        vehicleId: selectedRow.vehicleId,
+        lotNumber: selectedRow.lotNumber,
+        amount: parsedAmount,
+      });
+
+      setBidModalVisible(false);
+      setSelectedRow(null);
+      setBidAmount('');
+      await refresh();
+      Alert.alert('Bid submitted', `Copart accepted your bid of ${formatMoney(parsedAmount)} and refreshed the live lane.`);
+    } catch (submitError: any) {
+      Alert.alert('Bid failed', submitError?.message ?? 'The bid could not be submitted right now.');
+    }
+  }, [bidAmount, data, placeBid, refresh, selectedRow]);
+
+  if (initialLoading) {
+    return (
+      <View style={styles.centered}>
+        <ScreenLoadingState label="Loading Copart live lane…" />
+      </View>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <MobileHeader
+          eyebrow="Copart lane"
+          title="Live Auctions"
+          subtitle="See the auctions happening now, jump straight into Copart, and place bids from the mobile desk."
+          statusText={statusText}
+        />
+        <EmptyState
+          icon="radio-outline"
+          message="Live Copart feed unavailable"
+          subtitle={error ?? 'Connect and sync a Copart account to view the live bidding lane here.'}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={[styles.container, { paddingTop: insets.top }]}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={Colors.highlightSoft} />}
+      showsVerticalScrollIndicator={false}
+    >
+      <MobileHeader
+        eyebrow="Copart lane"
+        title="Live Auctions"
+        subtitle="See today’s Copart action, jump into the live auction, and use quick bid tools from one mobile lane."
+        statusText={statusText}
+        aside={(
+          <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/(tabs)/lots')}>
+            <Ionicons name="car-outline" size={18} color={Colors.highlightSoft} />
+          </TouchableOpacity>
+        )}
+      />
+
+      {liveNowRows.length > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.liveNowCard}>
+            <View style={styles.liveNowHeader}>
+              <View style={styles.liveNowCopy}>
+                <Text style={styles.sectionEyebrow}>Live now</Text>
+                <Text style={styles.liveNowTitle}>{liveNowRows.length} auction{liveNowRows.length === 1 ? '' : 's'} ready to open</Text>
+                <Text style={styles.liveNowSubtitle}>Tap any row below or use the button to enter the current live auction in Copart.</Text>
+              </View>
+              <TouchableOpacity style={styles.primaryButton} onPress={() => openSecureAuction(liveNowRows[0])}>
+                <Ionicons name="open-outline" size={15} color={Colors.background} />
+                <Text style={styles.primaryButtonText}>Enter Auction</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.liveNowList}>
+              {liveNowRows.map((row) => (
+                <TouchableOpacity key={`live-now-${row.lotNumber}`} style={styles.liveNowRow} onPress={() => openSecureAuction(row)}>
+                  <View style={styles.liveNowRowCopy}>
+                    <Text style={styles.liveNowRowLot}>Lot #{row.lotNumber}</Text>
+                    <Text style={styles.liveNowRowTitle}>{row.label}</Text>
+                    <Text style={styles.liveNowRowMeta}>{formatSaleLabel(row.auctionDate)} · {formatMoney(row.currentBid) ?? 'No bid yet'}</Text>
+                  </View>
+                  <Ionicons name="open-outline" size={18} color={Colors.highlightSoft} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {quickStats.length > 0 ? (
+        <View style={styles.summaryRow}>
+          {quickStats.map((item) => (
+            <View key={item.label} style={styles.summaryCard}>
+              <Text style={styles.summaryLabel}>{item.label}</Text>
+              <Text style={styles.summaryValue}>{item.value}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {data.lastBidExecution ? (
+        <View style={styles.auditCard}>
+          <View style={styles.auditHeader}>
+            <View style={styles.auditCopy}>
+              <Text style={styles.auditEyebrow}>Last remote bid</Text>
+              <Text style={styles.auditTitle}>Lot #{data.lastBidExecution.lotNumber}</Text>
+              <Text style={styles.auditMessage}>{data.lastBidExecution.message}</Text>
+            </View>
+            <StatusBadge status={data.lastBidExecution.accepted ? 'success' : 'failed'} />
+          </View>
+
+          <View style={styles.auditMetricsRow}>
+            <ValueBlock label="Bid" value={formatMoney(data.lastBidExecution.amount) ?? '—'} />
+            <ValueBlock label="Current" value={formatMoney(data.lastBidExecution.liveCurrentBid) ?? '—'} />
+            <ValueBlock label="Max" value={formatMoney(data.lastBidExecution.liveMaxBid) ?? '—'} />
+          </View>
+
+          <View style={styles.auditActionRow}>
+            <Text style={styles.auditTimestamp}>
+              Checked {new Date(data.lastBidExecution.checkedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+            </Text>
+            <TouchableOpacity style={styles.secondaryButton} onPress={() => setDiagnosticsModalVisible(true)}>
+              <Ionicons name="list-outline" size={15} color={Colors.highlightSoft} />
+              <Text style={styles.secondaryButtonText}>Diagnostics</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
+
+      {data.dashboardCounters.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.counterRow}>
+          {data.dashboardCounters.map((counter) => (
+            <View key={`${counter.label}-${counter.value}`} style={styles.counterCard}>
+              <Text style={styles.counterValue}>{counter.value}</Text>
+              <Text style={styles.counterLabel}>{counter.label}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.laneTabs}>
+        {lanes.map((lane) => {
+          const active = activeLane?.key === lane.key;
+
+          return (
+            <TouchableOpacity
+              key={lane.key}
+              style={[styles.laneTab, active && styles.laneTabActive]}
+              onPress={() => setActiveLaneKey(lane.key)}
+            >
+              <Text style={[styles.laneTabEyebrow, active && styles.laneTabEyebrowActive]}>{lane.rowCount} lots</Text>
+              <Text style={[styles.laneTabText, active && styles.laneTabTextActive]}>{lane.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      {activeLane ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionEyebrow}>Current lane</Text>
+              <Text style={styles.sectionTitle}>{activeLane.label}</Text>
+            </View>
+            <View style={[styles.sectionAccent, { backgroundColor: laneAccent[activeLane.key] ?? Colors.highlightSoft }]} />
+          </View>
+
+          {activeLane.rows.length === 0 ? (
+            <EmptyState
+              icon="car-outline"
+              message="No live lots in this lane"
+              subtitle={activeLane.emptyMessage ?? 'Run a Copart sync and this lane will populate here.'}
+            />
+          ) : (
+            activeLane.rows.map((row) => {
+              const trackedAmount = row.myMaxBid ?? row.latestTrackedBid ?? row.currentBid;
+
+              return (
+                <TouchableOpacity key={`${activeLane.key}-${row.lotNumber}`} style={styles.liveCard} activeOpacity={0.92} onPress={() => openSecureAuction(row)}>
+                  <View style={styles.liveCardTopRow}>
+                    <View style={styles.liveCardCopy}>
+                      <Text style={styles.lotLabel}>Lot #{row.lotNumber}</Text>
+                      <Text style={styles.vehicleLabel}>{row.label}</Text>
+                      <Text style={styles.locationLabel}>{row.saleTitle ?? row.location ?? 'Copart lane'}</Text>
+                    </View>
+                    <View style={styles.liveCardTopRight}>
+                      <StatusBadge status={row.localStatus ?? row.status ?? row.bidStatus ?? row.paymentStatus ?? 'active'} />
+                      <View style={styles.enterAuctionHint}>
+                        <Text style={styles.enterAuctionHintText}>Tap card to enter</Text>
+                        <Ionicons name="open-outline" size={12} color={Colors.highlightSoft} />
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={styles.detailChipRow}>
+                    <DetailChip icon="calendar-outline" text={formatSaleLabel(row.auctionDate)} />
+                    {row.damage ? <DetailChip icon="warning-outline" text={row.damage} /> : null}
+                    {row.titleCode ? <DetailChip icon="document-text-outline" text={row.titleCode} /> : null}
+                  </View>
+
+                  <View style={styles.amountRow}>
+                    <ValueBlock label="Current" value={formatMoney(row.currentBid) ?? '—'} />
+                    <ValueBlock label="Tracked Max" value={formatMoney(trackedAmount) ?? '—'} />
+                    <ValueBlock label="Est. Value" value={formatMoney(row.estimatedValue) ?? '—'} />
+                  </View>
+
+                  {row.sellerHighlights.length > 0 ? (
+                    <View style={styles.highlightWrap}>
+                      {row.sellerHighlights.slice(0, 3).map((highlight) => (
+                        <View key={highlight} style={styles.highlightChip}>
+                          <Text style={styles.highlightChipText}>{highlight}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  <View style={styles.actionRow}>
+                    {row.vehicleId ? (
+                      <TouchableOpacity style={styles.secondaryButton} onPress={() => router.push(`/lot/${row.vehicleId}`)}>
+                        <Ionicons name="eye-outline" size={15} color={Colors.highlightSoft} />
+                        <Text style={styles.secondaryButtonText}>Details</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    <TouchableOpacity style={styles.secondaryButton} onPress={() => openSecureAuction(row)}>
+                      <Ionicons name="open-outline" size={15} color={Colors.highlightSoft} />
+                      <Text style={styles.secondaryButtonText}>Enter Auction</Text>
+                    </TouchableOpacity>
+
+                    {canPlaceBid && activeLane.key !== 'lots-won' ? (
+                      <TouchableOpacity
+                        style={[styles.primaryButton, !row.vehicleId && styles.primaryButtonDisabled]}
+                        onPress={() => openBidModal(row)}
+                        disabled={!row.vehicleId}
+                      >
+                        <Ionicons name="flash-outline" size={15} color={Colors.background} />
+                        <Text style={styles.primaryButtonText}>Bid</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </View>
+      ) : null}
+
+      <Modal visible={bidModalVisible} transparent animationType="slide" onRequestClose={() => setBidModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalCopy}>
+                <Text style={styles.modalTitle}>Place Live Bid</Text>
+                <Text style={styles.modalSubtitle}>{selectedRow?.label ?? `Lot ${selectedRow?.lotNumber ?? ''}`}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setBidModalVisible(false)}>
+                <Ionicons name="close" size={20} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.inputLabel}>Bid amount</Text>
+            <View style={styles.inputShell}>
+              <Text style={styles.inputPrefix}>$</Text>
+              <TextInput
+                style={styles.input}
+                value={bidAmount}
+                onChangeText={setBidAmount}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={Colors.textMuted}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.modalPrimaryButton, placeBid.loading && styles.modalPrimaryButtonDisabled]}
+              onPress={() => void submitBid()}
+              disabled={placeBid.loading}
+            >
+              {placeBid.loading ? (
+                <ActivityIndicator size="small" color={Colors.background} />
+              ) : (
+                <Text style={styles.modalPrimaryButtonText}>Submit Bid</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={diagnosticsModalVisible} transparent animationType="slide" onRequestClose={() => setDiagnosticsModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, styles.diagnosticsSheet]}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalCopy}>
+                <Text style={styles.modalTitle}>Remote Bid Diagnostics</Text>
+                <Text style={styles.modalSubtitle}>
+                  {data.lastBidExecution
+                    ? `Lot ${data.lastBidExecution.lotNumber} · ${formatMoney(data.lastBidExecution.amount) ?? '$0'}`
+                    : 'No recent remote bid available.'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setDiagnosticsModalVisible(false)}>
+                <Ionicons name="close" size={20} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            {data.lastBidExecution ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.diagnosticsContent}>
+                <StatusBadge status={data.lastBidExecution.accepted ? 'success' : 'failed'} />
+                <Text style={styles.diagnosticsLead}>{data.lastBidExecution.message}</Text>
+                <Text style={styles.diagnosticsMeta}>Status: {formatStatus(data.lastBidExecution.liveBidStatus)}</Text>
+                <Text style={styles.diagnosticsMeta}>Current page: {data.lastBidExecution.currentUrl}</Text>
+
+                {data.lastBidExecution.diagnostics.map((entry, index) => (
+                  <View key={`${entry.at}-${entry.step}-${index}`} style={styles.diagnosticRow}>
+                    <View style={styles.diagnosticBullet}>
+                      <Ionicons
+                        name={entry.status === 'success' ? 'checkmark' : entry.status === 'error' ? 'alert' : 'information'}
+                        size={12}
+                        color={entry.status === 'success' ? Colors.success : entry.status === 'error' ? Colors.danger : Colors.highlightSoft}
+                      />
+                    </View>
+                    <View style={styles.diagnosticCopy}>
+                      <Text style={styles.diagnosticStep}>{formatStatus(entry.step)}</Text>
+                      <Text style={styles.diagnosticMessage}>{entry.message}</Text>
+                      <Text style={styles.diagnosticAt}>
+                        {new Date(entry.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : (
+              <Text style={styles.diagnosticsLead}>No recent remote bid diagnostics available yet.</Text>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+function ValueBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.valueCard}>
+      <Text style={styles.valueLabel}>{label}</Text>
+      <Text style={styles.valueText}>{value}</Text>
+    </View>
+  );
+}
+
+function DetailChip({ icon, text }: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string }) {
+  return (
+    <View style={styles.detailChip}>
+      <Ionicons name={icon} size={12} color={Colors.textSecondary} />
+      <Text style={styles.detailChipText}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    paddingTop: 0,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.background,
+  },
+  content: {
+    paddingBottom: 110,
+    gap: 14,
+  },
+  headerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.highlightSoftLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 18,
+    padding: 12,
+    gap: 5,
+  },
+  auditCard: {
+    marginHorizontal: 16,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 22,
+    padding: 16,
+    gap: 12,
+  },
+  auditHeader: {
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  auditCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  auditEyebrow: {
+    fontSize: 10,
+    color: Colors.gold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    fontWeight: '700',
+  },
+  auditTitle: {
+    fontSize: 18,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  auditMessage: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  auditMetricsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  auditActionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  auditTimestamp: {
+    flex: 1,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  summaryLabel: {
+    fontSize: 10,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    fontWeight: '700',
+  },
+  summaryValue: {
+    fontSize: 21,
+    color: Colors.highlightSoft,
+    fontWeight: '800',
+  },
+  counterRow: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingRight: 24,
+  },
+  counterCard: {
+    minWidth: 110,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 4,
+  },
+  counterValue: {
+    fontSize: 17,
+    color: Colors.gold,
+    fontWeight: '800',
+  },
+  counterLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    lineHeight: 15,
+  },
+  laneTabs: {
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingRight: 24,
+  },
+  laneTab: {
+    minWidth: 140,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 18,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 4,
+  },
+  laneTabActive: {
+    backgroundColor: Colors.highlightSoftLight,
+    borderColor: Colors.highlightSoft,
+  },
+  laneTabEyebrow: {
+    fontSize: 10,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    fontWeight: '700',
+  },
+  laneTabEyebrowActive: {
+    color: Colors.highlightSoft,
+  },
+  laneTabText: {
+    fontSize: 15,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  laneTabTextActive: {
+    color: Colors.highlightSoft,
+  },
+  section: {
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionEyebrow: {
+    fontSize: 10,
+    color: Colors.gold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    fontWeight: '700',
+  },
+  sectionTitle: {
+    fontSize: 21,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  sectionAccent: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  liveNowCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 12,
+  },
+  liveNowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  liveNowCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  liveNowTitle: {
+    fontSize: 20,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  liveNowSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  liveNowList: {
+    gap: 8,
+  },
+  liveNowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  liveNowRowCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  liveNowRowLot: {
+    fontSize: 10,
+    color: Colors.gold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    fontWeight: '700',
+  },
+  liveNowRowTitle: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  liveNowRowMeta: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  liveCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 12,
+  },
+  liveCardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  liveCardTopRight: {
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  liveCardCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  enterAuctionHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  enterAuctionHintText: {
+    fontSize: 10,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  lotLabel: {
+    fontSize: 11,
+    color: Colors.gold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    fontWeight: '700',
+  },
+  vehicleLabel: {
+    fontSize: 17,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  locationLabel: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  detailChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  detailChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  detailChipText: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  amountRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  valueCard: {
+    flex: 1,
+    backgroundColor: Colors.surfaceRaised,
+    borderRadius: 16,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 4,
+  },
+  valueLabel: {
+    fontSize: 10,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontWeight: '700',
+  },
+  valueText: {
+    fontSize: 15,
+    color: Colors.highlightSoft,
+    fontWeight: '800',
+  },
+  highlightWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  highlightChip: {
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  highlightChipText: {
+    fontSize: 11,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.highlightSoft,
+  },
+  secondaryButtonText: {
+    fontSize: 12,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+  },
+  primaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: Colors.gold,
+  },
+  primaryButtonDisabled: {
+    opacity: 0.45,
+  },
+  primaryButtonText: {
+    fontSize: 12,
+    color: Colors.background,
+    fontWeight: '800',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: Colors.overlay,
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    gap: 14,
+    borderTopWidth: 1,
+    borderColor: Colors.border,
+  },
+  diagnosticsSheet: {
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  modalCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  modalTitle: {
+    fontSize: 18,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  inputLabel: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  inputShell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.inputBg,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 14,
+  },
+  inputPrefix: {
+    fontSize: 18,
+    color: Colors.textSecondary,
+    marginRight: 6,
+  },
+  input: {
+    flex: 1,
+    fontSize: 20,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+    paddingVertical: 14,
+  },
+  modalPrimaryButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.gold,
+    borderRadius: 16,
+    paddingVertical: 14,
+  },
+  modalPrimaryButtonDisabled: {
+    opacity: 0.7,
+  },
+  modalPrimaryButtonText: {
+    fontSize: 14,
+    color: Colors.background,
+    fontWeight: '800',
+  },
+  diagnosticsContent: {
+    gap: 12,
+    paddingBottom: 8,
+  },
+  diagnosticsLead: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    lineHeight: 20,
+  },
+  diagnosticsMeta: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  diagnosticRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 16,
+    padding: 12,
+  },
+  diagnosticBullet: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginTop: 1,
+  },
+  diagnosticCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  diagnosticStep: {
+    fontSize: 12,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  diagnosticMessage: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  diagnosticAt: {
+    fontSize: 11,
+    color: Colors.textMuted,
+  },
+});

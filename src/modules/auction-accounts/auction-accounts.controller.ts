@@ -1,0 +1,142 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+
+import { AccessResource } from '../../common/access/access-resource.enum';
+import { AccessControl } from '../../common/decorators/access-control.decorator';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RbacGuard } from '../../common/guards/rbac.guard';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
+
+import { QueueService } from '../queue/queue.service';
+import { AuctionAccountsService } from './auction-accounts.service';
+import { AuctionAccountQueryDto } from './dto/auction-account-query.dto';
+import { CreateAuctionAccountDto } from './dto/create-auction-account.dto';
+import { UpdateAuctionAccountDto } from './dto/update-auction-account.dto';
+import { CreateAccessGrantDto } from './dto/create-access-grant.dto';
+import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
+import { PlaceCopartBidDto } from './dto/place-copart-bid.dto';
+import { ValidateCopartWebviewBidDto } from './dto/validate-copart-webview-bid.dto';
+import { CopartSessionService } from './copart-session.service';
+
+@UseGuards(JwtAuthGuard, RbacGuard)
+@Controller('auction-accounts')
+export class AuctionAccountsController {
+  constructor(
+    private readonly auctionAccountsService: AuctionAccountsService,
+    private readonly copartSessionService: CopartSessionService,
+    private readonly queueService: QueueService,
+  ) {}
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Post()
+  async create(@Body() dto: CreateAuctionAccountDto, @Req() req: { user: AuthUser }) {
+    const account = await this.auctionAccountsService.create(dto);
+    
+    if (account.platform === 'copart') {
+      try {
+        await this.copartSessionService.verifyAndStoreCookies(account.id, req.user);
+      } catch (error) {
+        // If it fails, remove the account and re-throw the error
+        await this.auctionAccountsService.remove(account.id).catch(() => {});
+        throw error;
+      }
+    }
+
+    return account;
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Patch(':id')
+  update(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateAuctionAccountDto,
+  ) {
+    return this.auctionAccountsService.update(id, dto);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
+  @Post(':id/access-grants')
+  createAccessGrant(
+    @Param('id', new ParseUUIDPipe()) accountId: string,
+    @Body() dto: CreateAccessGrantDto,
+    @Req() req: { user: AuthUser },
+  ) {
+    return this.auctionAccountsService.createAccessGrant(accountId, req.user, dto);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
+  @Delete(':id/access-grants/:grantId')
+  async removeAccessGrant(
+    @Param('id', new ParseUUIDPipe()) accountId: string,
+    @Param('grantId', new ParseUUIDPipe()) grantId: string,
+    @Req() req: { user: AuthUser },
+  ) {
+    await this.auctionAccountsService.removeAccessGrant(accountId, grantId, req.user);
+    return { message: 'Access grant removed successfully' };
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get()
+  findAll(@Query() query: AuctionAccountQueryDto, @Req() req: { user: AuthUser }) {
+    return this.auctionAccountsService.findAll(query, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get('copart-live')
+  copartLive(@Req() req: { user: AuthUser }) {
+    return this.auctionAccountsService.getCopartLiveFeed(req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Post('copart-live/bids')
+  async placeCopartBid(@Body() dto: PlaceCopartBidDto, @Req() req: { user: AuthUser }) {
+    await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, req.user);
+
+    return this.queueService.enqueueBid({
+      accountId: dto.accountId,
+      vehicleId: dto.vehicleId,
+      lotNumber: dto.lotNumber,
+      amount: dto.amount,
+      actor: req.user,
+    });
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Post('copart-live/webview-session')
+  getCopartWebviewSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+    return this.copartSessionService.getMobileSessionForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Post('copart-live/bid-check')
+  validateCopartWebviewBid(@Body() dto: ValidateCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
+    return this.copartSessionService.validateMobileBidForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Delete(':id')
+  async remove(@Param('id', new ParseUUIDPipe()) id: string) {
+    await this.auctionAccountsService.remove(id);
+
+    return {
+      message: 'Auction account deleted successfully',
+    };
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Post(':id/copart-session')
+  runCopartSession(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
+    return this.copartSessionService.runForAccount(id, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get('jobs/bid/:jobId')
+  getBidJobStatus(@Param('jobId') jobId: string) {
+    return this.queueService.getBidJobStatus(jobId);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get('jobs/sync/:jobId')
+  getSyncJobStatus(@Param('jobId') jobId: string) {
+    return this.queueService.getSyncJobStatus(jobId);
+  }
+}

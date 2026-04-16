@@ -1,0 +1,57 @@
+# ─────────────────────────────────────────────────────────────
+# Ingress: Route traffic to frontend and backend
+# Uses NGINX Ingress Controller (install separately)
+# TLS via cert-manager + Let's Encrypt
+# ─────────────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jxbidding-ingress
+  namespace: jxbidding
+  annotations:
+    # Rate limiting to protect against abuse
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    # WebSocket support for live bidding
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    # Enable WebSocket upgrade
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+    # Request size limit (for uploads)
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    # TLS via cert-manager (uncomment when cert-manager is installed)
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  # Uncomment tls block when you have cert-manager configured
+  # tls:
+  #   - hosts:
+  #       - yourdomain.com
+  #       - api.yourdomain.com
+  #     secretName: jxbidding-tls
+  rules:
+    # Frontend: yourdomain.com
+    - host: yourdomain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend-svc
+                port:
+                  number: 3000
+    # Backend API: api.yourdomain.com
+    - host: api.yourdomain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-svc
+                port:
+                  number: 4000

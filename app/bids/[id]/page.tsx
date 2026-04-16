@@ -1,0 +1,169 @@
+'use client';
+
+import Link from 'next/link';
+import { useMemo } from 'react';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, DollarSign, Clock, User, Car } from 'lucide-react';
+import { AppShell } from '@/components/layout/app-shell';
+import { ApiFallback } from '@/components/shared/api-fallback';
+import { PageSkeleton } from '@/components/shared/page-skeleton';
+import { StatusBadge } from '@/components/shared/status-badge';
+import { Card } from '@/components/ui/card';
+import { useGet } from '@/hooks/useApi';
+import type { Bid, BidStatus, Vehicle } from '@/shared/types';
+
+const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted' | 'highlight'> = {
+  pending: 'muted',
+  submitted: 'highlight',
+  outbid: 'danger',
+  won: 'success',
+  lost: 'danger',
+  cancelled: 'warning',
+};
+
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+export default function BidDetailPage({ params }: { params: { id: string } }) {
+  const { data: bid, loading, error } = useGet<Bid>(`/bids/${params.id}`);
+  const { data: vehicle } = useGet<Vehicle>(bid?.vehicleId ? `/vehicles/${bid.vehicleId}` : null);
+
+  const formatDate = useMemo(
+    () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    [],
+  );
+
+  if (!loading && !bid && !error) notFound();
+  if (loading && !bid) return <AppShell><PageSkeleton cards={3} rows={4} /></AppShell>;
+  if (error) return <AppShell><ApiFallback title="Unable to load bid" message={error} /></AppShell>;
+  if (!bid) return null;
+
+  const vehicleName = vehicle
+    ? [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`
+    : bid.vehicleId;
+
+  return (
+    <AppShell>
+      <section className="space-y-6">
+        <div className="space-y-2">
+          <Link href="/bids" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
+            <ArrowLeft size={14} />
+            Back to bids
+          </Link>
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold">Bid Details</h1>
+              <p className="text-sm text-textSecondary">Bid #{bid.id.slice(0, 8)}</p>
+            </div>
+            <StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />
+          </div>
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card className="p-5">
+            <div className="flex items-center gap-3">
+              <DollarSign size={18} className="text-gold" />
+              <div>
+                <p className="text-sm text-textSecondary">Bid Amount</p>
+                <p className="text-2xl font-semibold">{usd.format(Number(bid.amount))}</p>
+              </div>
+            </div>
+          </Card>
+          <Card className="p-5">
+            <div className="flex items-center gap-3">
+              <Clock size={18} className="text-gold" />
+              <div>
+                <p className="text-sm text-textSecondary">Created</p>
+                <p className="text-2xl font-semibold">{formatDate.format(new Date(bid.createdAt))}</p>
+              </div>
+            </div>
+          </Card>
+          <Card className="p-5">
+            <div className="flex items-center gap-3">
+              <Car size={18} className="text-gold" />
+              <div>
+                <p className="text-sm text-textSecondary">Vehicle</p>
+                <p className="text-lg font-semibold truncate">{vehicleName}</p>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        {/* Bid Information */}
+        <Card className="p-4 sm:p-5">
+          <h2 className="mb-4 text-base font-semibold">Bid Information</h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <p className="text-sm text-textSecondary">Bid ID</p>
+              <p className="mt-1 break-all text-sm font-medium text-textPrimary">{bid.id}</p>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Amount</p>
+              <p className="mt-1 text-sm font-medium text-textPrimary">{usd.format(Number(bid.amount))}</p>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Status</p>
+              <div className="mt-1"><StatusBadge label={bid.status} tone={statusToneMap[bid.status]} /></div>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Vehicle ID</p>
+              <Link href={`/vehicles/${bid.vehicleId}`} className="mt-1 block break-all text-sm font-medium text-gold hover:underline">
+                {bid.vehicleId}
+              </Link>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Broker ID</p>
+              <Link href={`/brokers/${bid.brokerId}`} className="mt-1 block break-all text-sm font-medium text-gold hover:underline">
+                {bid.brokerId}
+              </Link>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Customer ID</p>
+              <Link href={`/customers/${bid.customerId}`} className="mt-1 block break-all text-sm font-medium text-gold hover:underline">
+                {bid.customerId}
+              </Link>
+            </div>
+          </div>
+        </Card>
+
+        {/* Vehicle Details (if loaded) */}
+        {vehicle ? (
+          <Card className="p-4 sm:p-5">
+            <h2 className="mb-4 text-base font-semibold">Linked Vehicle</h2>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div>
+                <p className="text-sm text-textSecondary">Lot Number</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.lotNumber}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Vehicle</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Platform</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.platform.toUpperCase()}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">VIN</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.vin ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Location</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.location ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Estimated Value</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}</p>
+              </div>
+            </div>
+            <div className="mt-4">
+              <Link href={`/vehicles/${vehicle.id}`} className="text-sm font-medium text-gold hover:underline">
+                View full vehicle details →
+              </Link>
+            </div>
+          </Card>
+        ) : null}
+      </section>
+    </AppShell>
+  );
+}

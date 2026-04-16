@@ -1,0 +1,178 @@
+'use client';
+
+import { FormEvent, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ApiError } from '@/lib/api';
+import { getDefaultRouteForRole } from '@/lib/role-access';
+import { useAuthStore } from '@/store/auth-store';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+
+const getLoginErrorMessage = (error: unknown) => {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  if (error instanceof Error) {
+    if (error.message.includes('Missing NEXT_PUBLIC_API_URL')) {
+      return 'The frontend API URL is not configured. Set NEXT_PUBLIC_API_URL and reload the app.';
+    }
+
+    if (error.message.includes('Failed to fetch')) {
+      return `Unable to reach the backend at ${API_BASE_URL ?? 'the configured API URL'}. Confirm the backend is running and the API URL is correct.`;
+    }
+
+    return error.message;
+  }
+
+  return 'Unable to login. Please try again.';
+};
+
+export default function LoginPage() {
+  const router = useRouter();
+  const login = useAuthStore((state) => state.login);
+  const [mode, setMode] = useState<'account' | 'broker'>('account');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [brokerCode, setBrokerCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    const normalizedEmail = email.trim();
+    const normalizedBrokerCode = brokerCode.trim();
+
+    if (mode === 'broker') {
+      if (!/^\d{8}$/.test(normalizedBrokerCode)) {
+        setError('Enter a valid 8-digit broker code.');
+        setLoading(false);
+        return;
+      }
+    } else if (!normalizedEmail) {
+      setError('Enter a valid email address.');
+      setLoading(false);
+      return;
+    }
+
+    if (!API_BASE_URL) {
+      setError('The frontend API URL is not configured. Set NEXT_PUBLIC_API_URL and reload the app.');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      if (mode === 'broker') {
+        await login({ brokerCode: normalizedBrokerCode });
+      } else {
+        await login({ email: normalizedEmail, password });
+        if (normalizedEmail !== email) {
+          setEmail(normalizedEmail);
+        }
+      }
+      router.replace(getDefaultRouteForRole(useAuthStore.getState().user?.role));
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const passwordHasEdgeWhitespace = password.length > 0 && password !== password.trim();
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <Card className="w-full max-w-md space-y-6">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold text-textPrimary">Sign in</h1>
+          <p className="text-sm text-textSecondary">Use your account to access the dashboard.</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 rounded-lg bg-card p-1">
+          <Button type="button" variant={mode === 'account' ? 'primary' : 'outline'} onClick={() => setMode('account')}>
+            Email Login
+          </Button>
+          <Button type="button" variant={mode === 'broker' ? 'primary' : 'outline'} onClick={() => setMode('broker')}>
+            Broker Code
+          </Button>
+        </div>
+
+        <form className="space-y-4" onSubmit={onSubmit}>
+          {mode === 'broker' ? (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-textPrimary" htmlFor="brokerCode">
+                Broker 8-digit code
+              </label>
+              <Input
+                id="brokerCode"
+                type="text"
+                inputMode="numeric"
+                maxLength={8}
+                value={brokerCode}
+                onChange={(event) => setBrokerCode(event.target.value.replace(/\D/g, '').slice(0, 8))}
+                required
+              />
+              <p className="text-xs text-textSecondary">Enter the 8-digit broker code assigned to the broker account.</p>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-textPrimary" htmlFor="email">
+                  Email
+                </label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+                <p className="text-xs text-textSecondary">Email is trimmed automatically before sign-in.</p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-textPrimary" htmlFor="password">
+                  Password
+                </label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+                {passwordHasEdgeWhitespace ? (
+                  <p className="text-xs text-amber-700">Your password includes leading or trailing spaces.</p>
+                ) : null}
+              </div>
+            </>
+          )}
+
+          {error ? (
+            <p aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-textSecondary">
+            Backend target: {API_BASE_URL ?? 'Not configured'}
+          </div>
+
+          <Button className="w-full" disabled={loading || !API_BASE_URL} type="submit">
+            {loading ? 'Signing in...' : mode === 'broker' ? 'Sign in with code' : 'Sign in'}
+          </Button>
+        </form>
+      </Card>
+    </main>
+  );
+}

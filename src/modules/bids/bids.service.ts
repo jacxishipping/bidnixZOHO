@@ -1,0 +1,352 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Bid, BidSource, BidStatus, Prisma, Role } from '@prisma/client';
+
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
+import { PrismaService } from '../../database/prisma.service';
+import { ActivityService } from '../activity/activity.service';
+import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
+
+import { CreateBidDto } from './dto/create-bid.dto';
+import { BidQueryDto } from './dto/bid-query.dto';
+import { UpdateBidStatusDto } from './dto/update-bid-status.dto';
+
+type BidVehicleSummary = {
+  id: string;
+  lotNumber: string;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  imageUrl: string | null;
+  sourceUrl: string | null;
+};
+
+type BidActorSummary = {
+  id: string;
+  name: string;
+};
+
+export interface BidWithHistory extends Bid {
+  bidHistory: Pick<Bid, 'id' | 'amount' | 'status' | 'createdAt'>[];
+}
+
+export interface BidListItem extends Bid {
+  source: BidSource;
+  auctionAccountId: string | null;
+  accessGrantId: string | null;
+  enteredByUserId: string | null;
+  requestedAmount: Prisma.Decimal | null;
+  approvedAmount: Prisma.Decimal | null;
+  maxAllowedAmount: Prisma.Decimal | null;
+  rejectedReason: string | null;
+  vehicle: BidVehicleSummary;
+  broker: BidActorSummary | null;
+  customer: BidActorSummary | null;
+}
+
+@Injectable()
+export class BidsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly activityService: ActivityService,
+    private readonly notificationsService: NotificationsService,
+    private readonly liveBiddingGateway: LiveBiddingGateway,
+  ) {}
+
+  async create(dto: CreateBidDto, actor?: AuthUser): Promise<BidWithHistory> {
+    const vehicle = await this.prisma.vehicle.findUnique({ where: { id: dto.vehicleId } });
+
+    if (!vehicle) {
+      throw new BadRequestException('Vehicle does not exist');
+    }
+
+    if (!dto.brokerId) {
+      throw new BadRequestException('Broker is required to place a bid');
+    }
+
+    const customerId = dto.customerId ?? vehicle.customerId;
+    const [broker, customer] = await Promise.all([
+      this.prisma.broker.findUnique({ where: { id: dto.brokerId } }),
+      this.prisma.customer.findUnique({ where: { id: customerId } }),
+    ]);
+
+    if (!broker) {
+      throw new BadRequestException('Broker does not exist');
+    }
+
+    if (!customer) {
+      throw new BadRequestException('Customer does not exist');
+    }
+
+    if (vehicle.dealerId !== broker.dealerId || vehicle.dealerId !== customer.dealerId) {
+      throw new BadRequestException('Vehicle, broker, and customer must belong to the same dealer');
+    }
+
+    const customerPolicy = await this.prisma.customerAccountPolicy.findUnique({
+      where: { customerId },
+      select: {
+        maxBidAmount: true,
+        allowPreBidding: true,
+      },
+    });
+
+    if (customerPolicy && !customerPolicy.allowPreBidding) {
+      throw new BadRequestException('This customer is not allowed to place pre-bids');
+    }
+
+    if (customerPolicy?.maxBidAmount && Number(dto.amount) > Number(customerPolicy.maxBidAmount)) {
+      throw new BadRequestException('Bid exceeds the configured customer bid limit');
+    }
+
+    const bidSource = dto.source ?? BidSource.desk;
+
+    const bid = await this.prisma.bid.create({
+      data: {
+        amount: new Prisma.Decimal(dto.amount),
+        vehicleId: dto.vehicleId,
+        brokerId: dto.brokerId,
+        customerId,
+        status: dto.status ?? BidStatus.pending,
+        source: bidSource,
+        auctionAccountId: vehicle.auctionAccountId,
+        enteredByUserId: actor?.id,
+        requestedAmount: new Prisma.Decimal(dto.amount),
+        approvedAmount: new Prisma.Decimal(dto.amount),
+        maxAllowedAmount: customerPolicy?.maxBidAmount ?? null,
+      },
+    });
+
+    await this.activityService.record({
+      dealerId: vehicle.dealerId,
+      actorUserId: actor?.id,
+      brokerId: bid.brokerId,
+      customerId: bid.customerId,
+      vehicleId: bid.vehicleId,
+      bidId: bid.id,
+      type: actor?.role === Role.customer ? 'bid_requested' : 'bid_submitted',
+      title: actor?.role === Role.customer ? 'Customer bid requested' : 'Bid created',
+      body: `Bid of $${Number(dto.amount).toLocaleString('en-US')} placed on lot ${vehicle.lotNumber}.`,
+      metadata: {
+        status: bid.status,
+        source: bidSource,
+        lotNumber: vehicle.lotNumber,
+      },
+    });
+
+    await this.notificationsService.createBidStatusAlertForBrokerId({
+      brokerId: dto.brokerId,
+      vehicleId: vehicle.id,
+      bidId: bid.id,
+      lotNumber: vehicle.lotNumber,
+      amount: Number(dto.amount),
+      status: bid.status,
+      source: 'desk',
+    });
+
+    this.liveBiddingGateway.emitBidUpdate(bid.vehicleId, {
+      bidId: bid.id,
+      vehicleId: bid.vehicleId,
+      amount: Number(bid.amount),
+      brokerId: bid.brokerId,
+      status: bid.status,
+      createdAt: bid.createdAt.toISOString(),
+    });
+
+    return this.enrichWithHistory(bid);
+  }
+
+  async findAll(query: BidQueryDto): Promise<PaginatedResponse<BidListItem>> {
+    const { limit, offset } = normalizePagination(query);
+    const search = query.search?.trim();
+
+    const where: Prisma.BidWhereInput = {
+      brokerId: query.brokerId,
+      customerId: query.customerId,
+      vehicleId: query.vehicleId,
+      status: query.status,
+      vehicle: query.dealerId
+        ? {
+            dealerId: query.dealerId,
+          }
+        : undefined,
+      ...(search
+        ? {
+            OR: [
+              { vehicle: { lotNumber: { contains: search, mode: 'insensitive' } } },
+              { broker: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+              { customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.bid.findMany({
+        where,
+        include: {
+          vehicle: {
+            select: {
+              id: true,
+              lotNumber: true,
+              year: true,
+              make: true,
+              model: true,
+              imageUrl: true,
+              sourceUrl: true,
+            },
+          },
+          broker: {
+            select: {
+              id: true,
+              user: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+          },
+          customer: {
+            select: {
+              id: true,
+              user: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        skip: offset,
+        take: limit,
+      }),
+      this.prisma.bid.count({ where }),
+    ]);
+
+    return {
+      data: data.map((bid) => ({
+        id: bid.id,
+        vehicleId: bid.vehicleId,
+        brokerId: bid.brokerId,
+        customerId: bid.customerId,
+        amount: bid.amount,
+        status: bid.status,
+        createdAt: bid.createdAt,
+        source: bid.source,
+        auctionAccountId: bid.auctionAccountId,
+        accessGrantId: bid.accessGrantId,
+        enteredByUserId: bid.enteredByUserId,
+        requestedAmount: bid.requestedAmount,
+        approvedAmount: bid.approvedAmount,
+        maxAllowedAmount: bid.maxAllowedAmount,
+        rejectedReason: bid.rejectedReason,
+        vehicle: bid.vehicle,
+        broker: bid.broker ? { id: bid.broker.id, name: bid.broker.user.name } : null,
+        customer: bid.customer ? { id: bid.customer.id, name: bid.customer.user.name } : null,
+      })),
+      total,
+      limit,
+      offset,
+    };
+  }
+
+  async findAllForUser(userId: string, query: BidQueryDto): Promise<PaginatedResponse<BidListItem>> {
+    const customer = await this.prisma.customer.findFirst({ where: { userId }, select: { id: true } });
+    if (!customer) {
+      return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
+    }
+    const scopedQuery = { ...query, customerId: customer.id };
+    return this.findAll(scopedQuery);
+  }
+
+  async findOne(id: string): Promise<BidWithHistory> {
+    const bid = await this.prisma.bid.findUnique({ where: { id } });
+
+    if (!bid) {
+      throw new NotFoundException('Bid not found');
+    }
+
+    return this.enrichWithHistory(bid);
+  }
+
+  async updateStatus(id: string, dto: UpdateBidStatusDto): Promise<BidWithHistory> {
+    const previous = await this.findOne(id);
+
+    const bid = await this.prisma.bid.update({
+      where: { id },
+      data: {
+        status: dto.status,
+      },
+    });
+
+    if (previous.status !== bid.status) {
+      const vehicle = await this.prisma.vehicle.findUnique({
+        where: { id: bid.vehicleId },
+        select: { id: true, lotNumber: true, dealerId: true },
+      });
+
+      if (vehicle) {
+        await this.notificationsService.createBidStatusAlertForBrokerId({
+          brokerId: bid.brokerId,
+          vehicleId: vehicle.id,
+          bidId: bid.id,
+          lotNumber: vehicle.lotNumber,
+          amount: Number(bid.amount),
+          status: bid.status,
+          source: 'desk',
+        });
+
+        await this.activityService.record({
+          dealerId: vehicle.dealerId,
+          brokerId: bid.brokerId,
+          customerId: bid.customerId,
+          vehicleId: bid.vehicleId,
+          bidId: bid.id,
+          type: 'bid_status_changed',
+          title: 'Bid status changed',
+          body: `Lot ${vehicle.lotNumber} moved from ${previous.status} to ${bid.status}.`,
+          metadata: {
+            oldStatus: previous.status,
+            newStatus: bid.status,
+            lotNumber: vehicle.lotNumber,
+          },
+        });
+      }
+
+      this.liveBiddingGateway.emitBidStatusChange(bid.vehicleId, {
+        bidId: bid.id,
+        vehicleId: bid.vehicleId,
+        oldStatus: previous.status,
+        newStatus: bid.status,
+      });
+    }
+
+    return this.enrichWithHistory(bid);
+  }
+
+  private async enrichWithHistory(bid: Bid): Promise<BidWithHistory> {
+    const bidHistory = await this.prisma.bid.findMany({
+      where: {
+        vehicleId: bid.vehicleId,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: 50,
+      select: {
+        id: true,
+        amount: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    return {
+      ...bid,
+      bidHistory,
+    };
+  }
+}

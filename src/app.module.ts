@@ -1,0 +1,94 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { BullModule } from '@nestjs/bullmq';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+
+import { AuthModule } from './auth/auth.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { ActivityModule } from './modules/activity/activity.module';
+import { AuctionAccountsModule } from './modules/auction-accounts/auction-accounts.module';
+import { BidsModule } from './modules/bids/bids.module';
+import { BrokerWorkspaceModule } from './modules/broker-workspace/broker-workspace.module';
+import { BrokersModule } from './modules/brokers/brokers.module';
+import { CommonModule } from './common/common.module';
+import { RedisCacheModule } from './common/redis/redis-cache.module';
+import { AppConfigModule } from './config/config.module';
+import { AppConfigService } from './config/app-config.service';
+import { DatabaseModule } from './database/database.module';
+import { AccessResolutionModule } from './modules/access-resolution/access-resolution.module';
+import { CustomersModule } from './modules/customers/customers.module';
+import { DealersModule } from './modules/dealers/dealers.module';
+import { LiveBiddingModule } from './modules/live-bidding/live-bidding.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { InvoicesModule } from './modules/invoices/invoices.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { UsersModule } from './modules/users/users.module';
+import { PurchasesModule } from './modules/purchases/purchases.module';
+import { VehiclesModule } from './modules/vehicles/vehicles.module';
+import { QueueModule } from './modules/queue/queue.module';
+import { SchedulerModule } from './modules/scheduler/scheduler.module';
+import { HealthController } from './health.controller';
+
+@Module({
+  imports: [
+    AppConfigModule,
+    ThrottlerModule.forRoot([
+      {
+        name: 'short',
+        ttl: 1000,
+        limit: 3,
+      },
+      {
+        name: 'medium',
+        ttl: 10000,
+        limit: 20,
+      },
+      {
+        name: 'long',
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
+    BullModule.forRootAsync({
+      imports: [AppConfigModule],
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) => ({
+        connection: { url: config.redisUrl },
+        defaultJobOptions: {
+          removeOnComplete: { count: 100 },
+          removeOnFail: { count: 50 },
+        },
+      }),
+    }),
+    CommonModule,
+    RedisCacheModule,
+    DatabaseModule,
+    ActivityModule,
+    UsersModule,
+    AccessResolutionModule,
+    DealersModule,
+    BrokersModule,
+    BrokerWorkspaceModule,
+    CustomersModule,
+    VehiclesModule,
+    BidsModule,
+    PurchasesModule,
+    InvoicesModule,
+    PaymentsModule,
+    AuctionAccountsModule,
+    AnalyticsModule,
+    LiveBiddingModule,
+    NotificationsModule,
+    QueueModule,
+    SchedulerModule,
+    AuthModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
+})
+export class AppModule {}

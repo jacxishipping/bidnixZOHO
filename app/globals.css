@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 220 33% 98%;
+  --card: 0 0% 100%;
+  --border: 220 13% 91%;
+  --gold: 46 65% 52%;
+  --text-primary: 240 4% 12%;
+  --text-secondary: 215 6% 39%;
+}
+
+* {
+  @apply border-border;
+}
+
+body {
+  @apply bg-background text-textPrimary antialiased;
+}

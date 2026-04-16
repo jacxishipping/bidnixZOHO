@@ -1,0 +1,213 @@
+import { Injectable } from '@nestjs/common';
+import type { SignOptions } from 'jsonwebtoken';
+
+import { getOptionalEnv, getPort, getRequiredEnv, initializeEnvironment } from './env';
+
+const DEFAULT_USERNAME_SELECTORS = [
+  'input#email-member-number',
+  'input#userIDOrEmail',
+  'input#username',
+  'input[name="emailAddress"]',
+  'input[name="username"]',
+  'input[type="email"]',
+  'input[autocomplete="username"]',
+];
+const DEFAULT_PASSWORD_SELECTORS = [
+  'input#member-password',
+  'input#password',
+  'input[name="password"]',
+  'input[type="password"]',
+  'input[autocomplete="current-password"]',
+];
+const DEFAULT_LOGIN_BUTTON_SELECTORS = ['button[data-uname="loginSigninmemberbutton"]', 'button[type="submit"]', 'input[type="submit"]'];
+const DEFAULT_COOKIE_BUTTON_SELECTORS = ['button#onetrust-accept-btn-handler', 'button[aria-label="Accept"]', 'button[mode="primary"]'];
+
+const parseBooleanEnv = (value: string | undefined, fallback = false): boolean => {
+  if (!value) {
+    return fallback;
+  }
+
+  return ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
+};
+
+const parseSelectorList = (value: string | undefined, fallback: string[]): string[] => {
+  if (!value) {
+    return fallback;
+  }
+
+  const parsedSelectors = value
+    .split('||')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (parsedSelectors.length === 0) {
+    return fallback;
+  }
+
+  return Array.from(new Set([...parsedSelectors, ...fallback]));
+};
+
+const ensureMinLength = (label: string, value: string, minLength: number): string => {
+  if (value.length < minLength) {
+    throw new Error(`${label} must be at least ${minLength} characters long`);
+  }
+
+  return value;
+};
+
+@Injectable()
+export class AppConfigService {
+  constructor() {
+    initializeEnvironment();
+  }
+
+  get jwtSecret(): string {
+    return ensureMinLength('JWT_SECRET', getRequiredEnv('JWT_SECRET'), 32);
+  }
+
+  get jwtExpiresIn(): NonNullable<SignOptions['expiresIn']> {
+    return (getOptionalEnv('JWT_EXPIRES_IN', '1d') ?? '1d') as NonNullable<SignOptions['expiresIn']>;
+  }
+
+  get auctionCredentialsEncryptionKey(): string {
+    return ensureMinLength(
+      'AUCTION_CREDENTIALS_ENCRYPTION_KEY',
+      getRequiredEnv('AUCTION_CREDENTIALS_ENCRYPTION_KEY'),
+      32,
+    );
+  }
+
+  get copartLoginUrl(): string {
+    return getRequiredEnv('TARGET_LOGIN_URL');
+  }
+
+  get copartDashboardUrl(): string {
+    return getRequiredEnv('DASHBOARD_URL');
+  }
+
+  get scraperHeadless(): boolean {
+    return parseBooleanEnv(getOptionalEnv('SCRAPER_HEADLESS'), false);
+  }
+
+  get scraperExecutablePath(): string | undefined {
+    return getOptionalEnv('SCRAPER_EXECUTABLE_PATH')?.trim() || undefined;
+  }
+
+  get scraperUserAgent(): string | undefined {
+    return getOptionalEnv('SCRAPER_USER_AGENT')?.trim() || undefined;
+  }
+
+  get scraperExtractionSelector(): string {
+    return getOptionalEnv('SCRAPER_EXTRACTION_SELECTOR', '.amount-due-class-placeholder') ?? '.amount-due-class-placeholder';
+  }
+
+  get scraperExtractionSelectors(): string[] {
+    return parseSelectorList(getOptionalEnv('SCRAPER_EXTRACTION_SELECTOR'), ['.amount-due-class-placeholder']);
+  }
+
+  get scraperUsernameSelectors(): string[] {
+    return parseSelectorList(getOptionalEnv('SCRAPER_USERNAME_SELECTOR'), DEFAULT_USERNAME_SELECTORS);
+  }
+
+  get scraperPasswordSelectors(): string[] {
+    return parseSelectorList(getOptionalEnv('SCRAPER_PASSWORD_SELECTOR'), DEFAULT_PASSWORD_SELECTORS);
+  }
+
+  get scraperLoginButtonSelectors(): string[] {
+    return parseSelectorList(getOptionalEnv('SCRAPER_LOGIN_BUTTON_SELECTOR'), DEFAULT_LOGIN_BUTTON_SELECTORS);
+  }
+
+  get scraperCookieButtonSelectors(): string[] {
+    return parseSelectorList(getOptionalEnv('SCRAPER_COOKIE_BUTTON_SELECTOR'), DEFAULT_COOKIE_BUTTON_SELECTORS);
+  }
+
+  get corsOrigins(): string[] | true {
+    const raw = getOptionalEnv('CORS_ORIGINS');
+    if (!raw || raw === '*') {
+      return true;
+    }
+
+    return raw.split(',').map((origin) => origin.trim()).filter(Boolean);
+  }
+
+  get databaseUrl(): string {
+    return getRequiredEnv('DATABASE_URL');
+  }
+
+  /** Max connections in Prisma pool. Set via DATABASE_POOL_SIZE env var. Default: 10 */
+  get databasePoolSize(): number {
+    const raw = getOptionalEnv('DATABASE_POOL_SIZE');
+    if (!raw) return 10;
+    const parsed = parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
+  }
+
+  get port(): number {
+    return getPort();
+  }
+
+  get smtpHost(): string | undefined {
+    return getOptionalEnv('SMTP_HOST')?.trim() || undefined;
+  }
+
+  get smtpPort(): number {
+    const raw = getOptionalEnv('SMTP_PORT', '587');
+    return parseInt(raw ?? '587', 10);
+  }
+
+  get smtpSecure(): boolean {
+    return parseBooleanEnv(getOptionalEnv('SMTP_SECURE'), false);
+  }
+
+  get smtpUser(): string {
+    return getOptionalEnv('SMTP_USER', '') ?? '';
+  }
+
+  get smtpPass(): string {
+    return getOptionalEnv('SMTP_PASS', '') ?? '';
+  }
+
+  get smtpFrom(): string {
+    return getOptionalEnv('SMTP_FROM', 'noreply@jxbidding.com') ?? 'noreply@jxbidding.com';
+  }
+
+  // ── Redis ──────────────────────────────────────────────────────────
+  get redisUrl(): string {
+    return getOptionalEnv('REDIS_URL', 'redis://localhost:6379') ?? 'redis://localhost:6379';
+  }
+
+  // ── Browserless ────────────────────────────────────────────────────
+  get browserlessUrl(): string | undefined {
+    return getOptionalEnv('BROWSERLESS_URL')?.trim() || undefined;
+  }
+
+  get browserlessToken(): string {
+    return getOptionalEnv('BROWSERLESS_TOKEN', 'jxbidding-scraper') ?? 'jxbidding-scraper';
+  }
+
+  // ── Proxy ──────────────────────────────────────────────────────────
+  get proxyServer(): string | undefined {
+    return getOptionalEnv('PROXY_SERVER')?.trim() || undefined;
+  }
+
+  get proxyUsername(): string | undefined {
+    return getOptionalEnv('PROXY_USERNAME')?.trim() || undefined;
+  }
+
+  get proxyPassword(): string | undefined {
+    return getOptionalEnv('PROXY_PASSWORD')?.trim() || undefined;
+  }
+
+  get useProxy(): boolean {
+    return parseBooleanEnv(getOptionalEnv('SCRAPER_USE_PROXY'), false);
+  }
+
+  // ── Cron ───────────────────────────────────────────────────────────
+  get auctionSyncCron(): string {
+    return getOptionalEnv('AUCTION_SYNC_CRON', '*/5 * * * *') ?? '*/5 * * * *';
+  }
+
+  get auctionSyncEnabled(): boolean {
+    return parseBooleanEnv(getOptionalEnv('AUCTION_SYNC_ENABLED'), true);
+  }
+}

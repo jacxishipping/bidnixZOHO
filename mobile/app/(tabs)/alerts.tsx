@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, SectionList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+
+import EmptyState from '@/components/EmptyState';
+import { MiniSpinner, ScreenLoadingState } from '@/components/LoadingState';
+import MobileHeader from '@/components/MobileHeader';
+import { useGet, useMutation } from '@/hooks/useApi';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Colors from '@/constants/colors';
+import { destinationLabelForAlert, navigateFromAlert } from '@/lib/alert-navigation';
+
+type AlertItem = {
+  id: string;
+  title: string;
+  body: string;
+  type: string;
+  createdAt: string;
+  readAt: string | null;
+  data?: {
+    id?: string;
+    route?: string;
+  } | null;
+};
+
+type AlertSection = {
+  title: string;
+  data: AlertItem[];
+};
+
+function alertTone(type: string) {
+  if (type.includes('won')) return { icon: 'trophy-outline' as const, color: Colors.success, bg: Colors.successLight };
+  if (type.includes('lost') || type.includes('outbid')) return { icon: 'warning-outline' as const, color: Colors.warning, bg: Colors.warningLight };
+  return { icon: 'notifications-outline' as const, color: Colors.highlightSoft, bg: 'rgba(157,178,255,0.12)' };
+}
+
+function formatTypeLabel(type: string) {
+  if (type === 'bid_submitted') return 'Bid Live';
+  if (type === 'bid_outbid') return 'Outbid';
+  if (type === 'bid_won') return 'Sale Won';
+  if (type === 'bid_lost') return 'Sale Closed';
+  return type.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function relativeTime(iso: string) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.max(1, Math.round(diff / 60_000));
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+export default function AlertsScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } = useGet<AlertItem>('/notifications', { pageSize: 50 });
+  const markRead = useMutation<AlertItem, void>('patch', '/notifications');
+  const markAllRead = useMutation<{ updated: number }, void>('patch', '/notifications');
+  const [pendingAlertId, setPendingAlertId] = useState<string | null>(null);
+
+  const unreadCount = useMemo(() => (data?.data ?? []).filter((item) => !item.readAt).length, [data]);
+  const sections = useMemo<AlertSection[]>(() => {
+    const unread = (data?.data ?? []).filter((item) => !item.readAt);
+    const earlier = (data?.data ?? []).filter((item) => item.readAt);
+    return [
+      ...(unread.length ? [{ title: 'Unread', data: unread }] : []),
+      ...(earlier.length ? [{ title: 'Earlier', data: earlier }] : []),
+    ];
+  }, [data]);
+
+  const refreshLabel = useMemo(() => {
+    if (refreshing) {
+      return 'Refreshing alerts…';
+    }
+
+    if (!lastUpdatedAt) {
+      return 'Live broker activity';
+    }
+
+    return `Updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }, [lastUpdatedAt, refreshing]);
+
+  useEffect(() => {
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  const openAlert = useCallback(
+    async (item: AlertItem) => {
+      try {
+        if (!item.readAt) {
+          setPendingAlertId(item.id);
+          await markRead.mutate(undefined as never, `${item.id}/read`);
+          await refresh();
+        }
+
+        navigateFromAlert(router as never, { type: item.type, data: item.data });
+      } finally {
+        setPendingAlertId(null);
+      }
+    },
+    [markRead, refresh, router],
+  );
+
+  const handleMarkAllRead = useCallback(async () => {
+    await markAllRead.mutate(undefined as never, 'read-all');
+    await refresh();
+  }, [markAllRead, refresh]);
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <MobileHeader
+        backLabel="Home"
+        onBackPress={() => router.back()}
+        title="Alerts"
+        subtitle="Live lane alerts for bid moves, sale results, and post-sale changes."
+        statusText={refreshLabel}
+        aside={
+          <TouchableOpacity style={[styles.markAllButton, (markAllRead.loading || unreadCount === 0) && styles.markAllButtonDisabled]} onPress={() => void handleMarkAllRead()} disabled={markAllRead.loading || unreadCount === 0}>
+            <Text style={styles.markAllText}>{markAllRead.loading ? 'Updating…' : 'Mark all read'}</Text>
+          </TouchableOpacity>
+        }
+      />
+
+      <View style={styles.summaryWrap}>
+        <View style={styles.summaryCard}>
+          <View>
+            <Text style={styles.summaryEyebrow}>Unread</Text>
+            <Text style={styles.summaryValue}>{unreadCount}</Text>
+          </View>
+          <Text style={styles.summaryMeta}>{refreshLabel}</Text>
+        </View>
+      </View>
+
+      {initialLoading ? (
+        <ScreenLoadingState label="Loading alerts…" />
+      ) : error ? (
+        <EmptyState icon="notifications-outline" message="Failed to load alerts." subtitle="Check the backend connection, then pull to retry." />
+      ) : (
+        <SectionList
+          sections={sections}
+          keyExtractor={(item) => item.id}
+          renderSectionHeader={({ section }) => (
+            <Text style={styles.sectionHeader}>{section.title}</Text>
+          )}
+          renderItem={({ item }) => {
+            const tone = alertTone(item.type);
+
+            return (
+            <TouchableOpacity style={[styles.alertCard, !item.readAt && styles.alertCardUnread]} onPress={() => void openAlert(item)}>
+              <View style={[styles.alertIconWrap, { backgroundColor: tone.bg }]}>
+                <Ionicons name={tone.icon} size={16} color={tone.color} />
+              </View>
+              <View style={styles.alertCopy}>
+                <Text style={[styles.alertType, { color: tone.color }]}>{formatTypeLabel(item.type)}</Text>
+                <Text style={styles.alertTitle}>{item.title}</Text>
+                <Text style={styles.alertBody}>{item.body}</Text>
+                <Text style={styles.alertMeta}>{relativeTime(item.createdAt)}</Text>
+                <Text style={styles.alertActionLabel}>{destinationLabelForAlert(item.type, item.data)}</Text>
+              </View>
+              {pendingAlertId === item.id ? <MiniSpinner /> : !item.readAt ? <View style={styles.unreadDot} /> : <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />}
+            </TouchableOpacity>
+            );
+          }}
+          contentContainerStyle={styles.list}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
+          ListEmptyComponent={<EmptyState icon="notifications-off-outline" message="No lane alerts yet." subtitle="New bid moves and sale updates will land here." />}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { paddingHorizontal: 16, marginBottom: 14, gap: 8 },
+  backButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  backText: { color: Colors.highlightSoft, fontSize: 13, fontWeight: '700' },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  title: { fontSize: 28, fontWeight: '800', color: Colors.textPrimary, letterSpacing: -0.3 },
+  subtitle: { fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
+  summaryCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: 12,
+  },
+  summaryWrap: {
+    paddingHorizontal: 16,
+    marginBottom: 14,
+  },
+  summaryEyebrow: { fontSize: 10, color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6, fontWeight: '600' },
+  summaryValue: { fontSize: 30, fontWeight: '800', color: Colors.textPrimary, marginTop: 4, letterSpacing: -0.5 },
+  summaryMeta: { fontSize: 12, color: Colors.highlightSoft, fontWeight: '700' },
+  markAllButton: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border },
+  markAllButtonDisabled: { opacity: 0.55 },
+  markAllText: { color: Colors.highlightSoft, fontSize: 12, fontWeight: '700' },
+  list: { paddingHorizontal: 16, paddingBottom: 100, gap: 10 },
+  sectionHeader: { fontSize: 11, color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, fontWeight: '700', marginBottom: 8, marginTop: 4 },
+  alertCard: { backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  alertCardUnread: { borderColor: Colors.highlightSoft },
+  alertIconWrap: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  alertCopy: { flex: 1, gap: 5 },
+  alertType: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  alertTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '700' },
+  alertBody: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  alertMeta: { color: Colors.textMuted, fontSize: 11 },
+  alertActionLabel: { color: Colors.highlightSoft, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.highlightSoft, marginTop: 6 },
+});

@@ -1,0 +1,282 @@
+'use client';
+
+import { useMemo, useState, useCallback } from 'react';
+import { AlertCircle, ExternalLink, Radio, RefreshCw } from 'lucide-react';
+import { AppShell } from '@/components/layout/app-shell';
+import { PageHeader } from '@/components/shared/page-header';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/components/ui/toast-provider';
+import { useGet } from '@/hooks/useApi';
+import { useLiveBidding } from '@/hooks/useLiveBidding';
+import { ApiError, post } from '@/lib/api';
+
+type LiveLaneRow = {
+  lotNumber: string;
+  referenceLabel: string;
+  vehicleId: string | null;
+  label: string;
+  auctionState: 'live-now' | 'later-today' | 'unknown';
+  location: string | null;
+  auctionDate: string | null;
+  imageUrl: string | null;
+  sourceUrl: string | null;
+  currentBid: number | null;
+  saleTitle: string | null;
+  laneName: string | null;
+  condition: string | null;
+};
+
+type LiveLane = {
+  key: string;
+  label: string;
+  rowCount: number;
+  emptyMessage: string | null;
+  rows: LiveLaneRow[];
+};
+
+type DashboardCounter = {
+  label: string;
+  value: string;
+  url: string | null;
+};
+
+type CopartLiveFeed = {
+  accountId: string;
+  dealerId: string;
+  accountEmail: string;
+  accountName: string | null;
+  lastRunStatus: string | null;
+  checkedAt: string | null;
+  cookieExpiresAt: string | null;
+  loginMode: 'cached' | 'fresh' | null;
+  extractedData: string | null;
+  dashboardCounters: DashboardCounter[];
+  liveNowRows: LiveLaneRow[];
+  laterTodayRows: LiveLaneRow[];
+  lanes: LiveLane[];
+};
+
+const formatMoney = (value: number | null) => {
+  if (value == null) {
+    return 'No bid yet';
+  }
+
+  return `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+};
+
+const formatTimestamp = (value: string | null, emptyLabel: string) => {
+  if (!value) {
+    return emptyLabel;
+  }
+
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? emptyLabel : parsed.toLocaleString();
+};
+
+const formatSaleLabel = (value: string | null) => {
+  if (!value) {
+    return 'Sale time pending';
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return parsed.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+};
+
+export default function LiveLanesPage() {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [queueingRefresh, setQueueingRefresh] = useState(false);
+  const [activeTab, setActiveTab] = useState<'live-now' | 'later-today' | 'all'>('live-now');
+  const { showToast } = useToast();
+
+  const { data, loading, error } = useGet<CopartLiveFeed>(`/auction-accounts/copart-live?t=${refreshKey}`);
+
+  // Real-time: auto-refresh when a sync completes for this dealer
+  const onSyncComplete = useCallback(() => {
+    setRefreshKey((v) => v + 1);
+    showToast({ title: 'Live lanes updated', description: 'New auction data received.', variant: 'success' });
+  }, [showToast]);
+
+  useLiveBidding(
+    { type: 'dealer', id: data?.dealerId },
+    'auctionSyncComplete',
+    onSyncComplete,
+  );
+
+  const secondaryLanes = useMemo(
+    () => (data?.lanes ?? []).filter((lane) => !['live-right-now', 'later-today'].includes(lane.key)),
+    [data?.lanes],
+  );
+
+  const openJoinAuction = (row: LiveLaneRow) => {
+    if (!data?.accountId || !row.sourceUrl) {
+      showToast({ title: 'Join unavailable', description: 'This lot does not have a direct Copart URL yet.', variant: 'error' });
+      return;
+    }
+
+    const params = new URLSearchParams({
+      accountId: data.accountId,
+      targetUrl: row.sourceUrl,
+      lotNumber: row.lotNumber,
+    });
+
+    window.open(`/live-lanes/join?${params.toString()}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const queueSnapshotRefresh = async () => {
+    if (!data?.accountId) {
+      return;
+    }
+
+    setQueueingRefresh(true);
+
+    try {
+      await post(`/auction-accounts/${data.accountId}/copart-session`, {});
+      showToast({
+        title: 'Copart refresh complete',
+        description: 'The stored cookies, account name, and today\'s auction lanes were refreshed.',
+        variant: 'success',
+      });
+      setRefreshKey((value) => value + 1);
+    } catch (requestError) {
+      showToast({
+        title: 'Unable to refresh',
+        description: requestError instanceof ApiError ? requestError.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setQueueingRefresh(false);
+    }
+  };
+
+  const allAuctionRows = useMemo(() => {
+    if (!data) return [];
+    return [...data.liveNowRows, ...data.laterTodayRows, ...secondaryLanes.flatMap((lane) => lane.rows)];
+  }, [data, secondaryLanes]);
+
+  const renderAuctionTable = (rows: LiveLaneRow[], emptyMessage: string) => (
+    <div className="overflow-x-auto">
+      {rows.length === 0 ? (
+        <p className="py-6 text-center text-sm text-textSecondary">{emptyMessage}</p>
+      ) : (
+        <table className="w-full min-w-[800px] border-separate border-spacing-0 text-left text-sm">
+          <thead>
+            <tr>
+              {['Lot #', 'Vehicle', 'Status', 'Sale Time', 'Lane', 'Location', 'Current Bid', 'Actions'].map((h) => (
+                <th key={h} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.lotNumber} className="transition-colors hover:bg-background/70">
+                <td className="border-b border-border px-3 py-3 font-mono text-xs text-textSecondary">{row.lotNumber}</td>
+                <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{row.label}</td>
+                <td className="border-b border-border px-3 py-3">
+                  <Badge tone={row.auctionState === 'live-now' ? 'default' : 'warning'}>
+                    {row.auctionState === 'live-now' ? 'Live' : row.auctionState === 'later-today' ? 'Later' : 'Today'}
+                  </Badge>
+                </td>
+                <td className="border-b border-border px-3 py-3 text-textSecondary">{formatSaleLabel(row.auctionDate)}</td>
+                <td className="border-b border-border px-3 py-3 text-textSecondary">{row.laneName || '—'}</td>
+                <td className="border-b border-border px-3 py-3 text-textSecondary">{row.location || '—'}</td>
+                <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{formatMoney(row.currentBid)}</td>
+                <td className="border-b border-border px-3 py-3">
+                  <Button size="sm" onClick={() => openJoinAuction(row)} disabled={!row.sourceUrl} className="gap-1.5">
+                    <ExternalLink className="h-3.5 w-3.5" /> Join
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+
+  return (
+    <AppShell>
+      <section className="space-y-6">
+        <PageHeader
+          title="Live Lanes"
+          description="Review the stored Copart auction feed, see what is live right now versus later today, and open a dedicated join page only when you need to enter the auction."
+          actions={
+            <div className="flex items-center gap-3">
+              <Button variant="outline" className="gap-2" onClick={() => setRefreshKey((value) => value + 1)}>
+                <RefreshCw className="h-4 w-4" /> Reload feed
+              </Button>
+              <Button className="gap-2" onClick={queueSnapshotRefresh} disabled={!data?.accountId || queueingRefresh}>
+                <Radio className="h-4 w-4" /> {queueingRefresh ? 'Refreshing...' : 'Refresh from Copart'}
+              </Button>
+            </div>
+          }
+        />
+
+        {error ? (
+          <Card className="p-5 border-danger/30 bg-danger/5">
+            <p className="text-sm text-danger flex items-center gap-2">
+              <AlertCircle className="h-4 w-4" />
+              {error}
+            </p>
+          </Card>
+        ) : null}
+
+        {!loading && !error && !data ? (
+          <Card className="p-8 text-center text-textSecondary">
+            No Copart live-lane data is available yet. Link an auction account first, then refresh the Copart snapshot.
+          </Card>
+        ) : null}
+
+        {data ? (
+          <Card className="p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-semibold">Today&apos;s Auctions</h2>
+                <p className="mt-1 text-sm text-textSecondary">
+                  {data.accountName || data.accountEmail} · {allAuctionRows.length} lots · Last sync {formatTimestamp(data.checkedAt, 'never')}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
+              {([
+                { key: 'live-now' as const, label: 'Live Now', count: data.liveNowRows.length },
+                { key: 'later-today' as const, label: 'Later Today', count: data.laterTodayRows.length },
+                { key: 'all' as const, label: 'All Auctions', count: allAuctionRows.length },
+              ]).map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+                    activeTab === tab.key
+                      ? 'bg-gold/10 text-gold'
+                      : 'text-textSecondary hover:bg-background hover:text-textPrimary'
+                  }`}
+                >
+                  {tab.label}
+                  <span className={`rounded-full px-1.5 py-0.5 text-xs ${activeTab === tab.key ? 'bg-gold/20 text-gold' : 'bg-border text-textSecondary'}`}>
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'live-now' && renderAuctionTable(data.liveNowRows, 'No Copart auctions are live right now.')}
+            {activeTab === 'later-today' && renderAuctionTable(data.laterTodayRows, 'No later auctions detected in the saved snapshot.')}
+            {activeTab === 'all' && renderAuctionTable(allAuctionRows, 'No auctions found. Try refreshing from Copart.')}
+          </Card>
+        ) : null}
+      </section>
+    </AppShell>
+  );
+}

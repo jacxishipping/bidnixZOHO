@@ -1,0 +1,408 @@
+import { useCallback, useMemo, useState } from 'react';
+import {
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import EmptyState from '@/components/EmptyState';
+import { ScreenListSkeleton } from '@/components/LoadingSkeletons';
+import MobileHeader from '@/components/MobileHeader';
+import PurchaseCard from '@/components/PurchaseCard';
+import ReferenceSegmentTabs from '@/components/ReferenceSegmentTabs';
+import Colors from '@/constants/colors';
+import { useGet } from '@/hooks/useApi';
+
+const PAGE_SIZE = 20;
+
+type InvoiceRecord = {
+  id: string;
+  fees: number | string | null;
+  total: number | string;
+  status: string;
+  issuedAt: string | null;
+  createdAt: string;
+  vehicle: {
+    id: string;
+    lotNumber: string;
+  } | null;
+};
+
+type PaymentRecord = {
+  id: string;
+  amount: number | string;
+  method: string | null;
+  reference: string | null;
+  status: string;
+  receivedAt: string | null;
+  createdAt: string;
+  invoice: {
+    id: string;
+    total: number | string;
+    status: string;
+  };
+};
+
+function fmt(value: number) {
+  return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatStatus(value: string) {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+export default function InvoicesScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [paymentTab, setPaymentTab] = useState<'unpaid' | 'history' | 'funds'>('unpaid');
+  const invoicesFeed = useGet<InvoiceRecord>('/invoices/my', { pageSize: PAGE_SIZE });
+  const paymentsFeed = useGet<PaymentRecord>('/payments/my', { pageSize: PAGE_SIZE });
+
+  const unpaidInvoices = useMemo(
+    () => (invoicesFeed.data?.data ?? []).filter((invoice) => !['paid', 'cancelled'].includes(invoice.status)),
+    [invoicesFeed.data],
+  );
+
+  const paymentHistory = useMemo(
+    () => [...(paymentsFeed.data?.data ?? [])].sort((left, right) => new Date(right.receivedAt ?? right.createdAt).getTime() - new Date(left.receivedAt ?? left.createdAt).getTime()),
+    [paymentsFeed.data],
+  );
+
+  const fundsPayments = useMemo(
+    () => paymentHistory.filter((payment) => ['posted', 'pending'].includes(payment.status)),
+    [paymentHistory],
+  );
+
+  const currentBalance = unpaidInvoices.reduce((sum, invoice) => sum + Number(invoice.total), 0);
+  const overdueAmount = unpaidInvoices
+    .filter((invoice) => invoice.status === 'overdue')
+    .reduce((sum, invoice) => sum + Number(invoice.total), 0);
+  const fundsTotal = fundsPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+
+  const invoiceCards = useMemo(
+    () => unpaidInvoices.map((invoice) => ({
+      id: invoice.id,
+      vehicleId: invoice.vehicle?.id ?? invoice.id,
+      totalCost: Number(invoice.total),
+      fees: invoice.fees ?? 0,
+      createdAt: invoice.createdAt,
+      purchaseDate: invoice.issuedAt ?? invoice.createdAt,
+      status: invoice.status,
+      vehicle: invoice.vehicle ? { id: invoice.vehicle.id, lotNumber: invoice.vehicle.lotNumber } : undefined,
+    })),
+    [unpaidInvoices],
+  );
+
+  const activePage = paymentTab === 'unpaid' ? invoicesFeed.page : paymentsFeed.page;
+  const activeTotalPages = paymentTab === 'unpaid' ? invoicesFeed.totalPages : paymentsFeed.totalPages;
+  const activeRefreshing = invoicesFeed.refreshing || paymentsFeed.refreshing;
+  const activeInitialLoading = paymentTab === 'unpaid' ? invoicesFeed.initialLoading : paymentsFeed.initialLoading;
+  const activeError = paymentTab === 'unpaid' ? invoicesFeed.error : paymentsFeed.error;
+  const activeLastUpdatedAt = paymentTab === 'unpaid'
+    ? invoicesFeed.lastUpdatedAt ?? paymentsFeed.lastUpdatedAt
+    : paymentsFeed.lastUpdatedAt ?? invoicesFeed.lastUpdatedAt;
+
+  const refreshLabel = useMemo(() => {
+    if (activeRefreshing) {
+      return 'Refreshing post-sale billing…';
+    }
+
+    if (!activeLastUpdatedAt) {
+      return 'Post-sale ledger';
+    }
+
+    return `Updated ${new Date(activeLastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }, [activeLastUpdatedAt, activeRefreshing]);
+
+  const onRefresh = useCallback(async () => {
+    await Promise.all([invoicesFeed.refresh(), paymentsFeed.refresh()]);
+  }, [invoicesFeed, paymentsFeed]);
+
+  const renderInvoiceItem = useCallback(
+    ({ item }: { item: (typeof invoiceCards)[number] }) => (
+      <PurchaseCard
+        purchase={item}
+        onPress={item.vehicle?.id ? () => router.push(`/lot/${item.vehicle!.id}`) : undefined}
+      />
+    ),
+    [invoiceCards, router],
+  );
+
+  const renderPaymentItem = useCallback(
+    ({ item }: { item: PaymentRecord }) => (
+      <View style={styles.paymentCard}>
+        <View style={styles.paymentHeader}>
+          <View>
+            <Text style={styles.paymentTitle}>{formatStatus(item.status)}</Text>
+            <Text style={styles.paymentMeta}>Invoice {item.invoice.id.slice(0, 8).toUpperCase()}</Text>
+          </View>
+          <Text style={styles.paymentAmount}>{fmt(Number(item.amount))}</Text>
+        </View>
+        <View style={styles.paymentRow}>
+          <Text style={styles.paymentLabel}>Method</Text>
+          <Text style={styles.paymentValue}>{item.method ?? 'Manual'}</Text>
+        </View>
+        <View style={styles.paymentRow}>
+          <Text style={styles.paymentLabel}>Reference</Text>
+          <Text style={styles.paymentValue}>{item.reference ?? 'No reference'}</Text>
+        </View>
+        <View style={styles.paymentRow}>
+          <Text style={styles.paymentLabel}>Received</Text>
+          <Text style={styles.paymentValue}>{new Date(item.receivedAt ?? item.createdAt).toLocaleDateString('en-US')}</Text>
+        </View>
+      </View>
+    ),
+    [],
+  );
+
+  const paymentListData = paymentTab === 'funds' ? fundsPayments : paymentHistory;
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}> 
+      <MobileHeader
+        eyebrow="Post-sale"
+        title="Invoices"
+        subtitle="Review invoices, confirm payments, and monitor available funds."
+        statusText={refreshLabel}
+      />
+
+      <ReferenceSegmentTabs
+        tabs={[
+          { key: 'unpaid', label: 'Unpaid Invoices' },
+          { key: 'history', label: 'Payment History' },
+          { key: 'funds', label: 'Deposits &\nFunds' },
+        ]}
+        activeKey={paymentTab}
+        onChange={(key) => setPaymentTab(key as 'unpaid' | 'history' | 'funds')}
+      />
+
+      {paymentTab !== 'history' ? (
+        <View style={styles.balanceCard}>
+          <View style={styles.balanceGrid}>
+            <View style={styles.balanceItem}>
+              <Text style={styles.balanceLabel}>{paymentTab === 'funds' ? 'Available Funds' : 'Current Balance'}</Text>
+              <Text style={styles.balanceValue}>{paymentTab === 'funds' ? fmt(fundsTotal) : fmt(currentBalance)}</Text>
+            </View>
+            <View style={styles.balanceItem}>
+              <Text style={styles.balanceLabel}>{paymentTab === 'funds' ? 'Recent Deposits' : 'Overdue Amount'}</Text>
+              <Text style={styles.balanceValue}>{paymentTab === 'funds' ? fmt(fundsTotal) : fmt(overdueAmount)}</Text>
+            </View>
+          </View>
+          <Text style={styles.buyingPower}>Tracked invoices: {invoicesFeed.data?.total ?? 0}</Text>
+          <TouchableOpacity style={styles.primaryActionButton}>
+            <Text style={styles.primaryActionButtonText}>{paymentTab === 'funds' ? 'Review Deposits' : 'Review Outstanding Invoices'}</Text>
+          </TouchableOpacity>
+          {paymentTab === 'unpaid' ? <Text style={styles.defaultPaymentText}>Payments sync from the finance ledger.</Text> : null}
+        </View>
+      ) : null}
+
+      {paymentTab === 'funds' ? (
+        <View style={styles.secondaryBalanceCard}>
+          <Text style={styles.balanceLabel}>Posted and pending payment records</Text>
+          <Text style={styles.balanceValue}>{fmt(fundsTotal)}</Text>
+        </View>
+      ) : null}
+
+      {activeInitialLoading ? (
+        <ScreenListSkeleton variant="purchase" count={4} />
+      ) : activeError ? (
+        <EmptyState icon="alert-circle-outline" message="Failed to load billing data." subtitle="Pull to retry once the backend is reachable again." />
+      ) : paymentTab === 'unpaid' ? (
+        <FlatList
+          data={invoiceCards}
+          keyExtractor={(item) => item.id}
+          renderItem={renderInvoiceItem}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={<EmptyState icon="receipt-outline" message="No unpaid invoices found" subtitle="Outstanding invoices will appear here once they are issued." />}
+          refreshControl={<RefreshControl refreshing={activeRefreshing} onRefresh={() => { void onRefresh(); }} tintColor={Colors.brandBlueLight} />}
+          ListFooterComponent={
+            activeTotalPages > 1 ? (
+              <View style={styles.pagination}>
+                <TouchableOpacity onPress={invoicesFeed.prevPage} disabled={activePage <= 1} style={[styles.pageBtn, activePage <= 1 && styles.pageBtnDisabled]}>
+                  <Ionicons name="chevron-back" size={18} color={activePage <= 1 ? Colors.textMuted : Colors.textPrimary} />
+                  <Text style={styles.pageFooterAction}>Previous</Text>
+                </TouchableOpacity>
+                <Text style={styles.pageFooterAction}>Page {activePage} of {activeTotalPages}</Text>
+                <TouchableOpacity onPress={invoicesFeed.nextPage} disabled={activePage >= activeTotalPages} style={[styles.pageBtn, activePage >= activeTotalPages && styles.pageBtnDisabled]}>
+                  <Text style={styles.pageFooterAction}>Next</Text>
+                  <Ionicons name="chevron-forward" size={18} color={activePage >= activeTotalPages ? Colors.textMuted : Colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+            ) : null
+          }
+        />
+      ) : (
+        <FlatList
+          data={paymentListData}
+          keyExtractor={(item) => item.id}
+          renderItem={renderPaymentItem}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={<EmptyState icon="card-outline" message="No payments found" subtitle="Recorded payments and deposit movements will appear here." />}
+          refreshControl={<RefreshControl refreshing={activeRefreshing} onRefresh={() => { void onRefresh(); }} tintColor={Colors.brandBlueLight} />}
+          ListFooterComponent={
+            activeTotalPages > 1 ? (
+              <View style={styles.pagination}>
+                <TouchableOpacity onPress={paymentsFeed.prevPage} disabled={activePage <= 1} style={[styles.pageBtn, activePage <= 1 && styles.pageBtnDisabled]}>
+                  <Ionicons name="chevron-back" size={18} color={activePage <= 1 ? Colors.textMuted : Colors.textPrimary} />
+                  <Text style={styles.pageFooterAction}>Previous</Text>
+                </TouchableOpacity>
+                <Text style={styles.pageFooterAction}>Page {activePage} of {activeTotalPages}</Text>
+                <TouchableOpacity onPress={paymentsFeed.nextPage} disabled={activePage >= activeTotalPages} style={[styles.pageBtn, activePage >= activeTotalPages && styles.pageBtnDisabled]}>
+                  <Text style={styles.pageFooterAction}>Next</Text>
+                  <Ionicons name="chevron-forward" size={18} color={activePage >= activeTotalPages ? Colors.textMuted : Colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+            ) : null
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  balanceCard: {
+    marginHorizontal: 12,
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.cardPressed,
+    gap: 10,
+  },
+  balanceGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  balanceItem: {
+    flex: 1,
+    gap: 2,
+  },
+  balanceLabel: {
+    fontSize: 12,
+    color: Colors.white,
+    fontWeight: '400',
+  },
+  balanceValue: {
+    fontSize: 18,
+    color: Colors.white,
+    fontWeight: '700',
+  },
+  buyingPower: {
+    fontSize: 13,
+    color: Colors.brandBlue,
+    fontWeight: '600',
+  },
+  primaryActionButton: {
+    backgroundColor: Colors.brandBlueLight,
+    borderRadius: 8,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryActionButtonText: {
+    fontSize: 15,
+    color: Colors.background,
+    fontWeight: '700',
+  },
+  defaultPaymentText: {
+    fontSize: 12,
+    color: Colors.brandBlue,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  secondaryBalanceCard: {
+    marginHorizontal: 12,
+    marginTop: 10,
+    padding: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.cardPressed,
+    gap: 4,
+  },
+  list: {
+    paddingBottom: 100,
+    gap: 0,
+  },
+  pagination: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    backgroundColor: Colors.inputBg,
+  },
+  pageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pageBtnDisabled: {
+    opacity: 0.4,
+  },
+  pageFooterAction: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  paymentCard: {
+    marginHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.cardPressed,
+    padding: 14,
+    gap: 10,
+  },
+  paymentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  paymentTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.white,
+  },
+  paymentMeta: {
+    marginTop: 4,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  paymentAmount: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.brandBlueLight,
+  },
+  paymentRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  paymentLabel: {
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  paymentValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    color: Colors.white,
+  },
+});

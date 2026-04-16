@@ -1,0 +1,100 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: jxbidding_redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jxbidding
+
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    container_name: jxbidding_browserless
+    restart: unless-stopped
+    environment:
+      - TOKEN=${BROWSERLESS_TOKEN:-jxbidding-scraper}
+      - CONCURRENT=3
+      - QUEUED=5
+      - TIMEOUT=120000
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/json/version?token=${BROWSERLESS_TOKEN:-jxbidding-scraper}"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    ports:
+      - "3100:3000"
+    networks:
+      - jxbidding
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: ${BACKEND_IMAGE:-jxbidding-backend:latest}
+    container_name: jxbidding_backend
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - BROWSERLESS_URL=ws://browserless:3000
+      - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:-jxbidding-scraper}
+      - AUCTION_SYNC_ENABLED=true
+      - AUCTION_SYNC_CRON=*/5 * * * *
+    ports:
+      - "4000:4000"
+    volumes:
+      - app_logs:/app/logs
+    depends_on:
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/api/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    networks:
+      - jxbidding
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: ${FRONTEND_IMAGE:-jxbidding-frontend:latest}
+    container_name: jxbidding_frontend
+    restart: unless-stopped
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://backend:4000/api}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    networks:
+      - jxbidding
+
+volumes:
+  redis_data:
+  app_logs:
+
+networks:
+  jxbidding:
+    driver: bridge

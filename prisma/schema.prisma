@@ -1,0 +1,684 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  dealer
+  broker
+  customer
+}
+
+enum AuctionPlatform {
+  copart
+  iaai
+}
+
+enum VehicleStatus {
+  watching
+  bidding
+  won
+  lost
+}
+
+enum BidStatus {
+  pending
+  submitted
+  outbid
+  won
+  lost
+  cancelled
+}
+
+enum NotificationType {
+  bid_submitted
+  bid_outbid
+  bid_won
+  bid_lost
+  watchlist_update
+}
+
+enum AccessGrantStatus {
+  active
+  suspended
+  revoked
+  expired
+}
+
+enum InvoiceStatus {
+  draft
+  issued
+  partially_paid
+  paid
+  overdue
+  cancelled
+}
+
+enum PaymentStatus {
+  pending
+  posted
+  failed
+  reversed
+}
+
+enum BidSource {
+  desk
+  mobile
+  web
+  automation
+  sync
+  live_lane
+}
+
+enum ActivityEventType {
+  watchlist_added
+  watchlist_removed
+  bid_requested
+  bid_submitted
+  bid_status_changed
+  purchase_recorded
+  invoice_created
+  payment_recorded
+  access_grant_created
+  access_grant_updated
+  policy_updated
+  dealer_created
+  dealer_updated
+  dealer_deleted
+  broker_created
+  broker_updated
+  broker_deleted
+  customer_created
+  customer_updated
+  customer_deleted
+  login_success
+  login_failed
+}
+
+model User {
+  id       String @id @default(uuid()) @db.Uuid
+  name     String
+  email    String @unique
+  password String
+  role     Role
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedDealers    Dealer[]  @relation("DealerOwner")
+  brokerProfile   Broker?
+  customerProfile Customer?
+  pushTokens      UserPushToken[]
+  notifications   NotificationEvent[]
+  refreshTokens   RefreshToken[]
+  customerDeviceSessions CustomerDeviceSession[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model Dealer {
+  id      String @id @default(uuid()) @db.Uuid
+  name    String
+  ownerId String @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  owner     User       @relation("DealerOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  brokers   Broker[]
+  customers Customer[]
+  vehicles  Vehicle[]
+  purchases Purchase[]
+  auctionAccounts AuctionAccount[]
+  accessGrants AuctionAccountAccessGrant[]
+  customerPolicies CustomerAccountPolicy[]
+  invoices Invoice[]
+  payments Payment[]
+  brokerRelationships BrokerRelationship[]
+  vehicleAssignments VehicleAssignment[]
+
+  @@index([ownerId])
+  @@index([createdAt])
+}
+
+model Broker {
+  id       String @id @default(uuid()) @db.Uuid
+  brokerCode String @unique @db.Char(8)
+  userId   String @unique @db.Uuid
+  dealerId String @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dealer   Dealer    @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  vehicles Vehicle[]
+  bids     Bid[]
+  watchlistItems WatchlistItem[]
+  savedSearches  SavedSearch[]
+  accessGrants   AuctionAccountAccessGrant[]
+  invoices       Invoice[]
+  parentRelationships BrokerRelationship[] @relation("ParentBroker")
+  childRelationships  BrokerRelationship[] @relation("ChildBroker")
+  vehicleAssignments  VehicleAssignment[]
+
+  @@index([dealerId])
+  @@index([brokerCode])
+  @@index([createdAt])
+  @@index([dealerId, deletedAt])
+  @@unique([dealerId, userId])
+}
+
+model Customer {
+  id       String @id @default(uuid()) @db.Uuid
+  customerCode String? @unique @db.Char(8)
+  userId   String @unique @db.Uuid
+  dealerId String @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dealer    Dealer     @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  vehicles  Vehicle[]
+  bids      Bid[]
+  purchases Purchase[]
+  watchlistItems WatchlistItem[]
+  accessGrants   AuctionAccountAccessGrant[]
+  policy         CustomerAccountPolicy?
+  invoices       Invoice[]
+  payments       Payment[]
+  deviceSessions CustomerDeviceSession[]
+  vehicleAssignments VehicleAssignment[]
+
+  @@index([dealerId])
+  @@index([customerCode])
+  @@index([createdAt])
+  @@index([dealerId, deletedAt])
+  @@unique([dealerId, userId])
+}
+
+model Vehicle {
+  id         String          @id @default(uuid()) @db.Uuid
+  lotNumber  String
+  platform   AuctionPlatform
+  status     VehicleStatus
+  year       Int?
+  make       String?
+  model      String?
+  vin        String?
+  location   String?
+  titleCode  String?
+  damage     String?
+  odometer   String?
+  estimatedValue Float?
+  auctionDate DateTime?
+  description String?
+  sourceUrl  String?
+  imageUrl   String?
+  imageUrls  String[]        @default([])
+  sellerName String?
+  saleTitle  String?
+  sellerHighlights String[]  @default([])
+  dealerId   String          @db.Uuid
+  auctionAccountId String?   @db.Uuid
+  brokerId   String          @db.Uuid
+  customerId String          @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  dealer   Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  auctionAccount AuctionAccount? @relation(fields: [auctionAccountId], references: [id], onDelete: SetNull)
+  broker   Broker   @relation(fields: [brokerId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  bids     Bid[]
+  purchase Purchase?
+  watchlistItems WatchlistItem[]
+  invoices Invoice[]
+  assignments VehicleAssignment[]
+
+  @@index([dealerId])
+  @@index([auctionAccountId])
+  @@index([brokerId])
+  @@index([customerId])
+  @@index([status])
+  @@index([platform])
+  @@index([createdAt])
+  @@index([dealerId, status, deletedAt])
+  @@index([dealerId, deletedAt])
+  @@unique([dealerId, lotNumber])
+}
+
+model Bid {
+  id         String    @id @default(uuid()) @db.Uuid
+  vehicleId  String    @db.Uuid
+  brokerId   String    @db.Uuid
+  customerId String    @db.Uuid
+  amount     Decimal   @db.Decimal(12, 2)
+  status     BidStatus
+  source     BidSource @default(desk)
+  auctionAccountId String? @db.Uuid
+  accessGrantId   String? @db.Uuid
+  enteredByUserId String? @db.Uuid
+  requestedAmount Decimal? @db.Decimal(12, 2)
+  approvedAmount  Decimal? @db.Decimal(12, 2)
+  maxAllowedAmount Decimal? @db.Decimal(12, 2)
+  rejectedReason  String?
+  createdAt  DateTime  @default(now())
+
+  vehicle  Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  broker   Broker   @relation(fields: [brokerId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  auctionAccount AuctionAccount? @relation(fields: [auctionAccountId], references: [id], onDelete: SetNull)
+  accessGrant   AuctionAccountAccessGrant? @relation(fields: [accessGrantId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([brokerId])
+  @@index([customerId])
+  @@index([status])
+  @@index([source])
+  @@index([auctionAccountId])
+  @@index([accessGrantId])
+  @@index([enteredByUserId])
+  @@index([createdAt])
+  @@index([vehicleId, createdAt])
+}
+
+model Purchase {
+  id         String   @id @default(uuid()) @db.Uuid
+  vehicleId  String   @unique @db.Uuid
+  auctionAccountId String? @db.Uuid
+  finalPrice Decimal  @db.Decimal(12, 2)
+  fees       Decimal  @db.Decimal(12, 2)
+  totalCost  Decimal  @db.Decimal(12, 2)
+  customerId String   @db.Uuid
+  dealerId   String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  vehicle  Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  auctionAccount AuctionAccount? @relation(fields: [auctionAccountId], references: [id], onDelete: SetNull)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  dealer   Dealer   @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  invoice  Invoice?
+
+  @@index([auctionAccountId])
+  @@index([customerId])
+  @@index([dealerId])
+  @@index([createdAt])
+}
+
+model AuctionAccount {
+  id                   String          @id @default(uuid()) @db.Uuid
+  dealerId             String          @db.Uuid
+  platform             AuctionPlatform
+  email                String
+  password             String
+  sessionPayload       String?
+  status               String
+  lastRunStatus        String?
+  lastExtractedValue   String?
+  lastRunDetails       Json?
+  lastSessionExpiresAt DateTime?
+  lastRunAt            DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  dealer Dealer @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  accessGrants AuctionAccountAccessGrant[]
+  bids         Bid[]
+  vehicles     Vehicle[]
+  purchases    Purchase[]
+  invoices     Invoice[]
+  vehicleAssignments VehicleAssignment[]
+
+  @@index([dealerId])
+  @@index([platform])
+  @@index([createdAt])
+  @@index([status, deletedAt])
+  @@index([dealerId, status, deletedAt])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorUserId  String?  @db.Uuid
+  actorRole    Role?
+  brokerCode   String?  @db.Char(8)
+  method       String
+  path         String
+  resource     String?
+  action       String?
+  dealerId     String?  @db.Uuid
+  entityId     String?  @db.Uuid
+  success      Boolean
+  statusCode   Int?
+  errorMessage String?
+  ipAddress    String?
+  userAgent    String?
+  requestData  Json?
+  responseData Json?
+  createdAt    DateTime @default(now())
+
+  @@index([actorUserId])
+  @@index([actorRole])
+  @@index([brokerCode])
+  @@index([dealerId])
+  @@index([resource])
+  @@index([createdAt])
+}
+
+model AuctionAccountAccessGrant {
+  id                     String            @id @default(uuid()) @db.Uuid
+  auctionAccountId       String            @db.Uuid
+  dealerId               String            @db.Uuid
+  brokerId               String?           @db.Uuid
+  customerId             String?           @db.Uuid
+  grantedByUserId        String?           @db.Uuid
+  status                 AccessGrantStatus @default(active)
+  canViewLiveBids        Boolean           @default(true)
+  canPlacePreBids        Boolean           @default(true)
+  canPlaceLiveBids       Boolean           @default(true)
+  canViewInvoices        Boolean           @default(true)
+  canViewPayments        Boolean           @default(true)
+  hideAuctionCredentials Boolean           @default(true)
+  hideMaxBidFromCustomer Boolean           @default(true)
+  requireLogoutCode      Boolean           @default(false)
+  logoutCodeHash         String?
+  startsAt               DateTime?
+  endsAt                 DateTime?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  auctionAccount AuctionAccount @relation(fields: [auctionAccountId], references: [id], onDelete: Cascade)
+  dealer         Dealer         @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  broker         Broker?        @relation(fields: [brokerId], references: [id], onDelete: SetNull)
+  customer       Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  bids           Bid[]
+
+  @@index([auctionAccountId])
+  @@index([dealerId])
+  @@index([brokerId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model CustomerAccountPolicy {
+  id                   String   @id @default(uuid()) @db.Uuid
+  customerId           String   @unique @db.Uuid
+  dealerId             String   @db.Uuid
+  maxBidAmount         Decimal? @db.Decimal(12, 2)
+  maxActiveVehicles    Int?
+  maxDailyBids         Int?
+  allowLiveBidding     Boolean  @default(true)
+  allowPreBidding      Boolean  @default(true)
+  canSeeAuctionName    Boolean  @default(true)
+  canSeeSellerName     Boolean  @default(true)
+  canSeeExactFees      Boolean  @default(false)
+  canSeeMaxBid         Boolean  @default(false)
+  canSeeUnscheduledVehicles Boolean @default(false)
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  dealer   Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+
+  @@index([dealerId])
+  @@index([createdAt])
+}
+
+model Invoice {
+  id                String        @id @default(uuid()) @db.Uuid
+  dealerId          String        @db.Uuid
+  auctionAccountId  String?       @db.Uuid
+  vehicleId         String?       @db.Uuid
+  purchaseId        String?       @unique @db.Uuid
+  brokerId          String?       @db.Uuid
+  customerId        String?       @db.Uuid
+  externalInvoiceNo String?
+  status            InvoiceStatus @default(draft)
+  subtotal          Decimal?      @db.Decimal(12, 2)
+  fees              Decimal?      @db.Decimal(12, 2)
+  total             Decimal       @db.Decimal(12, 2)
+  dueAt             DateTime?
+  issuedAt          DateTime?
+  paidAt            DateTime?
+  metadata          Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  dealer         Dealer         @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  auctionAccount AuctionAccount? @relation(fields: [auctionAccountId], references: [id], onDelete: SetNull)
+  vehicle        Vehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  purchase       Purchase?      @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  broker         Broker?        @relation(fields: [brokerId], references: [id], onDelete: SetNull)
+  customer       Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  payments       Payment[]
+
+  @@index([dealerId])
+  @@index([auctionAccountId])
+  @@index([vehicleId])
+  @@index([brokerId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Payment {
+  id          String        @id @default(uuid()) @db.Uuid
+  invoiceId   String        @db.Uuid
+  dealerId    String        @db.Uuid
+  customerId  String?       @db.Uuid
+  amount      Decimal       @db.Decimal(12, 2)
+  method      String?
+  reference   String?
+  status      PaymentStatus @default(pending)
+  receivedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  invoice  Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  dealer   Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([dealerId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ActivityEvent {
+  id               String            @id @default(uuid()) @db.Uuid
+  dealerId         String?           @db.Uuid
+  actorUserId      String?           @db.Uuid
+  brokerId         String?           @db.Uuid
+  customerId       String?           @db.Uuid
+  auctionAccountId String?           @db.Uuid
+  vehicleId        String?           @db.Uuid
+  bidId            String?           @db.Uuid
+  invoiceId        String?           @db.Uuid
+  type             ActivityEventType
+  title            String
+  body             String?
+  metadata         Json?
+  createdAt        DateTime          @default(now())
+
+  @@index([dealerId])
+  @@index([actorUserId])
+  @@index([brokerId])
+  @@index([customerId])
+  @@index([auctionAccountId])
+  @@index([vehicleId])
+  @@index([bidId])
+  @@index([invoiceId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model WatchlistItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  brokerId   String?  @db.Uuid
+  customerId String?  @db.Uuid
+  vehicleId  String   @db.Uuid
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  broker   Broker?   @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicle  Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerId, vehicleId])
+  @@unique([customerId, vehicleId])
+  @@index([brokerId])
+  @@index([customerId])
+  @@index([vehicleId])
+  @@index([createdAt])
+}
+
+model SavedSearch {
+  id        String   @id @default(uuid()) @db.Uuid
+  brokerId   String   @db.Uuid
+  name       String
+  filters    Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  broker Broker @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+
+  @@index([brokerId])
+  @@index([createdAt])
+}
+
+model UserPushToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique
+  platform   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([lastSeenAt])
+}
+
+model NotificationEvent {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @db.Uuid
+  type       NotificationType
+  title      String
+  body       String
+  data       Json?
+  readAt     DateTime?
+  sentAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+  @@index([readAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+}
+
+model LoginRateLimit {
+  key       String   @id
+  count     Int
+  resetAt   DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}
+model BrokerRelationship {
+  id              String   @id @default(uuid()) @db.Uuid
+  parentBrokerId  String   @db.Uuid
+  childBrokerId   String   @db.Uuid
+  dealerId        String   @db.Uuid
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  parentBroker    Broker   @relation("ParentBroker", fields: [parentBrokerId], references: [id], onDelete: Cascade)
+  childBroker     Broker   @relation("ChildBroker", fields: [childBrokerId], references: [id], onDelete: Cascade)
+  dealer          Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+
+  @@unique([parentBrokerId, childBrokerId])
+  @@index([dealerId])
+}
+
+model CustomerDeviceSession {
+  id                String   @id @default(uuid()) @db.Uuid
+  customerId        String   @db.Uuid
+  userId            String   @db.Uuid
+  deviceId          String
+  platform          String?
+  appVersion        String?
+  logoutProtected   Boolean  @default(false)
+  lastSeenAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+  revokedAt         DateTime?
+
+  customer          Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([userId])
+  @@index([lastSeenAt])
+}
+
+model VehicleAssignment {
+  id               String   @id @default(uuid()) @db.Uuid
+  vehicleId        String   @db.Uuid
+  dealerId         String   @db.Uuid
+  brokerId         String?  @db.Uuid
+  customerId       String?  @db.Uuid
+  auctionAccountId String?  @db.Uuid
+  assignedByUserId String?  @db.Uuid
+  status           String   @default("active")
+  assignedAt       DateTime @default(now())
+  endedAt          DateTime?
+
+  vehicle          Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  dealer           Dealer   @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  broker           Broker?  @relation(fields: [brokerId], references: [id], onDelete: SetNull)
+  customer         Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  auctionAccount   AuctionAccount? @relation(fields: [auctionAccountId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([dealerId])
+  @@index([brokerId])
+  @@index([customerId])
+}
