@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { FilterSelect } from '@/components/shared/filter-select';
 import { post } from '@/lib/api';
 import { useGet } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/toast-provider';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
@@ -47,6 +48,8 @@ type PaymentRow = {
 
 export default function PurchasesPage() {
   const { showToast } = useToast();
+  const userRole = useAuthStore(state => state.user?.role);
+  const canCreatePurchase = userRole === 'admin' || userRole === 'dealer';
   const [dealerFilter, setDealerFilter] = useState('');
   const [customerFilter, setCustomerFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,22 +135,24 @@ export default function PurchasesPage() {
       <section className="space-y-6">
         <PageHeader title="Purchases" description="Track finalized deals with transparent pricing, fees, and total cost." />
 
-        <Card className="space-y-4 p-4 sm:p-6">
-          <h2 className="text-base font-semibold">Create purchase</h2>
-          <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreatePurchase}>
-            <Input placeholder="Vehicle ID" value={formState.vehicleId} onChange={(event) => setFormState((prev) => ({ ...prev, vehicleId: event.target.value }))} required />
-            <Input placeholder="Customer ID" value={formState.customerId} onChange={(event) => setFormState((prev) => ({ ...prev, customerId: event.target.value }))} required />
-            <Input placeholder="Dealer ID" value={formState.dealerId} onChange={(event) => setFormState((prev) => ({ ...prev, dealerId: event.target.value }))} required />
-            <Input type="number" step="0.01" min="0" placeholder="Final price" value={formState.finalPrice || ''} onChange={(event) => setFormState((prev) => ({ ...prev, finalPrice: Number(event.target.value) }))} required />
-            <Input type="number" step="0.01" min="0" placeholder="Fees" value={formState.fees || ''} onChange={(event) => setFormState((prev) => ({ ...prev, fees: Number(event.target.value) }))} required />
-            <div className="md:col-span-2 xl:col-span-3">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {submitting ? 'Creating purchase...' : 'Create purchase'}
-              </Button>
-            </div>
-          </form>
-        </Card>
+        {canCreatePurchase ? (
+          <Card className="space-y-4 p-4 sm:p-6">
+            <h2 className="text-base font-semibold">Create purchase</h2>
+            <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreatePurchase}>
+              <Input placeholder="Vehicle ID" value={formState.vehicleId} onChange={(event) => setFormState((prev) => ({ ...prev, vehicleId: event.target.value }))} required />
+              <Input placeholder="Customer ID" value={formState.customerId} onChange={(event) => setFormState((prev) => ({ ...prev, customerId: event.target.value }))} required />
+              <Input placeholder="Dealer ID" value={formState.dealerId} onChange={(event) => setFormState((prev) => ({ ...prev, dealerId: event.target.value }))} required />
+              <Input type="number" step="0.01" min="0" placeholder="Final price" value={formState.finalPrice || ''} onChange={(event) => setFormState((prev) => ({ ...prev, finalPrice: Number(event.target.value) }))} required />
+              <Input type="number" step="0.01" min="0" placeholder="Fees" value={formState.fees || ''} onChange={(event) => setFormState((prev) => ({ ...prev, fees: Number(event.target.value) }))} required />
+              <div className="md:col-span-2 xl:col-span-3">
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {submitting ? 'Creating purchase...' : 'Create purchase'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        ) : null}
 
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="grid gap-3 md:grid-cols-2">

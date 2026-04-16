@@ -106,12 +106,13 @@ export default function AuctionAccountsPage() {
   const queryParams = new URLSearchParams({
     limit: String(DEFAULT_PAGE_SIZE),
     offset: String(offset),
-    t: String(refetchTrigger),
   });
   if (platformFilter) queryParams.set('platform', platformFilter);
 
+  // refetchTrigger changes the URL key to force useGet to re-fetch, but is placed
+  // after a hash so it never reaches the server (avoids DTO validation errors).
   const { data: response, loading, error } = useGet<PaginatedResponse<AuctionAccount>>(
-    `/auction-accounts?${queryParams.toString()}`,
+    `/auction-accounts?${queryParams.toString()}#t=${refetchTrigger}`,
   );
 
   const accounts = response?.data ?? [];

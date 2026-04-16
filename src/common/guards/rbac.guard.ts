@@ -336,7 +336,7 @@ export class RbacGuard implements CanActivate {
       }
     }
 
-    const dealerId = request.body.dealerId ?? request.query.dealerId;
+    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -478,7 +478,7 @@ export class RbacGuard implements CanActivate {
       }
     }
 
-    const dealerId = request.body.dealerId ?? request.query.dealerId;
+    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -506,7 +506,7 @@ export class RbacGuard implements CanActivate {
       throw new ForbiddenException('Customer read-only access');
     }
 
-    const dealerId = request.body.dealerId ?? request.query.dealerId;
+    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -646,7 +646,7 @@ export class RbacGuard implements CanActivate {
       this.mergeRequestQuery(request, { customerId });
     }
 
-    const dealerId = request.body.dealerId ?? request.query.dealerId;
+    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -692,7 +692,7 @@ export class RbacGuard implements CanActivate {
       this.mergeRequestQuery(request, { customerId });
     }
 
-    const dealerId = request.body.dealerId ?? request.query.dealerId;
+    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }

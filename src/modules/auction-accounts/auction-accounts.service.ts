@@ -305,6 +305,20 @@ export class AuctionAccountsService {
     const { account, visibility } = await this.resolveCopartAccountForActor(actor, dealerIds);
 
     if (!account) {
+      // For brokers/customers, the account may exist but they lack an access grant
+      if (actor.role === Role.BROKER || actor.role === Role.CUSTOMER) {
+        const anyAccount = await this.prisma.auctionAccount.findFirst({
+          where: { dealerId: { in: dealerIds }, platform: 'copart', deletedAt: null },
+          select: { id: true },
+        });
+
+        if (anyAccount) {
+          throw new ForbiddenException(
+            'You do not have live-bid access to the Copart account. Ask your dealer to grant you access.',
+          );
+        }
+      }
+
       throw new NotFoundException('No Copart account is connected for this workspace');
     }
 
