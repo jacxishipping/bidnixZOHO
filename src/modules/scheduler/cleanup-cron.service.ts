@@ -51,7 +51,7 @@ export class CleanupCronService {
           this.logger.log(`Purged ${result.count} ${model} record(s)`);
           totalPurged += result.count;
         }
-      } catch (error) {
+      } catch (error: any) {
         this.logger.error(`Failed to purge ${model}: ${error.message}`);
       }
     }

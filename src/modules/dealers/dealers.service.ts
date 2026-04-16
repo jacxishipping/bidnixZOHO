@@ -148,7 +148,7 @@ export class DealersService {
       actorUserId,
       type: ActivityEventType.dealer_updated,
       title: `Dealer "${dealer.name}" updated`,
-      metadata: { changes: dto },
+      metadata: { changes: dto } as any,
     });
 
     return dealer;

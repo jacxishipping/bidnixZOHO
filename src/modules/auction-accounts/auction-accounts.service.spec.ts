@@ -32,7 +32,7 @@ describe('AuctionAccountsService', () => {
       auctionCredentialsEncryptionKey: '12345678901234567890123456789012',
     };
 
-    service = new AuctionAccountsService(prisma as unknown as PrismaService, config as unknown as AppConfigService);
+    service = new AuctionAccountsService(prisma as unknown as PrismaService, config as unknown as AppConfigService, { get: jest.fn(), set: jest.fn(), del: jest.fn(), ping: jest.fn() } as any);
   });
 
   it('masks customer-restricted live feed fields', async () => {

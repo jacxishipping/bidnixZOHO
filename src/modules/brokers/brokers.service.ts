@@ -268,7 +268,7 @@ export class BrokersService {
       actorUserId,
       type: ActivityEventType.broker_updated,
       title: `Broker "${current.user.name}" updated`,
-      metadata: { changes: dto },
+      metadata: { changes: dto } as any,
     });
 
     return this.findOne(id);

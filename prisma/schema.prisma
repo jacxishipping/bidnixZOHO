@@ -41,6 +41,7 @@ enum NotificationType {
   bid_won
   bid_lost
   watchlist_update
+  system_alert
 }
 
 enum AccessGrantStatus {
