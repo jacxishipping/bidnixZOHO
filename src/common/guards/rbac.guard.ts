@@ -528,7 +528,10 @@ export class RbacGuard implements CanActivate {
   private async checkAuctionAccountAccessGrantAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
-    const grantId = this.getPathResourceId(request);
+    // For nested routes like /auction-accounts/:id/access-grants/:grantId,
+    // params.id is the account ID and params.grantId is the grant ID.
+    const accountId = request.params?.id ?? null;
+    const grantId = request.params?.grantId ?? null;
 
     if (user.role === Role.customer && action === 'write') {
       throw new ForbiddenException('Customer read-only access');
@@ -558,6 +561,18 @@ export class RbacGuard implements CanActivate {
       }
 
       this.mergeRequestQuery(request, { customerId });
+    }
+
+    // Validate the parent auction account belongs to the dealer
+    if (accountId) {
+      const account = await this.prisma.auctionAccount.findUnique({
+        where: { id: accountId },
+        select: { dealerId: true },
+      });
+
+      if (!account || (dealerIds.length > 0 && !dealerIds.includes(account.dealerId))) {
+        throw new ForbiddenException('Access outside assigned dealer is not allowed');
+      }
     }
 
     if (grantId) {

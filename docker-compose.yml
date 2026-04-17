@@ -22,9 +22,9 @@ services:
     restart: unless-stopped
     environment:
       - TOKEN=${BROWSERLESS_TOKEN:-jxbidding-scraper}
-      - CONCURRENT=3
-      - QUEUED=5
-      - TIMEOUT=120000
+      - CONCURRENT=1
+      - QUEUED=3
+      - TIMEOUT=180000
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/json/version?token=${BROWSERLESS_TOKEN:-jxbidding-scraper}"]
       interval: 15s
