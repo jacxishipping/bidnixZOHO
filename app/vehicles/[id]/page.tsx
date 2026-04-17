@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Car, Edit2, Loader2, MapPin, Calendar, DollarSign, Hash, FileText } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -26,12 +26,13 @@ const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'm
 const statusOptions: VehicleStatus[] = ['watching', 'bidding', 'won', 'lost'];
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-export default function VehicleDetailPage({ params }: { params: { id: string } }) {
+export default function VehicleDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const { showToast } = useToast();
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
-  const { data, loading, error } = useGet<Vehicle>(`/vehicles/${params.id}`);
-  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?search=${params.id}&limit=50&offset=0`);
+  const { data, loading, error } = useGet<Vehicle>(`/vehicles/${id}`);
+  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?search=${id}&limit=50&offset=0`);
 
   const formatDate = useMemo(
     () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),

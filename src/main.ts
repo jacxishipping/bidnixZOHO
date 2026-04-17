@@ -1,3 +1,4 @@
+import { config as loadDotenv } from 'dotenv';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { json, urlencoded } from 'express';
@@ -5,6 +6,8 @@ import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
+
+loadDotenv();
 
 async function bootstrap() {
   validateEnvironment();

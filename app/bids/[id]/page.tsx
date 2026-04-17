@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { use, useMemo } from 'react';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, DollarSign, Clock, User, Car } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -23,8 +23,9 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-export default function BidDetailPage({ params }: { params: { id: string } }) {
-  const { data: bid, loading, error } = useGet<Bid>(`/bids/${params.id}`);
+export default function BidDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { data: bid, loading, error } = useGet<Bid>(`/bids/${id}`);
   const { data: vehicle } = useGet<Vehicle>(bid?.vehicleId ? `/vehicles/${bid.vehicleId}` : null);
 
   const formatDate = useMemo(

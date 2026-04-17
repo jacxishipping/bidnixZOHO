@@ -154,6 +154,7 @@ const COPART_PAGE_TARGETS: CopartPageTarget[] = [
   { key: 'my-bids', label: 'My Bids', url: 'https://www.copart.com/myBids' },
   { key: 'lots-won', label: 'Lots Won', url: 'https://www.copart.com/lotsWon' },
   { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/todaysAuction' },
+  { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/auctionDashboard' },
 ];
 
 const COPART_BID_TRIGGER_TEXT_PATTERNS = ['bid now', 'place bid', 'pre-bid', 'submit bid', 'join auction', 'bid'];
@@ -1494,12 +1495,154 @@ export class CopartSessionService {
             return right.headers.length - left.headers.length;
           })[0];
 
+        // Fallback: extract auction lane cards/sections when no table rows are found.
+        // Copart's Today's Auctions page renders lanes as card/div-based layouts.
+        let cardRows: Array<{ values: Record<string, string>; primaryUrl: string | null; imageUrl: string | null }> = [];
+        let cardHeaders: string[] = [];
+
+        if ((!bestTable || bestTable.rows.length === 0) && pageTarget.key === 'todays-auctions') {
+          // Strategy 1: Look for auction lane sections with structured data
+          const laneSelectors = [
+            '[data-uname="todaysAuctionLaneContent"]',
+            '[data-uname="auctionLaneRow"]',
+            '.auction-lane-row',
+            '.lane-content-row',
+            '.auction-row',
+            '.lot-row',
+            '[class*="auction"][class*="lane"]',
+            '[class*="auction"][class*="row"]',
+            '[class*="lane"][class*="item"]',
+          ];
+
+          let laneElements: Element[] = [];
+          for (const selector of laneSelectors) {
+            laneElements = Array.from(document.querySelectorAll(selector));
+            if (laneElements.length > 0) break;
+          }
+
+          // Strategy 2: Look for card-like containers with lot numbers or vehicle info
+          if (laneElements.length === 0) {
+            const allLinks = Array.from(document.querySelectorAll('a[href*="/lot/"]'));
+            const cardContainers = new Set<Element>();
+            for (const link of allLinks) {
+              // Walk up to find a meaningful card container
+              let el: Element | null = link;
+              for (let i = 0; i < 5 && el; i++) {
+                el = el.parentElement;
+                if (el && el.children.length >= 2 && el.getBoundingClientRect().height > 30) {
+                  cardContainers.add(el);
+                  break;
+                }
+              }
+            }
+            laneElements = Array.from(cardContainers);
+          }
+
+          // Strategy 3: Generic section-based extraction – look for repeating sibling
+          // elements that contain lot-like data (lot numbers, bid amounts, vehicle text).
+          if (laneElements.length === 0) {
+            const candidates: Element[] = [];
+            const containers = document.querySelectorAll('div, section, ul');
+            for (const container of Array.from(containers)) {
+              const children = Array.from(container.children);
+              if (children.length >= 2 && children.length <= 200) {
+                const withLotInfo = children.filter((child) => {
+                  const text = (child.textContent || '').toLowerCase();
+                  return /lot\s*#?\s*\d{5,}/.test(text)
+                    || /\$[\d,]+/.test(text)
+                    || /(lane|auction|bid|join)/i.test(text);
+                });
+                if (withLotInfo.length >= 2) {
+                  candidates.push(...withLotInfo);
+                  break;
+                }
+              }
+            }
+            laneElements = candidates;
+          }
+
+          if (laneElements.length > 0) {
+            cardHeaders = ['Lot #', 'Vehicle', 'Conditions', 'Lane', 'Location', 'Sale Time', 'Current Bid'];
+
+            cardRows = laneElements.map((element) => {
+              const text = normalize(element.textContent);
+              const links = Array.from(element.querySelectorAll('a'))
+                .map((a) => (a as HTMLAnchorElement).href)
+                .filter(Boolean);
+              const images = Array.from(element.querySelectorAll('img'))
+                .map((img) => img.getAttribute('src') || img.getAttribute('data-src') || '')
+                .map((v) => normalize(v))
+                .filter(Boolean);
+              const lotLink = links.find((l) => l.includes('/lot/')) || links[0] || null;
+
+              // Extract lot number from link or text
+              const lotFromLink = lotLink?.match(/\/lot\/(\d+)/)?.[1];
+              const lotFromText = text.match(/(?:lot\s*#?\s*)(\d{5,})/i)?.[1];
+              const lotNumber = lotFromLink || lotFromText || '';
+
+              // Extract bid amount
+              const bidMatch = text.match(/\$[\d,]+(?:\.\d{2})?/);
+              const currentBid = bidMatch ? bidMatch[0] : '';
+
+              // Detect auction state keywords
+              const lowerText = text.toLowerCase();
+              let condition = '';
+              if (/live\s*(right)?\s*now|join\s*auction|bid\s*now|running\s*now|on\s*block/i.test(lowerText)) {
+                condition = 'Live Right Now';
+              } else if (/later\s*today|upcoming|starts\s*later|preview/i.test(lowerText)) {
+                condition = 'Later Today';
+              }
+
+              // Extract lane number
+              const laneMatch = text.match(/lane\s*[:#]?\s*(\w+)/i);
+              const lane = laneMatch ? laneMatch[1] : '';
+
+              // Extract time
+              const timeMatch = text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?)\b/);
+              const saleTime = timeMatch ? timeMatch[1] : '';
+
+              // Extract location (city, ST pattern)
+              const locationMatch = text.match(/([A-Z][a-z]+(?:\s[A-Z][a-z]+)*,\s*[A-Z]{2})/);
+              const location = locationMatch ? locationMatch[1] : '';
+
+              // Remaining text as vehicle description (strip extracted parts)
+              let vehicle = text
+                .replace(/lot\s*#?\s*\d+/gi, '')
+                .replace(/\$[\d,]+(?:\.\d{2})?/g, '')
+                .replace(/lane\s*[:#]?\s*\w+/gi, '')
+                .replace(/live\s*(right)?\s*now|join\s*auction|bid\s*now|running\s*now|on\s*block/gi, '')
+                .replace(/later\s*today|upcoming|starts\s*later|preview/gi, '')
+                .replace(/\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?/g, '')
+                .replace(/\s{2,}/g, ' ')
+                .trim()
+                .slice(0, 120);
+
+              return {
+                values: {
+                  'Lot #': lotNumber,
+                  'Vehicle': vehicle,
+                  'Conditions': condition,
+                  'Lane': lane,
+                  'Location': location,
+                  'Sale Time': saleTime,
+                  'Current Bid': currentBid,
+                },
+                primaryUrl: lotLink,
+                imageUrl: images[0] || null,
+              };
+            }).filter((row) => row.values['Lot #'] || row.values['Conditions'] || row.values['Lane']);
+          }
+        }
+
+        const finalRows = (bestTable?.rows?.length ?? 0) > 0 ? bestTable!.rows : cardRows;
+        const finalHeaders = (bestTable?.headers?.length ?? 0) > 0 ? bestTable!.headers : cardHeaders;
+
         const bodyText = normalize(document.body.innerText);
         const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
         const noAuctionsAvailable = bodyText.includes('There are no auctions available at this time.');
         const emptyMessage = noAuctionsAvailable
           ? 'There are no auctions available at this time.'
-          : bestTable?.rows?.length
+          : finalRows.length
             ? null
             : null;
 
@@ -1507,9 +1650,9 @@ export class CopartSessionService {
           key: pageTarget.key,
           label: pageTarget.label,
           url: location.href,
-          headers: bestTable?.headers ?? [],
-          rows: noAuctionsAvailable ? [] : (bestTable?.rows ?? []),
-          rowCount: noAuctionsAvailable ? 0 : (showingMatch ? Number(showingMatch[3]) : (bestTable?.rows?.length ?? 0)),
+          headers: finalHeaders,
+          rows: noAuctionsAvailable ? [] : finalRows,
+          rowCount: noAuctionsAvailable ? 0 : (showingMatch ? Number(showingMatch[3]) : finalRows.length),
           emptyMessage,
         };
       }, target);
@@ -1517,7 +1660,27 @@ export class CopartSessionService {
       snapshots.push(snapshot);
     }
 
-    return snapshots;
+    // Merge snapshots with the same key (e.g. todays-auctions from multiple URLs).
+    // Keep the snapshot with the most rows; if both have rows, combine them.
+    const mergedMap = new Map<string, CopartPageSnapshot>();
+    for (const snapshot of snapshots) {
+      const existing = mergedMap.get(snapshot.key);
+      if (!existing) {
+        mergedMap.set(snapshot.key, snapshot);
+      } else if (existing.rows.length === 0 && snapshot.rows.length > 0) {
+        mergedMap.set(snapshot.key, snapshot);
+      } else if (existing.rows.length > 0 && snapshot.rows.length > 0) {
+        const existingLots = new Set(existing.rows.map((r) => JSON.stringify(r.values)));
+        const newRows = snapshot.rows.filter((r) => !existingLots.has(JSON.stringify(r.values)));
+        mergedMap.set(snapshot.key, {
+          ...existing,
+          rows: [...existing.rows, ...newRows],
+          rowCount: existing.rows.length + newRows.length,
+        });
+      }
+    }
+
+    return Array.from(mergedMap.values());
   }
 
   private normalizePageSnapshots(pageSnapshots: CopartPageSnapshot[]): CopartPageSnapshot[] {

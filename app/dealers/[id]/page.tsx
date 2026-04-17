@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { use, useMemo } from 'react';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Building2, Users, Gavel, CreditCard, TrendingUp } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -23,10 +23,11 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
   cancelled: 'warning',
 };
 
-export default function DealerDetailPage({ params }: { params: { id: string } }) {
-  const { data: dealer, loading, error } = useGet<Dealer>(`/dealers/${params.id}`);
-  const { data: brokersData } = useGet<PaginatedResponse<BrokerListItem>>(`/brokers?dealerId=${params.id}&limit=50&offset=0`);
-  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?dealerId=${params.id}&limit=20&offset=0`);
+export default function DealerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { data: dealer, loading, error } = useGet<Dealer>(`/dealers/${id}`);
+  const { data: brokersData } = useGet<PaginatedResponse<BrokerListItem>>(`/brokers?dealerId=${id}&limit=50&offset=0`);
+  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?dealerId=${id}&limit=20&offset=0`);
 
   const formatDate = useMemo(
     () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),

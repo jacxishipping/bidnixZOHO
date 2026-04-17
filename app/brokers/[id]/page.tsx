@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { use, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Check, Copy, Award, Gavel, TrendingUp, BarChart3 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -25,11 +25,12 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
   cancelled: 'warning',
 };
 
-export default function BrokerDetailPage({ params }: { params: { id: string } }) {
+export default function BrokerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const { showToast } = useToast();
   const [copiedCode, setCopiedCode] = useState(false);
-  const { data: broker, loading, error } = useGet<BrokerListItem>(`/brokers/${params.id}`);
-  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?brokerId=${params.id}&limit=50&offset=0`);
+  const { data: broker, loading, error } = useGet<BrokerListItem>(`/brokers/${id}`);
+  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?brokerId=${id}&limit=50&offset=0`);
 
   const formatDate = useMemo(
     () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -112,13 +112,14 @@ const statusToneMap = {
   lost: 'danger',
 } as const;
 
-export default function CustomerDetailPage({ params }: { params: { id: string } }) {
+export default function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const { showToast } = useToast();
   const [copiedCustomerCode, setCopiedCustomerCode] = useState<string | null>(null);
   const [policyVersion, setPolicyVersion] = useState(0);
-  const { data, loading, error } = useGet<CustomerProfile>(`/customers/${params.id}`);
-  const { data: policyResponse } = useGet<PaginatedResponse<CustomerPolicy>>(`/customer-policies?customerId=${params.id}&limit=1&offset=0&_v=${policyVersion}`);
-  const { data: activityResponse } = useGet<PaginatedResponse<ActivityEvent>>(`/activity?customerId=${params.id}&limit=8&offset=0`);
+  const { data, loading, error } = useGet<CustomerProfile>(`/customers/${id}`);
+  const { data: policyResponse } = useGet<PaginatedResponse<CustomerPolicy>>(`/customer-policies?customerId=${id}&limit=1&offset=0&_v=${policyVersion}`);
+  const { data: activityResponse } = useGet<PaginatedResponse<ActivityEvent>>(`/activity?customerId=${id}&limit=8&offset=0`);
   const [policyForm, setPolicyForm] = useState<PolicyFormState>(defaultPolicyForm);
   const [savingPolicy, setSavingPolicy] = useState(false);
 
@@ -184,7 +185,7 @@ export default function CustomerDetailPage({ params }: { params: { id: string } 
 
     try {
       await post('/customer-policies', {
-        customerId: params.id,
+        customerId: id,
         maxBidAmount: policyForm.maxBidAmount ? Number(policyForm.maxBidAmount) : undefined,
         maxActiveVehicles: policyForm.maxActiveVehicles ? Number(policyForm.maxActiveVehicles) : undefined,
         maxDailyBids: policyForm.maxDailyBids ? Number(policyForm.maxDailyBids) : undefined,
