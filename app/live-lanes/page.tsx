@@ -114,7 +114,7 @@ export default function LiveLanesPage() {
   );
 
   const secondaryLanes = useMemo(
-    () => (data?.lanes ?? []).filter((lane) => !['live-right-now', 'later-today'].includes(lane.key)),
+    () => (data?.lanes ?? []).filter((lane) => !['live-right-now', 'later-today', 'my-bids', 'lots-won'].includes(lane.key)),
     [data?.lanes],
   );
 

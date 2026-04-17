@@ -801,9 +801,7 @@ export class AuctionAccountsService {
       return todaysAuctionLane.rows;
     }
 
-    return lanes
-      .filter((lane) => lane.key !== 'lots-won')
-      .flatMap((lane) => lane.rows);
+    return [];
   }
 
   private getLaterTodayRows(lanes: CopartLiveLane[]): CopartLiveLaneRow[] {

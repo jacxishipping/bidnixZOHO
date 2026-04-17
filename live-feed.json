@@ -1,0 +1,39 @@
+[dotenv@17.2.3] injecting env (22) from .env -- tip: 🔄 add secrets lifecycle management: https://dotenvx.com/ops
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[NestFactory] [39m[32mStarting Nest application...[39m
+[dotenv@17.2.3] injecting env (0) from .env -- tip: 🔄 add secrets lifecycle management: https://dotenvx.com/ops
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[PrismaService] [39m[32mPrisma connection pool size: 10[39m
+[33m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [33m   WARN[39m [38;5;3m[EmailService] [39m[33mSMTP not configured — email notifications disabled[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAppConfigModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mLiveBiddingModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPassportModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mThrottlerModule dependencies initialized[39m[38;5;3m +2ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDatabaseModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDiscoveryModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mRedisCacheModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAccessResolutionModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mScheduleModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mJwtModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCommonModule dependencies initialized[39m[38;5;3m +7ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mQueueModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mSchedulerModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mActivityModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mUsersModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mVehiclesModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAnalyticsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mNotificationsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAppModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDealersModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBrokersModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBrokerWorkspaceModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCustomersModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPurchasesModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mInvoicesModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPaymentsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBidsModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAuthModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:18 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAuctionAccountsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 72172  - [39m04/17/2026, 8:18:20 PM [32m    LOG[39m [38;5;3m[AuctionCronService] [39m[32mRegistering auction sync cron: */10 * * * *[39m

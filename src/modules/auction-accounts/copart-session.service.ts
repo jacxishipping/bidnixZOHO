@@ -153,8 +153,8 @@ export type CopartMobileBidValidationResult = {
 const COPART_PAGE_TARGETS: CopartPageTarget[] = [
   { key: 'my-bids', label: 'My Bids', url: 'https://www.copart.com/myBids' },
   { key: 'lots-won', label: 'Lots Won', url: 'https://www.copart.com/lotsWon' },
-  { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/todaysAuction' },
   { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/auctionDashboard' },
+  { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/todaysAuction' },
 ];
 
 const COPART_BID_TRIGGER_TEXT_PATTERNS = ['bid now', 'place bid', 'pre-bid', 'submit bid', 'join auction', 'bid'];
@@ -1449,8 +1449,34 @@ export class CopartSessionService {
     const snapshots: CopartPageSnapshot[] = [];
 
     for (const target of pageTargets) {
+      // Skip duplicate keys if we already got rows for this key
+      const existingWithRows = snapshots.find((s) => s.key === target.key && s.rows.length > 0);
+      if (existingWithRows) {
+        this.logger.debug(`Skipping ${target.url} — already have ${existingWithRows.rows.length} rows for key "${target.key}"`);
+        continue;
+      }
+
       await this.safeGoto(page, target.url, { waitUntil: 'networkidle2', timeout: 60000 });
       await randomDelay(1500, 2500);
+
+      // For today's auctions, wait longer for SPA content to render
+      if (target.key === 'todays-auctions') {
+        try {
+          await page.waitForFunction(
+            () => {
+              const body = document.body?.innerText?.toLowerCase() ?? '';
+              return body.includes('lane') || body.includes('auction') || body.includes('lot')
+                || document.querySelectorAll('table tr').length > 1
+                || document.querySelectorAll('a[href*="/lot/"]').length > 0
+                || body.includes('no auctions available');
+            },
+            { timeout: 15000 },
+          );
+          await randomDelay(2000, 3000);
+        } catch {
+          this.logger.warn(`Today's auctions page at ${target.url} did not render expected content within timeout`);
+        }
+      }
 
       const snapshot = await page.evaluate((pageTarget: CopartPageTarget) => {
         const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -1500,7 +1526,9 @@ export class CopartSessionService {
         let cardRows: Array<{ values: Record<string, string>; primaryUrl: string | null; imageUrl: string | null }> = [];
         let cardHeaders: string[] = [];
 
-        if ((!bestTable || bestTable.rows.length === 0) && pageTarget.key === 'todays-auctions') {
+        const isInvalidTable = !bestTable || bestTable.rows.length === 0 || !bestTable.headers.some((h: string) => /lot|lane/i.test(h));
+
+        if (isInvalidTable && pageTarget.key === 'todays-auctions') {
           // Strategy 1: Look for auction lane sections with structured data
           const laneSelectors = [
             '[data-uname="todaysAuctionLaneContent"]',
@@ -1630,16 +1658,16 @@ export class CopartSessionService {
                 primaryUrl: lotLink,
                 imageUrl: images[0] || null,
               };
-            }).filter((row) => row.values['Lot #'] || row.values['Conditions'] || row.values['Lane']);
+            }).filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));
           }
         }
 
-        const finalRows = (bestTable?.rows?.length ?? 0) > 0 ? bestTable!.rows : cardRows;
-        const finalHeaders = (bestTable?.headers?.length ?? 0) > 0 ? bestTable!.headers : cardHeaders;
+        const finalRows = cardRows.length > 0 ? cardRows : (bestTable?.rows ?? []);
+        const finalHeaders = cardHeaders.length > 0 ? cardHeaders : (bestTable?.headers ?? []);
 
         const bodyText = normalize(document.body.innerText);
         const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
-        const noAuctionsAvailable = bodyText.includes('There are no auctions available at this time.');
+        const noAuctionsAvailable = bodyText.includes('There are no auctions available at this time.') && finalRows.length === 0;
         const emptyMessage = noAuctionsAvailable
           ? 'There are no auctions available at this time.'
           : finalRows.length
@@ -1657,6 +1685,7 @@ export class CopartSessionService {
         };
       }, target);
 
+      this.logger.log(`Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`);
       snapshots.push(snapshot);
     }
 
@@ -2093,11 +2122,15 @@ export class CopartSessionService {
       const combinedText = Object.values(values).join(' | ');
       const condition = values['Conditions'] ?? values['Condition'] ?? values['Status'] ?? null;
       const lane = values['Lane'] ?? values['Auction Lane'] ?? null;
-      const location = values['Location'] ?? values['Yard'] ?? null;
+      const location = values['Location'] ?? values['Yard'] ?? values['Sale name'] ?? null;
       const label = this.buildTodaysAuctionLabel(values);
 
+      const stableHash = Buffer.from(combinedText).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 10).toLowerCase();
+
       return {
-        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? combinedText),
+        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? combinedText) 
+          || (lane && location ? `lane-${location.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${lane.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}` : null) 
+          || (lane ? `lane-${lane.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${stableHash}` : null),
         label,
         itemNumbers: values['Item Numbers'] ?? null,
         condition,

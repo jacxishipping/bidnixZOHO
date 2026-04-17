@@ -47,11 +47,60 @@ function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string |
 
   return rewritten.replace(
     /<head([^>]*)>/i,
-    `<head$1><meta name="referrer" content="no-referrer" />`,
+    `<head$1><meta name="referrer" content="no-referrer" />
+    <script>
+      (function() {
+        var params = new URLSearchParams(window.location.search);
+        var baseProxyUrl = "/api/v1/proxy?session=" + encodeURIComponent(params.get('session') || "") + "&url=";
+        var targetOrigin = "${target.origin}";
+        var currentUrlAttr = params.get('url');
+        if (currentUrlAttr) {
+          try { targetOrigin = new URL(currentUrlAttr).origin; } catch(e){}
+        }
+
+        function rewriteUrl(url) {
+          if (!url) return url;
+          if (typeof url !== 'string') return url;
+          if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('ws:') || url.startsWith('wss:')) return url;
+          if (url.startsWith('http://') || url.startsWith('https://')) {
+            if (url.includes('/api/v1/proxy')) return url;
+            return baseProxyUrl + encodeURIComponent(url);
+          }
+          if (url.startsWith('/')) {
+            return baseProxyUrl + encodeURIComponent(targetOrigin + url);
+          }
+          let base = currentUrlAttr ? currentUrlAttr.split('?')[0] : targetOrigin;
+          if (!base.endsWith('/')) base += '/';
+          return baseProxyUrl + encodeURIComponent(base + url);
+        }
+
+        var originalFetch = window.fetch;
+        window.fetch = function() {
+          var args = Array.prototype.slice.call(arguments);
+          if (args[0]) {
+            if (typeof args[0] === 'string') {
+              args[0] = rewriteUrl(args[0]);
+            } else if (args[0] instanceof Request) {
+              args[0] = new Request(rewriteUrl(args[0].url), args[0]);
+            }
+          }
+          return originalFetch.apply(this, args);
+        };
+
+        var originalXhrOpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function() {
+          var args = Array.prototype.slice.call(arguments);
+          if (args[1] && typeof args[1] === 'string') {
+            args[1] = rewriteUrl(args[1]);
+          }
+          return originalXhrOpen.apply(this, args);
+        };
+      })();
+    </script>`
   );
 }
 
-export async function GET(req: NextRequest) {
+async function proxyHandler(req: NextRequest) {
   const urlParams = new URL(req.url).searchParams;
   const targetUrl = urlParams.get('url');
   const sessionCookies = urlParams.get('session');
@@ -65,20 +114,35 @@ export async function GET(req: NextRequest) {
     const headers = new Headers();
     // Impersonate a standard browser
     headers.set('User-Agent', req.headers.get('User-Agent') || BROWSER_USER_AGENT);
-    headers.set('Accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8');
+    headers.set('Accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/json,text/plain');
     headers.set('Accept-Language', 'en-US,en;q=0.9');
-    headers.set('Referer', resolvedTargetUrl.origin);
-    headers.set('Origin', resolvedTargetUrl.origin);
     
-    // Inject the Puppeteer cookies so Copart thinks we are logged in!
+    // Only set origin if method is POST/PUT/PATCH/OPTIONS to avoid strict GET check failures
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      headers.set('Origin', resolvedTargetUrl.origin);
+    }
+    headers.set('Referer', resolvedTargetUrl.toString());
+    
+    // Carry over specific incoming headers
+    const incomingContentType = req.headers.get('content-type');
+    if (incomingContentType) {
+      headers.set('Content-Type', incomingContentType);
+    }
+
     if (sessionCookies) {
       headers.set('Cookie', sessionCookies);
     }
 
-    const response = await fetch(resolvedTargetUrl, {
-      method: 'GET',
+    const fetchOptions: RequestInit = {
+      method: req.method,
       headers,
-    });
+    };
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      fetchOptions.body = await req.blob();
+    }
+
+    const response = await fetch(resolvedTargetUrl, fetchOptions);
 
     const newHeaders = new Headers(response.headers);
     // Strip security headers that block iframing
@@ -87,7 +151,7 @@ export async function GET(req: NextRequest) {
     
     const contentType = response.headers.get('content-type') || '';
 
-    if (contentType.includes('text/html')) {
+    if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
       const html = await response.text();
       const rewrittenHtml = rewriteHtmlDocument(html, resolvedTargetUrl, sessionCookies);
       newHeaders.set('content-type', 'text/html; charset=utf-8');
@@ -109,3 +173,10 @@ export async function GET(req: NextRequest) {
     return new NextResponse('Proxy error: ' + (error as Error).message, { status: 500 });
   }
 }
+
+export const GET = proxyHandler;
+export const POST = proxyHandler;
+export const PUT = proxyHandler;
+export const PATCH = proxyHandler;
+export const DELETE = proxyHandler;
+export const OPTIONS = proxyHandler;
