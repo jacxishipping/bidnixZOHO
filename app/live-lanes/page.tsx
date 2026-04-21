@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { AlertCircle, ExternalLink, Radio, RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageHeader } from '@/components/shared/page-header';
@@ -26,6 +27,7 @@ type LiveLaneRow = {
   saleTitle: string | null;
   laneName: string | null;
   condition: string | null;
+  itemNumbers: string | null;
 };
 
 type LiveLane = {
@@ -94,6 +96,7 @@ const formatSaleLabel = (value: string | null) => {
 };
 
 export default function LiveLanesPage() {
+  const router = useRouter();
   const [refreshKey, setRefreshKey] = useState(0);
   const [queueingRefresh, setQueueingRefresh] = useState(false);
   const [activeTab, setActiveTab] = useState<'live-now' | 'later-today' | 'all'>('live-now');
@@ -119,18 +122,24 @@ export default function LiveLanesPage() {
   );
 
   const openJoinAuction = (row: LiveLaneRow) => {
-    if (!data?.accountId || !row.sourceUrl) {
-      showToast({ title: 'Join unavailable', description: 'This lot does not have a direct Copart URL yet.', variant: 'error' });
+    if (!data?.accountId) {
+      showToast({ title: 'Account missing', description: 'Could not resolve the Copart account ID.', variant: 'error' });
       return;
     }
 
+    const targetUrl = row.sourceUrl?.includes('auctionDashboard') 
+      ? row.sourceUrl 
+      : row.itemNumbers && row.laneName
+        ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.itemNumbers}-${row.laneName}`
+        : 'https://www.copart.com/auctionDashboard';
+
     const params = new URLSearchParams({
       accountId: data.accountId,
-      targetUrl: row.sourceUrl,
+      targetUrl,
       lotNumber: row.lotNumber,
     });
 
-    window.open(`/live-lanes/join?${params.toString()}`, '_blank', 'noopener,noreferrer');
+    router.push(`/live-lanes/join?${params.toString()}`);
   };
 
   const queueSnapshotRefresh = async () => {
@@ -192,7 +201,7 @@ export default function LiveLanesPage() {
                 <td className="border-b border-border px-3 py-3 text-textSecondary">{row.location || '—'}</td>
                 <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{formatMoney(row.currentBid)}</td>
                 <td className="border-b border-border px-3 py-3">
-                  <Button size="sm" onClick={() => openJoinAuction(row)} disabled={!row.sourceUrl} className="gap-1.5">
+                  <Button size="sm" onClick={() => openJoinAuction(row)} className="gap-1.5">
                     <ExternalLink className="h-3.5 w-3.5" /> Join
                   </Button>
                 </td>

@@ -1500,9 +1500,12 @@ export class CopartSessionService {
               values[header] = cell;
             });
 
+            const joinLink = rowLinks.find((l) => l.includes('auctionDashboard'));
+            const lotLink = rowLinks.find((l) => l.includes('/lot/'));
+
             return {
               values,
-              primaryUrl: rowLinks[0] || null,
+              primaryUrl: joinLink || lotLink || rowLinks[0] || null,
               imageUrl: rowImages[0] || null,
             };
           });
@@ -1611,6 +1614,7 @@ export class CopartSessionService {
                 .map((img) => img.getAttribute('src') || img.getAttribute('data-src') || '')
                 .map((v) => normalize(v))
                 .filter(Boolean);
+              const joinLink = links.find((l) => l.includes('auctionDashboard'));
               const lotLink = links.find((l) => l.includes('/lot/')) || links[0] || null;
 
               // Extract lot number from link or text
@@ -1665,7 +1669,7 @@ export class CopartSessionService {
                   'Sale Time': saleTime,
                   'Current Bid': currentBid,
                 },
-                primaryUrl: lotLink,
+                primaryUrl: joinLink || lotLink,
                 imageUrl: images[0] || null,
               };
             }).filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));
@@ -2138,9 +2142,9 @@ export class CopartSessionService {
       const stableHash = Buffer.from(combinedText).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 10).toLowerCase();
 
       return {
-        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? values['Items'] ?? combinedText),
+        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item #'] ?? values['Item'] ?? values['Item Numbers'] ?? values['Items'] ?? combinedText),
         label,
-        itemNumbers: values['Item Numbers'] ?? values['Items'] ?? null,
+        itemNumbers: values['Item #'] ?? values['Item'] ?? values['Item Numbers'] ?? values['Items'] ?? null,
         condition,
         lane,
         location,
