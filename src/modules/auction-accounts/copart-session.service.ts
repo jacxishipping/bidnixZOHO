@@ -1513,13 +1513,23 @@ export class CopartSessionService {
           };
         });
 
-        const bestTable = tableCandidates
-          .sort((left, right) => {
+        const bestTable = (() => {
+          if (pageTarget.key === 'todays-auctions') {
+            const auctionTables = tableCandidates.filter((t) => t.headers.length >= 4 && t.headers.some((h) => /^sale time$/i.test(h)));
+            if (auctionTables.length > 0) {
+              return {
+                headers: auctionTables[0].headers,
+                rows: auctionTables.flatMap((t) => t.rows),
+              };
+            }
+          }
+          return tableCandidates.sort((left, right) => {
             if (right.rows.length !== left.rows.length) {
               return right.rows.length - left.rows.length;
             }
             return right.headers.length - left.headers.length;
           })[0];
+        })();
 
         // Fallback: extract auction lane cards/sections when no table rows are found.
         // Copart's Today's Auctions page renders lanes as card/div-based layouts.
@@ -2128,15 +2138,18 @@ export class CopartSessionService {
       const stableHash = Buffer.from(combinedText).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 10).toLowerCase();
 
       return {
-        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? combinedText) 
-          || (lane && location ? `lane-${location.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${lane.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}` : null) 
-          || (lane ? `lane-${lane.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${stableHash}` : null),
+        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? values['Items'] ?? combinedText),
         label,
-        itemNumbers: values['Item Numbers'] ?? null,
+        itemNumbers: values['Item Numbers'] ?? values['Items'] ?? null,
         condition,
         lane,
         location,
-        auctionDate: this.parseDate(values['Sale Date'] ?? values['Auction Date'] ?? values['Sale Time'] ?? values['Time']),
+        auctionDate: this.parseDate(values['Sale Date'] ?? values['Auction Date'] ?? values['Sale Time'] ?? values['Sale time'] ?? values['Time']),
+        rawSaleTime: values['Sale time'] ?? values['Sale Time'] ?? values['Sale Date'] ?? values['Auction Date'] ?? values['Time'] ?? null,
+        saleName: values['Sale name'] ?? values['Location'] ?? values['Yard'] ?? null,
+        region: values['Region'] ?? null,
+        saleType: values['Sale type'] ?? null,
+        saleHighlights: values['Sale highlights'] ?? null,
         currentBid: this.parseCurrency(values['Current Bid'] ?? values['Current bid'] ?? values['Bid'] ?? combinedText),
         sourceUrl: row.primaryUrl,
         imageUrl: row.imageUrl ?? null,
@@ -2179,9 +2192,9 @@ export class CopartSessionService {
 
     if (
       normalized.includes('live right now')
+      || normalized.includes('in progress')
       || normalized.includes('live now')
       || normalized.includes('join auction')
-      || normalized.includes('bid now')
       || normalized.includes('running now')
       || normalized.includes('on block')
     ) {
@@ -2191,10 +2204,12 @@ export class CopartSessionService {
     if (
       normalized.includes('later today')
       || normalized.includes('upcoming')
+      || normalized.includes('waiting')
       || normalized.includes('starts later')
       || normalized.includes('today at')
       || normalized.includes('preview')
       || normalized.includes('later')
+      || normalized.includes('bid now')
     ) {
       return 'later-today';
     }

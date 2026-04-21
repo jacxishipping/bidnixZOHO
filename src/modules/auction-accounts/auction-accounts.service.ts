@@ -653,7 +653,7 @@ export class AuctionAccountsService {
       return null;
     }
 
-    const lotNumber = rawLotNumber || [laneName, itemNumbers, condition]
+    const lotNumber = rawLotNumber || [laneName, itemNumbers, condition, String(row.values?.['Sale name'] ?? row.values?.['Location'] ?? '').replace(/[^a-zA-Z]/g, '').substring(0, 5)]
       .filter((value): value is string => Boolean(value && value.trim()))
       .join('-')
       .replace(/\s+/g, '-')
@@ -665,22 +665,32 @@ export class AuctionAccountsService {
     const model = typeof normalized.model === 'string' ? normalized.model : vehicle?.model ?? null;
     const saleTitle = typeof normalized.saleTitle === 'string' ? normalized.saleTitle : vehicle?.saleTitle ?? null;
     const normalizedLabel = typeof normalized.label === 'string' ? normalized.label.trim() : '';
-    const summaryLabel = [condition, laneName ? `Lane ${laneName}` : null, itemNumbers ? `Items ${itemNumbers}` : null]
+
+    const saleNameFromNormalized = typeof normalized.saleName === 'string' ? normalized.saleName.trim() : null;
+    const itemNumbersStr = typeof normalized.itemNumbers === 'string' ? normalized.itemNumbers : (itemNumbers ?? null);
+
+    const summaryLabel = [
+      saleNameFromNormalized,
+      condition, 
+      itemNumbersStr ? `${itemNumbersStr} Items` : null
+    ]
       .filter((value): value is string => Boolean(value && value.trim()))
       .join(' · ');
+
     const label = [year, make, model]
       .filter((value): value is string | number => value !== null && value !== undefined && String(value).trim().length > 0)
       .map((value) => String(value).trim())
       .join(' ')
+      || saleTitle
       || normalizedLabel
       || summaryLabel
-      || saleTitle
       || `Lot ${lotNumber}`;
     const referenceLabel = rawLotNumber ? `Lot #${rawLotNumber}` : summaryLabel || 'Auction Summary';
 
-    const auctionDate = typeof normalized.auctionDate === 'string'
+    const rawSaleTime = typeof normalized.rawSaleTime === 'string' ? normalized.rawSaleTime : null;
+    const auctionDate = rawSaleTime || (typeof normalized.auctionDate === 'string'
       ? normalized.auctionDate
-      : vehicle?.auctionDate?.toISOString() ?? null;
+      : vehicle?.auctionDate?.toISOString() ?? null);
 
     if (visibility && !visibility.canSeeUnscheduledVehicles && !auctionDate) {
       return null;
@@ -791,14 +801,14 @@ export class AuctionAccountsService {
   private getLiveNowRows(lanes: CopartLiveLane[]): CopartLiveLaneRow[] {
     const liveRightNowLane = lanes.find((lane) => lane.key === 'live-right-now');
 
-    if (liveRightNowLane?.rows.length) {
+    if (liveRightNowLane) {
       return liveRightNowLane.rows;
     }
 
     const todaysAuctionLane = lanes.find((lane) => lane.key === 'todays-auctions');
 
     if (todaysAuctionLane?.rows.length) {
-      return todaysAuctionLane.rows;
+      return todaysAuctionLane.rows.filter(row => row.auctionState === 'live-now');
     }
 
     return [];

@@ -178,8 +178,8 @@ export default function LiveLanesPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.lotNumber} className="transition-colors hover:bg-background/70">
+            {rows.map((row, i) => (
+              <tr key={`${row.lotNumber}-${i}`} className="transition-colors hover:bg-background/70">
                 <td className="border-b border-border px-3 py-3 font-mono text-xs text-textSecondary">{row.lotNumber}</td>
                 <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{row.label}</td>
                 <td className="border-b border-border px-3 py-3">
