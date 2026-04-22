@@ -75,15 +75,7 @@ export function WebProxyAuctionFrame({
         </div>
       )}
 
-      <div className="bg-amber-500/10 p-3 flex items-center gap-3 border-b border-amber-500/20 z-10 shrink-0">
-         <ShieldAlert className="h-5 w-5 text-amber-500" />
-         <p className="text-xs text-textSecondary font-medium leading-relaxed">
-           <span className="text-amber-600 font-bold mr-1">DEVELOPMENT NOTICE:</span> 
-           The active browser enforces strict Content-Security-Policy (CSP) framing. To render Copart directly in the DOM, 
-           this iframe routes traffic via a <code className="bg-black/5 px-1 py-0.5 rounded text-amber-700">proxy.jxbidding.com</code> 
-           tunnel to strip X-Frame-Options dynamically. Our React Native Mobile apps bypass this requirement entirely.
-         </p>
-      </div>
+
 
       <div className="bg-background border-b border-border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="min-w-0">

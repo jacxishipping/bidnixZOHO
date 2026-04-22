@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ExternalLink, Radio, RefreshCw } from 'lucide-react';
+import { AlertCircle, ExternalLink, Radio, RefreshCw, List } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card } from '@/components/ui/card';
@@ -26,8 +26,10 @@ type LiveLaneRow = {
   currentBid: number | null;
   saleTitle: string | null;
   laneName: string | null;
+  yardNumber: string | null;
   condition: string | null;
   itemNumbers: string | null;
+  viewListUrl: string | null;
 };
 
 type LiveLane = {
@@ -129,8 +131,8 @@ export default function LiveLanesPage() {
 
     const targetUrl = row.sourceUrl?.includes('auctionDashboard') 
       ? row.sourceUrl 
-      : row.itemNumbers && row.laneName
-        ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.itemNumbers}-${row.laneName}`
+      : row.yardNumber && row.laneName
+        ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.yardNumber}-${row.laneName}`
         : 'https://www.copart.com/auctionDashboard';
 
     const params = new URLSearchParams({
@@ -201,9 +203,16 @@ export default function LiveLanesPage() {
                 <td className="border-b border-border px-3 py-3 text-textSecondary">{row.location || '—'}</td>
                 <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{formatMoney(row.currentBid)}</td>
                 <td className="border-b border-border px-3 py-3">
-                  <Button size="sm" onClick={() => openJoinAuction(row)} className="gap-1.5">
-                    <ExternalLink className="h-3.5 w-3.5" /> Join
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" onClick={() => openJoinAuction(row)} className="gap-1.5">
+                      <ExternalLink className="h-3.5 w-3.5" /> Join
+                    </Button>
+                    {row.viewListUrl ? (
+                      <Button size="sm" variant="outline" onClick={() => router.push(`/live-lanes/view-list?url=${encodeURIComponent(row.viewListUrl!)}&accountId=${data?.accountId}`)} className="gap-1.5 whitespace-nowrap">
+                        <List className="h-3.5 w-3.5" /> View List
+                      </Button>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             ))}

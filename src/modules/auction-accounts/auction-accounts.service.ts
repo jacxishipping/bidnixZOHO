@@ -64,6 +64,7 @@ export type CopartPageRow = {
   values: Record<string, string>;
   primaryUrl: string | null;
   imageUrl?: string | null;
+  viewListUrl?: string | null;
   normalized?: Record<string, string | number | string[] | null>;
 };
 
@@ -167,6 +168,7 @@ export type CopartLiveLaneRow = {
   titleCode: string | null;
   saleTitle: string | null;
   laneName: string | null;
+  yardNumber: string | null;
   condition: string | null;
   itemNumbers: string | null;
   sellerName: string | null;
@@ -174,6 +176,7 @@ export type CopartLiveLaneRow = {
   estimatedValue: number | null;
   localStatus: string | null;
   latestTrackedBid: number | null;
+  viewListUrl: string | null;
 };
 
 export type CopartLiveLane = {
@@ -645,6 +648,7 @@ export class AuctionAccountsService {
     const normalized = this.getNormalizedRow(row);
     const rawLotNumber = typeof normalized.lotNumber === 'string' ? normalized.lotNumber.trim() : '';
     const laneName = typeof normalized.lane === 'string' ? normalized.lane : null;
+    const yardNumber = typeof normalized.yardNumber === 'string' ? normalized.yardNumber : null;
     const condition = typeof normalized.condition === 'string' ? normalized.condition : null;
     const itemNumbers = typeof normalized.itemNumbers === 'string' ? normalized.itemNumbers : null;
     const hasLaneSummary = Boolean(laneName || condition || itemNumbers);
@@ -731,6 +735,7 @@ export class AuctionAccountsService {
       auctionDate,
       imageUrl: typeof normalized.imageUrl === 'string' ? normalized.imageUrl : vehicle?.imageUrl ?? row.imageUrl ?? null,
       sourceUrl: typeof normalized.sourceUrl === 'string' ? normalized.sourceUrl : row.primaryUrl ?? vehicle?.sourceUrl ?? null,
+      viewListUrl: typeof normalized.viewListUrl === 'string' ? normalized.viewListUrl : row.viewListUrl ?? null,
       currentBid: typeof normalized.currentBid === 'number' ? normalized.currentBid : latestTrackedBid,
       myMaxBid,
       invoiceAmount,
@@ -744,6 +749,7 @@ export class AuctionAccountsService {
       titleCode: typeof normalized.titleCode === 'string' ? normalized.titleCode : vehicle?.titleCode ?? null,
       saleTitle: visibleSaleTitle,
       laneName,
+      yardNumber,
       condition,
       itemNumbers,
       sellerName,

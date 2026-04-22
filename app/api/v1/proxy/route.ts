@@ -129,8 +129,32 @@ async function proxyHandler(req: NextRequest) {
       headers.set('Content-Type', incomingContentType);
     }
 
+    const incomingCookies = req.headers.get('cookie');
+    
+    // Combine the session from the URL + any cookies the browser saved from previous proxy responses (like CAPTCHA cookies)
+    // We must merge them carefully so the browser's fresh cookies OVERRIDE the old cached session cookies!
+    const cookieMap = new Map<string, string>();
+    
     if (sessionCookies) {
-      headers.set('Cookie', sessionCookies);
+      sessionCookies.split(';').forEach(c => {
+        const parts = c.split('=');
+        const key = parts.shift()?.trim();
+        if (key) cookieMap.set(key, parts.join('='));
+      });
+    }
+
+    if (incomingCookies) {
+      incomingCookies.split(';').forEach(c => {
+        const parts = c.split('=');
+        const key = parts.shift()?.trim();
+        if (key) cookieMap.set(key, parts.join('='));
+      });
+    }
+
+    const combinedCookies = Array.from(cookieMap.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
+
+    if (combinedCookies) {
+      headers.set('Cookie', combinedCookies);
     }
 
     const fetchOptions: RequestInit = {
@@ -148,6 +172,35 @@ async function proxyHandler(req: NextRequest) {
     // Strip security headers that block iframing
     newHeaders.delete('x-frame-options');
     newHeaders.delete('content-security-policy');
+    
+    // We modify the body, so we must strip encoding and length headers
+    newHeaders.delete('content-encoding');
+    newHeaders.delete('content-length');
+
+    // Rewrite Set-Cookie domains so they are stored by the proxy's domain (localhost/github.dev)
+    const setCookieHeaders = response.headers.getSetCookie 
+      ? response.headers.getSetCookie() 
+      // @ts-ignore fallback for older environment
+      : response.headers.get('set-cookie')?.split(/,(?=\s*[a-zA-Z0-9_-]+\=)/) || [];
+
+    if (setCookieHeaders && setCookieHeaders.length > 0) {
+      newHeaders.delete('set-cookie');
+      for (let cookie of setCookieHeaders) {
+        // Strip the Domain attribute completely to default to the proxy's current host
+        cookie = cookie.replace(/Domain=[^;]+;?\s*/gi, '');
+        // Default SameSite to None for iframe embedding and enable Secure over proxy tunnel
+        cookie = cookie.replace(/SameSite=[^;]+;?\s*/gi, '');
+        
+        const isLocalhost = req.headers.get('host')?.includes('localhost');
+        if (isLocalhost) {
+          cookie = cookie.replace(/Secure;?\s*/gi, '');
+        }
+
+        cookie = `${cookie.replace(/(;$)/, '')}; SameSite=None${!isLocalhost ? '; Secure' : ''}`;
+        
+        newHeaders.append('set-cookie', cookie);
+      }
+    }
     
     const contentType = response.headers.get('content-type') || '';
 

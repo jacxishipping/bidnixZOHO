@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -138,5 +138,20 @@ export class AuctionAccountsController {
   @Get('jobs/sync/:jobId')
   getSyncJobStatus(@Param('jobId') jobId: string) {
     return this.queueService.getSyncJobStatus(jobId);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get(':id/copart-sale-list')
+  async getCopartSaleList(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('url') url: string,
+    @Req() req: { user: AuthUser },
+  ) {
+    if (!url || !url.includes('saleListResult')) {
+      throw new BadRequestException('Valid Copart sale list URL is required');
+    }
+    
+    // Calls the session scraper for ad-hoc list viewing
+    return this.copartSessionService.scrapeSaleList(id, url, req.user);
   }
 }

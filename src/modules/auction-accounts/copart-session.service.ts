@@ -180,6 +180,74 @@ export class CopartSessionService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  async scrapeSaleList(accountId: string, url: string, actor: AuthUser) {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(accountId, actor);
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Sale list scraping is only supported for Copart accounts');
+    }
+
+    const session = await this.createAuthenticatedSession(account);
+
+    try {
+      this.logger.log(`Extracting sale list data from: ${url}`);
+      await this.safeGoto(session.page, url, { waitUntil: 'networkidle2', timeout: 60000 });
+      await randomDelay(1500, 2500);
+
+      // We use the existing `extractTableRows` logic we already have for other lists.
+      // But we just fetch that exact page and return its table parsing result.
+      const snapshot = await this.extractPageSnapshots(session.page, [{
+        key: 'sale-list',
+        label: 'Sale List Extract',
+        url: url,
+      }]);
+
+      const rows = snapshot[0]?.rows ?? [];
+
+      const parsedRows = rows.map((row) => {
+        const lotNumber = (
+          row.normalized?.lotNumber ||
+          row.values['Lot #'] ||
+          row.values['Lot'] ||
+          row.values['Item #'] ||
+          row.primaryUrl?.match(/\/lot\/(\d+)/)?.[1] ||
+          ''
+        ).toString().trim();
+        
+        const damage = row.values['Damage'] || row.values['Primary Damage'] || null;
+        const estRetailMatch = (row.values['Est. Retail Value'] || row.values['Retail Value'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
+        const estRetail = estRetailMatch ? parseInt(estRetailMatch[0].replace(/[^0-9]/g, ''), 10) : null;
+        const currentBidMatch = (row.values['Current Bid'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
+        const currentBid = currentBidMatch ? parseInt(currentBidMatch[0].replace(/[^0-9]/g, ''), 10) : null;
+        
+        const lotInfo = row.values['Lot Info'] || row.values['Lot'] || null;
+        const vehicleInfo = row.values['Vehicle Info'] || row.values['Vehicle'] || row.values['Make'] ? `${row.values['Year'] || ''} ${row.values['Make'] || ''} ${row.values['Model'] || ''}`.trim() : null;
+        const condition = row.values['Condition'] || row.values['Conditions'] || null;
+        const saleInfo = row.values['Sale Info'] || row.values['Sale Date'] || null;
+
+        return {
+          lotNumber,
+          lotInfo,
+          vehicleInfo,
+          condition,
+          saleInfo,
+          year: parseInt(row.values['Year'] || '', 10) || null,
+          make: row.values['Make'] || null,
+          model: row.values['Model'] || null,
+          damage,
+          estimatedRetailValue: estRetail,
+          currentBid,
+          primaryUrl: row.primaryUrl,
+          imageUrl: row.imageUrl,
+        };
+      }).filter((entry) => Boolean(entry.lotNumber));
+
+      return { rows: parsedRows };
+    } finally {
+      await session.browser.close().catch(() => {});
+    }
+  }
+
   async verifyAndStoreCookies(accountId: string, actor: AuthUser): Promise<void> {
     const account = await this.auctionAccountsService.getAccessibleAutomationAccount(accountId, actor);
 
@@ -1502,10 +1570,12 @@ export class CopartSessionService {
 
             const joinLink = rowLinks.find((l) => l.includes('auctionDashboard'));
             const lotLink = rowLinks.find((l) => l.includes('/lot/'));
+            const viewListUrl = rowLinks.find((l) => l.includes('saleListResult')) || null;
 
             return {
               values,
               primaryUrl: joinLink || lotLink || rowLinks[0] || null,
+              viewListUrl,
               imageUrl: rowImages[0] || null,
             };
           });
@@ -1616,6 +1686,7 @@ export class CopartSessionService {
                 .filter(Boolean);
               const joinLink = links.find((l) => l.includes('auctionDashboard'));
               const lotLink = links.find((l) => l.includes('/lot/')) || links[0] || null;
+              const viewListUrl = links.find((l) => l.includes('saleListResult')) || null;
 
               // Extract lot number from link or text
               const lotFromLink = lotLink?.match(/\/lot\/(\d+)/)?.[1];
@@ -1670,6 +1741,7 @@ export class CopartSessionService {
                   'Current Bid': currentBid,
                 },
                 primaryUrl: joinLink || lotLink,
+                viewListUrl,
                 imageUrl: images[0] || null,
               };
             }).filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));
@@ -2136,6 +2208,7 @@ export class CopartSessionService {
       const combinedText = Object.values(values).join(' | ');
       const condition = values['Conditions'] ?? values['Condition'] ?? values['Status'] ?? null;
       const lane = values['Lane'] ?? values['Auction Lane'] ?? null;
+      const yardNumber = values['Yard number'] ?? values['Yard Number'] ?? values['Yard'] ?? null;
       const location = values['Location'] ?? values['Yard'] ?? values['Sale name'] ?? null;
       const label = this.buildTodaysAuctionLabel(values);
 
@@ -2147,6 +2220,7 @@ export class CopartSessionService {
         itemNumbers: values['Item #'] ?? values['Item'] ?? values['Item Numbers'] ?? values['Items'] ?? null,
         condition,
         lane,
+        yardNumber,
         location,
         auctionDate: this.parseDate(values['Sale Date'] ?? values['Auction Date'] ?? values['Sale Time'] ?? values['Sale time'] ?? values['Time']),
         rawSaleTime: values['Sale time'] ?? values['Sale Time'] ?? values['Sale Date'] ?? values['Auction Date'] ?? values['Time'] ?? null,
@@ -2156,6 +2230,7 @@ export class CopartSessionService {
         saleHighlights: values['Sale highlights'] ?? null,
         currentBid: this.parseCurrency(values['Current Bid'] ?? values['Current bid'] ?? values['Bid'] ?? combinedText),
         sourceUrl: row.primaryUrl,
+        viewListUrl: row.viewListUrl ?? null,
         imageUrl: row.imageUrl ?? null,
         auctionState: this.determineTodaysAuctionState([condition, lane, combinedText].filter(Boolean).join(' | ')),
       };
