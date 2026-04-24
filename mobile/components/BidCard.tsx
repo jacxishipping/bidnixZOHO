@@ -1,7 +1,5 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { StatusBadge } from './StatusBadge';
 import { Colors } from '../constants/colors';
 import ProgressiveImage from './ProgressiveImage';
 
@@ -65,7 +63,7 @@ export const BidCard = ({ bid, onPress }: Props) => {
 
   return (
     <TouchableOpacity
-      style={[styles.card, { borderLeftColor: accentColor }]}
+      style={styles.card}
       activeOpacity={onPress ? 0.75 : 1}
       onPress={onPress}
     >
@@ -77,16 +75,19 @@ export const BidCard = ({ bid, onPress }: Props) => {
       />
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <Text style={styles.vehicleName} numberOfLines={1}>{vehicleName || 'Tracked vehicle'}</Text>
+          <View style={styles.titleWrap}>
+            <Text style={styles.eyebrow}>Bid activity</Text>
+            <Text style={styles.vehicleName} numberOfLines={1}>{vehicleName || 'Tracked vehicle'}</Text>
+          </View>
           <View style={styles.priceBlock}>
-            <Text style={styles.priceLabel}>Current Bid:</Text>
+            <Text style={styles.priceLabel}>Current bid</Text>
             <Text style={styles.amount}>{usd.format(Number(bid.amount))}</Text>
           </View>
         </View>
         {bid.vehicle?.lotNumber ? (
           <View style={styles.lotRow}>
             <Text style={styles.lotText}>
-              Lot: <Text style={styles.lotNum}>{bid.vehicle.lotNumber}</Text>
+              Lot <Text style={styles.lotNum}>{bid.vehicle.lotNumber}</Text>
             </Text>
           </View>
         ) : null}
@@ -110,27 +111,42 @@ export default BidCard;
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.cardPressed,
-    borderRadius: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    borderLeftWidth: 0,
+    backgroundColor: Colors.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Colors.border,
     flexDirection: 'row',
     overflow: 'hidden',
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   thumbWrap: {
     width: 100,
     height: 74,
-    borderRadius: 0,
+    borderRadius: 14,
   },
   thumb: {},
   content: {
     flex: 1,
-    gap: 4,
+    gap: 6,
     justifyContent: 'center',
+  },
+  titleWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  eyebrow: {
+    fontSize: 10,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   topRow: {
     flexDirection: 'row',
@@ -140,16 +156,19 @@ const styles = StyleSheet.create({
   },
   priceBlock: {
     alignItems: 'flex-end',
+    gap: 2,
   },
   priceLabel: {
-    fontSize: 11,
-    color: Colors.highlightSoft,
+    fontSize: 10,
+    color: Colors.textSecondary,
     fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   amount: {
     fontSize: 16,
-    fontWeight: '700',
-    color: Colors.white,
+    fontWeight: '800',
+    color: Colors.textPrimary,
   },
   lotRow: {
     flexDirection: 'row',
@@ -157,22 +176,21 @@ const styles = StyleSheet.create({
   },
   lotText: {
     fontSize: 12,
-    color: Colors.white,
+    color: Colors.textSecondary,
   },
   lotNum: {
-    color: Colors.white,
-    fontWeight: '500',
+    color: Colors.textPrimary,
+    fontWeight: '700',
   },
   vehicleName: {
     flex: 1,
     fontSize: 15,
-    color: Colors.white,
-    fontWeight: '700',
-    textTransform: 'uppercase',
+    color: Colors.textPrimary,
+    fontWeight: '800',
   },
   locationText: {
     fontSize: 12,
-    color: Colors.textPrimary,
+    color: Colors.textSecondary,
   },
   metaRow: {
     flexDirection: 'row',
@@ -185,27 +203,31 @@ const styles = StyleSheet.create({
     minWidth: 112,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 2,
-    backgroundColor: Colors.cardAlt,
+    borderRadius: 999,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   statePillWinning: {
-    backgroundColor: '#9dcb43',
+    backgroundColor: 'rgba(39,174,96,0.12)',
+    borderColor: 'rgba(39,174,96,0.18)',
   },
   statePillLosing: {
-    backgroundColor: '#e24b4b',
+    backgroundColor: 'rgba(231,76,60,0.12)',
+    borderColor: 'rgba(231,76,60,0.18)',
   },
   statePillText: {
-    color: Colors.white,
+    color: Colors.textPrimary,
     fontSize: 12,
     fontWeight: '700',
     textAlign: 'center',
   },
   statePillTextDark: {
-    color: Colors.background,
+    color: Colors.success,
   },
   time: {
     fontSize: 11,
-    color: Colors.textPrimary,
+    color: Colors.textMuted,
   },
 });
 

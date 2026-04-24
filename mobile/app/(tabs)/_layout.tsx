@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useGet } from '@/hooks/useApi';
+import { canAccessRealtimeCopartAuctions, isMobileAllowedRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 
@@ -22,16 +23,16 @@ function TabIcon({ name, focused }: { name: IoniconName; focused: boolean }) {
 
 const tabIconStyles = StyleSheet.create({
   wrap: {
-    width: 36,
-    height: 28,
-    borderRadius: 10,
+    width: 38,
+    height: 30,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
   wrapActive: {
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: 'rgba(212,160,23,0.16)',
   },
 });
 
@@ -52,6 +53,10 @@ export default function TabsLayout() {
     return <Redirect href="/(auth)/login" />;
   }
 
+  if (user && !isMobileAllowedRole(user.role)) {
+    return <Redirect href="/(auth)/login" />;
+  }
+
   const unreadCount = unreadAlerts?.total ?? 0;
   const unreadBadge = unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : undefined;
 
@@ -67,20 +72,20 @@ export default function TabsLayout() {
           left: 16,
           right: 16,
           bottom: 10,
-          backgroundColor: Colors.card,
-          borderTopColor: Colors.border,
-          borderTopWidth: 1,
+          backgroundColor: Colors.tabBarBackground,
+          borderTopColor: Colors.tabBarBorder,
+          borderTopWidth: 0,
           borderWidth: 1,
-          borderColor: Colors.border,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 7,
-          borderRadius: 20,
+          borderColor: Colors.tabBarBorder,
+          height: 68,
+          paddingBottom: 9,
+          paddingTop: 8,
+          borderRadius: 22,
           shadowColor: Colors.shadowDark,
-          shadowOpacity: 0.26,
-          shadowRadius: 18,
+          shadowOpacity: 1,
+          shadowRadius: 22,
           shadowOffset: { width: 0, height: 10 },
-          elevation: 14,
+          elevation: 10,
         },
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: Colors.highlightSoft,
@@ -89,14 +94,14 @@ export default function TabsLayout() {
           paddingVertical: 1,
         },
         tabBarLabelStyle: {
-          fontSize: 8,
+          fontSize: 9,
           fontWeight: '700',
-          marginTop: 0,
-          letterSpacing: 0.4,
+          marginTop: 1,
+          letterSpacing: 0.25,
         },
         tabBarBadgeStyle: {
           backgroundColor: Colors.highlightSoft,
-          color: Colors.background,
+          color: Colors.textInverse,
           fontSize: 9,
           fontWeight: '800',
           minWidth: 16,
@@ -123,6 +128,7 @@ export default function TabsLayout() {
         name="live-bidding"
         options={{
           title: 'Live',
+          href: canAccessRealtimeCopartAuctions(user?.role) ? undefined : null,
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="flash" focused={focused} />,
         }}
       />

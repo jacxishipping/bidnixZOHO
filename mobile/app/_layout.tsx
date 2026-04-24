@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -61,11 +62,25 @@ export default function RootLayout() {
     };
   }, [router]);
 
-  if (!hydrated) return null;
+  if (!hydrated) {
+    return (
+      <GestureHandlerRootView style={styles.loaderRoot}>
+        <StatusBar style="dark" backgroundColor={Colors.background} />
+        <View style={styles.loaderCard}>
+          <View style={styles.loaderBadge}>
+            <Text style={styles.loaderBadgeText}>JXBidding</Text>
+          </View>
+          <ActivityIndicator size="small" color={Colors.highlightSoft} />
+          <Text style={styles.loaderTitle}>Preparing mobile workspace</Text>
+          <Text style={styles.loaderText}>Restoring your session and route access before the app opens.</Text>
+        </View>
+      </GestureHandlerRootView>
+    );
+  }
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <StatusBar style="light" backgroundColor={Colors.background} />
+      <StatusBar style="dark" backgroundColor={Colors.background} />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
@@ -73,3 +88,57 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  loaderRoot: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  loaderCard: {
+    width: '100%',
+    maxWidth: 340,
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+    borderRadius: 24,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  loaderBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.18)',
+  },
+  loaderBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.highlightSoft,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+  },
+  loaderTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+    textAlign: 'center',
+  },
+  loaderText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+});

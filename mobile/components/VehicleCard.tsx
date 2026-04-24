@@ -187,11 +187,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.black,
-    shadowOpacity: 0.24,
-    shadowRadius: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
+    elevation: 4,
   },
   imageWrap: {
     position: 'relative',
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.highlightSoft,
   },
   photoBadge: {
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: Colors.overlay,
   },
   imageFooter: {
     position: 'absolute',
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: Colors.overlay,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 999,
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   auctionChipTextUrgent: {
-    color: Colors.background,
+    color: Colors.textPrimary,
   },
   body: {
     padding: 14,
@@ -280,10 +280,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.highlightSoft,
     letterSpacing: 0.8,
-    backgroundColor: 'rgba(157,178,255,0.12)',
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.18)',
     paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: 999,
   },
   vehicleName: {
     fontSize: 17,
@@ -333,10 +335,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   valuePill: {
-    backgroundColor: 'rgba(157,178,255,0.12)',
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.18)',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 10,
+    borderRadius: 999,
   },
   valuePillText: {
     fontSize: 14,
@@ -348,15 +352,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: Colors.highlightSoft,
-    borderRadius: 10,
+    backgroundColor: Colors.textPrimary,
+    borderRadius: 14,
     paddingVertical: 10,
     marginTop: 2,
   },
   bidBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.background,
+    color: Colors.textInverse,
   },
 });
 

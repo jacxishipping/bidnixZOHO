@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import MobileHeader from '@/components/MobileHeader';
@@ -19,6 +19,7 @@ import EmptyState from '@/components/EmptyState';
 import StatusBadge from '@/components/StatusBadge';
 import { ScreenLoadingState } from '@/components/LoadingState';
 import { useGetOne, useMutation } from '@/hooks/useApi';
+import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
@@ -159,7 +160,12 @@ export default function LiveBiddingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
-  const canPlaceBid = user?.role === 'broker';
+  const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
+  const canPlaceBid = canAccessLiveCopart;
+
+  if (user?.role && !canAccessLiveCopart) {
+    return <Redirect href={getDefaultMobileRouteForRole(user.role)} />;
+  }
 
   const {
     data,
@@ -321,7 +327,7 @@ export default function LiveBiddingScreen() {
         <MobileHeader
           eyebrow="Copart lane"
           title="Live Auctions"
-          subtitle="See the auctions happening now, jump straight into Copart, and place bids from the mobile desk."
+          subtitle="Brokers and dealers can join live Copart auctions, open the lane instantly, and work the sale from one secure mobile desk."
           statusText={statusText}
         />
         <EmptyState
@@ -343,7 +349,7 @@ export default function LiveBiddingScreen() {
       <MobileHeader
         eyebrow="Copart lane"
         title="Live Auctions"
-        subtitle="See today’s Copart action, jump into the live auction, and use quick bid tools from one mobile lane."
+        subtitle="Brokers and dealers can jump into live Copart lanes and use secure auction tools from one mobile lane."
         statusText={statusText}
         aside={(
           <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/(tabs)/lots')}>
@@ -690,8 +696,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 18,
-    padding: 12,
+    padding: 14,
     gap: 5,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   auditCard: {
     marginHorizontal: 16,
@@ -699,8 +710,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 22,
-    padding: 16,
+    padding: 18,
     gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   auditHeader: {
     flexDirection: 'row',
@@ -754,7 +770,7 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 21,
-    color: Colors.highlightSoft,
+    color: Colors.textPrimary,
     fontWeight: '800',
   },
   counterRow: {
@@ -765,12 +781,17 @@ const styles = StyleSheet.create({
   counterCard: {
     minWidth: 110,
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 4,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 2,
   },
   counterValue: {
     fontSize: 17,
@@ -799,7 +820,7 @@ const styles = StyleSheet.create({
   },
   laneTabActive: {
     backgroundColor: Colors.highlightSoftLight,
-    borderColor: Colors.highlightSoft,
+    borderColor: 'rgba(212,160,23,0.18)',
   },
   laneTabEyebrow: {
     fontSize: 10,
@@ -848,10 +869,15 @@ const styles = StyleSheet.create({
   liveNowCard: {
     backgroundColor: Colors.card,
     borderRadius: 22,
-    padding: 16,
+    padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   liveNowHeader: {
     flexDirection: 'row',
@@ -911,10 +937,15 @@ const styles = StyleSheet.create({
   liveCard: {
     backgroundColor: Colors.card,
     borderRadius: 22,
-    padding: 16,
+    padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   liveCardTopRow: {
     flexDirection: 'row',
@@ -1043,7 +1074,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
-    borderColor: Colors.highlightSoft,
+    borderColor: Colors.border,
   },
   secondaryButtonText: {
     fontSize: 12,
@@ -1057,14 +1088,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: Colors.gold,
+    backgroundColor: Colors.textPrimary,
   },
   primaryButtonDisabled: {
     opacity: 0.45,
   },
   primaryButtonText: {
     fontSize: 12,
-    color: Colors.background,
+    color: Colors.textInverse,
     fontWeight: '800',
   },
   modalOverlay: {

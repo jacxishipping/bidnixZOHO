@@ -1,32 +1,32 @@
 export const Colors = {
   // Backgrounds
-  background: '#0d0d0f',
-  card: '#1a1a1c',
-  cardAlt: '#222224',
-  cardPressed: '#2a2a2c',
-  surface: '#161618',
-  surfaceRaised: '#1e1e20',
+  background: '#f7f9fc',
+  card: '#ffffff',
+  cardAlt: '#f3f6fa',
+  cardPressed: '#edf2f7',
+  surface: '#eef3f8',
+  surfaceRaised: '#f8fafc',
 
   // Borders
-  border: '#2a2a2c',
-  borderSubtle: '#1c1c1e',
-  borderFocus: '#d4a01760',
+  border: '#dbe3ed',
+  borderSubtle: '#e8edf3',
+  borderFocus: 'rgba(212,160,23,0.25)',
 
   // Brand
   primary: '#d4a017',
   gold: '#d4a017',
   goldDark: '#b8880f',
-  primaryLight: 'rgba(212,160,23,0.18)',
-  primaryDim: '#a07a0f',
+  primaryLight: 'rgba(212,160,23,0.12)',
+  primaryDim: '#9a7610',
 
   // Inputs
-  inputBg: '#252527',
+  inputBg: '#ffffff',
 
   // Text
-  textPrimary: '#f2f2f7',
-  textSecondary: '#8e8e93',
-  textMuted: '#48484a',
-  textInverse: '#0d0d0f',
+  textPrimary: '#1d1d1f',
+  textSecondary: '#667085',
+  textMuted: '#98a2b3',
+  textInverse: '#ffffff',
 
   // Semantic
   success: '#30d158',
@@ -37,8 +37,8 @@ export const Colors = {
   warningLight: 'rgba(255,214,10,0.15)',
   highlight: '#0a84ff',
   highlightLight: 'rgba(10,132,255,0.15)',
-  highlightSoft: '#9db2ff',
-  highlightSoftLight: 'rgba(157,178,255,0.14)',
+  highlightSoft: '#d4a017',
+  highlightSoftLight: 'rgba(212,160,23,0.12)',
   brandBlue: '#2f62d6',
   brandBlueDark: '#234fb4',
   brandBlueLight: '#9db7f4',
@@ -49,13 +49,13 @@ export const Colors = {
   transparent: 'transparent',
 
   // Tab bar
-  tabBarBackground: '#0d0d0f',
-  tabBarBorder: '#1e1e20',
+  tabBarBackground: 'rgba(255,255,255,0.96)',
+  tabBarBorder: '#dbe3ed',
 
   // Shadows (used in elevation styles)
-  shadowDark: 'rgba(0,0,0,0.6)',
-  shadowMid: 'rgba(0,0,0,0.35)',
-  overlay: 'rgba(13,13,15,0.82)',
+  shadowDark: 'rgba(16,24,40,0.12)',
+  shadowMid: 'rgba(16,24,40,0.08)',
+  overlay: 'rgba(15,23,42,0.18)',
 } as const;
 
 export default Colors;

@@ -188,7 +188,7 @@ export default function AuctionAccountsScreen() {
             <Ionicons name="shield-checkmark-outline" size={18} color={Colors.highlightSoft} />
           </View>
           <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}>
-            <Ionicons name="add" size={18} color={Colors.background} />
+            <Ionicons name="add" size={18} color={Colors.textInverse} />
           </TouchableOpacity>
         </View>
 
@@ -304,7 +304,7 @@ export default function AuctionAccountsScreen() {
                 disabled={saving}
               >
                 {saving ? (
-                  <ActivityIndicator color={Colors.background} />
+                  <ActivityIndicator color={Colors.textInverse} />
                 ) : (
                   <Text style={modal.saveBtnText}>Save Account</Text>
                 )}
@@ -320,7 +320,7 @@ export default function AuctionAccountsScreen() {
 const modal = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: Colors.overlay,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -331,6 +331,11 @@ const modal = StyleSheet.create({
     maxHeight: '80%',
     borderTopWidth: 1,
     borderColor: Colors.border,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 8,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -355,7 +360,7 @@ const modal = StyleSheet.create({
   },
   input: {
     backgroundColor: Colors.inputBg,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 14,
@@ -369,15 +374,15 @@ const modal = StyleSheet.create({
   },
   platformBtn: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: Colors.inputBg,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   platformBtnActive: {
-    backgroundColor: Colors.highlightSoft,
-    borderColor: Colors.highlightSoft,
+    backgroundColor: Colors.highlightSoftLight,
+    borderColor: 'rgba(212,160,23,0.18)',
   },
   platformBtnText: {
     fontSize: 13,
@@ -385,10 +390,10 @@ const modal = StyleSheet.create({
     fontWeight: '500',
   },
   platformBtnTextActive: {
-    color: Colors.background,
+    color: Colors.textPrimary,
   },
   saveBtn: {
-    backgroundColor: Colors.highlightSoft,
+    backgroundColor: Colors.textPrimary,
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
@@ -401,7 +406,7 @@ const modal = StyleSheet.create({
   saveBtnText: {
     fontSize: 15,
     fontWeight: '600',
-    color: Colors.background,
+    color: Colors.textInverse,
   },
 });
 
@@ -414,17 +419,17 @@ const styles = StyleSheet.create({
   header: {
     marginHorizontal: 16,
     marginBottom: 16,
-    padding: 18,
+    padding: 20,
     borderRadius: 24,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 16,
     shadowColor: Colors.shadowDark,
-    shadowOpacity: 0.24,
-    shadowRadius: 16,
+    shadowOpacity: 1,
+    shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
+    elevation: 6,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -461,7 +466,7 @@ const styles = StyleSheet.create({
   metricCard: {
     flex: 1,
     backgroundColor: Colors.surfaceRaised,
-    borderRadius: 16,
+    borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderWidth: 1,
@@ -477,10 +482,10 @@ const styles = StyleSheet.create({
   metricValue: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.highlightSoft,
+    color: Colors.textPrimary,
   },
   addBtn: {
-    backgroundColor: Colors.highlightSoft,
+    backgroundColor: Colors.textPrimary,
     borderRadius: 18,
     width: 38,
     height: 38,
@@ -495,15 +500,15 @@ const styles = StyleSheet.create({
   accountCard: {
     backgroundColor: Colors.card,
     borderRadius: 20,
-    padding: 16,
+    padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
     shadowColor: Colors.shadowDark,
-    shadowOpacity: 0.2,
+    shadowOpacity: 1,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    elevation: 4,
   },
   accountHeader: {
     flexDirection: 'row',
@@ -571,7 +576,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
-    borderColor: Colors.highlightSoft,
+    borderColor: 'rgba(212,160,23,0.18)',
   },
   checkBtnText: {
     fontSize: 13,

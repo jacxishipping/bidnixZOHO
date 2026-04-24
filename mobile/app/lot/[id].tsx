@@ -5,14 +5,16 @@ import {
   StyleSheet,
   ActivityIndicator,
   Image,
-  Button,
   ScrollView,
   TextInput,
   Alert,
+  TouchableOpacity,
 } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { get, post, ApiError } from '../../lib/api';
 import { useSocketEvent } from '../../lib/socket';
+import Colors from '../../constants/colors';
 
 // Re-using the Lot interface from the list screen.
 export interface Lot {
@@ -107,8 +109,13 @@ export default function LotDetailScreen() {
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" />
-        <Text>Loading Lot...</Text>
+        <View style={styles.feedbackCard}>
+          <View style={styles.feedbackIconWrap}>
+            <ActivityIndicator size="large" color={Colors.highlightSoft} />
+          </View>
+          <Text style={styles.feedbackTitle}>Loading lot</Text>
+          <Text style={styles.feedbackText}>Pulling the latest pricing, notes, and bid state for this vehicle.</Text>
+        </View>
       </View>
     );
   }
@@ -116,8 +123,16 @@ export default function LotDetailScreen() {
   if (error || !lot) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.errorText}>{error || 'Lot not found.'}</Text>
-        <Button title="Retry" onPress={fetchLot} />
+        <View style={styles.feedbackCard}>
+          <View style={styles.feedbackIconWrap}>
+            <Ionicons name="alert-circle-outline" size={28} color={Colors.danger} />
+          </View>
+          <Text style={styles.feedbackTitle}>Lot unavailable</Text>
+          <Text style={styles.errorText}>{error || 'Lot not found.'}</Text>
+          <TouchableOpacity style={styles.primaryButton} onPress={fetchLot}>
+            <Text style={styles.primaryButtonText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -130,19 +145,27 @@ export default function LotDetailScreen() {
       <Image source={{ uri: lot.imageUrl || 'https://via.placeholder.com/400' }} style={styles.image} />
 
       <View style={styles.detailsContainer}>
-        <Text style={styles.title}>{lot.name}</Text>
-        <Text style={styles.currentBid}>Current Bid: ${lot.currentBid.toLocaleString()}</Text>
-        <Text style={styles.description}>{lot.description}</Text>
+        <View style={styles.heroCard}>
+          <Text style={styles.eyebrow}>Live lot detail</Text>
+          <Text style={styles.title}>{lot.name}</Text>
+          <Text style={styles.currentBid}>Current Bid: ${lot.currentBid.toLocaleString()}</Text>
+          <Text style={styles.description}>{lot.description}</Text>
+        </View>
 
         <View style={styles.bidContainer}>
+          <Text style={styles.bidTitle}>Place your next bid</Text>
+          <Text style={styles.bidSubtitle}>Enter a value above the current bid. Real-time updates will refresh the lot automatically.</Text>
           <TextInput
             style={styles.bidInput}
             value={bidAmount}
             onChangeText={setBidAmount}
             placeholder="Your bid amount"
+            placeholderTextColor={Colors.textMuted}
             keyboardType="numeric"
           />
-          <Button title={isBidding ? 'Placing Bid...' : 'Place Bid'} onPress={handlePlaceBid} disabled={isBidding} />
+          <TouchableOpacity style={[styles.primaryButton, isBidding && styles.primaryButtonDisabled]} onPress={handlePlaceBid} disabled={isBidding}>
+            <Text style={styles.primaryButtonText}>{isBidding ? 'Placing Bid…' : 'Place Bid'}</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </ScrollView>
@@ -152,57 +175,154 @@ export default function LotDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f8f8',
+    backgroundColor: Colors.background,
   },
   contentContainer: {
-    paddingBottom: 40,
+    paddingBottom: 48,
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: Colors.background,
+    padding: 20,
   },
   image: {
     width: '100%',
-    height: 300,
+    height: 280,
+    backgroundColor: Colors.surfaceRaised,
   },
   detailsContainer: {
     padding: 20,
+    gap: 16,
+  },
+  heroCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 20,
+    gap: 8,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  eyebrow: {
+    fontSize: 11,
+    color: Colors.highlightSoft,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    fontWeight: '700',
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 8,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+    letterSpacing: -0.4,
   },
   currentBid: {
     fontSize: 20,
-    color: '#444',
-    marginBottom: 16,
+    color: Colors.textPrimary,
+    fontWeight: '700',
   },
   description: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: '#666',
+    fontSize: 14,
+    lineHeight: 22,
+    color: Colors.textSecondary,
   },
   bidContainer: {
-    marginTop: 30,
     padding: 20,
-    backgroundColor: '#fff',
-    borderRadius: 8,
+    backgroundColor: Colors.card,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: Colors.border,
+    gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  bidTitle: {
+    fontSize: 18,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  bidSubtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.textSecondary,
   },
   bidInput: {
     height: 50,
-    borderColor: '#ddd',
+    backgroundColor: Colors.inputBg,
+    borderColor: Colors.border,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 14,
     paddingHorizontal: 15,
-    fontSize: 18,
-    marginBottom: 15,
+    fontSize: 16,
+    color: Colors.textPrimary,
   },
   errorText: {
-    color: 'red',
-    marginBottom: 10,
+    color: Colors.textSecondary,
+    marginBottom: 2,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  feedbackCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Colors.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 22,
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  feedbackIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  feedbackTitle: {
+    fontSize: 20,
+    color: Colors.textPrimary,
+    fontWeight: '800',
+  },
+  feedbackText: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  primaryButton: {
+    backgroundColor: Colors.textPrimary,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonDisabled: {
+    opacity: 0.45,
+  },
+  primaryButtonText: {
+    color: Colors.textInverse,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

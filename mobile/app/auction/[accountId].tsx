@@ -1,10 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CopartWebView } from '../../components/auction/CopartWebView';
 import { post } from '../../lib/api'; // using the shared API hook/lib or standard fetch
-import { useAuthStore } from '../../store/useAuthStore'; // assuming standard zustand
+import Colors from '../../constants/colors';
 
 export default function LiveAuctionScreen() {
   const { accountId, lotNumber } = useLocalSearchParams();
@@ -77,9 +77,16 @@ export default function LiveAuctionScreen() {
   if (error) {
     return (
       <View style={styles.centerContainer}>
-        <Ionicons name="alert-circle-outline" size={48} color="#cc0000" />
-        <Text style={styles.errorText}>{error}</Text>
-        <Text style={styles.actionText} onPress={() => router.back()}>Go Back</Text>
+        <View style={styles.feedbackCard}>
+          <View style={styles.feedbackIconWrap}>
+            <Ionicons name="alert-circle-outline" size={28} color={Colors.danger} />
+          </View>
+          <Text style={styles.feedbackTitle}>Secure auction unavailable</Text>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity style={styles.actionButton} onPress={() => router.back()}>
+            <Text style={styles.actionText}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -87,8 +94,13 @@ export default function LiveAuctionScreen() {
   if (loading || !sessionData) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#fcd34d" />
-        <Text style={styles.loadingText}>Proxying secure session headers...</Text>
+        <View style={styles.feedbackCard}>
+          <View style={styles.feedbackIconWrap}>
+            <ActivityIndicator size="large" color={Colors.highlightSoft} />
+          </View>
+          <Text style={styles.feedbackTitle}>Preparing secure session</Text>
+          <Text style={styles.loadingText}>Proxying secure session headers for Copart access...</Text>
+        </View>
       </View>
     );
   }
@@ -96,9 +108,16 @@ export default function LiveAuctionScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Ionicons name="chevron-back" size={24} color="#fff" onPress={() => router.back()} />
-        <Text style={styles.headerTitle}>Live Auction: {lotNumber}</Text>
-        <Ionicons name="shield-checkmark" size={20} color="#4ade80" />
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
+        </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerEyebrow}>Secure lane</Text>
+          <Text style={styles.headerTitle}>Live Auction: {lotNumber}</Text>
+        </View>
+        <View style={styles.statusPill}>
+          <Ionicons name="shield-checkmark" size={16} color={Colors.highlightSoft} />
+        </View>
       </View>
       
       {/* The CopartWebView component handles the JS injection and cookie headers */}
@@ -115,11 +134,11 @@ export default function LiveAuctionScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0d0d0d',
+    backgroundColor: Colors.background,
   },
   centerContainer: {
     flex: 1,
-    backgroundColor: '#0d0d0d',
+    backgroundColor: Colors.background,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -127,34 +146,111 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 50,
-    paddingBottom: 15,
-    paddingHorizontal: 20,
-    backgroundColor: '#1a1a1a',
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    gap: 12,
+    marginHorizontal: 16,
+    marginTop: 18,
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: Colors.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  headerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  headerEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.highlightSoft,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
   },
   headerTitle: {
-    color: '#fff',
+    color: Colors.textPrimary,
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '800',
+  },
+  statusPill: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.16)',
+  },
+  feedbackCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Colors.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 22,
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  feedbackIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  feedbackTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: Colors.textPrimary,
   },
   loadingText: {
-    marginTop: 15,
-    color: '#999',
-    fontSize: 16,
+    color: Colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
   },
   errorText: {
-    marginTop: 15,
-    color: '#ff4444',
-    fontSize: 16,
+    color: Colors.textSecondary,
+    fontSize: 14,
     textAlign: 'center',
-    marginBottom: 20,
+    lineHeight: 20,
+  },
+  actionButton: {
+    marginTop: 4,
+    backgroundColor: Colors.textPrimary,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   actionText: {
-    color: '#fcd34d',
-    fontSize: 16,
-    fontWeight: '600',
-  }
+    color: Colors.textInverse,
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });

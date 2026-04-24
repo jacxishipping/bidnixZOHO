@@ -9,12 +9,14 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 
 import Colors from '@/constants/colors';
 import { ApiError, post } from '@/lib/api';
+import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
+import { useAuthStore } from '@/store/auth-store';
 
 type WebviewCookie = {
   name: string;
@@ -260,6 +262,7 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
 export default function LiveAuctionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const userRole = useAuthStore((state) => state.user?.role);
   const params = useLocalSearchParams<{
     accountId?: string | string[];
     lotNumber?: string | string[];
@@ -278,6 +281,10 @@ export default function LiveAuctionScreen() {
   const [error, setError] = useState<string | null>(null);
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
   const [approvingBid, setApprovingBid] = useState(false);
+
+  if (userRole && !canAccessRealtimeCopartAuctions(userRole)) {
+    return <Redirect href={getDefaultMobileRouteForRole(userRole)} />;
+  }
 
   const loadSession = useCallback(async () => {
     if (!accountId) {
@@ -443,7 +450,7 @@ export default function LiveAuctionScreen() {
             <View style={styles.banner}>
               <Ionicons name="shield-checkmark-outline" size={16} color={Colors.highlightSoft} />
               <Text style={styles.bannerText}>
-                Authenticated via broker session. Bid clicks are checked against workspace rules before Copart receives them.
+                Authenticated via a secure workspace session. Bid clicks are checked against dealer and broker workspace rules before Copart receives them.
               </Text>
             </View>
 
@@ -480,7 +487,7 @@ export default function LiveAuctionScreen() {
 
             {approvingBid ? (
               <View style={styles.approvalOverlay}>
-                <ActivityIndicator size="small" color={Colors.background} />
+                <ActivityIndicator size="small" color={Colors.textInverse} />
                 <Text style={styles.approvalText}>Checking bid policy…</Text>
               </View>
             ) : null}
@@ -500,19 +507,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 12,
     paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    backgroundColor: Colors.surface,
+    paddingVertical: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   headerButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.cardAlt,
+    backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
   },
@@ -524,7 +540,7 @@ const styles = StyleSheet.create({
     color: Colors.highlightSoft,
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   title: {
@@ -535,19 +551,23 @@ const styles = StyleSheet.create({
   subtitle: {
     color: Colors.textSecondary,
     fontSize: 12,
+    lineHeight: 18,
   },
   content: {
     flex: 1,
   },
   banner: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    alignItems: 'flex-start',
+    gap: 10,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 18,
     backgroundColor: Colors.highlightSoftLight,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.16)',
   },
   bannerText: {
     flex: 1,
@@ -558,6 +578,12 @@ const styles = StyleSheet.create({
   webview: {
     flex: 1,
     backgroundColor: Colors.background,
+    marginHorizontal: 16,
+    marginBottom: 14,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   centered: {
     flex: 1,
@@ -565,6 +591,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     paddingHorizontal: 24,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 20,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   helperText: {
     color: Colors.textSecondary,
@@ -582,10 +614,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: Colors.highlightSoft,
+    backgroundColor: Colors.textPrimary,
   },
   retryButtonText: {
-    color: Colors.background,
+    color: Colors.textInverse,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -599,15 +631,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: Colors.highlightSoft,
+    backgroundColor: Colors.textPrimary,
     shadowColor: Colors.shadowDark,
-    shadowOpacity: 0.35,
+    shadowOpacity: 1,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 10,
+    elevation: 6,
   },
   approvalText: {
-    color: Colors.background,
+    color: Colors.textInverse,
     fontSize: 13,
     fontWeight: '800',
   },

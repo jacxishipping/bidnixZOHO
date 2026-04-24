@@ -178,7 +178,7 @@ export class AppConfigService {
 
   // ── Browserless ────────────────────────────────────────────────────
   get browserlessUrl(): string | undefined {
-    return getOptionalEnv('BROWSERLESS_URL')?.trim() || undefined;
+    return getOptionalEnv('BROWSERLESS_URL', 'ws://localhost:3100')?.trim() || undefined;
   }
 
   get browserlessToken(): string {

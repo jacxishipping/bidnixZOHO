@@ -20,7 +20,7 @@ export default function ReferenceSegmentTabs({ tabs, activeKey, onChange }: Prop
         const active = tab.key === activeKey;
 
         return (
-          <TouchableOpacity key={tab.key} style={styles.tab} onPress={() => onChange(tab.key)}>
+          <TouchableOpacity key={tab.key} style={[styles.tab, active && styles.tabActive]} onPress={() => onChange(tab.key)}>
             <Text style={[styles.label, active && styles.labelActive]}>{tab.label}</Text>
             <View style={[styles.indicator, active && styles.indicatorActive]} />
           </TouchableOpacity>
@@ -33,33 +33,52 @@ export default function ReferenceSegmentTabs({ tabs, activeKey, onChange }: Prop
 const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 12,
+    padding: 4,
     backgroundColor: Colors.cardAlt,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 18,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: 14,
+    justifyContent: 'center',
     minHeight: 58,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  tabActive: {
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   label: {
     fontSize: 12,
-    color: Colors.textPrimary,
-    fontWeight: '500',
+    color: Colors.textSecondary,
+    fontWeight: '600',
     textAlign: 'center',
   },
   labelActive: {
-    color: Colors.brandBlueLight,
+    color: Colors.textPrimary,
     fontWeight: '700',
   },
   indicator: {
-    marginTop: 12,
+    marginTop: 8,
     height: 3,
-    width: '100%',
+    width: 28,
+    borderRadius: 999,
     backgroundColor: 'transparent',
   },
   indicatorActive: {
-    backgroundColor: Colors.brandBlueLight,
+    backgroundColor: Colors.highlightSoft,
   },
 });

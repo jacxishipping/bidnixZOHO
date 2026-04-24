@@ -4,13 +4,13 @@ import { Colors } from '../constants/colors';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'highlight' | 'muted' | 'primary';
 
-const toneMap: Record<Tone, { bg: string; text: string }> = {
-  success:   { bg: Colors.successLight,   text: Colors.success   },
-  danger:    { bg: Colors.dangerLight,    text: Colors.danger    },
-  warning:   { bg: Colors.warningLight,   text: Colors.warning   },
-  highlight: { bg: Colors.highlightSoftLight, text: Colors.highlightSoft },
-  muted:     { bg: 'rgba(142,142,147,0.15)', text: Colors.textSecondary },
-  primary:   { bg: Colors.primaryLight,   text: Colors.primary   },
+const toneMap: Record<Tone, { bg: string; text: string; border: string }> = {
+  success:   { bg: Colors.successLight, text: Colors.success, border: 'rgba(39,174,96,0.18)' },
+  danger:    { bg: Colors.dangerLight, text: Colors.danger, border: 'rgba(231,76,60,0.18)' },
+  warning:   { bg: Colors.warningLight, text: Colors.warning, border: 'rgba(243,156,18,0.18)' },
+  highlight: { bg: Colors.highlightSoftLight, text: Colors.highlightSoft, border: 'rgba(212,160,23,0.18)' },
+  muted:     { bg: Colors.surfaceRaised, text: Colors.textSecondary, border: Colors.border },
+  primary:   { bg: Colors.primaryLight, text: Colors.primary, border: 'rgba(212,160,23,0.18)' },
 };
 
 const statusToneMap: Record<string, Tone> = {
@@ -51,9 +51,9 @@ interface Props {
 export const StatusBadge = ({ label, tone, status }: Props) => {
   const resolvedLabel = (label ?? status ?? '').replace(/_/g, ' ');
   const resolvedTone: Tone = tone ?? (status ? (statusToneMap[status] ?? 'muted') : 'muted');
-  const { bg, text } = toneMap[resolvedTone];
+  const { bg, text, border } = toneMap[resolvedTone];
   return (
-    <View style={[styles.badge, { backgroundColor: bg }]}>
+    <View style={[styles.badge, { backgroundColor: bg, borderColor: border }]}>
       <Text style={[styles.label, { color: text }]}>{resolvedLabel.toUpperCase()}</Text>
     </View>
   );
@@ -64,13 +64,14 @@ export default StatusBadge;
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   label: {
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
 });

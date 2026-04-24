@@ -55,7 +55,7 @@
     ],
     "scheme": "jxbidding",
     "experiments": {
-      "typedRoutes": false
+      "typedRoutes": true
     }
   }
 }

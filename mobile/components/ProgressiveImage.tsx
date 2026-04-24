@@ -1,7 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Image,
   ImageResizeMode,
   ImageStyle,
   StyleProp,
@@ -65,7 +64,9 @@ export default function ProgressiveImage({
         </>
       ) : (
         <View style={styles.placeholder}>
-          <Ionicons name={placeholderIcon} size={18} color={Colors.textMuted} />
+          <View style={styles.placeholderIconWrap}>
+            <Ionicons name={placeholderIcon} size={18} color={Colors.highlightSoft} />
+          </View>
           <Text style={styles.placeholderText}>{placeholderLabel}</Text>
         </View>
       )}
@@ -77,19 +78,30 @@ export default function ProgressiveImage({
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
-    backgroundColor: Colors.inputBg,
+    backgroundColor: Colors.surfaceRaised,
   },
   placeholder: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: Colors.inputBg,
+    gap: 8,
+    backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  placeholderIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.18)',
+  },
   placeholderText: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: Colors.textSecondary,
+    fontWeight: '600',
   },
 });

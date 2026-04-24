@@ -507,7 +507,7 @@ export default function AccountsScreen() {
                 onPress={() => void handleCreate()}
                 disabled={saving}
               >
-                {saving ? <ActivityIndicator color={Colors.background} /> : <Text style={styles.saveButtonText}>Link Account</Text>}
+                {saving ? <ActivityIndicator color={Colors.textInverse} /> : <Text style={styles.saveButtonText}>Link Account</Text>}
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 14,
-    backgroundColor: Colors.gold,
+    backgroundColor: Colors.textPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -546,8 +546,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 18,
-    padding: 12,
+    padding: 14,
     gap: 4,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 2,
   },
   headerMetricLabel: {
     fontSize: 10,
@@ -558,7 +563,7 @@ const styles = StyleSheet.create({
   },
   headerMetricValue: {
     fontSize: 20,
-    color: Colors.highlightSoft,
+    color: Colors.textPrimary,
     fontWeight: '800',
   },
   list: {
@@ -569,10 +574,15 @@ const styles = StyleSheet.create({
   accountCard: {
     backgroundColor: Colors.card,
     borderRadius: 22,
-    padding: 16,
+    padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   accountHeader: {
     flexDirection: 'row',
@@ -657,7 +667,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
-    borderColor: Colors.highlightSoft,
+    borderColor: 'rgba(212,160,23,0.18)',
   },
   syncButtonDisabled: {
     opacity: 0.55,
@@ -714,6 +724,11 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     padding: 20,
     gap: 16,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 8,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -760,7 +775,7 @@ const styles = StyleSheet.create({
   },
   platformButtonActive: {
     backgroundColor: Colors.highlightSoftLight,
-    borderColor: Colors.highlightSoft,
+    borderColor: 'rgba(212,160,23,0.18)',
   },
   platformButtonText: {
     fontSize: 13,
@@ -783,7 +798,7 @@ const styles = StyleSheet.create({
   },
   dealerOptionActive: {
     backgroundColor: Colors.highlightSoftLight,
-    borderColor: Colors.highlightSoft,
+    borderColor: 'rgba(212,160,23,0.18)',
   },
   dealerOptionTitle: {
     fontSize: 14,
@@ -816,14 +831,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 14,
     borderRadius: 16,
-    backgroundColor: Colors.gold,
+    backgroundColor: Colors.textPrimary,
   },
   saveButtonDisabled: {
     opacity: 0.6,
   },
   saveButtonText: {
     fontSize: 14,
-    color: Colors.background,
+    color: Colors.textInverse,
     fontWeight: '800',
   },
 });

@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import AuctionWebView from '../components/AuctionWebView';
-import { useAuthStore } from '../store/auth-store';
 
 export default function LiveBiddingScreen() {
-  const { user } = useAuthStore();
   const [biddingSession, setBiddingSession] = useState<{
     url: string;
     cookies: string;
@@ -27,7 +25,7 @@ export default function LiveBiddingScreen() {
         const mockData = {
           url: 'https://www.copart.com/login_success_redirect_url_for_webview',
           cookies: 'JSESSIONID=A1B2C3D4E5F6G7H8I9J0; auth_token=mock_auth_cookie_data;',
-          maxBidLimit: user?.buyingPower || 15000, 
+          maxBidLimit: 15000,
         };
         
         setBiddingSession(mockData);
@@ -39,7 +37,7 @@ export default function LiveBiddingScreen() {
     }
     
     fetchSession();
-  }, [user]);
+  }, []);
 
   if (loading || !biddingSession) {
     return (

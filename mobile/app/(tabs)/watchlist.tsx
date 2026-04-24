@@ -115,7 +115,7 @@ export default function WatchlistScreen() {
                 });
               }}
             >
-              <Ionicons name={inCompare ? 'git-compare' : 'git-compare-outline'} size={14} color={inCompare ? Colors.background : Colors.highlightSoft} />
+              <Ionicons name={inCompare ? 'git-compare' : 'git-compare-outline'} size={14} color={inCompare ? Colors.textInverse : Colors.highlightSoft} />
               <Text style={[styles.compareText, inCompare && styles.compareTextActive]}>{inCompare ? 'In Compare' : 'Compare'}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.removeButton} onPress={() => confirmRemove(item)}>
@@ -229,11 +229,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: Colors.highlightSoft,
+    borderColor: Colors.border,
     backgroundColor: Colors.card,
   },
   compareButtonActive: {
-    backgroundColor: Colors.highlightSoft,
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
   compareText: {
     color: Colors.highlightSoft,
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   compareTextActive: {
-    color: Colors.background,
+    color: Colors.textInverse,
   },
   removeButton: {
     flexDirection: 'row',
@@ -260,11 +261,16 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 14,
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 14,
+    padding: 16,
     gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   compareTrayCopy: {
     gap: 4,
@@ -297,7 +303,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surfaceRaised,
   },
   compareTrayClearText: {
     fontSize: 12,
@@ -308,14 +314,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 12,
-    backgroundColor: Colors.highlightSoft,
+    backgroundColor: Colors.textPrimary,
   },
   compareTrayOpenButtonDisabled: {
     opacity: 0.45,
   },
   compareTrayOpenText: {
     fontSize: 12,
-    color: Colors.background,
+    color: Colors.textInverse,
     fontWeight: '700',
   },
 });

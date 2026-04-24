@@ -9,7 +9,7 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 export interface PurchaseCardItem {
   id: string;
   vehicleId: string;
-  finalPrice: number | string;
+  finalPrice?: number | string;
   auctionFee?: number | string;
   transportCost?: number | string;
   customsDuty?: number | string | null;
@@ -44,8 +44,6 @@ interface Props {
   onPress?: () => void;
 }
 
-const formatStatusLabel = (value?: string) => (value ? value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()) : 'Recorded');
-
 export const PurchaseCard = ({ purchase, onPress }: Props) => {
   const dateStr = purchase.purchaseDate ?? purchase.createdAt;
   const fees =
@@ -63,6 +61,7 @@ export const PurchaseCard = ({ purchase, onPress }: Props) => {
       <View style={styles.content}>
         <View style={styles.topRow}>
           <View style={styles.titleWrap}>
+            <Text style={styles.eyebrow}>Purchase record</Text>
             <Text style={styles.vehicleName} numberOfLines={2}>{vehicleName || `Relist#${purchase.id.slice(0, 8)}`}</Text>
             {dateStr ? (
               <Text style={styles.date}>
@@ -75,15 +74,17 @@ export const PurchaseCard = ({ purchase, onPress }: Props) => {
           </View>
           <View style={styles.amountBlock}>
             <Text style={styles.totalValue}>{usd.format(Number(purchase.totalCost))}</Text>
-            <TouchableOpacity style={styles.chevronButton}>
-              <Ionicons name="chevron-down" size={14} color={Colors.white} />
-            </TouchableOpacity>
+            {onPress ? (
+              <View style={styles.chevronButton}>
+                <Ionicons name="chevron-forward" size={14} color={Colors.textPrimary} />
+              </View>
+            ) : null}
           </View>
         </View>
         {Number(fees) > 0 ? (
           <View style={styles.deliveryChip}>
-            <Ionicons name="car-outline" size={12} color={Colors.brandBlue} />
-            <Text style={styles.deliveryText}>Order Delivery</Text>
+            <Ionicons name="receipt-outline" size={12} color={Colors.highlightSoft} />
+            <Text style={styles.deliveryText}>Fees recorded</Text>
           </View>
         ) : null}
       </View>
@@ -95,22 +96,27 @@ export default PurchaseCard;
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.cardPressed,
-    borderRadius: 0,
+    backgroundColor: Colors.card,
+    borderRadius: 20,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
     flexDirection: 'row',
     gap: 10,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   image: {
-    borderRadius: 0,
+    borderRadius: 14,
   },
   imageWrap: {
     width: 96,
     height: 74,
-    borderRadius: 0,
+    borderRadius: 14,
   },
   content: {
     flex: 1,
@@ -123,16 +129,23 @@ const styles = StyleSheet.create({
   },
   titleWrap: {
     flex: 1,
-    gap: 3,
+    gap: 4,
+  },
+  eyebrow: {
+    fontSize: 10,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   invoiceId: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.brandBlueLight,
+    fontWeight: '700',
+    color: Colors.highlightSoft,
   },
   date: {
     fontSize: 12,
-    color: Colors.white,
+    color: Colors.textSecondary,
   },
   amountBlock: {
     alignItems: 'flex-end',
@@ -141,35 +154,38 @@ const styles = StyleSheet.create({
   chevronButton: {
     width: 28,
     height: 28,
-    borderRadius: 7,
-    backgroundColor: Colors.black,
+    borderRadius: 10,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   totalValue: {
     fontSize: 17,
-    fontWeight: '700',
-    color: Colors.brandBlueLight,
+    fontWeight: '800',
+    color: Colors.textPrimary,
   },
   vehicleName: {
     fontSize: 15,
-    color: Colors.white,
-    fontWeight: '700',
-    textTransform: 'uppercase',
+    color: Colors.textPrimary,
+    fontWeight: '800',
   },
   deliveryChip: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: Colors.primaryLight,
-    borderRadius: 8,
+    backgroundColor: Colors.highlightSoftLight,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.18)',
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
   deliveryText: {
     fontSize: 12,
-    color: Colors.brandBlue,
-    fontWeight: '500',
+    color: Colors.highlightSoft,
+    fontWeight: '700',
   },
 });

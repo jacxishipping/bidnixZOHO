@@ -45,6 +45,26 @@ docker compose logs -f app
 docker compose down
 ```
 
+## Using Docker Redis And Browserless With Host Web + Backend
+
+If you want to run the Next.js frontend and NestJS backend on your machine, but keep Redis and Browserless in Docker, start only those dependency services:
+
+```bash
+docker compose up -d redis browserless
+```
+
+Use these local environment values for the host-side app processes:
+
+- `NEXT_PUBLIC_API_URL=http://localhost:4000/api`
+- `REDIS_URL=redis://localhost:6379`
+- `BROWSERLESS_URL=ws://localhost:3100`
+- `BROWSERLESS_TOKEN=jxbidding-scraper`
+
+Why `3100`:
+- The Browserless container listens on port `3000` internally.
+- `docker-compose.yml` publishes that container port to host port `3100`.
+- A backend running on your machine must therefore connect to `ws://localhost:3100`, not `ws://localhost:3000`.
+
 ## Run on Other Computers
 
 Option 1: Build directly on target machine.
