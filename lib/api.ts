@@ -67,7 +67,7 @@ export const getApiBaseUrl = (): string | null => {
     return `${protocol}//${hostname}:${LOCAL_API_FALLBACK_PORT}/api`;
   }
 
-  return null;
+  return '/api';
 };
 
 const getAuthToken = (): string | null => {
