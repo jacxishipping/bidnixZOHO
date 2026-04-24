@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'jxbidding_access_token';
 const REFRESH_TOKEN_KEY = 'jxbidding_refresh_token';
-const DROPLET_HOST = '192.241.133.229';
+const DROPLET_HOST = '68.183.100.21';
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
 
@@ -39,12 +39,12 @@ const normalizeApiBaseUrl = (value: string | undefined | null) => {
 
 const DEPLOYED_API_BASE_URLS = [
   normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL),
-  `http://${DROPLET_HOST}:4000/api`,
   `http://${DROPLET_HOST}/api`,
+  `http://${DROPLET_HOST}:4000/api`,
 ].filter((value): value is string => Boolean(value));
 
 export const WEB_BASE_URL =
-  normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? `http://${DROPLET_HOST}:3000`;
+  normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? `http://${DROPLET_HOST}`;
 
 export const SOCKET_BASE_URL_CANDIDATES = Array.from(
   new Set(
