@@ -1,55 +1,15 @@
-name: Build & Deploy to DigitalOcean
+name: Deploy to DigitalOcean
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/jxbidding
-
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
   deploy:
-    needs: build-and-push
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Deploy to DigitalOcean
         uses: appleboy/ssh-action@v1
         with:
@@ -57,37 +17,35 @@ jobs:
           username: ${{ secrets.DO_USERNAME }}
           password: ${{ secrets.DO_PASSWORD }}
           script: |
-            set -e
+            set -euo pipefail
 
-            # Navigate to app directory
             cd /opt/jxbidding
 
-            # Pull latest compose file
-            git pull origin main 2>/dev/null || true
+            if [ ! -f .env.docker ]; then
+              echo "Missing /opt/jxbidding/.env.docker. Run scripts/server-setup.sh on the droplet first."
+              exit 1
+            fi
 
-            # Log in to GHCR
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            git fetch --all --prune
+            git checkout main
+            git pull --ff-only origin main
 
-            # Pull latest image
-            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            docker compose --env-file .env.docker pull postgres redis browserless
+            docker compose --env-file .env.docker up -d --build --remove-orphans
 
-            # Update the image in docker-compose
-            export APP_IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
-
-            # Stop and remove existing containers, then start fresh
-            docker compose down --remove-orphans
-            docker compose up -d
-
-            # Wait for health check
             echo "Waiting for app to be healthy..."
             for i in $(seq 1 60); do
               if curl -sf http://localhost:4000/api/health > /dev/null 2>&1; then
                 echo "App is healthy!"
-                break
+                docker compose --env-file .env.docker ps
+                docker image prune -f
+                exit 0
               fi
               echo "Waiting... ($i/60)"
               sleep 2
             done
 
-            # Clean up old images
-            docker image prune -f
+            echo "Health check failed. Recent logs:"
+            docker compose --env-file .env.docker ps
+            docker compose --env-file .env.docker logs --tail 50 backend frontend
+            exit 1

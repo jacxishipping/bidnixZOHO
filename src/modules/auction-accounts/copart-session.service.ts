@@ -1006,8 +1006,16 @@ export class CopartSessionService {
 
     if (browserlessUrl) {
       const token = this.configService.browserlessToken;
-      const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs];
-      const wsEndpoint = `${browserlessUrl}?token=${encodeURIComponent(token)}&${launchArgs.map((a) => encodeURIComponent(a)).join('&')}`;
+      const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`];
+      const wsUrl = new URL(browserlessUrl);
+      wsUrl.searchParams.set('token', token);
+      wsUrl.searchParams.set('launch', JSON.stringify({ args: launchArgs }));
+
+      if (proxyArgs.length > 0) {
+        wsUrl.searchParams.set('launch', JSON.stringify({ args: [...launchArgs, ...proxyArgs] }));
+      }
+
+      const wsEndpoint = wsUrl.toString();
 
       try {
         const puppeteerCore = await import('puppeteer-core');
@@ -1233,7 +1241,16 @@ export class CopartSessionService {
       await randomDelay(800, 1500);
     }
 
-    throw new Error(`Copart login form did not become ready at ${page.url()}`);
+    const currentUrl = page.url();
+
+    if (currentUrl === 'chrome-error://chromewebdata/' && this.configService.browserlessUrl && this.configService.useProxy) {
+      throw new Error(
+        'Copart login form did not become ready because the Browserless session hit Chrome\'s error page before Copart loaded. '
+        + 'In this Docker stack that indicates the upstream proxy challenged the request before navigation completed, typically an HTTP 407 proxy-auth failure.',
+      );
+    }
+
+    throw new Error(`Copart login form did not become ready at ${currentUrl}`);
   }
 
   private async findFirstVisibleSelector(page: any, selectors: string[], timeout = 5000): Promise<string> {

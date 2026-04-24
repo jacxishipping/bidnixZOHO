@@ -8,6 +8,8 @@
     "dev:all": "concurrently \"npm run dev\" \"npm run backend:dev\"",
     "build": "next build",
     "start": "next start",
+    "smoke:docker": "node scripts/docker-smoke-test.js --env-file .env",
+    "smoke:docker:live": "node scripts/docker-smoke-test.js --env-file .env --live-copart",
     "lint": "eslint .",
     "test": "prisma generate && jest --config jest.config.cjs --runInBand",
     "scrape:copart": "node scraper.js",

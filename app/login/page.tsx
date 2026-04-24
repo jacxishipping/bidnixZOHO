@@ -1,17 +1,15 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError } from '@/lib/api';
+import { ApiError, getApiBaseUrl } from '@/lib/api';
 import { getDefaultRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const getLoginErrorMessage = (error: unknown) => {
+const getLoginErrorMessage = (error: unknown, apiBaseUrl: string | null) => {
   if (error instanceof ApiError) {
     return error.message;
   }
@@ -22,7 +20,7 @@ const getLoginErrorMessage = (error: unknown) => {
     }
 
     if (error.message.includes('Failed to fetch')) {
-      return `Unable to reach the backend at ${API_BASE_URL ?? 'the configured API URL'}. Confirm the backend is running and the API URL is correct.`;
+      return `Unable to reach the backend at ${apiBaseUrl ?? 'the configured API URL'}. Confirm the backend is running and the API URL is correct.`;
     }
 
     return error.message;
@@ -34,12 +32,17 @@ const getLoginErrorMessage = (error: unknown) => {
 export default function LoginPage() {
   const router = useRouter();
   const login = useAuthStore((state) => state.login);
+  const [apiBaseUrl, setApiBaseUrl] = useState<string | null>(null);
   const [mode, setMode] = useState<'account' | 'broker'>('account');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [brokerCode, setBrokerCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setApiBaseUrl(getApiBaseUrl());
+  }, []);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -61,7 +64,7 @@ export default function LoginPage() {
       return;
     }
 
-    if (!API_BASE_URL) {
+    if (!apiBaseUrl) {
       setError('The frontend API URL is not configured. Set NEXT_PUBLIC_API_URL and reload the app.');
       setLoading(false);
       return;
@@ -78,7 +81,7 @@ export default function LoginPage() {
       }
       router.replace(getDefaultRouteForRole(useAuthStore.getState().user?.role));
     } catch (err) {
-      setError(getLoginErrorMessage(err));
+      setError(getLoginErrorMessage(err, apiBaseUrl));
     } finally {
       setLoading(false);
     }
@@ -165,10 +168,10 @@ export default function LoginPage() {
           ) : null}
 
           <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-textSecondary">
-            Backend target: {API_BASE_URL ?? 'Not configured'}
+            Backend target: {apiBaseUrl ?? 'Not configured'}
           </div>
 
-          <Button className="w-full" disabled={loading || !API_BASE_URL} type="submit">
+          <Button className="w-full" disabled={loading || !apiBaseUrl} type="submit">
             {loading ? 'Signing in...' : mode === 'broker' ? 'Sign in with code' : 'Sign in'}
           </Button>
         </form>
