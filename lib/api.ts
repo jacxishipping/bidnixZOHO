@@ -1,4 +1,5 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim() || null;
+const LOCAL_API_FALLBACK_PORT = '4000';
 const TOKEN_STORAGE_KEYS = ['accessToken', 'token'] as const;
 const REFRESH_TOKEN_KEY = 'refreshToken';
 export const AUTH_EXPIRED_EVENT = 'jxbidding:auth-expired';
@@ -51,6 +52,24 @@ export class ApiError extends Error {
   }
 }
 
+export const getApiBaseUrl = (): string | null => {
+  if (API_BASE_URL) {
+    return API_BASE_URL.replace(/\/$/, '');
+  }
+
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const { hostname, protocol } = window.location;
+
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    return `${protocol}//${hostname}:${LOCAL_API_FALLBACK_PORT}/api`;
+  }
+
+  return '/api';
+};
+
 const getAuthToken = (): string | null => {
   if (typeof window === 'undefined') {
     return null;
@@ -78,14 +97,15 @@ const notifyAuthExpired = () => {
 };
 
 const buildUrl = (url: string) => {
-  if (!API_BASE_URL) {
+  const resolvedApiBaseUrl = getApiBaseUrl();
+
+  if (!resolvedApiBaseUrl) {
     throw new Error('Missing NEXT_PUBLIC_API_URL environment variable.');
   }
 
-  const normalizedBase = API_BASE_URL.replace(/\/$/, '');
   const normalizedPath = url.startsWith('/') ? url : `/${url}`;
 
-  return `${normalizedBase}${normalizedPath}`;
+  return `${resolvedApiBaseUrl}${normalizedPath}`;
 };
 
 const buildHeaders = (data?: unknown): HeadersInit => {

@@ -1,4 +1,24 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: jxbidding_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-auction_management}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-auction_management}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jxbidding
+
   redis:
     image: redis:7-alpine
     container_name: jxbidding_redis
@@ -31,7 +51,7 @@ services:
       timeout: 5s
       retries: 3
     ports:
-      - "3100:3000"
+      - "${BROWSERLESS_BIND_HOST:-127.0.0.1}:3100:3000"
     networks:
       - jxbidding
 
@@ -42,19 +62,38 @@ services:
     image: ${BACKEND_IMAGE:-jxbidding-backend:latest}
     container_name: jxbidding_backend
     restart: unless-stopped
-    env_file:
-      - .env.docker
     environment:
+      - PORT=4000
+      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-auction_management}?schema=public}
+      - JWT_SECRET=${JWT_SECRET:-development-jwt-secret-please-change-1234567890}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-1d}
+      - AUCTION_CREDENTIALS_ENCRYPTION_KEY=${AUCTION_CREDENTIALS_ENCRYPTION_KEY:-development-encryption-key-change-me-1234567890}
+      - TARGET_LOGIN_URL=${TARGET_LOGIN_URL:-https://example.com/login}
+      - DASHBOARD_URL=${DASHBOARD_URL:-https://example.com/dashboard}
       - REDIS_URL=redis://redis:6379
       - BROWSERLESS_URL=ws://browserless:3000
       - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:-jxbidding-scraper}
+      - SCRAPER_HEADLESS=${SCRAPER_HEADLESS:-false}
+      - SCRAPER_USER_AGENT=${SCRAPER_USER_AGENT:-}
+      - SCRAPER_EXTRACTION_SELECTOR=${SCRAPER_EXTRACTION_SELECTOR:-.amount-due-class-placeholder}
+      - SCRAPER_USERNAME_SELECTOR=${SCRAPER_USERNAME_SELECTOR:-}
+      - SCRAPER_PASSWORD_SELECTOR=${SCRAPER_PASSWORD_SELECTOR:-}
+      - SCRAPER_LOGIN_BUTTON_SELECTOR=${SCRAPER_LOGIN_BUTTON_SELECTOR:-}
+      - SCRAPER_COOKIE_BUTTON_SELECTOR=${SCRAPER_COOKIE_BUTTON_SELECTOR:-}
+      - PROXY_SERVER=${PROXY_SERVER:-}
+      - PROXY_USERNAME=${PROXY_USERNAME:-}
+      - PROXY_PASSWORD=${PROXY_PASSWORD:-}
+      - SCRAPER_USE_PROXY=${SCRAPER_USE_PROXY:-false}
       - AUCTION_SYNC_ENABLED=true
       - AUCTION_SYNC_CRON=*/5 * * * *
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
     ports:
-      - "4000:4000"
+      - "${BACKEND_BIND_HOST:-127.0.0.1}:4000:4000"
     volumes:
       - app_logs:/app/logs
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       browserless:
@@ -72,13 +111,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
     image: ${FRONTEND_IMAGE:-jxbidding-frontend:latest}
     container_name: jxbidding_frontend
     restart: unless-stopped
     environment:
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://backend:4000/api}
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
     ports:
-      - "3000:3000"
+      - "${FRONTEND_BIND_HOST:-127.0.0.1}:3000:3000"
     depends_on:
       backend:
         condition: service_healthy
@@ -92,6 +133,7 @@ services:
       - jxbidding
 
 volumes:
+  postgres_data:
   redis_data:
   app_logs:
 

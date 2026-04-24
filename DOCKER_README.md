@@ -1,34 +1,30 @@
-# Docker Setup Guide (Single Image)
+# Docker Setup Guide
 
-This project now supports a single Docker image that contains PostgreSQL, NestJS backend, and Next.js frontend in one container.
+This project supports a multi-service Docker setup with separate containers for PostgreSQL, Redis, Browserless, the NestJS backend, and the Next.js frontend.
 
 ## Included Files
 
-- `Dockerfile` - Builds one all-in-one image
-- `docker/start-all-in-one.sh` - Boots PostgreSQL, runs Prisma migrations, starts backend + frontend
-- `docker-compose.yml` - Runs only one `app` service using the same image
+- `Dockerfile.frontend` - Builds the Next.js frontend image
+- `Dockerfile.backend` - Builds the NestJS backend image
+- `docker/start-backend.sh` - Starts the compiled NestJS backend from the detected build output path
+- `docker-compose.yml` - Runs PostgreSQL, Redis, Browserless, backend, and frontend together
 - `.dockerignore` - Excludes unnecessary files from build context
-- `.env.docker` - Example environment values
+- `.env.docker.example` - Docker-specific environment template
 
-## Quick Start (One Container)
+## Quick Start
 
-### 1. Build image
+### 1. Create the Docker env file
 
 ```bash
-docker build -t jxbidding-all-in-one:latest .
+cp .env.docker.example .env.docker
 ```
 
-### 2. Run image
+Edit `.env.docker` if you need non-default credentials, API URLs, bind hosts, or secrets.
+
+### 2. Build and start the stack
 
 ```bash
-docker run -d \
-   --name jxbidding_all_in_one \
-   --env-file .env.docker \
-   -p 3000:3000 \
-   -p 4000:4000 \
-   -p 5432:5432 \
-   -v jxbidding_pgdata:/var/lib/postgresql/data \
-   jxbidding-all-in-one:latest
+docker compose --env-file .env.docker up -d --build
 ```
 
 ### 3. Access services
@@ -36,13 +32,14 @@ docker run -d \
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:4000/api
 - PostgreSQL: localhost:5432
+- Redis: localhost:6379
+- Browserless: http://localhost:3100
 
-## Using Docker Compose
+### 4. Inspect and stop
 
 ```bash
-docker compose up -d --build
-docker compose logs -f app
-docker compose down
+docker compose --env-file .env.docker logs -f backend frontend
+docker compose --env-file .env.docker down
 ```
 
 ## Using Docker Redis And Browserless With Host Web + Backend
@@ -65,23 +62,32 @@ Why `3100`:
 - `docker-compose.yml` publishes that container port to host port `3100`.
 - A backend running on your machine must therefore connect to `ws://localhost:3100`, not `ws://localhost:3000`.
 
-## Run on Other Computers
+## Service Notes
 
-Option 1: Build directly on target machine.
+- The frontend image receives `NEXT_PUBLIC_API_URL` as a Docker build argument because Next.js inlines public env vars during `next build`.
+- The backend container connects to the Compose PostgreSQL service by default using `postgresql://postgres:postgres@postgres:5432/auction_management?schema=public`.
+- The current Docker-validated Copart flow runs with `SCRAPER_USE_PROXY=false`, so Browserless connects directly without an upstream proxy.
+- If your host repo already contains a `.env`, prefer `docker compose --env-file .env.docker ...` so Docker uses the Docker-specific values instead of host-local ones.
+- The compose file binds frontend, backend, and Browserless to `127.0.0.1` by default. Set `FRONTEND_BIND_HOST`, `BACKEND_BIND_HOST`, or `BROWSERLESS_BIND_HOST` to `0.0.0.0` only if you explicitly need external access.
+
+## DigitalOcean Droplet
+
+Use the droplet as the Docker build host for this multi-service stack. The GitHub deploy workflow now SSHes into the droplet, pulls the latest repo, and runs `docker compose --env-file .env.docker up -d --build` there instead of publishing a stale single-container image.
+
+Recommended setup:
+
+1. Run `scripts/server-setup.sh` once on the droplet.
+2. Edit `.env.docker` on the droplet before the first deploy.
+3. For Nginx-backed deployments, set `NEXT_PUBLIC_API_URL=/api` in `.env.docker` before building so the frontend targets the reverse-proxied backend.
+4. Set `CORS_ORIGINS` to your public site origin, not `localhost`.
+5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_PASSWORD` so `.github/workflows/deploy.yml` can SSH into the droplet.
+
+Useful deploy commands on the droplet:
 
 ```bash
-docker build -t jxbidding-all-in-one:latest .
-```
-
-Option 2: Export/import image file.
-
-```bash
-# On source machine
-docker save jxbidding-all-in-one:latest -o jxbidding-all-in-one.tar
-
-# On target machine
-docker load -i jxbidding-all-in-one.tar
-docker run -d --name jxbidding_all_in_one --env-file .env.docker -p 3000:3000 -p 4000:4000 -p 5432:5432 -v jxbidding_pgdata:/var/lib/postgresql/data jxbidding-all-in-one:latest
+docker compose --env-file .env.docker config >/dev/null
+docker compose --env-file .env.docker up -d --build
+docker compose --env-file .env.docker logs -f backend frontend
 ```
 
 ## Required Environment Variables
@@ -92,7 +98,6 @@ docker run -d --name jxbidding_all_in_one --env-file .env.docker -p 3000:3000 -p
 Useful defaults (already supported):
 
 - `PORT=4000`
-- `FRONTEND_PORT=3000`
 - `DB_USER=postgres`
 - `DB_PASSWORD=postgres`
 - `DB_NAME=auction_management`
@@ -102,5 +107,5 @@ Useful defaults (already supported):
 ## Notes
 
 - On first start, PostgreSQL initializes automatically.
-- Prisma migrations are applied automatically at container startup.
-- Database data persists in `/var/lib/postgresql/data` when a Docker volume is attached.
+- Database data persists in the `postgres_data` Docker volume.
+- Redis data persists in the `redis_data` Docker volume.

@@ -39,6 +39,7 @@ export class HealthController {
 
   private async checkBrowserless(): Promise<{ status: string; latencyMs?: number }> {
     const wsUrl = this.config.browserlessUrl;
+    const token = this.config.browserlessToken;
 
     if (!wsUrl) {
       return { status: 'not_configured' };
@@ -49,7 +50,11 @@ export class HealthController {
       .replace(/^ws:\/\//, 'http://')
       .replace(/^wss:\/\//, 'https://')
       .replace(/\?.*$/, '');
-    const healthUrl = `${httpUrl}/json/version`;
+    const healthEndpoint = new URL('/json/version', `${httpUrl}/`);
+    if (token) {
+      healthEndpoint.searchParams.set('token', token);
+    }
+    const healthUrl = healthEndpoint.toString();
 
     const start = Date.now();
     try {
