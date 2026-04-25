@@ -9,6 +9,11 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DO_HOST: ${{ secrets.DO_HOST }}
+      DO_USERNAME: ${{ secrets.DO_USERNAME }}
+      DO_PASSWORD: ${{ secrets.DO_PASSWORD }}
+      DO_SSH_PRIVATE_KEY: ${{ secrets.DO_SSH_PRIVATE_KEY }}
 
     steps:
       - name: Check out repository
@@ -20,10 +25,8 @@ jobs:
           sudo apt-get install -y sshpass rsync
 
       - name: Prepare deploy SSH key
-        if: ${{ secrets.DO_SSH_PRIVATE_KEY != '' }}
+        if: ${{ env.DO_SSH_PRIVATE_KEY != '' }}
         shell: bash
-        env:
-          DO_SSH_PRIVATE_KEY: ${{ secrets.DO_SSH_PRIVATE_KEY }}
         run: |
           set -euo pipefail
 
@@ -33,8 +36,6 @@ jobs:
 
       - name: Preflight SSH reachability
         shell: bash
-        env:
-          DO_HOST: ${{ secrets.DO_HOST }}
         run: |
           set -euo pipefail
 
@@ -53,11 +54,8 @@ jobs:
           fi
 
       - name: Sync repository snapshot to droplet
-        if: ${{ secrets.DO_SSH_PRIVATE_KEY != '' }}
+        if: ${{ env.DO_SSH_PRIVATE_KEY != '' }}
         shell: bash
-        env:
-          DO_HOST: ${{ secrets.DO_HOST }}
-          DO_USERNAME: ${{ secrets.DO_USERNAME }}
         run: |
           set -euo pipefail
 
@@ -77,12 +75,10 @@ jobs:
             ./ "${DO_USERNAME}@${DO_HOST}:/opt/jxbidding/"
 
       - name: Sync repository snapshot to droplet
-        if: ${{ secrets.DO_SSH_PRIVATE_KEY == '' }}
+        if: ${{ env.DO_SSH_PRIVATE_KEY == '' }}
         shell: bash
         env:
-          DO_HOST: ${{ secrets.DO_HOST }}
-          DO_USERNAME: ${{ secrets.DO_USERNAME }}
-          SSHPASS: ${{ secrets.DO_PASSWORD }}
+          SSHPASS: ${{ env.DO_PASSWORD }}
         run: |
           set -euo pipefail
 
@@ -102,12 +98,12 @@ jobs:
             ./ "${DO_USERNAME}@${DO_HOST}:/opt/jxbidding/"
 
       - name: Deploy to DigitalOcean
-        if: ${{ secrets.DO_SSH_PRIVATE_KEY != '' }}
+        if: ${{ env.DO_SSH_PRIVATE_KEY != '' }}
         uses: appleboy/ssh-action@v1
         with:
-          host: ${{ secrets.DO_HOST }}
-          username: ${{ secrets.DO_USERNAME }}
-          key: ${{ secrets.DO_SSH_PRIVATE_KEY }}
+          host: ${{ env.DO_HOST }}
+          username: ${{ env.DO_USERNAME }}
+          key: ${{ env.DO_SSH_PRIVATE_KEY }}
           script: |
             set -euo pipefail
 
@@ -139,12 +135,12 @@ jobs:
             exit 1
 
       - name: Deploy to DigitalOcean
-        if: ${{ secrets.DO_SSH_PRIVATE_KEY == '' }}
+        if: ${{ env.DO_SSH_PRIVATE_KEY == '' }}
         uses: appleboy/ssh-action@v1
         with:
-          host: ${{ secrets.DO_HOST }}
-          username: ${{ secrets.DO_USERNAME }}
-          password: ${{ secrets.DO_PASSWORD }}
+          host: ${{ env.DO_HOST }}
+          username: ${{ env.DO_USERNAME }}
+          password: ${{ env.DO_PASSWORD }}
           script: |
             set -euo pipefail
 
