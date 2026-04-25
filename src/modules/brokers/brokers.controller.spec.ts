@@ -13,7 +13,7 @@ describe('BrokersController', () => {
 
     await controller.update(req as any, '22222222-2222-4222-8222-222222222222', payload as any);
 
-    expect(service.update).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', payload);
+    expect(service.update).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', payload, 'actor-1');
   });
 
   it('returns success message on delete', async () => {
@@ -26,7 +26,7 @@ describe('BrokersController', () => {
     const req = { user: { id: 'actor-1', email: 'a@b.com', role: 'dealer' } };
     const response = await controller.remove(req as any, '33333333-3333-4333-8333-333333333333');
 
-    expect(service.remove).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333');
+    expect(service.remove).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', 'actor-1');
     expect(response).toEqual({ message: 'Broker deleted successfully' });
   });
 });

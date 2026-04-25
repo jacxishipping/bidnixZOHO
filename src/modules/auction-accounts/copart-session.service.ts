@@ -3,6 +3,7 @@ import { existsSync } from 'fs';
 import * as bcrypt from 'bcrypt';
 import { BidStatus, Prisma, VehicleStatus } from '@prisma/client';
 import puppeteer from 'puppeteer-extra';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 import StealthPlugin = require('puppeteer-extra-plugin-stealth');
 import type { CookieParam } from 'puppeteer';
 
@@ -1736,7 +1737,7 @@ export class CopartSessionService {
               const location = locationMatch ? locationMatch[1] : '';
 
               // Remaining text as vehicle description (strip extracted parts)
-              let vehicle = text
+              const vehicle = text
                 .replace(/lot\s*#?\s*\d+/gi, '')
                 .replace(/\$[\d,]+(?:\.\d{2})?/g, '')
                 .replace(/lane\s*[:#]?\s*\w+/gi, '')
