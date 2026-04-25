@@ -72,7 +72,7 @@ Why `3100`:
 
 ## DigitalOcean Droplet
 
-Use the droplet as the Docker build host for this multi-service stack. The GitHub deploy workflow now SSHes into the droplet, pulls the latest repo, and runs `docker compose --env-file .env.docker up -d --build` there instead of publishing a stale single-container image.
+Use the droplet as the Docker build host for this multi-service stack. The GitHub deploy workflow now checks out the repo on the runner, syncs that snapshot to `/opt/jxbidding` on the droplet, and then runs `docker compose --env-file .env.docker up -d --build` there instead of requiring the droplet to pull from GitHub directly.
 
 Recommended setup:
 
@@ -80,7 +80,7 @@ Recommended setup:
 2. Edit `.env.docker` on the droplet before the first deploy.
 3. For Nginx-backed deployments, set `NEXT_PUBLIC_API_URL=/api` in `.env.docker` before building so the frontend targets the reverse-proxied backend.
 4. Set `CORS_ORIGINS` to your public site origin, not `localhost`.
-5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_PASSWORD` so `.github/workflows/deploy.yml` can SSH into the droplet.
+5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_PASSWORD` so `.github/workflows/deploy.yml` can SSH into the droplet and sync the checked-out source tree.
 
 Useful deploy commands on the droplet:
 

@@ -11,6 +11,14 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install SSH deployment tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass rsync
+
       - name: Preflight SSH reachability
         shell: bash
         env:
@@ -32,6 +40,30 @@ jobs:
             exit 1
           fi
 
+      - name: Sync repository snapshot to droplet
+        shell: bash
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+          DO_USERNAME: ${{ secrets.DO_USERNAME }}
+          SSHPASS: ${{ secrets.DO_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          sshpass -e ssh -o StrictHostKeyChecking=no "${DO_USERNAME}@${DO_HOST}" "mkdir -p /opt/jxbidding"
+
+          sshpass -e rsync -az --delete \
+            --exclude '.env' \
+            --exclude '.env.docker' \
+            --exclude '.git/' \
+            --exclude 'node_modules/' \
+            --exclude 'mobile/node_modules/' \
+            --exclude '.next/' \
+            --exclude 'dist/' \
+            --exclude 'coverage/' \
+            --exclude 'storage/' \
+            -e "ssh -o StrictHostKeyChecking=no" \
+            ./ "${DO_USERNAME}@${DO_HOST}:/opt/jxbidding/"
+
       - name: Deploy to DigitalOcean
         uses: appleboy/ssh-action@v1
         with:
@@ -47,15 +79,6 @@ jobs:
               echo "Missing /opt/jxbidding/.env.docker. Run scripts/server-setup.sh on the droplet first."
               exit 1
             fi
-
-            if [ ! -d .git ]; then
-              echo "Missing /opt/jxbidding/.git. Run scripts/server-setup.sh on the droplet first."
-              exit 1
-            fi
-
-            git fetch --all --prune
-            git checkout main
-            git pull --ff-only origin main
 
             docker compose --env-file .env.docker pull postgres redis browserless
             docker compose --env-file .env.docker up -d --build --remove-orphans
