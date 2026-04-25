@@ -73,6 +73,7 @@ describe('AuctionAccountsService', () => {
                 values: {},
                 primaryUrl: 'https://copart.example/lot/1',
                 normalized: {
+                  auctionState: 'live-now',
                   lotNumber: 'LOT123',
                   currentBid: 5100,
                   myMaxBid: 5200,
@@ -102,12 +103,14 @@ describe('AuctionAccountsService', () => {
     expect(result.lanes[0].rows[0].invoiceAmount).toBeNull();
     expect(result.lanes[0].rows[0].saleTitle).toBeNull();
     expect(result.lanes[0].rows[0].sellerName).toBeNull();
-    expect(result.lanes[0].rows[0].label).toBe('Lot LOT123');
+    expect(result.lanes[0].rows[0].label).toBe('Lot #LOT123');
   });
 
   it('blocks live bid account access without a grant that allows live bidding', async () => {
-    prisma.customer.findUnique.mockResolvedValue({ dealerId: 'dealer-1', id: 'customer-1' });
-    prisma.auctionAccount.findUnique.mockResolvedValue({ id: 'account-1', dealerId: 'dealer-1', platform: 'copart', status: 'connected' });
+    prisma.customer.findUnique
+      .mockResolvedValueOnce({ dealerId: 'dealer-1' })
+      .mockResolvedValueOnce({ id: 'customer-1' });
+    prisma.auctionAccount.findFirst.mockResolvedValue({ id: 'account-1', dealerId: 'dealer-1', platform: 'copart', status: 'connected' });
     prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
 
     await expect(service.getAccessibleAutomationAccount('account-1', { id: 'user-1', email: 'c@example.com', role: Role.CUSTOMER })).rejects.toThrow(ForbiddenException);

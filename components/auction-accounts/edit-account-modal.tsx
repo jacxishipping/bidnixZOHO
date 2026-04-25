@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState, useEffect } from 'react';
+import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Loader2, X } from 'lucide-react';
 import { usePatch } from '@/hooks/useApi';
@@ -12,25 +12,17 @@ type EditAccountModalProps = {
   account: any;
 };
 
-export function EditAccountModal({ open, onClose, onSuccess, account }: EditAccountModalProps) {
-  const [platform, setPlatform] = useState('copart');
-  const [email, setEmail] = useState('');
+type EditAccountModalContentProps = Omit<EditAccountModalProps, 'open'> & {
+  account: any;
+};
+
+function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountModalContentProps) {
+  const [platform, setPlatform] = useState(account.platform || 'copart');
+  const [email, setEmail] = useState(account.email || '');
   const [password, setPassword] = useState('');
-  const [status, setStatus] = useState('active');
+  const [status, setStatus] = useState(account.status || 'active');
 
-  const { execute, loading, error } = usePatch<any>(account ? `/auction-accounts/${account.id}` : '');
-
-  useEffect(() => {
-    if (account && open) {
-      setPlatform(account.platform || 'copart');
-      setEmail(account.email || '');
-      // We don't populate password, as we only want to update it if the user types a new one
-      setPassword('');
-      setStatus(account.status || 'active');
-    }
-  }, [account, open]);
-
-  if (!open || !account) return null;
+  const { execute, loading, error } = usePatch<any>(`/auction-accounts/${account.id}`);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -144,4 +136,10 @@ export function EditAccountModal({ open, onClose, onSuccess, account }: EditAcco
       </div>
     </div>
   );
+}
+
+export function EditAccountModal({ open, onClose, onSuccess, account }: EditAccountModalProps) {
+  if (!open || !account) return null;
+
+  return <EditAccountModalContent key={account.id} onClose={onClose} onSuccess={onSuccess} account={account} />;
 }

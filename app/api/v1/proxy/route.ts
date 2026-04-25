@@ -178,9 +178,9 @@ async function proxyHandler(req: NextRequest) {
     newHeaders.delete('content-length');
 
     // Rewrite Set-Cookie domains so they are stored by the proxy's domain (localhost/github.dev)
-    const setCookieHeaders = response.headers.getSetCookie 
-      ? response.headers.getSetCookie() 
-      // @ts-ignore fallback for older environment
+    const responseHeaders = response.headers as Headers & { getSetCookie?: () => string[] };
+    const setCookieHeaders = responseHeaders.getSetCookie
+      ? responseHeaders.getSetCookie()
       : response.headers.get('set-cookie')?.split(/,(?=\s*[a-zA-Z0-9_-]+\=)/) || [];
 
     if (setCookieHeaders && setCookieHeaders.length > 0) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Check, Loader2, X } from 'lucide-react';
@@ -18,8 +18,9 @@ type ManageAccessModalProps = {
   onGrantRemoved: () => void;
 };
 
-export function ManageAccessModal({
-  open,
+type ManageAccessModalContentProps = Omit<ManageAccessModalProps, 'open'>;
+
+function ManageAccessModalContent({
   onClose,
   accountId,
   accountEmail,
@@ -27,9 +28,9 @@ export function ManageAccessModal({
   grants,
   onGrantAdded,
   onGrantRemoved,
-}: ManageAccessModalProps) {
-  const { data: brokersRes } = useGet<any>(open ? '/brokers?limit=100' : null);
-  const { data: customersRes } = useGet<any>(open ? '/customers?limit=100' : null);
+}: ManageAccessModalContentProps) {
+  const { data: brokersRes } = useGet<any>('/brokers?limit=100');
+  const { data: customersRes } = useGet<any>('/customers?limit=100');
 
   const [assignType, setAssignType] = useState<'broker' | 'customer'>('customer');
   const [selectedUserId, setSelectedUserId] = useState<string>('');
@@ -45,24 +46,6 @@ export function ManageAccessModal({
   });
 
   const { execute: submitGrant, loading: submitting, error } = usePost<any>(`/auction-accounts/${accountId}/access-grants`);
-
-  useEffect(() => {
-    if (!open) {
-      setSelectedUserId('');
-      setAssignType('customer');
-      setPermissions({
-        canViewLiveBids: true,
-        canPlacePreBids: true,
-        canPlaceLiveBids: true,
-        canViewInvoices: true,
-        canViewPayments: true,
-        hideAuctionCredentials: true,
-        hideMaxBidFromCustomer: true,
-      });
-    }
-  }, [open]);
-
-  if (!open) return null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -253,5 +236,31 @@ export function ManageAccessModal({
         </div>
       </div>
     </div>
+  );
+}
+
+export function ManageAccessModal({
+  open,
+  onClose,
+  accountId,
+  accountEmail,
+  platform,
+  grants,
+  onGrantAdded,
+  onGrantRemoved,
+}: ManageAccessModalProps) {
+  if (!open) return null;
+
+  return (
+    <ManageAccessModalContent
+      key={accountId}
+      onClose={onClose}
+      accountId={accountId}
+      accountEmail={accountEmail}
+      platform={platform}
+      grants={grants}
+      onGrantAdded={onGrantAdded}
+      onGrantRemoved={onGrantRemoved}
+    />
   );
 }

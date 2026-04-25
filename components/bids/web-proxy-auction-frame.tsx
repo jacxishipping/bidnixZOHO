@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import React, { useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 
 interface WebProxyAuctionProps {
@@ -36,7 +35,7 @@ export function WebProxyAuctionFrame({
   loginMode,
   cookieExpiresAt,
 }: WebProxyAuctionProps) {
-  const [loading, setLoading] = useState(true);
+  const [loadedProxyUrl, setLoadedProxyUrl] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // NOTE on Web Security:
@@ -50,10 +49,7 @@ export function WebProxyAuctionFrame({
   
   // Use our local Next.js proxy endpoint to securely load Copart with the saved cookies 
   const proxyUrl = `/api/v1/proxy?url=${encodeURIComponent(targetUrl)}&session=${encodeURIComponent(brokerSessionCookies)}`;
-
-  useEffect(() => {
-    setLoading(true);
-  }, [proxyUrl]);
+  const loading = loadedProxyUrl !== proxyUrl;
 
   const loginModeLabel = loginMode === 'fresh' ? 'Fresh login' : loginMode === 'cached' ? 'Cached session' : 'Session active';
   const loginModeTone = loginMode === 'fresh' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
@@ -108,7 +104,7 @@ export function WebProxyAuctionFrame({
           ref={iframeRef}
           src={proxyUrl}
           className="absolute inset-0 w-full h-full border-0"
-          onLoad={() => setLoading(false)}
+          onLoad={() => setLoadedProxyUrl(proxyUrl)}
           sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
           title="Live Auction Proxy"
         />

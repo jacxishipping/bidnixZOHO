@@ -14,6 +14,7 @@ describe('PurchasesService', () => {
     auctionAccount: { findUnique: jest.Mock };
     broker: { findUnique: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
+    invoice: { create: jest.Mock };
     purchase: { findUnique: jest.Mock; create: jest.Mock; findMany: jest.Mock; count: jest.Mock; aggregate: jest.Mock };
   };
   let service: PurchasesService;
@@ -29,6 +30,7 @@ describe('PurchasesService', () => {
       auctionAccount: { findUnique: jest.fn() },
       broker: { findUnique: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
+      invoice: { create: jest.fn() },
       purchase: { findUnique: jest.fn(), create: jest.fn(), findMany: jest.fn(), count: jest.fn(), aggregate: jest.fn() },
     };
 
@@ -94,6 +96,7 @@ describe('PurchasesService', () => {
         createdAt: new Date(),
       };
       prisma.purchase.create.mockResolvedValue(created);
+      prisma.invoice.create.mockResolvedValue({ id: 'invoice-1' });
 
       const result = await service.create(dto);
 

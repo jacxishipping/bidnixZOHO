@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer-extra';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 import StealthPlugin = require('puppeteer-extra-plugin-stealth');
 puppeteer.use(StealthPlugin());
 

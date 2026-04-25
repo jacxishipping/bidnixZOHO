@@ -7,6 +7,7 @@ module.exports = [
       '.git/**',
       '.next/**',
       '.vercel/**',
+      'coverage/**',
       'dist/**',
       'node_modules/**',
       'storage/**',
