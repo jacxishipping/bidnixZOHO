@@ -80,7 +80,8 @@ Recommended setup:
 2. Edit `.env.docker` on the droplet before the first deploy.
 3. For Nginx-backed deployments, set `NEXT_PUBLIC_API_URL=/api` in `.env.docker` before building so the frontend targets the reverse-proxied backend.
 4. Set `CORS_ORIGINS` to your public site origin, not `localhost`.
-5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_PASSWORD` so `.github/workflows/deploy.yml` can SSH into the droplet and sync the checked-out source tree.
+5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_SSH_PRIVATE_KEY` so `.github/workflows/deploy.yml` can SSH into the droplet and sync the checked-out source tree.
+6. Keep `DO_PASSWORD` only as a temporary fallback while rotating the workflow to key-based auth.
 
 Useful deploy commands on the droplet:
 
