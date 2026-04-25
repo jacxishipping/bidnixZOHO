@@ -8,8 +8,30 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
+      - name: Preflight SSH reachability
+        shell: bash
+        env:
+          DO_HOST: ${{ secrets.DO_HOST }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${DO_HOST}" ]; then
+            echo "DO_HOST secret is not set."
+            exit 1
+          fi
+
+          echo "Checking SSH reachability to ${DO_HOST}:22..."
+          if timeout 10 bash -lc "cat < /dev/null > /dev/tcp/${DO_HOST}/22"; then
+            echo "SSH port is reachable."
+          else
+            echo "Unable to reach ${DO_HOST}:22 from the GitHub runner."
+            echo "Check the DO_HOST secret, droplet public IP, and any DigitalOcean firewall rules for SSH."
+            exit 1
+          fi
+
       - name: Deploy to DigitalOcean
         uses: appleboy/ssh-action@v1
         with:
@@ -23,6 +45,11 @@ jobs:
 
             if [ ! -f .env.docker ]; then
               echo "Missing /opt/jxbidding/.env.docker. Run scripts/server-setup.sh on the droplet first."
+              exit 1
+            fi
+
+            if [ ! -d .git ]; then
+              echo "Missing /opt/jxbidding/.git. Run scripts/server-setup.sh on the droplet first."
               exit 1
             fi
 
