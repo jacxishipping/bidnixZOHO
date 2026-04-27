@@ -63,7 +63,15 @@ rollback() {
 }
 
 "${COMPOSE_CMD[@]}" pull postgres redis browserless
-"${COMPOSE_CMD[@]}" up -d --build --remove-orphans
+
+if ! "${COMPOSE_CMD[@]}" up -d --build --remove-orphans; then
+  echo "Compose rollout command failed before health checks."
+  echo "Recent logs from failed rollout:"
+  "${COMPOSE_CMD[@]}" ps || true
+  "${COMPOSE_CMD[@]}" logs --tail 50 backend frontend || true
+  rollback
+  exit $?
+fi
 
 if wait_for_health; then
   docker image prune -f
