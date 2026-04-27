@@ -54,6 +54,66 @@ export class BidsService {
     private readonly liveBiddingGateway: LiveBiddingGateway,
   ) {}
 
+  private async resolveActorScope(actor: AuthUser, requestedDealerId?: string, requestedBrokerId?: string, requestedCustomerId?: string) {
+    if (actor.role === Role.admin) {
+      return null;
+    }
+
+    if (actor.role === Role.dealer) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      const dealerIds = dealers.map((dealer) => dealer.id);
+
+      if (dealerIds.length === 0 || (requestedDealerId && !dealerIds.includes(requestedDealerId))) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        dealerIds,
+      };
+    }
+
+    if (actor.role === Role.broker) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true, dealerId: true },
+      });
+
+      if (!broker || (requestedDealerId && broker.dealerId !== requestedDealerId) || (requestedBrokerId && broker.id !== requestedBrokerId)) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        dealerIds: [broker.dealerId],
+        brokerId: broker.id,
+      };
+    }
+
+    if (actor.role === Role.customer) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { id: true, dealerId: true },
+      });
+
+      if (!customer || (requestedDealerId && customer.dealerId !== requestedDealerId) || (requestedCustomerId && customer.id !== requestedCustomerId)) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        dealerIds: [customer.dealerId],
+        customerId: customer.id,
+      };
+    }
+
+    return { hasAccess: false };
+  }
+
   async create(dto: CreateBidDto, actor?: AuthUser): Promise<BidWithHistory> {
     const vehicle = await this.prisma.vehicle.findUnique({ where: { id: dto.vehicleId } });
 
@@ -156,16 +216,30 @@ export class BidsService {
     return this.enrichWithHistory(bid);
   }
 
-  async findAll(query: BidQueryDto): Promise<PaginatedResponse<BidListItem>> {
+  async findAll(query: BidQueryDto, actor?: AuthUser): Promise<PaginatedResponse<BidListItem>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
+    const scope = actor ? await this.resolveActorScope(actor, query.dealerId, query.brokerId, query.customerId) : null;
+
+    if (scope && !scope.hasAccess) {
+      return {
+        data: [],
+        total: 0,
+        limit,
+        offset,
+      };
+    }
 
     const where: Prisma.BidWhereInput = {
-      brokerId: query.brokerId,
-      customerId: query.customerId,
+      brokerId: scope && 'brokerId' in scope ? scope.brokerId : query.brokerId,
+      customerId: scope && 'customerId' in scope ? scope.customerId : query.customerId,
       vehicleId: query.vehicleId,
       status: query.status,
-      vehicle: query.dealerId
+      vehicle: scope && 'dealerIds' in scope
+        ? {
+            dealerId: query.dealerId ?? { in: scope.dealerIds },
+          }
+        : query.dealerId
         ? {
             dealerId: query.dealerId,
           }

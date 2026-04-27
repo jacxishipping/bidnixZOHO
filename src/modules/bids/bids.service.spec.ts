@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { BidStatus } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
+import { Role } from '../../common/enums/role.enum';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
@@ -12,6 +13,7 @@ import { BidsService } from './bids.service';
 describe('BidsService', () => {
   let prisma: {
     vehicle: { findUnique: jest.Mock };
+    dealer: { findMany: jest.Mock };
     broker: { findUnique: jest.Mock };
     customer: { findUnique: jest.Mock };
     customerAccountPolicy: { findUnique: jest.Mock };
@@ -27,6 +29,7 @@ describe('BidsService', () => {
   beforeEach(() => {
     prisma = {
       vehicle: { findUnique: jest.fn() },
+      dealer: { findMany: jest.fn() },
       broker: { findUnique: jest.fn() },
       customer: { findUnique: jest.fn() },
       customerAccountPolicy: { findUnique: jest.fn() },
@@ -157,6 +160,64 @@ describe('BidsService', () => {
       const result = await service.findOne('bid-1');
 
       expect(result.bidHistory).toHaveLength(1);
+    });
+  });
+
+  describe('findAll', () => {
+    it('scopes dealer bid listings to owned dealers', async () => {
+      prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.bid.count.mockResolvedValue(0);
+
+      await service.findAll({}, { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER });
+
+      expect(prisma.bid.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            vehicle: {
+              dealerId: { in: ['dealer-1'] },
+            },
+          }),
+        }),
+      );
+    });
+
+    it('scopes broker bid listings to the signed-in broker', async () => {
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.bid.count.mockResolvedValue(0);
+
+      await service.findAll({}, { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER });
+
+      expect(prisma.bid.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            brokerId: 'broker-1',
+            vehicle: {
+              dealerId: { in: ['dealer-1'] },
+            },
+          }),
+        }),
+      );
+    });
+
+    it('scopes customer bid listings to the signed-in customer', async () => {
+      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.bid.count.mockResolvedValue(0);
+
+      await service.findAll({}, { id: 'customer-user-1', email: 'customer@test.com', role: Role.CUSTOMER });
+
+      expect(prisma.bid.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            customerId: 'customer-1',
+            vehicle: {
+              dealerId: { in: ['dealer-1'] },
+            },
+          }),
+        }),
+      );
     });
   });
 

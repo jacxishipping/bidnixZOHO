@@ -17,6 +17,7 @@ import { delete as deleteRequest, patch, post } from '@/lib/api';
 import { FilterSelect } from '@/components/shared/filter-select';
 import { getTotalPages } from '@/lib/pagination';
 import type { CreateCustomerPayload as CustomerPayload, CustomerProfile, DealerOption, PaginatedResponse, UpdateCustomerPayload } from '@/shared/types';
+import { useAuthStore } from '@/store/auth-store';
 
 const DEFAULT_PAGE_SIZE = 8;
 
@@ -24,6 +25,8 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD',
 
 export default function CustomersPage() {
   const { showToast } = useToast();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const canManageCustomers = userRole === 'broker';
   const [searchQuery, setSearchQuery] = useState('');
   const [dealerIdFilter, setDealerIdFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -143,6 +146,15 @@ export default function CustomersPage() {
   const totalPurchases = customers.reduce((sum, customer) => sum + customer.history.totalPurchases, 0);
   const totalPages = getTotalPages(serverTotal, pageSize);
   const dealerOptions = dealersData?.data ?? [];
+  const pageTitle = canManageCustomers ? 'Customers Management' : 'Customer Directory';
+  const pageDescription = userRole === 'customer'
+    ? 'Review your customer profile and purchase history from the records you can access.'
+    : userRole === 'dealer'
+      ? 'Review the customers assigned to your dealerships and their purchase history.'
+      : 'Browse customer accounts, dealer relationships, and purchase history from the backend API.';
+  const visibleColumns = canManageCustomers
+    ? ['Name', 'Access code', 'Email', 'Dealer', 'Total vehicles', 'Total purchases', 'Spent', 'Profile', 'Actions']
+    : ['Name', 'Access code', 'Email', 'Dealer', 'Total vehicles', 'Total purchases', 'Spent', 'Profile'];
 
   if (loading && !data) {
     return (
@@ -164,76 +176,80 @@ export default function CustomersPage() {
     <AppShell>
       <section className="space-y-6">
         <PageHeader
-          title="Customers Management"
-          description="Browse customer accounts, dealer relationships, and purchase history from the backend API."
+          title={pageTitle}
+          description={pageDescription}
         />
 
         <div className="grid gap-4 md:grid-cols-3">
           <Card className="flex items-center justify-between p-5">
             <div>
-              <p className="text-sm text-textSecondary">Customers</p>
+              <p className="text-sm text-textSecondary">Visible Customers</p>
               <p className="text-2xl font-semibold">{totalCustomers}</p>
             </div>
             <Users size={18} className="text-gold" />
           </Card>
           <Card className="p-5">
-            <p className="text-sm text-textSecondary">Total Vehicles</p>
+            <p className="text-sm text-textSecondary">Visible Vehicles</p>
             <p className="text-2xl font-semibold">{totalVehicles}</p>
           </Card>
           <Card className="p-5">
-            <p className="text-sm text-textSecondary">Total Purchases</p>
+            <p className="text-sm text-textSecondary">Visible Purchases</p>
             <p className="text-2xl font-semibold">{totalPurchases}</p>
           </Card>
         </div>
 
-        <Card className="space-y-4 p-4 sm:p-6">
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {!editingCustomer ? (
-              <Input
-                placeholder="Customer name"
-                value={formState.name}
-                onChange={(event) => setFormState((prev) => ({ ...prev, name: event.target.value }))}
-              />
-            ) : null}
-            {!editingCustomer ? (
-              <Input
-                type="email"
-                placeholder="Customer email"
-                value={formState.email}
-                onChange={(event) => setFormState((prev) => ({ ...prev, email: event.target.value }))}
-              />
-            ) : null}
-            {!editingCustomer ? (
-              <Input
-                type="password"
-                placeholder="Temporary password"
-                value={formState.password}
-                onChange={(event) => setFormState((prev) => ({ ...prev, password: event.target.value }))}
-              />
-            ) : null}
-            <FilterSelect
-              label="Customer dealer"
-              value={formState.dealerId}
-              onChange={(event) => setFormState((prev) => ({ ...prev, dealerId: event.target.value }))}
-            >
-              <option value="">Select dealer</option>
-              {dealerOptions.map((dealer) => (
-                <option key={dealer.id} value={dealer.id}>{dealer.name}</option>
-              ))}
-            </FilterSelect>
-            <Button
-              disabled={saving || !formState.dealerId || (!editingCustomer && (!formState.name || !formState.email || formState.password.length < 8))}
-              onClick={() => void onSaveCustomer()}
-            >
-              {editingCustomer ? 'Update Customer' : 'Create Customer'}
-            </Button>
-            {editingCustomer ? (
-              <Button variant="outline" onClick={resetForm} disabled={saving}>
-                Cancel Edit
+        {canManageCustomers ? (
+          <Card className="space-y-4 p-4 sm:p-6">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {!editingCustomer ? (
+                <Input
+                  placeholder="Customer name"
+                  value={formState.name}
+                  onChange={(event) => setFormState((prev) => ({ ...prev, name: event.target.value }))}
+                />
+              ) : null}
+              {!editingCustomer ? (
+                <Input
+                  type="email"
+                  placeholder="Customer email"
+                  value={formState.email}
+                  onChange={(event) => setFormState((prev) => ({ ...prev, email: event.target.value }))}
+                />
+              ) : null}
+              {!editingCustomer ? (
+                <Input
+                  type="password"
+                  placeholder="Temporary password"
+                  value={formState.password}
+                  onChange={(event) => setFormState((prev) => ({ ...prev, password: event.target.value }))}
+                />
+              ) : null}
+              <FilterSelect
+                label="Customer dealer"
+                value={formState.dealerId}
+                onChange={(event) => setFormState((prev) => ({ ...prev, dealerId: event.target.value }))}
+              >
+                <option value="">Select dealer</option>
+                {dealerOptions.map((dealer) => (
+                  <option key={dealer.id} value={dealer.id}>{dealer.name}</option>
+                ))}
+              </FilterSelect>
+              <Button
+                disabled={saving || !formState.dealerId || (!editingCustomer && (!formState.name || !formState.email || formState.password.length < 8))}
+                onClick={() => void onSaveCustomer()}
+              >
+                {editingCustomer ? 'Update Customer' : 'Create Customer'}
               </Button>
-            ) : null}
-          </div>
+              {editingCustomer ? (
+                <Button variant="outline" onClick={resetForm} disabled={saving}>
+                  Cancel Edit
+                </Button>
+              ) : null}
+            </div>
+          </Card>
+        ) : null}
 
+        <Card className="space-y-4 p-4 sm:p-6">
           <Input
             placeholder="Search by code, customer name, email, or dealer"
             value={searchQuery}
@@ -256,10 +272,10 @@ export default function CustomersPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
-              <caption className="sr-only">Customers management table</caption>
+              <caption className="sr-only">Customer directory table</caption>
               <thead>
                 <tr>
-                  {['Name', 'Access code', 'Email', 'Dealer', 'Total vehicles', 'Total purchases', 'Spent', 'Profile', 'Actions'].map((column) => (
+                  {visibleColumns.map((column) => (
                     <th
                       key={column}
                       className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
@@ -272,8 +288,8 @@ export default function CustomersPage() {
               <tbody>
                 {customers.length === 0 ? (
                   <tr>
-                    <td className="px-3 py-6 text-center text-textSecondary" colSpan={9}>
-                      No customers found for the current search.
+                    <td className="px-3 py-6 text-center text-textSecondary" colSpan={visibleColumns.length}>
+                      {userRole === 'customer' ? 'Your customer profile is not available yet.' : 'No customers found for the current search.'}
                     </td>
                   </tr>
                 ) : (
@@ -309,22 +325,24 @@ export default function CustomersPage() {
                           <ArrowRight size={14} />
                         </Link>
                       </td>
-                      <td className="border-b border-border px-3 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" className="h-8 w-8 p-0" aria-label={`Edit ${customer.user.name}`} onClick={() => onEditCustomer(customer)}>
-                            <UserPen size={15} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
-                            aria-label={`Delete ${customer.user.name}`}
-                            onClick={() => void onDeleteCustomer(customer.id)}
-                            disabled={deletingId === customer.id}
-                          >
-                            <Trash2 size={15} />
-                          </Button>
-                        </div>
-                      </td>
+                      {canManageCustomers ? (
+                        <td className="border-b border-border px-3 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="ghost" className="h-8 w-8 p-0" aria-label={`Edit ${customer.user.name}`} onClick={() => onEditCustomer(customer)}>
+                              <UserPen size={15} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
+                              aria-label={`Delete ${customer.user.name}`}
+                              onClick={() => void onDeleteCustomer(customer.id)}
+                              disabled={deletingId === customer.id}
+                            >
+                              <Trash2 size={15} />
+                            </Button>
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))
                 )}

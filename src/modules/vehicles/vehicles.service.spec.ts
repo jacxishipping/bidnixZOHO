@@ -127,6 +127,34 @@ describe('VehiclesService', () => {
     expect(result.bids).toEqual([]);
   });
 
+  it('includes purchase pricing details on detailed vehicle payloads', async () => {
+    prisma.vehicle.findUnique.mockResolvedValue({
+      id: 'vehicle-1',
+      dealerId: 'dealer-1',
+      brokerId: 'broker-1',
+      auctionAccountId: 'account-1',
+      purchase: {
+        id: 'purchase-1',
+        finalPrice: new Decimal(12000),
+        fees: new Decimal(850),
+        totalCost: new Decimal(12850),
+        createdAt: new Date('2024-01-15T00:00:00.000Z'),
+      },
+      bids: [],
+    });
+
+    const result = await service.findOneDetailed('vehicle-1', { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.ADMIN });
+
+    expect(result.purchase).toEqual(
+      expect.objectContaining({
+        id: 'purchase-1',
+        finalPrice: expect.any(Decimal),
+        fees: expect.any(Decimal),
+        totalCost: expect.any(Decimal),
+      }),
+    );
+  });
+
   it('throws when a customer without a grant opens a detailed vehicle view', async () => {
     prisma.customer.findUnique.mockResolvedValue({
       id: 'customer-1',

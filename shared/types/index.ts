@@ -132,6 +132,15 @@ export interface Vehicle {
   dealerId: string;
   brokerId: string;
   customerId: string;
+  purchase?: VehiclePurchaseDetails | null;
+  createdAt: string;
+}
+
+export interface VehiclePurchaseDetails {
+  id: string;
+  finalPrice: number | string;
+  fees: number | string;
+  totalCost: number | string;
   createdAt: string;
 }
 

@@ -24,8 +24,8 @@ export class BidsController {
 
   @AccessControl(AccessResource.BID, 'read')
   @Get()
-  findAll(@Query() query: BidQueryDto) {
-    return this.bidsService.findAll(query);
+  findAll(@Req() req: { user: AuthUser }, @Query() query: BidQueryDto) {
+    return this.bidsService.findAll(query, req.user);
   }
 
   @AccessControl(AccessResource.BID, 'read')

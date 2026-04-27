@@ -20,6 +20,7 @@ import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { getTotalPages } from '@/lib/pagination';
 import type { Bid, BidStatus, CreateBidPayload, PaginatedResponse } from '@/shared/types';
+import { useAuthStore } from '@/store/auth-store';
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -37,6 +38,10 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
 
 export default function BidsPage() {
   const { showToast } = useToast();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const canManageBids = userRole === 'dealer' || userRole === 'broker';
+  const showDealerFilters = userRole === 'dealer';
+  const showBrokerFilter = userRole === 'dealer';
   const [dealerId, setDealerId] = useState('');
   const [brokerIdFilter, setBrokerIdFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,6 +102,15 @@ export default function BidsPage() {
   }, [bids, sortOrder]);
 
   const totalPages = getTotalPages(serverTotal, pageSize);
+  const pageTitle = userRole === 'customer' ? 'My Bids' : canManageBids ? 'Bid Management' : 'Bid Directory';
+  const pageDescription = userRole === 'customer'
+    ? 'Review the bids placed for your purchased and active auction records.'
+    : userRole === 'broker'
+      ? 'Track and update the bids assigned to you across your dealership inventory.'
+      : 'Monitor bid amounts and bidder activity within your scoped inventory.';
+  const columns = canManageBids
+    ? ['', 'Bid amount', 'Broker', 'Customer', 'Vehicle ID', 'Time', 'Status', 'Update status', 'View']
+    : ['', 'Bid amount', 'Broker', 'Customer', 'Vehicle ID', 'Time', 'Status', 'View'];
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -184,41 +198,43 @@ export default function BidsPage() {
   return (
     <AppShell>
       <section className="space-y-6">
-        <PageHeader title="Bids Tracking" description="Monitor bid amounts and bidder activity in real time." />
+        <PageHeader title={pageTitle} description={pageDescription} />
 
-        <Card className="space-y-4 p-4 sm:p-6">
-          <h2 className="text-base font-semibold">Create bid</h2>
-          <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreateBid}>
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="Amount"
-              value={formState.amount || ''}
-              onChange={(event) => setFormState((prev) => ({ ...prev, amount: Number(event.target.value) }))}
-              required
-            />
-            <Input placeholder="Vehicle ID" value={formState.vehicleId} onChange={(event) => setFormState((prev) => ({ ...prev, vehicleId: event.target.value }))} required />
-            <Input placeholder="Broker ID" value={formState.brokerId} onChange={(event) => setFormState((prev) => ({ ...prev, brokerId: event.target.value }))} required />
-            <Input placeholder="Customer ID" value={formState.customerId} onChange={(event) => setFormState((prev) => ({ ...prev, customerId: event.target.value }))} required />
-            <FilterSelect label="Status" value={formState.status} onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value as BidStatus }))}>
-              {statusOptions.map((status) => (
-                <option key={status} value={status}>{status}</option>
-              ))}
-            </FilterSelect>
-            <div className="md:col-span-2 xl:col-span-3">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {submitting ? 'Creating bid...' : 'Create bid'}
-              </Button>
-            </div>
-          </form>
-        </Card>
+        {canManageBids ? (
+          <Card className="space-y-4 p-4 sm:p-6">
+            <h2 className="text-base font-semibold">Create bid</h2>
+            <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreateBid}>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Amount"
+                value={formState.amount || ''}
+                onChange={(event) => setFormState((prev) => ({ ...prev, amount: Number(event.target.value) }))}
+                required
+              />
+              <Input placeholder="Vehicle ID" value={formState.vehicleId} onChange={(event) => setFormState((prev) => ({ ...prev, vehicleId: event.target.value }))} required />
+              <Input placeholder="Broker ID" value={formState.brokerId} onChange={(event) => setFormState((prev) => ({ ...prev, brokerId: event.target.value }))} required />
+              <Input placeholder="Customer ID" value={formState.customerId} onChange={(event) => setFormState((prev) => ({ ...prev, customerId: event.target.value }))} required />
+              <FilterSelect label="Status" value={formState.status} onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value as BidStatus }))}>
+                {statusOptions.map((status) => (
+                  <option key={status} value={status}>{status}</option>
+                ))}
+              </FilterSelect>
+              <div className="md:col-span-2 xl:col-span-3">
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {submitting ? 'Creating bid...' : 'Create bid'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        ) : null}
 
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <Input placeholder="Filter by dealer ID" value={dealerId} onChange={(event) => { setDealerId(event.target.value); setCurrentPage(1); }} />
-            <Input placeholder="Filter by broker ID" value={brokerIdFilter} onChange={(event) => { setBrokerIdFilter(event.target.value); setCurrentPage(1); }} />
+            {showDealerFilters ? <Input placeholder="Filter by dealer ID" value={dealerId} onChange={(event) => { setDealerId(event.target.value); setCurrentPage(1); }} /> : null}
+            {showBrokerFilter ? <Input placeholder="Filter by broker ID" value={brokerIdFilter} onChange={(event) => { setBrokerIdFilter(event.target.value); setCurrentPage(1); }} /> : null}
             <Input placeholder="Search bid, vehicle, broker, or customer ID" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }} />
             <FilterSelect label="Filter by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as 'all' | BidStatus); setCurrentPage(1); }}>
               <option value="all">All statuses</option>
@@ -246,7 +262,7 @@ export default function BidsPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-sm">
                 <caption className="sr-only">Bids tracking table</caption>
-                <thead><tr>{['', 'Bid amount', 'Broker', 'Customer', 'Vehicle ID', 'Time', 'Status', 'Update status', 'View'].map((column) => <th key={column} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{column}</th>)}</tr></thead>
+                <thead><tr>{columns.map((column) => <th key={column} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{column}</th>)}</tr></thead>
                 <tbody>
                   {visibleBids.map((bid) => (
                     <tr key={bid.id} className={`transition-colors hover:bg-background/70 ${selectedIds.has(bid.id) ? 'bg-gold/5' : ''}`}>
@@ -259,16 +275,18 @@ export default function BidsPage() {
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{bid.vehicleId}</td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{new Date(bid.createdAt).toLocaleString('en-US')}</td>
                       <td className="border-b border-border px-3 py-3"><StatusBadge label={bid.status} tone={statusToneMap[bid.status]} /></td>
-                      <td className="border-b border-border px-3 py-3">
-                        <FilterSelect
-                          label={`Update status for bid ${bid.id}`}
-                          value={bid.status}
-                          onChange={(event) => onStatusChange(bid.id, event.target.value as BidStatus)}
-                          disabled={updatingId === bid.id}
-                        >
-                          {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
-                        </FilterSelect>
-                      </td>
+                      {canManageBids ? (
+                        <td className="border-b border-border px-3 py-3">
+                          <FilterSelect
+                            label={`Update status for bid ${bid.id}`}
+                            value={bid.status}
+                            onChange={(event) => onStatusChange(bid.id, event.target.value as BidStatus)}
+                            disabled={updatingId === bid.id}
+                          >
+                            {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
+                          </FilterSelect>
+                        </td>
+                      ) : null}
                       <td className="border-b border-border px-3 py-3">
                         <Link href={`/bids/${bid.id}`}>
                           <Button variant="ghost" className="h-8 w-8 p-0"><Eye size={15} /></Button>

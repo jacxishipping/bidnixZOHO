@@ -319,6 +319,15 @@ export class VehiclesService {
       where: { id },
       include: {
         ...this.mobileVehicleInclude,
+        purchase: {
+          select: {
+            id: true,
+            finalPrice: true,
+            fees: true,
+            totalCost: true,
+            createdAt: true,
+          },
+        },
         bids: {
           orderBy: {
             createdAt: 'desc',

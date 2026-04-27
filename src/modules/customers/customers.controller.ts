@@ -24,8 +24,8 @@ export class CustomersController {
 
   @AccessControl(AccessResource.CUSTOMER, 'read')
   @Get()
-  findAll(@Query() query: CustomerQueryDto) {
-    return this.customersService.findAll(query);
+  findAll(@Req() req: { user: AuthUser }, @Query() query: CustomerQueryDto) {
+    return this.customersService.findAll(query, req.user);
   }
 
   @AccessControl(AccessResource.CUSTOMER, 'read')

@@ -1,8 +1,25 @@
 import { CustomersController } from './customers.controller';
 
 describe('CustomersController', () => {
+  it('forwards list query with actor to service', async () => {
+    const service = {
+      findAll: jest.fn().mockResolvedValue({ data: [], total: 0, limit: 10, offset: 0 }),
+      update: jest.fn(),
+      remove: jest.fn(),
+    };
+
+    const controller = new CustomersController(service as never);
+    const req = { user: { id: 'actor-1', email: 'a@b.com', role: 'dealer' } };
+    const query = { dealerId: 'dealer-1' };
+
+    await controller.findAll(req as any, query as any);
+
+    expect(service.findAll).toHaveBeenCalledWith(query, req.user);
+  });
+
   it('forwards update payload to service with id', async () => {
     const service = {
+      findAll: jest.fn(),
       update: jest.fn().mockResolvedValue({ id: 'customer-1' }),
       remove: jest.fn().mockResolvedValue(undefined),
     };
@@ -18,6 +35,7 @@ describe('CustomersController', () => {
 
   it('returns success message on delete', async () => {
     const service = {
+      findAll: jest.fn(),
       update: jest.fn(),
       remove: jest.fn().mockResolvedValue(undefined),
     };

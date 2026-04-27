@@ -51,7 +51,11 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const vehicleName = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`;
   const bids = bidsData?.data ?? [];
   const inventoryStatusLabel = vehicle.status === 'won' ? 'purchased' : vehicle.status;
-  const purchaseRecordedDate = vehicle.auctionDate ? formatDate.format(new Date(vehicle.auctionDate)) : formatDate.format(new Date(vehicle.createdAt));
+  const purchaseRecordedDate = vehicle.purchase?.createdAt
+    ? formatDate.format(new Date(vehicle.purchase.createdAt))
+    : vehicle.auctionDate
+      ? formatDate.format(new Date(vehicle.auctionDate))
+      : formatDate.format(new Date(vehicle.createdAt));
 
   return (
     <AppShell>
@@ -143,6 +147,32 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               <p className="mt-1 text-sm text-textPrimary">{vehicle.description}</p>
             </div>
           ) : null}
+        </Card>
+
+        <Card className="p-4 sm:p-5">
+          <h2 className="mb-4 text-base font-semibold">Purchase Ledger</h2>
+          {vehicle.purchase ? (
+            <div className="grid gap-4 md:grid-cols-4">
+              <div>
+                <p className="text-sm text-textSecondary">Final Price</p>
+                <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(vehicle.purchase.finalPrice))}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Fees</p>
+                <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(vehicle.purchase.fees))}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Total Cost</p>
+                <p className="mt-1 text-lg font-semibold text-gold">{usd.format(Number(vehicle.purchase.totalCost))}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Recorded At</p>
+                <p className="mt-1 text-lg font-semibold text-textPrimary">{formatDate.format(new Date(vehicle.purchase.createdAt))}</p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-textSecondary">Purchase pricing has not been recorded yet for this inventory record.</p>
+          )}
         </Card>
 
         <div className="grid gap-4 xl:grid-cols-2">
