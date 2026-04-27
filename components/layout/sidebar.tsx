@@ -49,21 +49,24 @@ type SidebarContentProps = {
   collapsed: boolean;
   userRole: string | undefined;
   onLinkClick?: () => void;
+  showBranding?: boolean;
 };
 
-function SidebarContent({ pathname, collapsed, userRole, onLinkClick }: SidebarContentProps) {
+function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBranding = true }: SidebarContentProps) {
   const visibleNavItems = navItems.filter((item) => (userRole ? item.roles.includes(userRole as AppRole) : false));
 
   return (
     <>
-      <div className="mb-8 flex items-center justify-between px-2">
-        <div className={cn('flex items-center gap-2 text-lg font-bold tracking-tight text-white', collapsed && 'hidden')}>
-          <div className="flex h-6 w-6 items-center justify-center rounded bg-gold text-black">
-            <Radio size={14} className="font-bold" />
+      {showBranding ? (
+        <div className="mb-8 flex items-center justify-between px-2">
+          <div className={cn('flex items-center gap-2 text-lg font-bold tracking-tight text-white', collapsed && 'hidden')}>
+            <div className="flex h-6 w-6 items-center justify-center rounded bg-gold text-black">
+              <Radio size={14} className="font-bold" />
+            </div>
+            JX<span className="text-gold">bidding</span>
           </div>
-          JX<span className="text-gold">bidding</span>
         </div>
-      </div>
+      ) : null}
 
       <div className={cn('mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-textSecondary', collapsed && 'hidden')}>
         Control Center
@@ -166,7 +169,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           </Button>
         </div>
 
-        <SidebarContent pathname={pathname} collapsed={sidebarCollapsed} userRole={userRole} />
+        <SidebarContent pathname={pathname} collapsed={sidebarCollapsed} userRole={userRole} showBranding={false} />
       </aside>
     </>
   );

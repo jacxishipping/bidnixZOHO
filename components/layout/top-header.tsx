@@ -17,6 +17,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
     <header className="flex flex-col gap-3 border-b border-border bg-card p-4 md:flex-row md:items-center md:justify-between md:px-6">
       <div className="flex items-center gap-3">
         <Button
+          id="mobile-nav-trigger"
           variant="ghost"
           className="h-10 w-10 shrink-0 p-0 md:hidden"
           aria-label="Open navigation menu"
@@ -24,7 +25,6 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
         >
           <Menu size={18} />
         </Button>
-        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary" />
         <div className="relative w-full max-w-md flex-1">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary" />
           <Input placeholder="Search users, invoices, metrics..." className="pl-9" />
