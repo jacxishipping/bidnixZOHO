@@ -10,6 +10,7 @@ export const DEFAULT_ROUTE_BY_ROLE: Record<AppRole, string> = {
 export const ROUTE_PERMISSIONS: Record<string, AppRole[]> = {
   '/': ['admin', 'dealer'],
   '/broker-dashboard': ['broker'],
+  '/customer-desk': ['customer'],
   '/profile': ['admin', 'dealer', 'broker', 'customer'],
   '/dealers': ['admin'],
   '/analytics': ['admin'],
