@@ -23,6 +23,10 @@ type AuthRequest = {
   headers?: Record<string, string | string[] | undefined>;
 };
 
+const LOGIN_THROTTLE = process.env.NODE_ENV === 'production'
+  ? { short: { ttl: 60000, limit: 5 } }
+  : { short: { ttl: 60000, limit: 30 } };
+
 const resolveUserAgent = (request: AuthRequest) => {
   const userAgentHeader = request.headers?.['user-agent'];
   const userAgent = Array.isArray(userAgentHeader) ? userAgentHeader[0] : userAgentHeader;
@@ -56,7 +60,7 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
-  @Throttle({ short: { ttl: 60000, limit: 5 } })
+  @Throttle(LOGIN_THROTTLE)
   @Post('login')
   async login(@Body() dto: LoginDto, @Req() req: AuthRequest, @Res({ passthrough: true }) res: Response): Promise<AuthResponseDto> {
     const response = await this.authService.login(dto, {

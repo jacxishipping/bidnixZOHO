@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,9 +15,72 @@ import { ScreenLoadingState } from '@/components/LoadingState';
 import MobileHeader from '@/components/MobileHeader';
 import StatusBadge from '@/components/StatusBadge';
 import Colors from '@/constants/colors';
-import { useGet, useMutation } from '@/hooks/useApi';
+import { useGet, useGetOne, useMutation } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/auth-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+type CurrentUserProfile = {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: 'admin' | 'dealer' | 'broker' | 'customer';
+    emailVerifiedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  dealerProfile: {
+    ownedDealers: Array<{
+      id: string;
+      name: string;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+  } | null;
+  brokerProfile: {
+    id: string;
+    brokerCode: string;
+    createdAt: string;
+    updatedAt: string;
+    dealer: {
+      id: string;
+      name: string;
+    };
+  } | null;
+  customerProfile: {
+    id: string;
+    customerCode: string | null;
+    createdAt: string;
+    updatedAt: string;
+    dealer: {
+      id: string;
+      name: string;
+    };
+  } | null;
+};
+
+type UpdateProfilePayload = {
+  name?: string;
+  email?: string;
+  currentPassword?: string;
+  newPassword?: string;
+  ownedDealers?: Array<{
+    id: string;
+    name: string;
+  }>;
+};
+
+type ProfileFormState = {
+  name: string;
+  email: string;
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+  ownedDealers: Array<{
+    id: string;
+    name: string;
+  }>;
+};
 
 type CustomerPolicy = {
   id: string;
@@ -85,23 +149,78 @@ const defaultPolicyForm: PolicyFormState = {
   notes: '',
 };
 
+const defaultProfileForm: ProfileFormState = {
+  name: '',
+  email: '',
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+  ownedDealers: [],
+};
+
 function formatTypeLabel(type: string) {
   return type.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-export default function AccountScreen() {
+function formatRoleLabel(value: string) {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function mapProfileToForm(profile: CurrentUserProfile): ProfileFormState {
+  return {
+    name: profile.user.name,
+    email: profile.user.email,
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+    ownedDealers: profile.dealerProfile?.ownedDealers.map((dealer) => ({ id: dealer.id, name: dealer.name })) ?? [],
+  };
+}
+
+function getProfileSubtitle(profile: CurrentUserProfile | null) {
+  if (!profile) {
+    return 'Manage your account details and workspace access.';
+  }
+
+  if (profile.user.role === 'dealer') {
+    return 'Keep your dealer account details and owned dealership names aligned with the web app.';
+  }
+
+  if (profile.user.role === 'broker') {
+    return 'Review your broker assignment and keep your account details aligned with the web app.';
+  }
+
+  return 'Manage your customer profile, bidding controls, and recent activity across mobile and web.';
+}
+
+function CustomerAccountScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
+  const logout = useAuthStore((state) => state.logout);
+  const profileFeed = useGetOne<CurrentUserProfile>('/profile');
   const policyFeed = useGet<CustomerPolicy>('/customer-policies', { pageSize: 1 });
   const activityFeed = useGet<ActivityEvent>('/activity', { pageSize: 12 });
+  const saveProfile = useMutation<CurrentUserProfile, UpdateProfilePayload>('patch', '/profile');
   const savePolicy = useMutation<CustomerPolicy, PolicyPayload>('post', '/customer-policies');
   const [formState, setFormState] = useState<PolicyFormState>(defaultPolicyForm);
+  const [profileForm, setProfileForm] = useState<ProfileFormState>(defaultProfileForm);
   const [version, setVersion] = useState(0);
 
+  const profile = profileFeed.data;
   const policy = policyFeed.data?.data?.[0] ?? null;
   const activity = activityFeed.data?.data ?? [];
-  const loading = policyFeed.initialLoading || activityFeed.initialLoading;
-  const error = policyFeed.error ?? activityFeed.error;
+  const loading = profileFeed.initialLoading || policyFeed.initialLoading || activityFeed.initialLoading;
+  const error = profileFeed.error ?? policyFeed.error ?? activityFeed.error;
+
+  useEffect(() => {
+    if (!profile) {
+      setProfileForm(defaultProfileForm);
+      return;
+    }
+
+    setProfileForm(mapProfileToForm(profile));
+  }, [profile]);
 
   useEffect(() => {
     if (!policy) {
@@ -125,7 +244,62 @@ export default function AccountScreen() {
   }, [policy, version]);
 
   const refresh = async () => {
-    await Promise.all([policyFeed.refresh(), activityFeed.refresh()]);
+    await Promise.all([profileFeed.refresh(), policyFeed.refresh(), activityFeed.refresh()]);
+  };
+
+  const onSaveProfile = async () => {
+    if (!profile) {
+      return;
+    }
+
+    if (profileForm.newPassword && profileForm.newPassword !== profileForm.confirmPassword) {
+      Alert.alert('Validation', 'New password and confirmation do not match.');
+      return;
+    }
+
+    const payload: UpdateProfilePayload = {};
+    const trimmedName = profileForm.name.trim();
+    const normalizedEmail = profileForm.email.trim().toLowerCase();
+
+    if (trimmedName && trimmedName !== profile.user.name) {
+      payload.name = trimmedName;
+    }
+
+    if (normalizedEmail && normalizedEmail !== profile.user.email) {
+      payload.email = normalizedEmail;
+    }
+
+    if (profileForm.newPassword) {
+      payload.currentPassword = profileForm.currentPassword;
+      payload.newPassword = profileForm.newPassword;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      Alert.alert('No changes', 'Your profile already matches the saved values.');
+      return;
+    }
+
+    try {
+      const updated = await saveProfile.mutate(payload);
+      setProfileForm(mapProfileToForm(updated));
+      setUser({
+        id: updated.user.id,
+        name: updated.user.name,
+        email: updated.user.email,
+        role: updated.user.role,
+      });
+      await refresh();
+
+      if (payload.newPassword) {
+        Alert.alert('Password updated', 'Please sign in again to continue using the mobile app.');
+        await logout();
+        return;
+      }
+
+      Alert.alert('Profile updated', payload.email ? 'Check your inbox to verify the updated email address.' : 'Your profile changes were saved.');
+    } catch (saveError: any) {
+      Alert.alert('Save failed', saveError?.message ?? 'Profile changes could not be saved.');
+    }
   };
 
   const onSave = async () => {
@@ -158,19 +332,10 @@ export default function AccountScreen() {
     </TouchableOpacity>
   );
 
-  if (user?.role !== 'customer') {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <MobileHeader title="Account" subtitle="Customer self-service controls are only available for customer logins." />
-        <EmptyState icon="person-outline" message="No self-service account controls for this role." subtitle="Use a customer login to manage mobile bidding and visibility settings." />
-      </View>
-    );
-  }
-
   if (loading) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <MobileHeader title="Account" subtitle="Manage your bidding controls and recent account activity." />
+        <MobileHeader title="Profile" subtitle="Loading your workspace settings…" />
         <ScreenLoadingState label="Loading account controls…" />
       </View>
     );
@@ -179,7 +344,7 @@ export default function AccountScreen() {
   if (error) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <MobileHeader title="Account" subtitle="Manage your bidding controls and recent account activity." />
+        <MobileHeader title="Profile" subtitle="Manage your account details and workspace access." />
         <EmptyState icon="alert-circle-outline" message="Failed to load account controls." subtitle={error} />
       </View>
     );
@@ -188,10 +353,10 @@ export default function AccountScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <MobileHeader
-        eyebrow="Self-service"
-        title="Account"
-        subtitle="Adjust what you can bid on, what details you can see, and review your recent workspace activity."
-        statusText={policy ? `Policy updated ${new Date(policy.updatedAt).toLocaleDateString('en-US')}` : 'No policy saved yet'}
+        eyebrow="Workspace profile"
+        title="Profile"
+        subtitle={getProfileSubtitle(profile ?? null)}
+        statusText={profile?.user.emailVerifiedAt ? 'Email verified' : 'Email verification pending'}
       />
 
       <ScrollView
@@ -199,6 +364,55 @@ export default function AccountScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={policyFeed.refreshing || activityFeed.refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
       >
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Profile Details</Text>
+            <StatusBadge tone={profile?.user.emailVerifiedAt ? 'success' : 'warning'} label={profile?.user.emailVerifiedAt ? 'Verified' : 'Verify Email'} />
+          </View>
+
+          <View style={styles.inputGrid}>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Full Name</Text>
+              <TextInput style={styles.input} value={profileForm.name} onChangeText={(value) => setProfileForm((current) => ({ ...current, name: value }))} placeholder="Your full name" placeholderTextColor={Colors.textMuted} />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Email Address</Text>
+              <TextInput style={styles.input} value={profileForm.email} onChangeText={(value) => setProfileForm((current) => ({ ...current, email: value }))} placeholder="you@example.com" placeholderTextColor={Colors.textMuted} autoCapitalize="none" keyboardType="email-address" />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Current Password</Text>
+              <TextInput style={styles.input} value={profileForm.currentPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, currentPassword: value }))} placeholder="Required for password change" placeholderTextColor={Colors.textMuted} secureTextEntry />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>New Password</Text>
+              <TextInput style={styles.input} value={profileForm.newPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, newPassword: value }))} placeholder="Leave blank to keep current" placeholderTextColor={Colors.textMuted} secureTextEntry />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Confirm Password</Text>
+              <TextInput style={styles.input} value={profileForm.confirmPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, confirmPassword: value }))} placeholder="Confirm new password" placeholderTextColor={Colors.textMuted} secureTextEntry />
+            </View>
+          </View>
+
+          <View style={styles.summaryGrid}>
+            <View style={styles.summaryChip}>
+              <Text style={styles.summaryLabel}>Role</Text>
+              <Text style={styles.summaryValue}>{profile ? formatRoleLabel(profile.user.role) : 'Customer'}</Text>
+            </View>
+            <View style={styles.summaryChip}>
+              <Text style={styles.summaryLabel}>Dealer</Text>
+              <Text style={styles.summaryValue}>{profile?.customerProfile?.dealer.name ?? 'Unassigned'}</Text>
+            </View>
+            <View style={styles.summaryChip}>
+              <Text style={styles.summaryLabel}>Customer Code</Text>
+              <Text style={styles.summaryValue}>{profile?.customerProfile?.customerCode ?? 'Unavailable'}</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity style={styles.primaryButton} onPress={() => { void onSaveProfile(); }} disabled={saveProfile.loading}>
+            <Text style={styles.primaryButtonText}>{saveProfile.loading ? 'Saving…' : 'Save Profile'}</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Bid Controls</Text>
@@ -269,6 +483,245 @@ export default function AccountScreen() {
   );
 }
 
+function RoleProfileScreen() {
+  const insets = useSafeAreaInsets();
+  const setUser = useAuthStore((state) => state.setUser);
+  const logout = useAuthStore((state) => state.logout);
+  const profileFeed = useGetOne<CurrentUserProfile>('/profile');
+  const activityFeed = useGet<ActivityEvent>('/activity', { pageSize: 12 });
+  const saveProfile = useMutation<CurrentUserProfile, UpdateProfilePayload>('patch', '/profile');
+  const [profileForm, setProfileForm] = useState<ProfileFormState>(defaultProfileForm);
+
+  const profile = profileFeed.data;
+  const activity = activityFeed.data?.data ?? [];
+  const loading = profileFeed.initialLoading || activityFeed.initialLoading;
+  const error = profileFeed.error ?? activityFeed.error;
+
+  useEffect(() => {
+    if (!profile) {
+      setProfileForm(defaultProfileForm);
+      return;
+    }
+
+    setProfileForm(mapProfileToForm(profile));
+  }, [profile]);
+
+  const refresh = async () => {
+    await Promise.all([profileFeed.refresh(), activityFeed.refresh()]);
+  };
+
+  const summaryItems = useMemo(() => {
+    if (!profile) {
+      return [] as Array<{ label: string; value: string }>;
+    }
+
+    if (profile.user.role === 'dealer') {
+      return [
+        { label: 'Role', value: formatRoleLabel(profile.user.role) },
+        { label: 'Dealerships', value: String(profile.dealerProfile?.ownedDealers.length ?? 0) },
+        { label: 'Member Since', value: new Date(profile.user.createdAt).toLocaleDateString('en-US') },
+      ];
+    }
+
+    return [
+      { label: 'Role', value: formatRoleLabel(profile.user.role) },
+      { label: 'Dealer', value: profile.brokerProfile?.dealer.name ?? 'Unassigned' },
+      { label: 'Broker Code', value: profile.brokerProfile?.brokerCode ?? 'Unavailable' },
+    ];
+  }, [profile]);
+
+  const onSaveProfile = async () => {
+    if (!profile) {
+      return;
+    }
+
+    if (profileForm.newPassword && profileForm.newPassword !== profileForm.confirmPassword) {
+      Alert.alert('Validation', 'New password and confirmation do not match.');
+      return;
+    }
+
+    const payload: UpdateProfilePayload = {};
+    const trimmedName = profileForm.name.trim();
+    const normalizedEmail = profileForm.email.trim().toLowerCase();
+
+    if (trimmedName && trimmedName !== profile.user.name) {
+      payload.name = trimmedName;
+    }
+
+    if (normalizedEmail && normalizedEmail !== profile.user.email) {
+      payload.email = normalizedEmail;
+    }
+
+    if (profileForm.newPassword) {
+      payload.currentPassword = profileForm.currentPassword;
+      payload.newPassword = profileForm.newPassword;
+    }
+
+    const changedDealers = profileForm.ownedDealers.filter((dealer) => {
+      const currentDealer = profile.dealerProfile?.ownedDealers.find((entry) => entry.id === dealer.id);
+      return currentDealer && currentDealer.name !== dealer.name.trim();
+    });
+
+    if (changedDealers.length > 0) {
+      payload.ownedDealers = changedDealers.map((dealer) => ({ id: dealer.id, name: dealer.name.trim() }));
+    }
+
+    if (Object.keys(payload).length === 0) {
+      Alert.alert('No changes', 'Your profile already matches the saved values.');
+      return;
+    }
+
+    try {
+      const updated = await saveProfile.mutate(payload);
+      setProfileForm(mapProfileToForm(updated));
+      setUser({
+        id: updated.user.id,
+        name: updated.user.name,
+        email: updated.user.email,
+        role: updated.user.role,
+      });
+      await refresh();
+
+      if (payload.newPassword) {
+        Alert.alert('Password updated', 'Please sign in again to continue using the mobile app.');
+        await logout();
+        return;
+      }
+
+      Alert.alert('Profile updated', payload.email ? 'Check your inbox to verify the updated email address.' : 'Your profile changes were saved.');
+    } catch (saveError: any) {
+      Alert.alert('Save failed', saveError?.message ?? 'Profile changes could not be saved.');
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}> 
+        <MobileHeader title="Account" subtitle="Loading your workspace settings…" />
+        <ScreenLoadingState label="Loading account details…" />
+      </View>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}> 
+        <MobileHeader title="Account" subtitle="Manage your account details and workspace access." />
+        <EmptyState icon="alert-circle-outline" message="Failed to load account details." subtitle={error ?? 'Profile unavailable.'} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}> 
+      <MobileHeader
+        eyebrow="Workspace profile"
+        title="Account"
+        subtitle={getProfileSubtitle(profile)}
+        statusText={profile.user.emailVerifiedAt ? 'Email verified' : 'Email verification pending'}
+      />
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={profileFeed.refreshing || activityFeed.refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
+      >
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Profile Details</Text>
+            <StatusBadge tone={profile.user.emailVerifiedAt ? 'success' : 'warning'} label={profile.user.emailVerifiedAt ? 'Verified' : 'Verify Email'} />
+          </View>
+
+          <View style={styles.inputGrid}>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Full Name</Text>
+              <TextInput style={styles.input} value={profileForm.name} onChangeText={(value) => setProfileForm((current) => ({ ...current, name: value }))} placeholder="Your full name" placeholderTextColor={Colors.textMuted} />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Email Address</Text>
+              <TextInput style={styles.input} value={profileForm.email} onChangeText={(value) => setProfileForm((current) => ({ ...current, email: value }))} placeholder="you@example.com" placeholderTextColor={Colors.textMuted} autoCapitalize="none" keyboardType="email-address" />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Current Password</Text>
+              <TextInput style={styles.input} value={profileForm.currentPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, currentPassword: value }))} placeholder="Required for password change" placeholderTextColor={Colors.textMuted} secureTextEntry />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>New Password</Text>
+              <TextInput style={styles.input} value={profileForm.newPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, newPassword: value }))} placeholder="Leave blank to keep current" placeholderTextColor={Colors.textMuted} secureTextEntry />
+            </View>
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>Confirm Password</Text>
+              <TextInput style={styles.input} value={profileForm.confirmPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, confirmPassword: value }))} placeholder="Confirm new password" placeholderTextColor={Colors.textMuted} secureTextEntry />
+            </View>
+          </View>
+
+          <View style={styles.summaryGrid}>
+            {summaryItems.map((item) => (
+              <View key={item.label} style={styles.summaryChip}>
+                <Text style={styles.summaryLabel}>{item.label}</Text>
+                <Text style={styles.summaryValue}>{item.value}</Text>
+              </View>
+            ))}
+          </View>
+
+          {profileForm.ownedDealers.length > 0 ? (
+            <View style={styles.subsection}>
+              <Text style={styles.cardTitle}>Owned Dealerships</Text>
+              {profileForm.ownedDealers.map((dealer, index) => (
+                <View key={dealer.id} style={styles.inputWrap}>
+                  <Text style={styles.inputLabel}>Dealership {index + 1}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={dealer.name}
+                    onChangeText={(value) => setProfileForm((current) => ({
+                      ...current,
+                      ownedDealers: current.ownedDealers.map((entry) => entry.id === dealer.id ? { ...entry, name: value } : entry),
+                    }))}
+                    placeholder="Dealership name"
+                    placeholderTextColor={Colors.textMuted}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          <TouchableOpacity style={styles.primaryButton} onPress={() => { void onSaveProfile(); }} disabled={saveProfile.loading}>
+            <Text style={styles.primaryButtonText}>{saveProfile.loading ? 'Saving…' : 'Save Profile'}</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Recent Activity</Text>
+          <View style={styles.activityList}>
+            {activity.length === 0 ? (
+              <EmptyState icon="time-outline" message="No recent activity" subtitle="Bids, invoices, payments, and profile updates will show here." />
+            ) : activity.map((event) => (
+              <View key={event.id} style={styles.activityCard}>
+                <View style={styles.activityTopRow}>
+                  <Text style={styles.activityTitle}>{event.title}</Text>
+                  <Text style={styles.activityType}>{formatTypeLabel(event.type)}</Text>
+                </View>
+                {event.body ? <Text style={styles.activityBody}>{event.body}</Text> : null}
+                <Text style={styles.activityTime}>{new Date(event.createdAt).toLocaleString('en-US')}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+export default function AccountScreen() {
+  const user = useAuthStore((state) => state.user);
+
+  if (user?.role === 'customer') {
+    return <CustomerAccountScreen />;
+  }
+
+  return <RoleProfileScreen />;
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -306,6 +759,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.textPrimary,
   },
+  subsection: {
+    gap: 10,
+  },
   inputGrid: {
     gap: 12,
   },
@@ -332,6 +788,33 @@ const styles = StyleSheet.create({
   notesInput: {
     minHeight: 88,
     textAlignVertical: 'top',
+  },
+  summaryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  summaryChip: {
+    minWidth: '30%',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceRaised,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 11,
+    color: Colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontWeight: '700',
+  },
+  summaryValue: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontWeight: '600',
   },
   toggleGrid: {
     flexDirection: 'row',

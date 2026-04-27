@@ -149,13 +149,18 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="account"
         options={{
-          title: 'Account',
-          href: user?.role === 'customer' ? undefined : null,
+          title: user?.role === 'customer' ? 'Profile' : 'Account',
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="person" focused={focused} />,
         }}
       />
       <Tabs.Screen
-        name="auction-accounts"
+        name="accounts"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="customers"
         options={{
           href: null,
         }}

@@ -37,6 +37,20 @@ const normalizeApiBaseUrl = (value: string | undefined | null) => {
   return `${origin}/api`;
 };
 
+const resolveLocalWebApiBaseUrl = () => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return null;
+  }
+
+  const hostname = window.location.hostname.trim().toLowerCase();
+
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    return `http://${hostname}:4000/api`;
+  }
+
+  return null;
+};
+
 const DEPLOYED_API_BASE_URLS = [
   normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL),
   `http://${DROPLET_HOST}/api`,
@@ -73,6 +87,12 @@ const getHostFromUri = (value: string | undefined | null) => {
 };
 
 const getDefaultApiBaseUrl = () => {
+  const localWebApiBaseUrl = resolveLocalWebApiBaseUrl();
+
+  if (localWebApiBaseUrl) {
+    return localWebApiBaseUrl;
+  }
+
   const deployedApiBaseUrl = DEPLOYED_API_BASE_URLS[0];
 
   if (deployedApiBaseUrl) {
@@ -105,7 +125,14 @@ const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)))
 
 const getApiBaseUrlCandidates = () => {
   if (Platform.OS === 'web') {
-    return unique([...DEPLOYED_API_BASE_URLS, 'http://localhost:4000/api']);
+    const localWebApiBaseUrl = resolveLocalWebApiBaseUrl();
+
+    return unique([
+      ...(localWebApiBaseUrl ? [localWebApiBaseUrl] : []),
+      'http://localhost:4000/api',
+      'http://127.0.0.1:4000/api',
+      ...DEPLOYED_API_BASE_URLS,
+    ]);
   }
 
   const hostUrls = getHostCandidates().map((host) => `http://${host}:4000/api`);

@@ -128,15 +128,15 @@ export default function InvoicesScreen() {
     ({ item }: { item: (typeof invoiceCards)[number] }) => (
       <PurchaseCard
         purchase={item}
-        onPress={item.vehicle?.id ? () => router.push(`/lot/${item.vehicle!.id}`) : undefined}
+        onPress={() => router.push(`/invoices/${item.id}`)}
       />
     ),
-    [invoiceCards, router],
+    [router],
   );
 
   const renderPaymentItem = useCallback(
     ({ item }: { item: PaymentRecord }) => (
-      <View style={styles.paymentCard}>
+      <TouchableOpacity style={styles.paymentCard} onPress={() => router.push(`/payments/${item.id}`)}>
         <View style={styles.paymentHeader}>
           <View>
             <Text style={styles.paymentTitle}>{formatStatus(item.status)}</Text>
@@ -156,9 +156,9 @@ export default function InvoicesScreen() {
           <Text style={styles.paymentLabel}>Received</Text>
           <Text style={styles.paymentValue}>{new Date(item.receivedAt ?? item.createdAt).toLocaleDateString('en-US')}</Text>
         </View>
-      </View>
+      </TouchableOpacity>
     ),
-    [],
+    [router],
   );
 
   const paymentListData = paymentTab === 'funds' ? fundsPayments : paymentHistory;

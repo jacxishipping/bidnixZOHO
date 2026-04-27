@@ -286,15 +286,18 @@ export default function DashboardScreen() {
       ...(canAccessLiveCopart ? [{ key: 'live-bidding', label: 'Live Auctions', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
       { key: 'finder', label: dashboardCopy.inventorySearchTile, icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
       { key: 'quick-picks', label: dashboardCopy.recentInventoryTile, icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-      ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/live-bidding') }] : []),
+      ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
       { key: 'saved-searches', label: dashboardCopy.savedSearchesTile, icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
       { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
       { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
       { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
       { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
       { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
-      ...(user?.role === 'customer' ? [{ key: 'account', label: 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') }] : []),
-      { key: 'visitor-sign-in', label: 'Visitor sign-in', icon: 'create-outline' as const, onPress: () => router.push('/(tabs)/auction-accounts') },
+      ...(user?.role === 'broker' || user?.role === 'dealer'
+        ? [{ key: 'customers', label: user.role === 'broker' ? 'Manage Customers' : 'Customers', icon: 'people-outline' as const, onPress: () => router.push('/(tabs)/customers') }]
+        : []),
+      { key: 'account', label: user?.role === 'customer' ? 'Profile' : 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') },
+      { key: 'auction-accounts', label: 'Auction Accounts', icon: 'create-outline' as const, onPress: () => router.push('/(tabs)/accounts') },
       {
         key: 'help',
         label: 'Help',
@@ -309,7 +312,7 @@ export default function DashboardScreen() {
         },
       },
     ],
-    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases],
+    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases, user?.role],
   );
 
   const handleLogout = useCallback(async () => {
@@ -322,9 +325,9 @@ export default function DashboardScreen() {
       {
         title: 'My Account',
         items: [
-          { label: 'Account Settings', onPress: () => setMenuVisible(false) },
+          { label: 'Account Settings', onPress: () => { setMenuVisible(false); router.push('/(tabs)/account'); } },
           { label: 'Document Upload', onPress: () => setMenuVisible(false) },
-          { label: 'Visitor Sign-In', onPress: () => { setMenuVisible(false); router.push('/(tabs)/auction-accounts'); } },
+          { label: 'Auction Accounts', onPress: () => { setMenuVisible(false); router.push('/(tabs)/accounts'); } },
           { label: 'Sign Out', onPress: () => { setMenuVisible(false); void handleLogout(); } },
         ],
       },
@@ -354,8 +357,16 @@ export default function DashboardScreen() {
           { label: 'Deposits & Funds', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
         ],
       },
+      ...(user?.role === 'broker' || user?.role === 'dealer'
+        ? [{
+            title: 'Customers',
+            items: [
+              { label: user.role === 'broker' ? 'Manage Customers' : 'Customer Directory', onPress: () => { setMenuVisible(false); router.push('/(tabs)/customers'); } },
+            ],
+          }]
+        : []),
     ],
-    [canAccessLiveCopart, dashboardCopy.drawerInventorySearch, dashboardCopy.drawerLost, dashboardCopy.drawerRecentInventory, dashboardCopy.drawerSavedSearches, dashboardCopy.drawerWon, handleLogout, router],
+    [canAccessLiveCopart, dashboardCopy.drawerInventorySearch, dashboardCopy.drawerLost, dashboardCopy.drawerRecentInventory, dashboardCopy.drawerSavedSearches, dashboardCopy.drawerWon, handleLogout, router, user?.role],
   );
 
   const openLotsSearch = useCallback(() => {

@@ -500,6 +500,10 @@ export class RbacGuard implements CanActivate {
   private async checkAuctionAccountAccess(user: { role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
+    if (request.body?.accountId && Object.prototype.hasOwnProperty.call(request.body, 'dealerId')) {
+      delete request.body.dealerId;
+    }
+
     const accountId = this.getPathResourceId(request);
 
     if (user.role === Role.customer && action === 'write') {

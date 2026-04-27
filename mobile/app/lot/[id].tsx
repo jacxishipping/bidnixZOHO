@@ -41,6 +41,18 @@ type VehiclePurchase = {
   fees: number | string;
   totalCost: number | string;
   createdAt: string;
+  invoice?: {
+    id: string;
+    externalInvoiceNo: string | null;
+    status: string;
+    subtotal: number | string | null;
+    fees: number | string | null;
+    total: number | string;
+    amountPaid: number;
+    balanceDue: number;
+    dueAt: string | null;
+    paymentsCount: number;
+  } | null;
 };
 
 type VehicleDetail = {
@@ -98,6 +110,7 @@ export default function LotDetailScreen() {
   const vehicleName = [vehicle?.year, vehicle?.make, vehicle?.model].filter(Boolean).join(' ') || (vehicle ? `Lot ${vehicle.lotNumber}` : 'Vehicle');
   const purchaseRecordedDate = vehicle?.purchase?.createdAt ?? vehicle?.auctionDate ?? vehicle?.createdAt;
   const bids = vehicle?.bids ?? [];
+  const invoiceSummary = vehicle?.purchase?.invoice ?? null;
 
   if (initialLoading) {
     return (
@@ -156,12 +169,46 @@ export default function LotDetailScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Purchase Ledger</Text>
           {vehicle.purchase ? (
-            <View style={styles.ledgerGrid}>
-              <LedgerItem label="Final Price" value={usd.format(Number(vehicle.purchase.finalPrice))} />
-              <LedgerItem label="Fees" value={usd.format(Number(vehicle.purchase.fees))} />
-              <LedgerItem label="Total Cost" value={usd.format(Number(vehicle.purchase.totalCost))} accent />
-              <LedgerItem label="Recorded At" value={new Date(vehicle.purchase.createdAt).toLocaleDateString('en-US')} />
-            </View>
+            <>
+              <View style={styles.ledgerGrid}>
+                <LedgerItem label="Final Price" value={usd.format(Number(vehicle.purchase.finalPrice))} />
+                <LedgerItem label="Fees" value={usd.format(Number(vehicle.purchase.fees))} />
+                <LedgerItem label="Total Cost" value={usd.format(Number(vehicle.purchase.totalCost))} accent />
+                <LedgerItem label="Recorded At" value={new Date(vehicle.purchase.createdAt).toLocaleDateString('en-US')} />
+              </View>
+
+              {invoiceSummary ? (
+                <View style={styles.billingCard}>
+                  <View style={styles.billingHeaderRow}>
+                    <View style={styles.billingHeaderCopy}>
+                      <Text style={styles.billingTitle}>Billing Snapshot</Text>
+                      <Text style={styles.supportingText}>Invoice totals and posted payment progress for this purchase.</Text>
+                    </View>
+                    <StatusChip status={invoiceSummary.status} />
+                  </View>
+
+                  <View style={styles.ledgerGrid}>
+                    <LedgerItem label="Invoice Total" value={usd.format(Number(invoiceSummary.total))} />
+                    <LedgerItem label="Amount Paid" value={usd.format(Number(invoiceSummary.amountPaid))} />
+                    <LedgerItem label="Balance Due" value={usd.format(Number(invoiceSummary.balanceDue))} accent />
+                    <LedgerItem label="Payments Recorded" value={String(invoiceSummary.paymentsCount)} />
+                  </View>
+
+                  <View style={styles.ledgerGrid}>
+                    <LedgerItem label="Invoice Number" value={invoiceSummary.externalInvoiceNo ?? 'Internal draft'} />
+                    <LedgerItem label="Subtotal" value={invoiceSummary.subtotal == null ? '—' : usd.format(Number(invoiceSummary.subtotal))} />
+                    <LedgerItem label="Invoice Fees" value={invoiceSummary.fees == null ? '—' : usd.format(Number(invoiceSummary.fees))} />
+                    <LedgerItem label="Due Date" value={invoiceSummary.dueAt ? new Date(invoiceSummary.dueAt).toLocaleDateString('en-US') : 'Open'} />
+                  </View>
+
+                  <TouchableOpacity style={styles.secondaryButton} onPress={() => router.push(`/invoices/${invoiceSummary.id}`)}>
+                    <Text style={styles.secondaryButtonText}>Open Invoice Details</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <Text style={styles.supportingText}>Billing totals have not been attached to this purchase yet.</Text>
+              )}
+            </>
           ) : (
             <Text style={styles.supportingText}>Purchase pricing has not been recorded yet for this vehicle.</Text>
           )}
@@ -238,6 +285,25 @@ function ProfileItem({ label, value }: { label: string; value: string | null | u
     <View style={styles.profileItem}>
       <Text style={styles.metricLabel}>{label}</Text>
       <Text style={styles.profileValue}>{value || '—'}</Text>
+    </View>
+  );
+}
+
+function StatusChip({ status }: { status: string }) {
+  const chipTone =
+    status === 'paid'
+      ? styles.statusChipSuccess
+      : status === 'overdue'
+        ? styles.statusChipDanger
+        : status === 'partially_paid'
+          ? styles.statusChipHighlight
+          : status === 'issued'
+            ? styles.statusChipWarning
+            : styles.statusChipMuted;
+
+  return (
+    <View style={[styles.statusChip, chipTone]}>
+      <Text style={styles.statusChipText}>{formatStatusLabel(status)}</Text>
     </View>
   );
 }
@@ -321,6 +387,30 @@ const styles = StyleSheet.create({
   ledgerValueAccent: {
     color: Colors.highlightSoft,
   },
+  billingCard: {
+    marginTop: 8,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceRaised,
+    padding: 14,
+    gap: 12,
+  },
+  billingHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  billingHeaderCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  billingTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
   profileGrid: {
     gap: 12,
   },
@@ -377,6 +467,54 @@ const styles = StyleSheet.create({
   activityTime: {
     fontSize: 12,
     color: Colors.textMuted,
+  },
+  secondaryButton: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryButtonText: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  statusChip: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+  },
+  statusChipSuccess: {
+    backgroundColor: Colors.successLight,
+    borderColor: Colors.successLight,
+  },
+  statusChipDanger: {
+    backgroundColor: Colors.dangerLight,
+    borderColor: Colors.dangerLight,
+  },
+  statusChipWarning: {
+    backgroundColor: Colors.warningLight,
+    borderColor: Colors.warningLight,
+  },
+  statusChipHighlight: {
+    backgroundColor: Colors.highlightSoftLight,
+    borderColor: Colors.highlightSoftLight,
+  },
+  statusChipMuted: {
+    backgroundColor: Colors.surfaceRaised,
+    borderColor: Colors.border,
+  },
+  statusChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   errorText: {
     color: Colors.textSecondary,
