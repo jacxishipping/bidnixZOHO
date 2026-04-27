@@ -16,7 +16,8 @@ export type PaymentListItem = Payment & {
 };
 
 type PaymentVisibility = {
-  accountIds: string[];
+  accountIds?: string[];
+  ownedDealerIds?: string[];
 };
 
 @Injectable()
@@ -105,16 +106,24 @@ export class PaymentsService {
     const { limit, offset } = normalizePagination(query);
     const visibility = actor ? await this.resolveVisibility(actor) : null;
 
-    if (visibility && visibility.accountIds.length === 0) {
+    if (visibility?.ownedDealerIds && query.dealerId && !visibility.ownedDealerIds.includes(query.dealerId)) {
       return { data: [], total: 0, limit, offset };
     }
 
+    if (visibility && !visibility.ownedDealerIds && visibility.accountIds?.length === 0) {
+      return { data: [], total: 0, limit, offset };
+    }
+
+    const roleScopedDealerFilter = visibility?.ownedDealerIds
+      ? query.dealerId ?? { in: visibility.ownedDealerIds }
+      : query.dealerId;
+
     const where: Prisma.PaymentWhereInput = {
-      dealerId: query.dealerId,
+      dealerId: roleScopedDealerFilter,
       customerId: query.customerId,
       invoiceId: query.invoiceId,
       status: query.status,
-      ...(visibility
+      ...(visibility?.accountIds
         ? {
             invoice: {
               OR: [
@@ -167,7 +176,11 @@ export class PaymentsService {
 
     const visibility = actor ? await this.resolveVisibility(actor) : null;
 
-    if (visibility && !this.isPaymentVisible(payment, visibility.accountIds)) {
+    if (visibility?.ownedDealerIds && !visibility.ownedDealerIds.includes(payment.dealerId)) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    if (visibility?.accountIds && !this.isPaymentVisible(payment, visibility.accountIds)) {
       throw new NotFoundException('Payment not found');
     }
 
@@ -175,8 +188,17 @@ export class PaymentsService {
   }
 
   private async resolveVisibility(actor: AuthUser): Promise<PaymentVisibility | null> {
-    if (actor.role === Role.ADMIN || actor.role === Role.DEALER) {
+    if (actor.role === Role.ADMIN) {
       return null;
+    }
+
+    if (actor.role === Role.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      return { ownedDealerIds: dealers.map((dealer) => dealer.id) };
     }
 
     if (actor.role === Role.BROKER) {

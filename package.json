@@ -10,6 +10,7 @@
     "start": "next start",
     "smoke:docker": "node scripts/docker-smoke-test.js --env-file .env",
     "smoke:docker:live": "node scripts/docker-smoke-test.js --env-file .env --live-copart",
+    "test:ui:roles": "node scripts/ui-role-navigation-check.js",
     "lint": "eslint .",
     "test": "prisma generate && jest --config jest.config.cjs --runInBand",
     "scrape:copart": "node scraper.js",

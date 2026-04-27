@@ -326,6 +326,27 @@ export class VehiclesService {
             fees: true,
             totalCost: true,
             createdAt: true,
+            invoice: {
+              select: {
+                id: true,
+                externalInvoiceNo: true,
+                status: true,
+                subtotal: true,
+                fees: true,
+                total: true,
+                dueAt: true,
+                issuedAt: true,
+                paidAt: true,
+                payments: {
+                  where: {
+                    status: 'posted',
+                  },
+                  select: {
+                    amount: true,
+                  },
+                },
+              },
+            },
           },
         },
         bids: {
@@ -357,6 +378,11 @@ export class VehiclesService {
       throw new NotFoundException('Vehicle not found');
     }
 
+    const detailedVehicle = {
+      ...vehicle,
+      purchase: this.decoratePurchaseDetails(vehicle.purchase),
+    };
+
     if (actor?.role === Role.DEALER) {
       const dealerVisibility = await this.resolveActorVisibility(actor, vehicle.dealerId);
 
@@ -364,7 +390,7 @@ export class VehiclesService {
         throw new ForbiddenException('You do not have access to this vehicle view');
       }
 
-      return vehicle;
+      return detailedVehicle;
     }
 
     if (actor?.role === Role.BROKER) {
@@ -374,7 +400,7 @@ export class VehiclesService {
         throw new ForbiddenException('You do not have access to this vehicle view');
       }
 
-      return vehicle;
+      return detailedVehicle;
     }
 
     const visibility = actor ? await this.resolveActorVisibility(actor, vehicle.dealerId) : null;
@@ -383,7 +409,7 @@ export class VehiclesService {
       throw new ForbiddenException('You do not have an active auction account grant for this vehicle view');
     }
 
-    return this.applyVisibility(vehicle, visibility);
+    return this.applyVisibility(detailedVehicle, visibility);
   }
 
   async update(id: string, dto: UpdateVehicleDto): Promise<Vehicle> {
@@ -491,5 +517,35 @@ export class VehiclesService {
     }
 
     return nextVehicle;
+  }
+
+  private decoratePurchaseDetails(purchase: any) {
+    if (!purchase) {
+      return purchase;
+    }
+
+    return {
+      ...purchase,
+      invoice: this.buildInvoiceSummary(purchase.invoice),
+    };
+  }
+
+  private buildInvoiceSummary(invoice: any) {
+    if (!invoice) {
+      return null;
+    }
+
+    const amountPaid = invoice.payments.reduce((sum: number, payment: { amount: Prisma.Decimal | number | string }) => {
+      return sum + Number(payment.amount);
+    }, 0);
+    const total = Number(invoice.total ?? 0);
+    const { payments, ...invoiceWithoutPayments } = invoice;
+
+    return {
+      ...invoiceWithoutPayments,
+      amountPaid: Number(amountPaid.toFixed(2)),
+      balanceDue: Number(Math.max(total - amountPaid, 0).toFixed(2)),
+      paymentsCount: payments.length,
+    };
   }
 }
