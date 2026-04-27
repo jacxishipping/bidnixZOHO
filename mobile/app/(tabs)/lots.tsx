@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -8,84 +8,159 @@ import {
   Image,
   Pressable,
   TouchableOpacity,
+  TextInput,
 } from 'react-native';
-import { Link } from 'expo-router';
-import { get, ApiError } from '../../lib/api';
-import Colors from '../../constants/colors';
-import MobileHeader from '../../components/MobileHeader';
-import EmptyState from '../../components/EmptyState';
+import { Ionicons } from '@expo/vector-icons';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// Define the structure of a single auction lot.
-// You should adjust this to match the actual data from your backend.
-export interface Lot {
+import EmptyState from '@/components/EmptyState';
+import MobileHeader from '@/components/MobileHeader';
+import Colors from '@/constants/colors';
+import { useGet } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
+
+type InventoryVehicle = {
   id: string;
-  name: string;
-  description: string;
-  currentBid: number;
-  imageUrl?: string;
+  lotNumber: string;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  location: string | null;
+  status: string;
+  platform: 'copart' | 'iaai';
+  auctionDate: string | null;
+  estimatedValue: number | null;
+  imageUrl?: string | null;
+  createdAt: string;
+};
+
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
+function getInventoryCopy(role: string | undefined) {
+  if (role === 'customer') {
+    return {
+      title: 'My Vehicles',
+      subtitle: 'Review the vehicles and inventory records currently visible to your customer workspace.',
+      statusFallback: 'Visible vehicles',
+      emptyMessage: 'No vehicles are visible right now.',
+      emptySubtitle: 'Your assigned vehicles will appear here once they are available to your account.',
+    };
+  }
+
+  if (role === 'dealer') {
+    return {
+      title: 'Purchased Inventory',
+      subtitle: 'Review the purchased and won vehicles visible to your dealer workspace.',
+      statusFallback: 'Purchased inventory',
+      emptyMessage: 'No purchased inventory found.',
+      emptySubtitle: 'Won and purchased vehicles will appear here once they are recorded.',
+    };
+  }
+
+  return {
+    title: 'Purchased Inventory',
+    subtitle: 'Track the purchased and won vehicles assigned to your broker workspace.',
+    statusFallback: 'Assigned inventory',
+    emptyMessage: 'No assigned inventory found.',
+    emptySubtitle: 'Purchased and won vehicles assigned to you will appear here.',
+  };
 }
 
-/**
- * A component to render a single item in the auction list.
- * It uses <Link> from expo-router to navigate to a detail screen.
- */
-const LotItem = ({ item }: { item: Lot }) => (
-  <Link href={`/lot/${item.id}`} asChild>
-    <Pressable style={styles.itemContainer}>
-      <Image
-        source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
-        style={styles.itemImage}
-      />
-      <View style={styles.itemDetails}>
-        <Text style={styles.itemName}>{item.name}</Text>
-        <Text style={styles.itemBid}>Current Bid: ${item.currentBid.toLocaleString()}</Text>
-      </View>
-    </Pressable>
-  </Link>
-);
+function formatInventoryStatus(status: string) {
+  return status === 'won' ? 'Purchased' : status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
 
-/**
- * The main screen component for displaying the list of auction lots.
- */
+const InventoryCard = ({ item }: { item: InventoryVehicle }) => {
+  const vehicleName = [item.year, item.make, item.model].filter(Boolean).join(' ') || `Lot ${item.lotNumber}`;
+
+  return (
+    <Link href={`/lot/${item.id}`} asChild>
+      <Pressable style={styles.itemContainer}>
+        <Image
+          source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
+          style={styles.itemImage}
+        />
+        <View style={styles.itemDetails}>
+          <View style={styles.itemHeader}>
+            <Text style={styles.itemName} numberOfLines={1}>{vehicleName}</Text>
+            <View style={styles.statusPill}>
+              <Text style={styles.statusPillText}>{formatInventoryStatus(item.status)}</Text>
+            </View>
+          </View>
+          <Text style={styles.itemMeta} numberOfLines={1}>Lot {item.lotNumber} · {item.platform.toUpperCase()}</Text>
+          <Text style={styles.itemMeta} numberOfLines={1}>{item.location || 'Location pending'}</Text>
+          <View style={styles.itemFooter}>
+            <Text style={styles.itemValue}>{item.estimatedValue != null ? usd.format(item.estimatedValue) : 'Value pending'}</Text>
+            <Text style={styles.itemDate}>
+              {item.auctionDate ? new Date(item.auctionDate).toLocaleDateString('en-US') : new Date(item.createdAt).toLocaleDateString('en-US')}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    </Link>
+  );
+};
+
 export default function LotsScreen() {
   const insets = useSafeAreaInsets();
-  const [lots, setLots] = useState<Lot[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const userRole = useAuthStore((state) => state.user?.role);
+  const params = useLocalSearchParams<{ search?: string }>();
+  const initialSearch = typeof params.search === 'string' ? params.search : '';
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fetchLots = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      // Use the 'get' function from your api.ts to fetch lots.
-      const fetchedLots = await get<Lot[]>('/lots');
-      setLots(fetchedLots);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError('An unexpected error occurred.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  const copy = useMemo(() => getInventoryCopy(userRole), [userRole]);
 
-  // Fetch data when the component mounts.
   useEffect(() => {
-    fetchLots();
-  }, []);
+    setSearchInput(initialSearch);
+    setDebouncedSearch(initialSearch);
+  }, [initialSearch]);
 
-  if (loading) {
+  useEffect(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 300);
+
+    return () => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+    };
+  }, [searchInput]);
+
+  const { data, initialLoading, refreshing, error, refresh, lastUpdatedAt } = useGet<InventoryVehicle>('/vehicles', {
+    pageSize: 40,
+    params: {
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    },
+  });
+
+  const vehicles = data?.data ?? [];
+  const purchasedCount = vehicles.filter((vehicle) => vehicle.status === 'won').length;
+  const valuedCount = vehicles.filter((vehicle) => vehicle.estimatedValue != null).length;
+  const totalEstimatedValue = vehicles.reduce((sum, vehicle) => sum + Number(vehicle.estimatedValue ?? 0), 0);
+
+  const statusText = refreshing
+    ? 'Refreshing inventory...'
+    : lastUpdatedAt
+      ? `Updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : copy.statusFallback;
+
+  if (initialLoading) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Lots" subtitle="Browse the available auction inventory in a cleaner mobile list." />
+        <MobileHeader title={copy.title} subtitle={copy.subtitle} statusText={statusText} />
         <View style={styles.centerContainer}>
           <View style={styles.feedbackCard}>
             <ActivityIndicator size="large" color={Colors.highlightSoft} />
-            <Text style={styles.feedbackTitle}>Loading lots</Text>
-            <Text style={styles.feedbackText}>Pulling the latest auction inventory for this list.</Text>
+            <Text style={styles.feedbackTitle}>Loading inventory</Text>
+            <Text style={styles.feedbackText}>Pulling the latest vehicle records for this mobile workspace.</Text>
           </View>
         </View>
       </View>
@@ -95,10 +170,10 @@ export default function LotsScreen() {
   if (error) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Lots" subtitle="Browse the available auction inventory in a cleaner mobile list." />
+        <MobileHeader title={copy.title} subtitle={copy.subtitle} statusText={statusText} />
         <View style={styles.centerContainer}>
-          <EmptyState icon="alert-circle-outline" message="Failed to load lots." subtitle={error} />
-          <TouchableOpacity style={styles.retryButton} onPress={fetchLots}>
+          <EmptyState icon="alert-circle-outline" message="Failed to load inventory." subtitle={error} />
+          <TouchableOpacity style={styles.retryButton} onPress={() => { void refresh(); }}>
             <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -108,15 +183,53 @@ export default function LotsScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}> 
-      <MobileHeader title="Lots" subtitle="Browse the available auction inventory in a cleaner mobile list." statusText={`${lots.length} available`} />
+      <MobileHeader title={copy.title} subtitle={copy.subtitle} statusText={statusText} />
+
+      <View style={styles.listHeader}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={18} color={Colors.textSecondary} />
+          <TextInput
+            style={styles.searchInput}
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder="Search lot, VIN, make, model, or location"
+            placeholderTextColor={Colors.textMuted}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+          />
+        </View>
+
+        <View style={styles.summaryRow}>
+          <SummaryCard label="Visible" value={String(data?.total ?? vehicles.length)} />
+          <SummaryCard label="Won" value={String(purchasedCount)} />
+          <SummaryCard label="Valued" value={valuedCount > 0 ? usd.format(totalEstimatedValue) : '—'} />
+        </View>
+      </View>
+
       <FlatList
-        data={lots}
-        renderItem={({ item }) => <LotItem item={item} />}
+        data={vehicles}
+        renderItem={({ item }) => <InventoryCard item={item} />}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContainer}
-        onRefresh={fetchLots}
-        refreshing={loading}
+        onRefresh={() => { void refresh(); }}
+        refreshing={refreshing}
+        ListEmptyComponent={
+          <EmptyState
+            icon="car-outline"
+            message={copy.emptyMessage}
+            subtitle={debouncedSearch ? 'Try a different search term.' : copy.emptySubtitle}
+          />
+        }
       />
+    </View>
+  );
+}
+
+function SummaryCard({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.summaryCard}>
+      <Text style={styles.summaryLabel}>{label}</Text>
+      <Text style={styles.summaryValue}>{value}</Text>
     </View>
   );
 }
@@ -139,6 +252,51 @@ const styles = StyleSheet.create({
     paddingBottom: 110,
     gap: 12,
   },
+  listHeader: {
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.inputBg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  summaryValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
   itemContainer: {
     flexDirection: 'row',
     padding: 14,
@@ -151,27 +309,62 @@ const styles = StyleSheet.create({
     shadowOpacity: 1,
     shadowRadius: 12,
     elevation: 3,
+    gap: 10,
   },
   itemImage: {
-    width: 80,
-    height: 80,
+    width: 88,
+    height: 88,
     borderRadius: 12,
-    marginRight: 10,
     backgroundColor: Colors.surfaceRaised,
   },
   itemDetails: {
     flex: 1,
     justifyContent: 'center',
-    gap: 4,
+    gap: 6,
+  },
+  itemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
   },
   itemName: {
+    flex: 1,
     fontSize: 16,
     fontWeight: '800',
     color: Colors.textPrimary,
   },
-  itemBid: {
-    fontSize: 14,
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.highlightSoft,
+  },
+  itemMeta: {
+    fontSize: 12,
     color: Colors.textSecondary,
+  },
+  itemFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  itemValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  itemDate: {
+    fontSize: 12,
+    color: Colors.textMuted,
   },
   feedbackCard: {
     width: '100%',

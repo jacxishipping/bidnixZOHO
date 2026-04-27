@@ -21,6 +21,7 @@ import { ScreenListSkeleton } from '@/components/LoadingSkeletons';
 // import ReferenceTopBar from '@/components/ReferenceTopBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import { useAuthStore } from '@/store/auth-store';
 
 const PAGE_SIZE = 20;
 
@@ -60,6 +61,8 @@ const formatStatus = (status: string) => status.replace(/_/g, ' ').replace(/\b\w
 export default function BidsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const canManageBidStatuses = userRole === 'dealer' || userRole === 'broker';
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -77,6 +80,33 @@ export default function BidsScreen() {
   );
 
   const updateStatus = useMutation<Bid, { status: string }>('patch', '/bids');
+
+  const copy = useMemo(() => {
+    if (userRole === 'customer') {
+      return {
+        eyebrow: 'My bids',
+        title: 'My Bids',
+        subtitle: 'Review the bids tied to your assigned vehicle records.',
+        refreshFallback: 'Customer bid history',
+      };
+    }
+
+    if (userRole === 'dealer') {
+      return {
+        eyebrow: 'Dealer bidding',
+        title: 'Bid Management',
+        subtitle: 'Track the bids placed across your dealer inventory and update bid outcomes when needed.',
+        refreshFallback: 'Dealer bid board',
+      };
+    }
+
+    return {
+      eyebrow: 'Broker bidding',
+      title: 'Bid Management',
+      subtitle: 'Track the bids assigned to your broker workspace and update bid outcomes when needed.',
+      refreshFallback: 'Broker bid board',
+    };
+  }, [userRole]);
 
   const handleSearchChange = useCallback(
     (text: string) => {
@@ -99,15 +129,15 @@ export default function BidsScreen() {
 
   const refreshLabel = useMemo(() => {
     if (refreshing) {
-      return 'Refreshing bid board…';
+      return 'Refreshing bid board...';
     }
 
     if (!lastUpdatedAt) {
-      return 'Live broker bidding activity';
+      return copy.refreshFallback;
     }
 
     return `Updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }, [lastUpdatedAt, refreshing]);
+  }, [copy.refreshFallback, lastUpdatedAt, refreshing]);
 
   const handleStatusChange = useCallback(
     async (bid: Bid, newStatus: string) => {
@@ -139,7 +169,7 @@ export default function BidsScreen() {
       return (
         <View>
           <BidCard bid={item} onPress={() => router.push(`/lot/${item.vehicleId}`)} />
-          {transitions.length > 0 && (
+          {canManageBidStatuses && transitions.length > 0 && (
             <View style={styles.actions}>
               {transitions.map((s) => (
                 <TouchableOpacity
@@ -155,15 +185,15 @@ export default function BidsScreen() {
         </View>
       );
     },
-    [handleStatusChange, router]
+    [canManageBidStatuses, handleStatusChange, router]
   );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <MobileHeader
-        eyebrow="Broker desk"
-        title="Bids"
-        subtitle="Track and manage all your bidding activity."
+        eyebrow={copy.eyebrow}
+        title={copy.title}
+        subtitle={copy.subtitle}
         statusText={refreshLabel}
       />
 

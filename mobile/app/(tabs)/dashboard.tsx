@@ -132,12 +132,70 @@ function relativeAuctionLabel(value?: string | null) {
   return `${Math.abs(days)} days ago`;
 }
 
+function getDashboardCopy(role: string | undefined) {
+  if (role === 'customer') {
+    return {
+      refreshWhileLoading: 'Refreshing customer workspace...',
+      refreshFallback: 'Customer vehicle workspace',
+      inventoryTile: 'Vehicles',
+      inventorySearchTile: 'Vehicle Search',
+      recentInventoryTile: 'Recent Vehicles',
+      savedSearchesTile: 'Saved Vehicles',
+      purchasesTile: 'Purchases',
+      drawerInventorySearch: 'Vehicle Search',
+      drawerRecentInventory: 'Recent Vehicles',
+      drawerSavedSearches: 'Saved Vehicles',
+      drawerWon: 'Purchases',
+      drawerLost: 'Lost Bids',
+      recommendedEmpty: 'No vehicle records available yet.',
+      helpTitle: 'Customer workspace',
+    };
+  }
+
+  if (role === 'dealer') {
+    return {
+      refreshWhileLoading: 'Refreshing dealer workspace...',
+      refreshFallback: 'Dealer inventory workspace',
+      inventoryTile: 'Inventory',
+      inventorySearchTile: 'Inventory Search',
+      recentInventoryTile: 'Recent Inventory',
+      savedSearchesTile: 'Saved Inventory',
+      purchasesTile: 'Purchases',
+      drawerInventorySearch: 'Inventory Search',
+      drawerRecentInventory: 'Recent Inventory',
+      drawerSavedSearches: 'Saved Inventory',
+      drawerWon: 'Purchases',
+      drawerLost: 'Lost Bids',
+      recommendedEmpty: 'No inventory records available yet.',
+      helpTitle: 'Dealer workspace',
+    };
+  }
+
+  return {
+    refreshWhileLoading: 'Refreshing broker workspace...',
+    refreshFallback: 'Broker inventory workspace',
+    inventoryTile: 'Inventory',
+    inventorySearchTile: 'Inventory Search',
+    recentInventoryTile: 'Recent Inventory',
+    savedSearchesTile: 'Saved Inventory',
+    purchasesTile: 'Purchases',
+    drawerInventorySearch: 'Inventory Search',
+    drawerRecentInventory: 'Recent Inventory',
+    drawerSavedSearches: 'Saved Inventory',
+    drawerWon: 'Purchases',
+    drawerLost: 'Lost Bids',
+    recommendedEmpty: 'No inventory records available yet.',
+    helpTitle: 'Broker workspace',
+  };
+}
+
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
   const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
+  const dashboardCopy = useMemo(() => getDashboardCopy(user?.role), [user?.role]);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'recommended'>('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
@@ -172,17 +230,17 @@ export default function DashboardScreen() {
 
   const refreshLabel = useMemo(() => {
     if (refreshing) {
-      return 'Refreshing broker desk…';
+      return dashboardCopy.refreshWhileLoading;
     }
 
     const latest = [bidsUpdatedAt, vehiclesUpdatedAt, purchasesUpdatedAt].filter((value): value is number => typeof value === 'number').sort((left, right) => right - left)[0];
 
     if (!latest) {
-      return 'Live Copart broker workspace';
+      return dashboardCopy.refreshFallback;
     }
 
     return `Updated ${new Date(latest).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }, [bidsUpdatedAt, purchasesUpdatedAt, refreshing, vehiclesUpdatedAt]);
+  }, [bidsUpdatedAt, dashboardCopy.refreshFallback, dashboardCopy.refreshWhileLoading, purchasesUpdatedAt, refreshing, vehiclesUpdatedAt]);
 
   const summary = useMemo<DashboardSummary>(() => {
     const bids = bidsData?.data ?? [];
@@ -224,15 +282,15 @@ export default function DashboardScreen() {
 
   const dashboardTiles = useMemo(
     () => [
-      { key: 'auctions', label: 'Auctions', icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'auctions', label: dashboardCopy.inventoryTile, icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
       ...(canAccessLiveCopart ? [{ key: 'live-bidding', label: 'Live Auctions', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
-      { key: 'finder', label: 'Finder', icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-      { key: 'quick-picks', label: 'Quick Picks', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'finder', label: dashboardCopy.inventorySearchTile, icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'quick-picks', label: dashboardCopy.recentInventoryTile, icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
       ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/live-bidding') }] : []),
-      { key: 'saved-searches', label: 'Saved searches', icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+      { key: 'saved-searches', label: dashboardCopy.savedSearchesTile, icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
       { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
       { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
-      { key: 'won', label: 'Won', icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
+      { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
       { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
       { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
       ...(user?.role === 'customer' ? [{ key: 'account', label: 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') }] : []),
@@ -243,15 +301,15 @@ export default function DashboardScreen() {
         icon: 'help-outline' as const,
         onPress: () => {
           if (dashboardError) {
-            Alert.alert('Broker desk status', dashboardError);
+            Alert.alert(`${dashboardCopy.helpTitle} status`, dashboardError);
             return;
           }
 
-          Alert.alert('Broker desk', refreshLabel);
+          Alert.alert(dashboardCopy.helpTitle, refreshLabel);
         },
       },
     ],
-    [canAccessLiveCopart, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases],
+    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases],
   );
 
   const handleLogout = useCallback(async () => {
@@ -274,18 +332,18 @@ export default function DashboardScreen() {
         title: 'Inventory',
         items: [
           ...(canAccessLiveCopart ? [{ label: 'Live Auctions', onPress: () => { setMenuVisible(false); router.push('/(tabs)/live-bidding'); } }] : []),
-          { label: 'Vehicle Finder', onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
-          { label: 'Quick Picks', onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+          { label: dashboardCopy.drawerInventorySearch, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+          { label: dashboardCopy.drawerRecentInventory, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
           { label: 'Watchlist', onPress: () => { setMenuVisible(false); router.push('/(tabs)/watchlist'); } },
-          { label: 'Saved Searches', onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+          { label: dashboardCopy.drawerSavedSearches, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
         ],
       },
       {
         title: 'Bid Status',
         items: [
           { label: 'My Bids', onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
-          { label: 'Lots Won', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
-          { label: 'Lots Lost', onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
+          { label: dashboardCopy.drawerWon, onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
+          { label: dashboardCopy.drawerLost, onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
         ],
       },
       {
@@ -297,7 +355,7 @@ export default function DashboardScreen() {
         ],
       },
     ],
-    [canAccessLiveCopart, handleLogout, router],
+    [canAccessLiveCopart, dashboardCopy.drawerInventorySearch, dashboardCopy.drawerLost, dashboardCopy.drawerRecentInventory, dashboardCopy.drawerSavedSearches, dashboardCopy.drawerWon, handleLogout, router],
   );
 
   const openLotsSearch = useCallback(() => {
@@ -413,7 +471,7 @@ export default function DashboardScreen() {
           {recommendedVehicles.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="car-outline" size={18} color={Colors.textSecondary} />
-              <Text style={styles.emptyCardText}>No recommended lots available yet.</Text>
+              <Text style={styles.emptyCardText}>{dashboardCopy.recommendedEmpty}</Text>
             </View>
           ) : (
             recommendedVehicles.map((vehicle) => (

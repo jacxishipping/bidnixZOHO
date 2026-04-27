@@ -120,7 +120,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="lots"
         options={{
-          title: 'Lots',
+          title: user?.role === 'customer' ? 'Vehicles' : 'Inventory',
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="car" focused={focused} />,
         }}
       />
