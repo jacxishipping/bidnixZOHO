@@ -445,7 +445,7 @@ export default function LiveAuctionScreen() {
           accountId,
           ...(lotNumber ? { lotNumber } : {}),
           ...(vehicleId ? { vehicleId } : {}),
-          ...(sourceUrl ? { targetUrl: sourceUrl } : {}),
+          ...(isViewList && sourceUrl ? { targetUrl: sourceUrl } : {}),
         },
       );
 
@@ -457,7 +457,7 @@ export default function LiveAuctionScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, lotNumber, sourceUrl, vehicleId]);
+  }, [accountId, isViewList, lotNumber, sourceUrl, vehicleId]);
 
   useEffect(() => {
     void loadSession();

@@ -258,9 +258,9 @@ export default function LiveBiddingScreen() {
     })) ?? [];
   }, [data?.dashboardCounters, lanes]);
 
-  const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl'> | null) => {
-    if (!row?.sourceUrl) {
-      Alert.alert('Unavailable', 'This Copart lot does not have a direct link yet.');
+  const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId'> | null) => {
+    if (!row?.lotNumber) {
+      Alert.alert('Unavailable', 'This Copart lot does not have an auction reference yet.');
       return;
     }
 
@@ -275,7 +275,6 @@ export default function LiveBiddingScreen() {
         accountId: data.accountId,
         lotNumber: row.lotNumber,
         vehicleId: row.vehicleId ?? undefined,
-        sourceUrl: row.sourceUrl,
         mode: 'auction',
       },
     } as never);
