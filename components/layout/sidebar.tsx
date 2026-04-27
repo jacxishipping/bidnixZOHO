@@ -143,7 +143,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           </Button>
         </div>
 
-        <SidebarContent pathname={pathname} collapsed={false} userRole={userRole} onLinkClick={onMobileClose} />
+        <SidebarContent pathname={pathname} collapsed={false} userRole={userRole} onLinkClick={onMobileClose} showBranding={false} />
       </aside>
 
       <aside
