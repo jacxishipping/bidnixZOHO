@@ -26,7 +26,9 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD',
 export default function CustomersPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
-  const canManageCustomers = userRole === 'broker';
+  const isDealerView = userRole === 'dealer';
+  const isBrokerView = userRole === 'broker';
+  const canManageCustomers = isBrokerView;
   const [searchQuery, setSearchQuery] = useState('');
   const [dealerIdFilter, setDealerIdFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -146,12 +148,17 @@ export default function CustomersPage() {
   const totalPurchases = customers.reduce((sum, customer) => sum + customer.history.totalPurchases, 0);
   const totalPages = getTotalPages(serverTotal, pageSize);
   const dealerOptions = dealersData?.data ?? [];
-  const pageTitle = canManageCustomers ? 'Customers Management' : 'Customer Directory';
-  const pageDescription = userRole === 'customer'
-    ? 'Review your customer profile and purchase history from the records you can access.'
-    : userRole === 'dealer'
-      ? 'Review the customers assigned to your dealerships and their purchase history.'
-      : 'Browse customer accounts, dealer relationships, and purchase history from the backend API.';
+  const pageTitle = isBrokerView ? 'My Customers' : 'Customer Directory';
+  const pageDescription = isBrokerView
+    ? 'Manage the customers assigned to your brokerage, share access codes, and review purchase history.'
+    : 'Review the customers assigned to your dealerships and track their purchase history.';
+  const customerCountLabel = isBrokerView ? 'Managed Customers' : 'Visible Customers';
+  const vehicleCountLabel = isBrokerView ? 'Customer Vehicles' : 'Visible Vehicles';
+  const purchaseCountLabel = isBrokerView ? 'Customer Purchases' : 'Visible Purchases';
+  const searchPlaceholder = isBrokerView
+    ? 'Search by code, customer name, or email'
+    : 'Search by code, customer name, email, or dealer';
+  const showDealerFilter = isDealerView && dealerOptions.length > 1;
   const visibleColumns = canManageCustomers
     ? ['Name', 'Access code', 'Email', 'Dealer', 'Total vehicles', 'Total purchases', 'Spent', 'Profile', 'Actions']
     : ['Name', 'Access code', 'Email', 'Dealer', 'Total vehicles', 'Total purchases', 'Spent', 'Profile'];
@@ -183,17 +190,17 @@ export default function CustomersPage() {
         <div className="grid gap-4 md:grid-cols-3">
           <Card className="flex items-center justify-between p-5">
             <div>
-              <p className="text-sm text-textSecondary">Visible Customers</p>
+              <p className="text-sm text-textSecondary">{customerCountLabel}</p>
               <p className="text-2xl font-semibold">{totalCustomers}</p>
             </div>
             <Users size={18} className="text-gold" />
           </Card>
           <Card className="p-5">
-            <p className="text-sm text-textSecondary">Visible Vehicles</p>
+            <p className="text-sm text-textSecondary">{vehicleCountLabel}</p>
             <p className="text-2xl font-semibold">{totalVehicles}</p>
           </Card>
           <Card className="p-5">
-            <p className="text-sm text-textSecondary">Visible Purchases</p>
+            <p className="text-sm text-textSecondary">{purchaseCountLabel}</p>
             <p className="text-2xl font-semibold">{totalPurchases}</p>
           </Card>
         </div>
@@ -251,7 +258,7 @@ export default function CustomersPage() {
 
         <Card className="space-y-4 p-4 sm:p-6">
           <Input
-            placeholder="Search by code, customer name, email, or dealer"
+            placeholder={searchPlaceholder}
             value={searchQuery}
             onChange={(event) => {
               setSearchQuery(event.target.value);
@@ -260,15 +267,22 @@ export default function CustomersPage() {
             className="w-full md:max-w-md"
           />
 
-          <Input
-            placeholder="Filter by dealer ID"
-            value={dealerIdFilter}
-            onChange={(event) => {
-              setDealerIdFilter(event.target.value);
-              setCurrentPage(1);
-            }}
-            className="w-full md:max-w-md"
-          />
+          {showDealerFilter ? (
+            <FilterSelect
+              label="Dealership"
+              value={dealerIdFilter}
+              onChange={(event) => {
+                setDealerIdFilter(event.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full md:max-w-md"
+            >
+              <option value="">All dealerships</option>
+              {dealerOptions.map((dealer) => (
+                <option key={dealer.id} value={dealer.id}>{dealer.name}</option>
+              ))}
+            </FilterSelect>
+          ) : null}
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">

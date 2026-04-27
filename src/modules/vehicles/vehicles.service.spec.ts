@@ -139,6 +139,21 @@ describe('VehiclesService', () => {
         fees: new Decimal(850),
         totalCost: new Decimal(12850),
         createdAt: new Date('2024-01-15T00:00:00.000Z'),
+        invoice: {
+          id: 'invoice-1',
+          externalInvoiceNo: 'INV-100',
+          status: 'partially_paid',
+          subtotal: new Decimal(12000),
+          fees: new Decimal(850),
+          total: new Decimal(12850),
+          dueAt: new Date('2024-01-20T00:00:00.000Z'),
+          issuedAt: new Date('2024-01-16T00:00:00.000Z'),
+          paidAt: null,
+          payments: [
+            { amount: new Decimal(5000) },
+            { amount: new Decimal(2850) },
+          ],
+        },
       },
       bids: [],
     });
@@ -151,6 +166,12 @@ describe('VehiclesService', () => {
         finalPrice: expect.any(Decimal),
         fees: expect.any(Decimal),
         totalCost: expect.any(Decimal),
+        invoice: expect.objectContaining({
+          id: 'invoice-1',
+          amountPaid: 7850,
+          balanceDue: 5000,
+          paymentsCount: 2,
+        }),
       }),
     );
   });

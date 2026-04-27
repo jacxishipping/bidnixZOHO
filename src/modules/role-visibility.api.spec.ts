@@ -5,12 +5,16 @@ import { Role } from '../common/enums/role.enum';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../common/guards/rbac.guard';
 import { PrismaService } from '../database/prisma.service';
-import { ActivityController } from './activity/activity.controller';
 import { ActivityService } from './activity/activity.service';
+import { ActivityController } from './activity/activity.controller';
 import { AnalyticsController } from './analytics/analytics.controller';
 import { AnalyticsService } from './analytics/analytics.service';
+import { InvoicesController } from './invoices/invoices.controller';
+import { InvoicesService } from './invoices/invoices.service';
 import { BidsController } from './bids/bids.controller';
 import { BidsService } from './bids/bids.service';
+import { PaymentsController } from './payments/payments.controller';
+import { PaymentsService } from './payments/payments.service';
 import { BrokersController } from './brokers/brokers.controller';
 import { BrokersService } from './brokers/brokers.service';
 import { CustomersController } from './customers/customers.controller';
@@ -19,6 +23,8 @@ import { DealersController } from './dealers/dealers.controller';
 import { DealersService } from './dealers/dealers.service';
 import { LiveBiddingGateway } from './live-bidding/live-bidding.gateway';
 import { NotificationsService } from './notifications/notifications.service';
+import { PurchasesController } from './purchases/purchases.controller';
+import { PurchasesService } from './purchases/purchases.service';
 import { VehiclesController } from './vehicles/vehicles.controller';
 import { VehiclesService } from './vehicles/vehicles.service';
 
@@ -26,8 +32,10 @@ type PrismaMock = {
   $queryRaw: jest.Mock;
   dealer: { findMany: jest.Mock; count: jest.Mock };
   broker: { findUnique: jest.Mock; findMany: jest.Mock; count: jest.Mock };
-  customer: { findUnique: jest.Mock; findMany: jest.Mock; count: jest.Mock };
-  purchase: { groupBy: jest.Mock };
+  customer: { findUnique: jest.Mock; findMany: jest.Mock; count: jest.Mock; findFirst: jest.Mock };
+  purchase: { groupBy: jest.Mock; findMany: jest.Mock; count: jest.Mock; aggregate: jest.Mock };
+  invoice: { findMany: jest.Mock; count: jest.Mock };
+  payment: { findMany: jest.Mock; count: jest.Mock };
   auctionAccountAccessGrant: { findMany: jest.Mock };
   activityEvent: { findMany: jest.Mock; count: jest.Mock };
   vehicle: { findMany: jest.Mock; count: jest.Mock };
@@ -52,8 +60,16 @@ describe('Role visibility API sweep', () => {
         findUnique: jest.fn().mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1', policy: null }),
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue({ id: 'customer-1' }),
       },
-      purchase: { groupBy: jest.fn().mockResolvedValue([]) },
+      purchase: {
+        groupBy: jest.fn().mockResolvedValue([]),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { totalCost: 0 }, _count: { _all: 0 } }),
+      },
+      invoice: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      payment: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       auctionAccountAccessGrant: { findMany: jest.fn().mockResolvedValue([{ auctionAccountId: 'account-1' }]) },
       activityEvent: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       vehicle: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
@@ -85,6 +101,9 @@ describe('Role visibility API sweep', () => {
         DealersController,
         BrokersController,
         CustomersController,
+        PurchasesController,
+        InvoicesController,
+        PaymentsController,
         VehiclesController,
         BidsController,
       ],
@@ -94,6 +113,9 @@ describe('Role visibility API sweep', () => {
         DealersService,
         BrokersService,
         CustomersService,
+        PurchasesService,
+        InvoicesService,
+        PaymentsService,
         VehiclesService,
         BidsService,
         { provide: PrismaService, useValue: prisma },
@@ -197,6 +219,36 @@ describe('Role visibility API sweep', () => {
         }),
       }),
     );
+
+    const purchasesResponse = await fetch(`${baseUrl}/purchases?includeSummary=true`, { headers });
+    expect(purchasesResponse.status).toBe(200);
+    expect(prisma.purchase.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          dealerId: { in: ['dealer-1'] },
+        }),
+      }),
+    );
+
+    const invoicesResponse = await fetch(`${baseUrl}/invoices`, { headers });
+    expect(invoicesResponse.status).toBe(200);
+    expect(prisma.invoice.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          dealerId: { in: ['dealer-1'] },
+        }),
+      }),
+    );
+
+    const paymentsResponse = await fetch(`${baseUrl}/payments`, { headers });
+    expect(paymentsResponse.status).toBe(200);
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          dealerId: { in: ['dealer-1'] },
+        }),
+      }),
+    );
   });
 
   it('keeps the main broker pages scoped to the assigned dealer and broker identity', async () => {
@@ -280,10 +332,39 @@ describe('Role visibility API sweep', () => {
         }),
       }),
     );
+
+    const invoicesResponse = await fetch(`${baseUrl}/invoices`, { headers });
+    expect(invoicesResponse.status).toBe(200);
+    expect(prisma.invoice.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([
+            { auctionAccountId: { in: ['account-1'] } },
+            { vehicle: { is: { auctionAccountId: { in: ['account-1'] } } } },
+          ]),
+        }),
+      }),
+    );
+
+    const paymentsResponse = await fetch(`${baseUrl}/payments`, { headers });
+    expect(paymentsResponse.status).toBe(200);
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          invoice: expect.objectContaining({
+            OR: expect.arrayContaining([
+              { auctionAccountId: { in: ['account-1'] } },
+              { vehicle: { is: { auctionAccountId: { in: ['account-1'] } } } },
+            ]),
+          }),
+        }),
+      }),
+    );
   });
 
   it('keeps customer list and bid pages scoped to the signed-in customer', async () => {
     prisma.customer.findUnique.mockResolvedValue({ id: 'customer-9', dealerId: 'dealer-1', policy: null });
+    prisma.customer.findFirst.mockResolvedValue({ id: 'customer-9' });
 
     const headers = {
       'x-test-role': Role.CUSTOMER,
@@ -313,5 +394,71 @@ describe('Role visibility API sweep', () => {
         }),
       }),
     );
+
+    const purchasesResponse = await fetch(`${baseUrl}/purchases/my`, { headers });
+    expect(purchasesResponse.status).toBe(200);
+    expect(prisma.purchase.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          customerId: 'customer-9',
+          auctionAccountId: { in: ['account-1'] },
+        }),
+      }),
+    );
+
+    const invoicesResponse = await fetch(`${baseUrl}/invoices/my`, { headers });
+    expect(invoicesResponse.status).toBe(200);
+    expect(prisma.invoice.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          customerId: 'customer-9',
+          OR: expect.arrayContaining([
+            { auctionAccountId: { in: ['account-1'] } },
+            { vehicle: { is: { auctionAccountId: { in: ['account-1'] } } } },
+          ]),
+        }),
+      }),
+    );
+
+    const paymentsResponse = await fetch(`${baseUrl}/payments/my`, { headers });
+    expect(paymentsResponse.status).toBe(200);
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          customerId: 'customer-9',
+          invoice: expect.objectContaining({
+            OR: expect.arrayContaining([
+              { auctionAccountId: { in: ['account-1'] } },
+              { vehicle: { is: { auctionAccountId: { in: ['account-1'] } } } },
+            ]),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('lets admin query the core visibility endpoints without role-based dealer or account scoping', async () => {
+    const headers = {
+      'x-test-role': Role.ADMIN,
+      'x-test-user-id': 'admin-1',
+    };
+
+    const purchasesResponse = await fetch(`${baseUrl}/purchases?includeSummary=true`, { headers });
+    expect(purchasesResponse.status).toBe(200);
+    const purchaseWhere = prisma.purchase.findMany.mock.calls.at(-1)?.[0]?.where;
+    expect(purchaseWhere.dealerId).toBeUndefined();
+    expect(purchaseWhere.auctionAccountId).toBeUndefined();
+
+    const invoicesResponse = await fetch(`${baseUrl}/invoices`, { headers });
+    expect(invoicesResponse.status).toBe(200);
+    const invoiceWhere = prisma.invoice.findMany.mock.calls.at(-1)?.[0]?.where;
+    expect(invoiceWhere.dealerId).toBeUndefined();
+    expect(invoiceWhere.OR).toBeUndefined();
+
+    const paymentsResponse = await fetch(`${baseUrl}/payments`, { headers });
+    expect(paymentsResponse.status).toBe(200);
+    const paymentWhere = prisma.payment.findMany.mock.calls.at(-1)?.[0]?.where;
+    expect(paymentWhere.dealerId).toBeUndefined();
+    expect(paymentWhere.invoice).toBeUndefined();
   });
 });

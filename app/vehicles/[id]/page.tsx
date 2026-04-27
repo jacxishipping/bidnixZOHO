@@ -9,7 +9,6 @@ import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
@@ -20,6 +19,15 @@ const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'm
   bidding: 'warning',
   won: 'success',
   lost: 'danger',
+};
+
+const invoiceToneMap: Record<string, 'success' | 'danger' | 'warning' | 'muted' | 'highlight'> = {
+  draft: 'muted',
+  issued: 'warning',
+  partially_paid: 'highlight',
+  paid: 'success',
+  overdue: 'danger',
+  cancelled: 'muted',
 };
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -51,6 +59,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const vehicleName = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`;
   const bids = bidsData?.data ?? [];
   const inventoryStatusLabel = vehicle.status === 'won' ? 'purchased' : vehicle.status;
+  const invoiceSummary = vehicle.purchase?.invoice ?? null;
   const purchaseRecordedDate = vehicle.purchase?.createdAt
     ? formatDate.format(new Date(vehicle.purchase.createdAt))
     : vehicle.auctionDate
@@ -152,24 +161,76 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         <Card className="p-4 sm:p-5">
           <h2 className="mb-4 text-base font-semibold">Purchase Ledger</h2>
           {vehicle.purchase ? (
-            <div className="grid gap-4 md:grid-cols-4">
-              <div>
-                <p className="text-sm text-textSecondary">Final Price</p>
-                <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(vehicle.purchase.finalPrice))}</p>
+            <>
+              <div className="grid gap-4 md:grid-cols-4">
+                <div>
+                  <p className="text-sm text-textSecondary">Final Price</p>
+                  <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(vehicle.purchase.finalPrice))}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-textSecondary">Fees</p>
+                  <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(vehicle.purchase.fees))}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-textSecondary">Total Cost</p>
+                  <p className="mt-1 text-lg font-semibold text-gold">{usd.format(Number(vehicle.purchase.totalCost))}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-textSecondary">Recorded At</p>
+                  <p className="mt-1 text-lg font-semibold text-textPrimary">{formatDate.format(new Date(vehicle.purchase.createdAt))}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm text-textSecondary">Fees</p>
-                <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(vehicle.purchase.fees))}</p>
-              </div>
-              <div>
-                <p className="text-sm text-textSecondary">Total Cost</p>
-                <p className="mt-1 text-lg font-semibold text-gold">{usd.format(Number(vehicle.purchase.totalCost))}</p>
-              </div>
-              <div>
-                <p className="text-sm text-textSecondary">Recorded At</p>
-                <p className="mt-1 text-lg font-semibold text-textPrimary">{formatDate.format(new Date(vehicle.purchase.createdAt))}</p>
-              </div>
-            </div>
+
+              {invoiceSummary ? (
+                <div className="mt-6 space-y-4 border-t border-border pt-4">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-textPrimary">Billing Snapshot</p>
+                      <p className="text-sm text-textSecondary">Invoice totals and posted payment progress for this purchase.</p>
+                    </div>
+                    <StatusBadge label={invoiceSummary.status.replace(/_/g, ' ')} tone={invoiceToneMap[invoiceSummary.status] ?? 'muted'} />
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-4 xl:grid-cols-5">
+                    <div>
+                      <p className="text-sm text-textSecondary">Invoice Total</p>
+                      <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(Number(invoiceSummary.total))}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-textSecondary">Amount Paid</p>
+                      <p className="mt-1 text-lg font-semibold text-textPrimary">{usd.format(invoiceSummary.amountPaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-textSecondary">Balance Due</p>
+                      <p className="mt-1 text-lg font-semibold text-gold">{usd.format(invoiceSummary.balanceDue)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-textSecondary">Invoice Number</p>
+                      <p className="mt-1 text-lg font-semibold text-textPrimary">{invoiceSummary.externalInvoiceNo ?? 'Internal draft'}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-textSecondary">Payments Recorded</p>
+                      <p className="mt-1 text-lg font-semibold text-textPrimary">{invoiceSummary.paymentsCount}</p>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <p className="text-sm text-textSecondary">Invoice Subtotal</p>
+                      <p className="mt-1 text-base font-medium text-textPrimary">{invoiceSummary.subtotal == null ? '—' : usd.format(Number(invoiceSummary.subtotal))}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-textSecondary">Invoice Fees</p>
+                      <p className="mt-1 text-base font-medium text-textPrimary">{invoiceSummary.fees == null ? '—' : usd.format(Number(invoiceSummary.fees))}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-textSecondary">Due Date</p>
+                      <p className="mt-1 text-base font-medium text-textPrimary">{invoiceSummary.dueAt ? formatDate.format(new Date(invoiceSummary.dueAt)) : 'Open'}</p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-textSecondary">Billing totals have not been attached to this purchase yet.</p>
+              )}
+            </>
           ) : (
             <p className="text-sm text-textSecondary">Purchase pricing has not been recorded yet for this inventory record.</p>
           )}

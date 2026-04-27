@@ -140,14 +140,22 @@ export class PurchasesService {
     const search = query.search?.trim();
     const visibility = actor ? await this.resolveVisibility(actor) : null;
 
-    if (visibility && visibility.accountIds.length === 0) {
+    if (visibility?.ownedDealerIds && query.dealerId && !visibility.ownedDealerIds.includes(query.dealerId)) {
       return { data: [], total: 0, limit, offset, ...(query.includeSummary ? { summary: { totalRevenue: 0, totalPurchases: 0 } } : {}) };
     }
 
+    if (visibility && !visibility.ownedDealerIds && visibility.accountIds?.length === 0) {
+      return { data: [], total: 0, limit, offset, ...(query.includeSummary ? { summary: { totalRevenue: 0, totalPurchases: 0 } } : {}) };
+    }
+
+    const roleScopedDealerFilter = visibility?.ownedDealerIds
+      ? query.dealerId ?? { in: visibility.ownedDealerIds }
+      : query.dealerId;
+
     const where: Prisma.PurchaseWhereInput = {
-      dealerId: query.dealerId,
+      dealerId: roleScopedDealerFilter,
       customerId: query.customerId,
-      ...(visibility ? { auctionAccountId: { in: visibility.accountIds } } : {}),
+      ...(visibility?.accountIds ? { auctionAccountId: { in: visibility.accountIds } } : {}),
       ...(search
         ? {
             OR: [
@@ -242,16 +250,29 @@ export class PurchasesService {
     }
 
     const visibility = actor ? await this.resolveVisibility(actor) : null;
-    if (visibility && (!purchase.auctionAccountId || !visibility.accountIds.includes(purchase.auctionAccountId))) {
+    if (visibility?.ownedDealerIds && !visibility.ownedDealerIds.includes(purchase.dealerId)) {
+      throw new NotFoundException('Purchase not found');
+    }
+
+    if (visibility?.accountIds && (!purchase.auctionAccountId || !visibility.accountIds.includes(purchase.auctionAccountId))) {
       throw new NotFoundException('Purchase not found');
     }
 
     return purchase;
   }
 
-  private async resolveVisibility(actor: AuthUser): Promise<{ accountIds: string[] } | null> {
-    if (actor.role === Role.ADMIN || actor.role === Role.DEALER) {
+  private async resolveVisibility(actor: AuthUser): Promise<{ accountIds?: string[]; ownedDealerIds?: string[] } | null> {
+    if (actor.role === Role.ADMIN) {
       return null;
+    }
+
+    if (actor.role === Role.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      return { ownedDealerIds: dealers.map((dealer) => dealer.id) };
     }
 
     if (actor.role === Role.BROKER) {

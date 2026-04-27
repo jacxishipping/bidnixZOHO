@@ -91,7 +91,9 @@ const AccountRowSkeleton = () => (
 
 export default function AuctionAccountsPage() {
   const userRole = useAuthStore(state => state.user?.role);
-  const isPrivileged = userRole === 'admin' || userRole === 'dealer';
+  const isDealerView = userRole === 'dealer';
+  const isBrokerView = userRole === 'broker';
+  const isPrivileged = isDealerView;
 
   const [currentPage, setCurrentPage] = useState(1);
   const [platformFilter, setPlatformFilter] = useState('');
@@ -117,6 +119,9 @@ export default function AuctionAccountsPage() {
 
   const accounts = response?.data ?? [];
   const totalPages = response ? getTotalPages(response.total, DEFAULT_PAGE_SIZE) : 0;
+  const pageDescription = isBrokerView
+    ? 'Review the Copart and IAAI accounts your dealer has connected for proxy bidding. Stored credentials stay hidden from broker users.'
+    : 'Connect master Copart and IAAI credentials and manage who can reuse them for proxy bidding.';
 
   const onCopyText = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -149,7 +154,7 @@ export default function AuctionAccountsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Auction Accounts"
-          description="Manage master Copart and IAAI credentials and securely grant proxy access to brokers and customers."
+          description={pageDescription}
           actions={
             <div className="flex items-center gap-3">
               <select
@@ -190,7 +195,9 @@ export default function AuctionAccountsPage() {
           <div className="space-y-4">
             {accounts.length === 0 && !loading && (
               <Card className="p-8 text-center text-textSecondary">
-                No auction accounts connected. Connect an account to start bidding.
+                {isBrokerView
+                  ? 'No connected auction accounts are currently available through your dealer access grants.'
+                  : 'No auction accounts connected. Connect an account to start bidding.'}
               </Card>
             )}
 

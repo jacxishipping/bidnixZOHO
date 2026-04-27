@@ -88,6 +88,16 @@ export class NotificationsService {
   }
 
   async createAlert(payload: AlertPayload) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { id: true },
+    });
+
+    if (!user) {
+      this.logger.warn(`Skipping notification for missing user ${payload.userId}`);
+      return null;
+    }
+
     const notification = await this.prisma.notificationEvent.create({
       data: {
         userId: payload.userId,

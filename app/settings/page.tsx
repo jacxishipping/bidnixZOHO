@@ -367,11 +367,15 @@ export default function SettingsPage() {
     broker: 'success',
     customer: 'muted',
   };
+  const pageTitle = currentUser?.role === 'dealer' ? 'Dealership Settings' : 'Settings';
+  const pageDescription = currentUser?.role === 'dealer'
+    ? 'Manage your dealership auction platform integrations and review connected account health.'
+    : 'Manage users, roles, and auction platform integrations.';
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <PageHeader title="Settings" description="Manage users, roles, and auction platform integrations." />
+        <PageHeader title={pageTitle} description={pageDescription} />
 
         {/* Tab Navigation */}
         <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
@@ -509,7 +513,11 @@ export default function SettingsPage() {
             <div>
               <h2 className="text-base font-semibold">Auction accounts</h2>
               <p className="mt-1 text-sm text-textSecondary">
-                {selectedDealer ? `Managing ${selectedDealer.name}.` : 'Select a dealer to manage stored auction credentials.'}
+                {selectedDealer
+                  ? currentUser?.role === 'dealer'
+                    ? `Managing ${selectedDealer.name} auction integrations.`
+                    : `Managing ${selectedDealer.name}.`
+                  : 'Select a dealer to manage stored auction credentials.'}
               </p>
             </div>
             <div className="w-full md:w-[320px]">
@@ -559,7 +567,11 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold">Stored accounts</h2>
-              <p className="mt-1 text-sm text-textSecondary">Run the Copart automation against a saved account and reuse the session for 24 hours.</p>
+              <p className="mt-1 text-sm text-textSecondary">
+                {currentUser?.role === 'dealer'
+                  ? 'Run the Copart automation against a saved account and reuse the session for 24 hours across your dealership workflows.'
+                  : 'Run the Copart automation against a saved account and reuse the session for 24 hours.'}
+              </p>
             </div>
           </div>
 

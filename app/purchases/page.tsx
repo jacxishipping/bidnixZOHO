@@ -49,6 +49,8 @@ type PaymentRow = {
 export default function PurchasesPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore(state => state.user?.role);
+  const isAdminView = userRole === 'admin';
+  const isDealerView = userRole === 'dealer';
   const canCreatePurchase = userRole === 'admin' || userRole === 'dealer';
   const [dealerFilter, setDealerFilter] = useState('');
   const [customerFilter, setCustomerFilter] = useState('');
@@ -106,6 +108,14 @@ export default function PurchasesPage() {
   const outstandingInvoices = invoices.filter((invoice) => !['paid', 'cancelled'].includes(invoice.status));
   const outstandingBalance = outstandingInvoices.reduce((sum, invoice) => sum + Number(invoice.total), 0);
   const recordedPayments = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+  const pageTitle = isDealerView ? 'Dealership Purchases' : 'Purchases';
+  const pageDescription = isDealerView
+    ? 'Track finalized deals, fees, invoice exposure, and posted payments for your dealership inventory.'
+    : 'Track finalized deals with transparent pricing, fees, and total cost.';
+  const purchaseCountLabel = isDealerView ? 'Dealership Purchases' : 'Total Purchases';
+  const revenueLabel = isDealerView ? 'Dealership Revenue' : 'Total Revenue';
+  const openBalanceLabel = isDealerView ? 'Open Invoice Balance' : 'Outstanding Invoices';
+  const paymentsLabel = isDealerView ? 'Payments Posted' : 'Payments Recorded';
 
   const onCreatePurchase = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -133,7 +143,7 @@ export default function PurchasesPage() {
   return (
     <AppShell>
       <section className="space-y-6">
-        <PageHeader title="Purchases" description="Track finalized deals with transparent pricing, fees, and total cost." />
+        <PageHeader title={pageTitle} description={pageDescription} />
 
         {canCreatePurchase ? (
           <Card className="space-y-4 p-4 sm:p-6">
@@ -156,18 +166,20 @@ export default function PurchasesPage() {
 
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="grid gap-3 md:grid-cols-2">
-            <Input placeholder="Filter by dealer ID" value={dealerFilter} onChange={(event) => { setDealerFilter(event.target.value); setCurrentPage(1); }} />
+            {isAdminView ? (
+              <Input placeholder="Filter by dealer ID" value={dealerFilter} onChange={(event) => { setDealerFilter(event.target.value); setCurrentPage(1); }} />
+            ) : null}
             <Input placeholder="Filter by customer ID" value={customerFilter} onChange={(event) => { setCustomerFilter(event.target.value); setCurrentPage(1); }} />
-            <Input placeholder="Search by purchase, vehicle, customer, or dealer ID" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }} className="md:col-span-2" />
+            <Input placeholder={isAdminView ? 'Search by purchase, vehicle, customer, or dealer ID' : 'Search by purchase, vehicle, or customer ID'} value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }} className="md:col-span-2" />
           </div>
           <p className="text-xs text-textSecondary">Purchase entries are immutable ledger records. Update and delete operations are intentionally blocked by the API.</p>
         </Card>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Card className="p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">Total Purchases</p><Receipt size={16} className="text-textSecondary" /></div><p className="text-3xl font-semibold text-textPrimary">{totalPurchases}</p></Card>
-          <Card className="border-gold/40 bg-gold/5 p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">Total Revenue</p><DollarSign size={16} className="text-gold" /></div><p className="text-3xl font-semibold text-gold">{usd.format(totalRevenue)}</p></Card>
-          <Card className="p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">Outstanding Invoices</p><Receipt size={16} className="text-textSecondary" /></div><p className="text-3xl font-semibold text-textPrimary">{usd.format(outstandingBalance)}</p></Card>
-          <Card className="p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">Payments Recorded</p><DollarSign size={16} className="text-textSecondary" /></div><p className="text-3xl font-semibold text-textPrimary">{usd.format(recordedPayments)}</p></Card>
+          <Card className="p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">{purchaseCountLabel}</p><Receipt size={16} className="text-textSecondary" /></div><p className="text-3xl font-semibold text-textPrimary">{totalPurchases}</p></Card>
+          <Card className="border-gold/40 bg-gold/5 p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">{revenueLabel}</p><DollarSign size={16} className="text-gold" /></div><p className="text-3xl font-semibold text-gold">{usd.format(totalRevenue)}</p></Card>
+          <Card className="p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">{openBalanceLabel}</p><Receipt size={16} className="text-textSecondary" /></div><p className="text-3xl font-semibold text-textPrimary">{usd.format(outstandingBalance)}</p></Card>
+          <Card className="p-5"><div className="mb-2 flex items-center justify-between"><p className="text-sm text-textSecondary">{paymentsLabel}</p><DollarSign size={16} className="text-textSecondary" /></div><p className="text-3xl font-semibold text-textPrimary">{usd.format(recordedPayments)}</p></Card>
         </div>
 
         <Card className="p-4 sm:p-6">

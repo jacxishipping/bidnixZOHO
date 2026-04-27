@@ -230,6 +230,22 @@ export interface VehiclePurchaseDetails {
   fees: number | string;
   totalCost: number | string;
   createdAt: string;
+  invoice?: VehiclePurchaseInvoiceSummary | null;
+}
+
+export interface VehiclePurchaseInvoiceSummary {
+  id: string;
+  externalInvoiceNo: string | null;
+  status: string;
+  subtotal: number | string | null;
+  fees: number | string | null;
+  total: number | string;
+  amountPaid: number;
+  balanceDue: number;
+  dueAt: string | null;
+  issuedAt: string | null;
+  paidAt: string | null;
+  paymentsCount: number;
 }
 
 export interface CreateVehiclePayload {
@@ -287,6 +303,57 @@ export interface CreatePurchasePayload {
   dealerId: string;
   finalPrice: number;
   fees: number;
+}
+
+// ── Billing ────────────────────────────────────────────────────
+export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled';
+export type PaymentStatus = 'pending' | 'posted' | 'failed' | 'reversed';
+
+export interface InvoiceRecord {
+  id: string;
+  dealerId: string;
+  auctionAccountId: string | null;
+  vehicleId: string | null;
+  purchaseId: string | null;
+  brokerId: string | null;
+  customerId: string | null;
+  externalInvoiceNo: string | null;
+  status: InvoiceStatus;
+  subtotal: number | string | null;
+  fees: number | string | null;
+  total: number | string;
+  dueAt: string | null;
+  issuedAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  auctionAccount: { id: string; platform: string } | null;
+  broker: { id: string; user: { name: string } } | null;
+  customer: { id: string; customerCode: string | null; user: { name: string } } | null;
+  purchase: { id: string; vehicleId: string } | null;
+  vehicle: { id: string; lotNumber: string; auctionAccountId: string | null } | null;
+}
+
+export interface PaymentRecord {
+  id: string;
+  invoiceId: string;
+  dealerId: string;
+  customerId: string | null;
+  amount: number | string;
+  method: string | null;
+  reference: string | null;
+  status: PaymentStatus;
+  receivedAt: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  invoice: {
+    id: string;
+    total: number | string;
+    status: InvoiceStatus;
+    auctionAccountId: string | null;
+    vehicle: { auctionAccountId: string | null } | null;
+  };
+  customer: { id: string; customerCode: string | null; user: { name: string } } | null;
 }
 
 // ── Analytics ──────────────────────────────────────────────────

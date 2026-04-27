@@ -1,6 +1,6 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
-import { Logger } from '@nestjs/common';
-import { Job } from 'bullmq';
+import { Logger, NotFoundException } from '@nestjs/common';
+import { Job, UnrecoverableError } from 'bullmq';
 
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -55,6 +55,20 @@ export class AuctionSyncProcessor extends WorkerHost {
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
+
+      if (this.isMissingAuctionAccountError(error)) {
+        this.logger.warn(`Sync job ${job.id} dropped: ${message}`);
+
+        this.liveBiddingGateway.emitJobProgress(dealerId, {
+          jobId: job.id!,
+          type: 'sync',
+          status: 'failed',
+          message,
+        });
+
+        throw new UnrecoverableError(message);
+      }
+
       this.logger.error(`Sync job ${job.id} failed: ${message}`);
 
       this.liveBiddingGateway.emitJobProgress(dealerId, {
@@ -70,8 +84,13 @@ export class AuctionSyncProcessor extends WorkerHost {
 
   @OnWorkerEvent('failed')
   async onFailed(job: Job<AuctionSyncJobData>, error: Error) {
-    if (job.attemptsMade < (job.opts.attempts ?? 1)) {
+    if (!this.isPermanentFailure(job, error)) {
       return; // Still has retries left
+    }
+
+    if (this.isMissingAuctionAccountError(error)) {
+      this.logger.warn(`DLQ: Dropping stale sync job ${job.id} because auction account ${job.data.accountId} no longer exists`);
+      return;
     }
 
     this.logger.error(`DLQ: Sync job ${job.id} permanently failed after ${job.attemptsMade} attempts: ${error.message}`);
@@ -93,5 +112,13 @@ export class AuctionSyncProcessor extends WorkerHost {
     } catch (notifyError) {
       this.logger.warn(`DLQ: Failed to send notification for job ${job.id}: ${notifyError instanceof Error ? notifyError.message : notifyError}`);
     }
+  }
+
+  private isPermanentFailure(job: Job<AuctionSyncJobData>, error: Error) {
+    return error.name === 'UnrecoverableError' || job.attemptsMade >= (job.opts.attempts ?? 1);
+  }
+
+  private isMissingAuctionAccountError(error: unknown) {
+    return (error instanceof NotFoundException || error instanceof Error) && error.message === 'Auction account not found';
   }
 }
