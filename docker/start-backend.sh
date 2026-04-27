@@ -1,10 +1,46 @@
 #!/bin/sh
 set -e
 
+MIGRATE_OUTPUT=""
+
+run_migrate_deploy() {
+  if MIGRATE_OUTPUT="$(npx prisma migrate deploy 2>&1)"; then
+    printf '%s\n' "$MIGRATE_OUTPUT"
+    return 0
+  fi
+
+  printf '%s\n' "$MIGRATE_OUTPUT" >&2
+  return 1
+}
+
+baseline_legacy_database() {
+  echo "Baselining legacy database against existing Prisma migration history..."
+
+  for migration_dir in /app/prisma/migrations/*; do
+    if [ ! -d "$migration_dir" ]; then
+      continue
+    fi
+
+    migration_name="$(basename "$migration_dir")"
+    echo "Marking ${migration_name} as applied..."
+    npx prisma migrate resolve --applied "$migration_name"
+  done
+}
+
 echo "Applying Prisma migrations..."
-if ! npx prisma migrate deploy; then
-  echo "Prisma migrate deploy failed. Falling back to prisma db push for legacy database state."
-  npx prisma db push --skip-generate
+if ! run_migrate_deploy; then
+  if printf '%s\n' "$MIGRATE_OUTPUT" | grep -Eq 'P3005|schema is not empty|no migration table'; then
+    baseline_legacy_database
+
+    echo "Re-running Prisma migrations after baseline..."
+    if ! run_migrate_deploy; then
+      echo "Prisma migrate deploy still failed after baseline. Falling back to prisma db push for service continuity."
+      npx prisma db push --skip-generate
+    fi
+  else
+    echo "Prisma migrate deploy failed. Falling back to prisma db push for service continuity."
+    npx prisma db push --skip-generate
+  fi
 fi
 
 if [ -f "/app/dist/main.js" ]; then
