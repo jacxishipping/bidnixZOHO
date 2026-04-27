@@ -1,8 +1,8 @@
 #!/bin/sh
 set -e
 
-echo "Syncing Prisma schema..."
-npx prisma db push --skip-generate
+echo "Applying Prisma migrations..."
+npx prisma migrate deploy
 
 if [ -f "/app/dist/main.js" ]; then
   exec node /app/dist/main.js
