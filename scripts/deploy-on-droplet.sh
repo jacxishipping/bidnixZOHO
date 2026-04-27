@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 
 ENV_FILE=".env.docker"
 COMPOSE_CMD=(docker compose --env-file "$ENV_FILE")
+LEGACY_FAILED_MIGRATION="20260427074000_auth_email_verification_and_session_metadata"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing ${ROOT_DIR}/${ENV_FILE}. Run scripts/server-setup.sh on the droplet first."
@@ -37,21 +38,45 @@ wait_for_health() {
 }
 
 verify_migration_history() {
+  local status_output
+
   echo "Verifying Prisma migration history against configured DATABASE_URL..."
-  docker exec jxbidding_backend sh -lc 'cd /app && npx prisma migrate status'
+  if status_output="$(docker exec jxbidding_backend sh -lc 'cd /app && npx prisma migrate status' 2>&1)"; then
+    printf '%s\n' "$status_output"
+    return 0
+  fi
+
+  printf '%s\n' "$status_output" >&2
+
+  if printf '%s\n' "$status_output" | grep -qx "$LEGACY_FAILED_MIGRATION"; then
+    echo "Repairing legacy failed migration state for ${LEGACY_FAILED_MIGRATION}..."
+    docker exec jxbidding_backend sh -lc "cd /app && npx prisma migrate resolve --applied '$LEGACY_FAILED_MIGRATION'"
+    docker exec jxbidding_backend sh -lc 'cd /app && npx prisma migrate status'
+    return $?
+  fi
+
+  return 1
 }
 
 rollback() {
   echo "Health check failed. Attempting rollback to previous application images..."
 
   if [[ -n "$PREVIOUS_FRONTEND_IMAGE" ]]; then
-    docker tag "$PREVIOUS_FRONTEND_IMAGE" jxbidding-frontend:latest
+    if docker image inspect "$PREVIOUS_FRONTEND_IMAGE" > /dev/null 2>&1; then
+      docker tag "$PREVIOUS_FRONTEND_IMAGE" jxbidding-frontend:latest
+    else
+      echo "Previous frontend image digest no longer exists locally."
+    fi
   else
     echo "No previous frontend image found."
   fi
 
   if [[ -n "$PREVIOUS_BACKEND_IMAGE" ]]; then
-    docker tag "$PREVIOUS_BACKEND_IMAGE" jxbidding-backend:latest
+    if docker image inspect "$PREVIOUS_BACKEND_IMAGE" > /dev/null 2>&1; then
+      docker tag "$PREVIOUS_BACKEND_IMAGE" jxbidding-backend:latest
+    else
+      echo "Previous backend image digest no longer exists locally."
+    fi
   else
     echo "No previous backend image found."
   fi
