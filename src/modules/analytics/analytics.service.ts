@@ -165,20 +165,38 @@ export class AnalyticsService {
       return null;
     }
 
-    if (actor.role !== Role.DEALER) {
-      return [];
+    if (actor.role === Role.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: {
+          ownerId: actor.id,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      return dealers.map((dealer) => dealer.id);
     }
 
-    const dealers = await this.prisma.dealer.findMany({
-      where: {
-        ownerId: actor.id,
-      },
-      select: {
-        id: true,
-      },
-    });
+    if (actor.role === Role.BROKER) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
 
-    return dealers.map((dealer) => dealer.id);
+      return broker ? [broker.dealerId] : [];
+    }
+
+    if (actor.role === Role.CUSTOMER) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      return customer ? [customer.dealerId] : [];
+    }
+
+    return [];
   }
 
   private async getBidsOverTimeRows(dealerIds: string[] | null, accountIds: string[]): Promise<TimeSeriesRow[]> {

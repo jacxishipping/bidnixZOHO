@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import * as bcrypt from 'bcrypt';
 import { ActivityEventType, Prisma, Role } from '@prisma/client';
 
+import { Role as AppRole } from '../../common/enums/role.enum';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
@@ -41,6 +43,65 @@ export class DealersService {
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
   ) {}
+
+  private async resolveActorScope(actor: AuthUser, requestedOwnerId?: string) {
+    if (actor.role === AppRole.ADMIN) {
+      return null;
+    }
+
+    if (actor.role === AppRole.DEALER) {
+      if (requestedOwnerId && requestedOwnerId !== actor.id) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        where: {
+          ownerId: actor.id,
+        } satisfies Prisma.DealerWhereInput,
+      };
+    }
+
+    if (actor.role === AppRole.BROKER) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      if (!broker) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        where: {
+          id: broker.dealerId,
+          ownerId: requestedOwnerId,
+        } satisfies Prisma.DealerWhereInput,
+      };
+    }
+
+    if (actor.role === AppRole.CUSTOMER) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      if (!customer) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        where: {
+          id: customer.dealerId,
+          ownerId: requestedOwnerId,
+        } satisfies Prisma.DealerWhereInput,
+      };
+    }
+
+    return { hasAccess: false };
+  }
 
   async create(dto: CreateDealerDto, actorUserId: string): Promise<DealerRecord> {
     const existingOwner = await this.prisma.user.findUnique({
@@ -83,11 +144,22 @@ export class DealersService {
     return dealer;
   }
 
-  async findAll(query: DealerQueryDto): Promise<PaginatedResponse<DealerRecord>> {
+  async findAll(query: DealerQueryDto, actor?: AuthUser): Promise<PaginatedResponse<DealerRecord>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
+    const scope = actor ? await this.resolveActorScope(actor, query.ownerId) : null;
+
+    if (scope && !scope.hasAccess) {
+      return {
+        data: [],
+        total: 0,
+        limit,
+        offset,
+      };
+    }
+
     const where: Prisma.DealerWhereInput = {
-      ownerId: query.ownerId,
+      ...(scope?.where ?? { ownerId: query.ownerId }),
       ...(search
         ? {
             OR: [

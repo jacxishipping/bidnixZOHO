@@ -24,8 +24,8 @@ export class BrokersController {
 
   @AccessControl(AccessResource.BROKER, 'read')
   @Get()
-  findAll(@Query() query: BrokerQueryDto) {
-    return this.brokersService.findAll(query);
+  findAll(@Req() req: { user: AuthUser }, @Query() query: BrokerQueryDto) {
+    return this.brokersService.findAll(query, req.user);
   }
 
   @AccessControl(AccessResource.BROKER, 'read')

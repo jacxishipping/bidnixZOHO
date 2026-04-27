@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
 import { delete as deleteRequest, patch, post } from '@/lib/api';
 import { getTotalPages } from '@/lib/pagination';
+import { useAuthStore } from '@/store/auth-store';
 import type { BrokerListItem as BrokerApiItem, CreateBrokerPayload, DealerOption, PaginatedResponse, UpdateBrokerPayload } from '@/shared/types';
 
 const DEFAULT_PAGE_SIZE = 8;
@@ -31,6 +32,8 @@ const BrokersSkeleton = () => (
 
 export default function BrokersPage() {
   const { showToast } = useToast();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const canManageBrokers = userRole === 'admin' || userRole === 'dealer';
   const [searchQuery, setSearchQuery] = useState('');
   const [dealerIdFilter, setDealerIdFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -158,8 +161,8 @@ export default function BrokersPage() {
     <AppShell>
       <section className="space-y-6">
         <PageHeader
-          title="Brokers Management"
-          description="Track broker performance, dealer alignment, and bidding outcomes."
+          title={canManageBrokers ? 'Brokers Management' : 'Broker Directory'}
+          description={canManageBrokers ? 'Track broker performance, dealer alignment, and bidding outcomes.' : 'View broker performance within your assigned dealer scope.'}
         />
 
         {loading ? <BrokersSkeleton /> : null}
@@ -195,6 +198,7 @@ export default function BrokersPage() {
               ))}
             </div>
 
+            {canManageBrokers ? (
             <Card className="space-y-4 p-4 sm:p-6">
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 {!editingBroker ? (
@@ -254,6 +258,7 @@ export default function BrokersPage() {
                 </p>
               ) : null}
             </Card>
+            ) : null}
 
             <Card className="space-y-4 p-4 sm:p-6">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -315,20 +320,22 @@ export default function BrokersPage() {
                         <td className="border-b border-border px-3 py-3 text-textPrimary">{broker.performance.totalBids}</td>
                         <td className="border-b border-border px-3 py-3 text-textPrimary">{broker.performance.winRate}%</td>
                         <td className="border-b border-border px-3 py-3">
-                          <div className="flex items-center gap-1">
-                            <Button variant="ghost" className="h-8 w-8 p-0" aria-label={`Edit ${broker.user.name}`} onClick={() => onEditBroker(broker)}>
-                              <UserPen size={15} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
-                              aria-label={`Delete ${broker.user.name}`}
-                              onClick={() => void onDeleteBroker(broker.id)}
-                              disabled={deletingId === broker.id}
-                            >
-                              <Trash2 size={15} />
-                            </Button>
-                          </div>
+                          {canManageBrokers ? (
+                            <div className="flex items-center gap-1">
+                              <Button variant="ghost" className="h-8 w-8 p-0" aria-label={`Edit ${broker.user.name}`} onClick={() => onEditBroker(broker)}>
+                                <UserPen size={15} />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
+                                aria-label={`Delete ${broker.user.name}`}
+                                onClick={() => void onDeleteBroker(broker.id)}
+                                disabled={deletingId === broker.id}
+                              >
+                                <Trash2 size={15} />
+                              </Button>
+                            </div>
+                          ) : <span className="text-xs text-textSecondary">Read only</span>}
                         </td>
                       </tr>
                     ))}

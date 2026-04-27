@@ -16,12 +16,15 @@ import { useToast } from '@/components/ui/toast-provider';
 import { delete as removeRequest, patch, post } from '@/lib/api';
 import { useGet } from '@/hooks/useApi';
 import { getTotalPages } from '@/lib/pagination';
+import { useAuthStore } from '@/store/auth-store';
 import type { CreateDealerPayload, Dealer, DealerOwner, PaginatedResponse, UpdateDealerPayload } from '@/shared/types';
 
 const DEFAULT_PAGE_SIZE = 10;
 
 export default function DealersPage() {
   const { showToast } = useToast();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const isAdmin = userRole === 'admin';
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -38,7 +41,7 @@ export default function DealersPage() {
   }
 
   const { data, loading, error } = useGet<PaginatedResponse<Dealer>>(`/dealers?${dealersParams.toString()}`);  
-  const { data: ownersResponse, loading: ownersLoading, error: ownersError } = useGet<PaginatedResponse<DealerOwner>>('/users?role=dealer&limit=100&offset=0');
+  const { data: ownersResponse, loading: ownersLoading, error: ownersError } = useGet<PaginatedResponse<DealerOwner>>(isAdmin ? '/users?role=dealer&limit=100&offset=0' : null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingDealer, setEditingDealer] = useState<Dealer | null>(null);
   const [dealers, setDealers] = useState<Dealer[]>([]);
@@ -170,17 +173,17 @@ export default function DealersPage() {
     <AppShell>
       <section className="space-y-6">
         <PageHeader
-          title="Dealers Management"
-          description="Manage dealer businesses and their owner login accounts from the backend API."
-          actions={
+          title={isAdmin ? 'Dealers Management' : 'My Dealerships'}
+          description={isAdmin ? 'Manage dealer businesses and their owner login accounts from the backend API.' : 'View the dealership records that belong to your dealer account.'}
+          actions={isAdmin ? (
             <Button className="w-fit gap-2" onClick={() => setIsCreateOpen(true)}>
               <Plus size={16} />
               Create Dealer
             </Button>
-          }
+          ) : null}
         />
 
-        {ownersError ? (
+        {isAdmin && ownersError ? (
           <Card className="p-4 text-sm text-red-700">
             Unable to load dealer owners for create/edit actions: {ownersError}
           </Card>
@@ -204,7 +207,7 @@ export default function DealersPage() {
               <caption className="sr-only">Dealers management table</caption>
               <thead>
                 <tr>
-                  {['Name', 'Owner', 'Owner Email', 'Created', 'Updated', 'Actions'].map((column) => (
+                  {['Name', 'Owner', 'Owner Email', 'Created', 'Updated', ...(isAdmin ? ['Actions'] : [])].map((column) => (
                     <th
                       key={column}
                       className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
@@ -217,7 +220,7 @@ export default function DealersPage() {
               <tbody>
                 {paginatedDealers.length === 0 ? (
                   <tr>
-                    <td className="px-3 py-6 text-center text-textSecondary" colSpan={6}>
+                    <td className="px-3 py-6 text-center text-textSecondary" colSpan={isAdmin ? 6 : 5}>
                       No dealers found for the current filters.
                     </td>
                   </tr>
@@ -229,28 +232,30 @@ export default function DealersPage() {
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{dealer.owner.email}</td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{formatDate(dealer.createdAt)}</td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{formatDate(dealer.updatedAt)}</td>
-                      <td className="border-b border-border px-3 py-3">
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            className="h-8 w-8 p-0"
-                            aria-label={`Edit ${dealer.name}`}
-                            onClick={() => setEditingDealer(dealer)}
-                            disabled={ownersLoading || Boolean(ownersError)}
-                          >
-                            <UserPen size={15} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
-                            aria-label={`Delete ${dealer.name}`}
-                            onClick={() => void handleDelete(dealer.id)}
-                            disabled={deletingId === dealer.id}
-                          >
-                            <Trash2 size={15} />
-                          </Button>
-                        </div>
-                      </td>
+                      {isAdmin ? (
+                        <td className="border-b border-border px-3 py-3">
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              className="h-8 w-8 p-0"
+                              aria-label={`Edit ${dealer.name}`}
+                              onClick={() => setEditingDealer(dealer)}
+                              disabled={ownersLoading || Boolean(ownersError)}
+                            >
+                              <UserPen size={15} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
+                              aria-label={`Delete ${dealer.name}`}
+                              onClick={() => void handleDelete(dealer.id)}
+                              disabled={deletingId === dealer.id}
+                            >
+                              <Trash2 size={15} />
+                            </Button>
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))
                 )}
@@ -301,24 +306,28 @@ export default function DealersPage() {
         </Card>
       </section>
 
-      <CreateDealerModal
-        open={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        owners={owners}
-        ownersLoading={ownersLoading}
-        onSubmit={handleCreateDealer}
-        submitting={creating}
-      />
-      <CreateDealerModal
-        open={Boolean(editingDealer)}
-        onClose={() => setEditingDealer(null)}
-        owners={owners}
-        ownersLoading={ownersLoading}
-        mode="edit"
-        initialValues={editingDealer ? { name: editingDealer.name, ownerId: editingDealer.ownerId, ownerName: '', ownerEmail: '', ownerPassword: '' } : null}
-        onSubmit={handleUpdateDealer}
-        submitting={updating}
-      />
+      {isAdmin ? (
+        <CreateDealerModal
+          open={isCreateOpen}
+          onClose={() => setIsCreateOpen(false)}
+          owners={owners}
+          ownersLoading={ownersLoading}
+          onSubmit={handleCreateDealer}
+          submitting={creating}
+        />
+      ) : null}
+      {isAdmin ? (
+        <CreateDealerModal
+          open={Boolean(editingDealer)}
+          onClose={() => setEditingDealer(null)}
+          owners={owners}
+          ownersLoading={ownersLoading}
+          mode="edit"
+          initialValues={editingDealer ? { name: editingDealer.name, ownerId: editingDealer.ownerId, ownerName: '', ownerEmail: '', ownerPassword: '' } : null}
+          onSubmit={handleUpdateDealer}
+          submitting={updating}
+        />
+      ) : null}
     </AppShell>
   );
 }

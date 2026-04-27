@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import * as bcrypt from 'bcrypt';
 import { ActivityEventType, BidStatus, Dealer, Role, User } from '@prisma/client';
 
+import { Role as AppRole } from '../../common/enums/role.enum';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
@@ -36,6 +38,70 @@ export class BrokersService {
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
   ) {}
+
+  private async resolveActorScope(actor: AuthUser, requestedDealerId?: string) {
+    if (actor.role === AppRole.ADMIN) {
+      return null;
+    }
+
+    if (actor.role === AppRole.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      const dealerIds = dealers.map((dealer) => dealer.id);
+
+      if (dealerIds.length === 0 || (requestedDealerId && !dealerIds.includes(requestedDealerId))) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        where: {
+          dealerId: requestedDealerId ?? { in: dealerIds },
+        },
+      };
+    }
+
+    if (actor.role === AppRole.BROKER) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      if (!broker || (requestedDealerId && broker.dealerId !== requestedDealerId)) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        where: {
+          dealerId: broker.dealerId,
+        },
+      };
+    }
+
+    if (actor.role === AppRole.CUSTOMER) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { dealerId: true },
+      });
+
+      if (!customer || (requestedDealerId && customer.dealerId !== requestedDealerId)) {
+        return { hasAccess: false };
+      }
+
+      return {
+        hasAccess: true,
+        where: {
+          dealerId: customer.dealerId,
+        },
+      };
+    }
+
+    return { hasAccess: false };
+  }
 
   async create(dto: CreateBrokerDto, actorUserId: string): Promise<EnrichedBroker> {
     await this.ensureDealerExists(dto.dealerId);
@@ -96,11 +162,22 @@ export class BrokersService {
     };
   }
 
-  async findAll(query: BrokerQueryDto): Promise<PaginatedResponse<EnrichedBroker>> {
+  async findAll(query: BrokerQueryDto, actor?: AuthUser): Promise<PaginatedResponse<EnrichedBroker>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
+    const scope = actor ? await this.resolveActorScope(actor, query.dealerId) : null;
+
+    if (scope && !scope.hasAccess) {
+      return {
+        data: [],
+        total: 0,
+        limit,
+        offset,
+      };
+    }
+
     const where = {
-      ...(query.dealerId ? { dealerId: query.dealerId } : {}),
+      ...(scope?.where ?? (query.dealerId ? { dealerId: query.dealerId } : {})),
       ...(search
         ? {
             OR: [

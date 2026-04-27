@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useGet } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
 
 type DashboardResponse = {
   overview: {
@@ -62,7 +63,60 @@ const DashboardSkeleton = () => (
   </section>
 );
 
+function getDashboardCopy(role: string | undefined) {
+  if (role === 'dealer') {
+    return {
+      title: 'Dealership Overview',
+      description: 'Monitor the performance of your owned dealerships, broker network, and bidding outcomes in real time.',
+      stats: [
+        { label: 'My Dealerships', delta: 'Owned' },
+        { label: 'Network Brokers', delta: 'Active' },
+        { label: 'Bids Today', delta: 'Today' },
+        { label: 'Wins Today', delta: 'Today' },
+      ],
+    };
+  }
+
+  if (role === 'broker') {
+    return {
+      title: 'Broker Overview',
+      description: 'Track the dealer scope and auction activity assigned to your broker account.',
+      stats: [
+        { label: 'Assigned Dealers', delta: 'Scope' },
+        { label: 'Dealer Brokers', delta: 'Network' },
+        { label: 'Bids Today', delta: 'Today' },
+        { label: 'Wins Today', delta: 'Today' },
+      ],
+    };
+  }
+
+  if (role === 'customer') {
+    return {
+      title: 'Customer Overview',
+      description: 'See the bidding activity and auction outcomes available to your customer account.',
+      stats: [
+        { label: 'Assigned Dealers', delta: 'Scope' },
+        { label: 'Dealer Brokers', delta: 'Network' },
+        { label: 'Bids Today', delta: 'Today' },
+        { label: 'Wins Today', delta: 'Today' },
+      ],
+    };
+  }
+
+  return {
+    title: 'Account Sharing Overview',
+    description: 'Monitor customer activity, active auction accounts, and bidding velocity in real time.',
+    stats: [
+      { label: 'Total Dealers', delta: 'Live' },
+      { label: 'Total Brokers', delta: 'Live' },
+      { label: 'Bids Today', delta: 'Today' },
+      { label: 'Wins Today', delta: 'Today' },
+    ],
+  };
+}
+
 export default function HomePage() {
+  const userRole = useAuthStore((state) => state.user?.role);
   const { data, loading, error } = useGet<DashboardResponse>('/analytics/dashboard');
 
   if (loading) {
@@ -94,11 +148,13 @@ export default function HomePage() {
     winsToday: 0,
   };
 
+  const dashboardCopy = getDashboardCopy(userRole);
+
   const statItems = [
-    { label: 'Total Dealers', value: overview.totalDealers, delta: 'Live' },
-    { label: 'Total Brokers', value: overview.totalBrokers, delta: 'Live' },
-    { label: 'Bids Today', value: overview.bidsToday, delta: 'Today' },
-    { label: 'Wins Today', value: overview.winsToday, delta: 'Today' },
+    { label: dashboardCopy.stats[0].label, value: overview.totalDealers, delta: dashboardCopy.stats[0].delta },
+    { label: dashboardCopy.stats[1].label, value: overview.totalBrokers, delta: dashboardCopy.stats[1].delta },
+    { label: dashboardCopy.stats[2].label, value: overview.bidsToday, delta: dashboardCopy.stats[2].delta },
+    { label: dashboardCopy.stats[3].label, value: overview.winsToday, delta: dashboardCopy.stats[3].delta },
   ];
 
   const bidsOverTime = (data?.charts.bidsOverTime ?? []).map((point) => ({
@@ -118,8 +174,8 @@ export default function HomePage() {
     <AppShell>
       <section className="space-y-6">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">Account Sharing Overview</h1>
-          <p className="text-sm text-textSecondary">Monitor customer activity, active auction accounts, and bidding velocity in real time.</p>
+          <h1 className="text-2xl font-semibold">{dashboardCopy.title}</h1>
+          <p className="text-sm text-textSecondary">{dashboardCopy.description}</p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

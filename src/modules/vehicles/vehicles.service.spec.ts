@@ -13,7 +13,7 @@ describe('VehiclesService', () => {
     broker: { findUnique: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     vehicle: { findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock };
-    dealer: { findUnique: jest.Mock };
+    dealer: { findUnique: jest.Mock; findMany: jest.Mock };
   };
   let service: VehiclesService;
 
@@ -24,7 +24,7 @@ describe('VehiclesService', () => {
       broker: { findUnique: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       vehicle: { findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn() },
-      dealer: { findUnique: jest.fn() },
+      dealer: { findUnique: jest.fn(), findMany: jest.fn() },
     };
 
     service = new VehiclesService(prisma as unknown as PrismaService);
@@ -47,6 +47,54 @@ describe('VehiclesService', () => {
 
     expect(result.total).toBe(0);
     expect(result.data).toEqual([]);
+  });
+
+  it('scopes dealer vehicle listings to the owned dealers and won purchases by default', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }, { id: 'dealer-2' }]);
+    prisma.vehicle.findMany.mockResolvedValue([]);
+    prisma.vehicle.count.mockResolvedValue(0);
+
+    await service.findAll({}, { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER });
+
+    expect(prisma.vehicle.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          dealerId: { in: ['dealer-1', 'dealer-2'] },
+          AND: expect.arrayContaining([
+            {
+              OR: [
+                { purchase: { isNot: null } },
+                { status: 'won' },
+              ],
+            },
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it('scopes broker vehicle listings to the broker vehicle records and won purchases by default', async () => {
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+    prisma.vehicle.findMany.mockResolvedValue([]);
+    prisma.vehicle.count.mockResolvedValue(0);
+
+    await service.findAll({}, { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER });
+
+    expect(prisma.vehicle.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          brokerId: 'broker-1',
+          AND: expect.arrayContaining([
+            {
+              OR: [
+                { purchase: { isNot: null } },
+                { status: 'won' },
+              ],
+            },
+          ]),
+        }),
+      }),
+    );
   });
 
   it('masks customer-restricted fields on detailed vehicle payloads', async () => {
@@ -94,5 +142,18 @@ describe('VehiclesService', () => {
     prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: 'dealer-1', auctionAccountId: 'account-1', bids: [] });
 
     await expect(service.findOneDetailed('vehicle-1', { id: 'user-1', email: 'a@example.com', role: Role.CUSTOMER })).rejects.toThrow(ForbiddenException);
+  });
+
+  it('throws when a broker opens another broker vehicle detail', async () => {
+    prisma.vehicle.findUnique.mockResolvedValue({
+      id: 'vehicle-1',
+      dealerId: 'dealer-1',
+      brokerId: 'broker-2',
+      auctionAccountId: 'account-1',
+      bids: [],
+    });
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+
+    await expect(service.findOneDetailed('vehicle-1', { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER })).rejects.toThrow(ForbiddenException);
   });
 });

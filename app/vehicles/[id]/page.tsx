@@ -3,17 +3,16 @@
 import Link from 'next/link';
 import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Car, Edit2, Loader2, MapPin, Calendar, DollarSign, Hash, FileText } from 'lucide-react';
+import { ArrowLeft, Car, MapPin, Calendar, DollarSign, Hash, FileText, ShieldCheck } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
+import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { FilterSelect } from '@/components/shared/filter-select';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
-import { patch } from '@/lib/api';
 import type { Vehicle, VehicleStatus, Bid, PaginatedResponse } from '@/shared/types';
 
 const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'muted'> = {
@@ -23,13 +22,11 @@ const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'm
   lost: 'danger',
 };
 
-const statusOptions: VehicleStatus[] = ['watching', 'bidding', 'won', 'lost'];
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 export default function VehicleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
-  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const { data, loading, error } = useGet<Vehicle>(`/vehicles/${id}`);
   const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?search=${id}&limit=50&offset=0`);
@@ -43,69 +40,59 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     if (data) setVehicle(data);
   }, [data]);
 
-  const onStatusChange = async (status: VehicleStatus) => {
-    if (!vehicle) return;
-    setUpdatingStatus(true);
-    try {
-      const updated = await patch<Vehicle, { status: VehicleStatus }>(`/vehicles/${vehicle.id}`, { status });
-      setVehicle(updated);
-      showToast({ title: 'Status updated', description: `Vehicle is now ${updated.status}.`, variant: 'success' });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update status.';
-      showToast({ title: 'Update failed', description: message, variant: 'error' });
-    } finally {
-      setUpdatingStatus(false);
-    }
-  };
-
   if (!loading && !data && !error) notFound();
   if (loading && !data) return <AppShell><PageSkeleton cards={4} rows={6} /></AppShell>;
-  if (error) return <AppShell><ApiFallback title="Unable to load vehicle" message={error} /></AppShell>;
+  if (error) {
+    showToast({ title: 'Unable to load purchased inventory record', description: error, variant: 'error' });
+    return <AppShell><ApiFallback title="Unable to load purchased inventory record" message={error} /></AppShell>;
+  }
   if (!vehicle) return null;
 
   const vehicleName = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`;
   const bids = bidsData?.data ?? [];
+  const inventoryStatusLabel = vehicle.status === 'won' ? 'purchased' : vehicle.status;
+  const purchaseRecordedDate = vehicle.auctionDate ? formatDate.format(new Date(vehicle.auctionDate)) : formatDate.format(new Date(vehicle.createdAt));
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-2">
+        <div className="space-y-3">
           <Link href="/vehicles" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
             <ArrowLeft size={14} />
-            Back to vehicles
+            Back to purchased inventory
           </Link>
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-semibold">{vehicleName}</h1>
-              <p className="text-sm text-textSecondary">Lot #{vehicle.lotNumber} &middot; {vehicle.platform.toUpperCase()}</p>
-            </div>
-            <StatusBadge label={vehicle.status} tone={statusToneMap[vehicle.status]} />
-          </div>
+          <PageHeader
+            title={vehicleName}
+            description={`Purchased inventory record for lot #${vehicle.lotNumber} on ${vehicle.platform.toUpperCase()}. Auction activity remains visible for reference, but this page is framed as an acquired vehicle record.`}
+            actions={<StatusBadge label={inventoryStatusLabel} tone={vehicle.status === 'won' ? 'success' : statusToneMap[vehicle.status]} />}
+          />
         </div>
 
-        {/* Summary Cards */}
         <div className="grid gap-4 md:grid-cols-4">
-          <Card className="p-5">
-            <p className="text-sm text-textSecondary">Platform</p>
-            <p className="text-2xl font-semibold">{vehicle.platform.toUpperCase()}</p>
+          <Card className="space-y-2 p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Inventory Status</p>
+            <p className="text-2xl font-semibold text-textPrimary">{inventoryStatusLabel === 'purchased' ? 'Purchased' : inventoryStatusLabel}</p>
+            <p className="text-sm text-textSecondary">This record stays in the purchased inventory view, not the live bidding queue.</p>
           </Card>
-          <Card className="p-5">
-            <p className="text-sm text-textSecondary">Est. Value</p>
-            <p className="text-2xl font-semibold">{vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}</p>
+          <Card className="space-y-2 p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Platform</p>
+            <p className="text-2xl font-semibold text-textPrimary">{vehicle.platform.toUpperCase()}</p>
+            <p className="text-sm text-textSecondary">Auction source for the acquired vehicle.</p>
           </Card>
-          <Card className="p-5">
-            <p className="text-sm text-textSecondary">Total Bids</p>
-            <p className="text-2xl font-semibold">{bids.length}</p>
+          <Card className="space-y-2 p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Est. Value</p>
+            <p className="text-2xl font-semibold text-textPrimary">{vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}</p>
+            <p className="text-sm text-textSecondary">Current estimated market value attached to this inventory record.</p>
           </Card>
-          <Card className="p-5">
-            <p className="text-sm text-textSecondary">Added</p>
-            <p className="text-2xl font-semibold">{formatDate.format(new Date(vehicle.createdAt))}</p>
+          <Card className="space-y-2 p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Recorded</p>
+            <p className="text-2xl font-semibold text-textPrimary">{purchaseRecordedDate}</p>
+            <p className="text-sm text-textSecondary">Using auction date when available, otherwise the internal record creation date.</p>
           </Card>
         </div>
 
-        {/* Vehicle Details */}
         <Card className="p-4 sm:p-5">
-          <h2 className="mb-4 text-base font-semibold">Vehicle Details</h2>
+          <h2 className="mb-4 text-base font-semibold">Vehicle Profile</h2>
           <div className="grid gap-4 md:grid-cols-3">
             <div className="flex items-start gap-3">
               <Car size={16} className="mt-0.5 text-textSecondary" />
@@ -152,19 +139,18 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           </div>
           {vehicle.description ? (
             <div className="mt-4 rounded-lg border border-border bg-background p-3">
-              <p className="text-sm text-textSecondary">Description</p>
+              <p className="text-sm text-textSecondary">Notes</p>
               <p className="mt-1 text-sm text-textPrimary">{vehicle.description}</p>
             </div>
           ) : null}
         </Card>
 
-        {/* IDs & Update Status */}
         <div className="grid gap-4 xl:grid-cols-2">
           <Card className="p-4 sm:p-5">
-            <h2 className="mb-4 text-base font-semibold">Associations</h2>
+            <h2 className="mb-4 text-base font-semibold">Inventory Assignment</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="text-sm text-textSecondary">Vehicle ID</p>
+                <p className="text-sm text-textSecondary">Inventory Record ID</p>
                 <p className="mt-1 break-all text-sm font-medium text-textPrimary">{vehicle.id}</p>
               </div>
               <div>
@@ -183,21 +169,30 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           <Card className="p-4 sm:p-5">
-            <h2 className="mb-4 text-base font-semibold">Update Status</h2>
-            <div className="flex items-end gap-3">
-              <FilterSelect label="Vehicle status" value={vehicle.status} onChange={(e) => void onStatusChange(e.target.value as VehicleStatus)}>
-                {statusOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-              </FilterSelect>
-              {updatingStatus ? <Loader2 className="h-5 w-5 animate-spin text-textSecondary" /> : null}
+            <h2 className="mb-4 text-base font-semibold">Inventory Context</h2>
+            <div className="space-y-3">
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-background p-3">
+                <ShieldCheck size={16} className="mt-0.5 text-textSecondary" />
+                <div>
+                  <p className="text-sm font-medium text-textPrimary">Purchased inventory view</p>
+                  <p className="text-sm text-textSecondary">This record is presented as owned inventory. Live bidding workflows and broad status management are intentionally kept off this page.</p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border bg-background p-3">
+                <div>
+                  <p className="text-sm font-medium text-textPrimary">Current record status</p>
+                  <p className="text-sm text-textSecondary">Visible for audit context only.</p>
+                </div>
+                <StatusBadge label={inventoryStatusLabel} tone={vehicle.status === 'won' ? 'success' : statusToneMap[vehicle.status]} />
+              </div>
             </div>
           </Card>
         </div>
 
-        {/* Bid History */}
         <Card className="p-4 sm:p-5">
-          <h2 className="mb-4 text-base font-semibold">Bid History</h2>
+          <h2 className="mb-4 text-base font-semibold">Auction Activity</h2>
           {bids.length === 0 ? (
-            <p className="text-sm text-textSecondary">No bids have been placed on this vehicle.</p>
+            <p className="text-sm text-textSecondary">No auction activity is attached to this purchased inventory record.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">

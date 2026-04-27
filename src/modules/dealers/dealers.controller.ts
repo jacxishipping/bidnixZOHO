@@ -24,8 +24,8 @@ export class DealersController {
 
   @AccessControl(AccessResource.DEALER, 'read')
   @Get()
-  findAll(@Query() query: DealerQueryDto) {
-    return this.dealersService.findAll(query);
+  findAll(@Req() req: { user: AuthUser }, @Query() query: DealerQueryDto) {
+    return this.dealersService.findAll(query, req.user);
   }
 
   @AccessControl(AccessResource.DEALER, 'read')

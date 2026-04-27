@@ -14,19 +14,135 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/shared/page-header';
 import { useGet } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
 import type { DashboardAnalytics as AnalyticsResponse, BrokerListItem, PaginatedResponse, Bid, Purchase, PurchaseListResponse, Vehicle } from '@/shared/types';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const PIE_COLORS = ['hsl(var(--gold))', '#10b981', '#ef4444', '#f59e0b', '#6366f1', '#8b5cf6'];
+type OverviewStatKey = keyof AnalyticsResponse['overview'];
+type ExtendedStatKey = 'totalRevenue' | 'totalPurchases' | 'totalVehicles' | 'winRate';
 
-const statCards = [
-  { key: 'totalDealers', label: 'Dealers', icon: Building2 },
-  { key: 'totalBrokers', label: 'Brokers', icon: Activity },
-  { key: 'bidsToday', label: 'Bids today', icon: Gavel },
-  { key: 'winsToday', label: 'Wins today', icon: Trophy },
-] as const;
+const statIcons = {
+  totalDealers: Building2,
+  totalBrokers: Activity,
+  bidsToday: Gavel,
+  winsToday: Trophy,
+  totalRevenue: DollarSign,
+  totalPurchases: CreditCard,
+  totalVehicles: CarFront,
+  winRate: TrendingUp,
+} as const;
+
+type AnalyticsCopy = {
+  title: string;
+  description: string;
+  overviewStats: Array<{ key: OverviewStatKey; label: string }>;
+  extendedStats: Array<{ key: ExtendedStatKey; label: string }>;
+  bidTrendTitle: string;
+  outcomeNote: string;
+  leaderboardTitle: string;
+  leaderboardDealerColumn: string;
+  revenueBadge: string;
+};
+
+function getAnalyticsCopy(role: string | undefined): AnalyticsCopy {
+  if (role === 'dealer') {
+    return {
+      title: 'Dealer Analytics',
+      description: 'Performance insights for your owned dealerships, broker network, purchased inventory, and bidding outcomes.',
+      overviewStats: [
+        { key: 'totalDealers', label: 'My Dealerships' },
+        { key: 'totalBrokers', label: 'Network Brokers' },
+        { key: 'bidsToday', label: 'Bids Today' },
+        { key: 'winsToday', label: 'Wins Today' },
+      ],
+      extendedStats: [
+        { key: 'totalRevenue', label: 'Scoped Revenue' },
+        { key: 'totalPurchases', label: 'Scoped Purchases' },
+        { key: 'totalVehicles', label: 'Purchased Inventory' },
+        { key: 'winRate', label: 'Network Win Rate' },
+      ],
+      bidTrendTitle: 'Dealer Bid Volume Trend',
+      outcomeNote: 'Current won versus lost totals inside your dealer scope',
+      leaderboardTitle: 'Broker Network Leaderboard',
+      leaderboardDealerColumn: 'Dealership',
+      revenueBadge: 'Scoped',
+    };
+  }
+
+  if (role === 'broker') {
+    return {
+      title: 'Broker Analytics',
+      description: 'Analytics for your assigned dealer scope and granted auction-account activity.',
+      overviewStats: [
+        { key: 'totalDealers', label: 'Assigned Dealers' },
+        { key: 'totalBrokers', label: 'Dealer Brokers' },
+        { key: 'bidsToday', label: 'Bids Today' },
+        { key: 'winsToday', label: 'Wins Today' },
+      ],
+      extendedStats: [
+        { key: 'totalRevenue', label: 'Scoped Revenue' },
+        { key: 'totalPurchases', label: 'Accessible Purchases' },
+        { key: 'totalVehicles', label: 'Accessible Inventory' },
+        { key: 'winRate', label: 'Broker-Scope Win Rate' },
+      ],
+      bidTrendTitle: 'Broker Bid Volume Trend',
+      outcomeNote: 'Current won versus lost totals inside your accessible account scope',
+      leaderboardTitle: 'Dealer Broker Leaderboard',
+      leaderboardDealerColumn: 'Dealership',
+      revenueBadge: 'Scoped',
+    };
+  }
+
+  if (role === 'customer') {
+    return {
+      title: 'Customer Analytics',
+      description: 'Analytics for the dealer scope and auction-account activity visible to your customer account.',
+      overviewStats: [
+        { key: 'totalDealers', label: 'Assigned Dealers' },
+        { key: 'totalBrokers', label: 'Dealer Brokers' },
+        { key: 'bidsToday', label: 'Bids Today' },
+        { key: 'winsToday', label: 'Wins Today' },
+      ],
+      extendedStats: [
+        { key: 'totalRevenue', label: 'Scoped Revenue' },
+        { key: 'totalPurchases', label: 'Accessible Purchases' },
+        { key: 'totalVehicles', label: 'Accessible Inventory' },
+        { key: 'winRate', label: 'Customer-Scope Win Rate' },
+      ],
+      bidTrendTitle: 'Customer Bid Volume Trend',
+      outcomeNote: 'Current won versus lost totals inside your accessible account scope',
+      leaderboardTitle: 'Dealer Broker Leaderboard',
+      leaderboardDealerColumn: 'Dealership',
+      revenueBadge: 'Scoped',
+    };
+  }
+
+  return {
+    title: 'Advanced Analytics',
+    description: 'Comprehensive performance insights across all operations.',
+    overviewStats: [
+      { key: 'totalDealers', label: 'Dealers' },
+      { key: 'totalBrokers', label: 'Brokers' },
+      { key: 'bidsToday', label: 'Bids Today' },
+      { key: 'winsToday', label: 'Wins Today' },
+    ],
+    extendedStats: [
+      { key: 'totalRevenue', label: 'Total Revenue' },
+      { key: 'totalPurchases', label: 'Total Purchases' },
+      { key: 'totalVehicles', label: 'Total Vehicles' },
+      { key: 'winRate', label: 'Win Rate' },
+    ],
+    bidTrendTitle: 'Bid Volume Trend',
+    outcomeNote: 'Current won versus lost totals',
+    leaderboardTitle: 'Broker Leaderboard',
+    leaderboardDealerColumn: 'Dealer',
+    revenueBadge: 'Global',
+  };
+}
 
 export default function AnalyticsPage() {
+  const userRole = useAuthStore((state) => state.user?.role);
   const { data, loading, error } = useGet<AnalyticsResponse>('/analytics/dashboard');
   const { data: brokersData } = useGet<PaginatedResponse<BrokerListItem>>('/brokers?limit=100&offset=0');
   const { data: bidsData } = useGet<PaginatedResponse<Bid>>('/bids?limit=200&offset=0');
@@ -93,6 +209,7 @@ export default function AnalyticsPage() {
   const winRate = data
     ? data.charts.winsVsLosses.wins / Math.max(data.charts.winsVsLosses.wins + data.charts.winsVsLosses.losses, 1)
     : 0;
+  const analyticsCopy = getAnalyticsCopy(userRole);
 
   if (loading && !data) {
     return <AppShell><PageSkeleton cards={8} rows={10} /></AppShell>;
@@ -113,14 +230,14 @@ export default function AnalyticsPage() {
     <AppShell>
       <section className="space-y-6">
         <PageHeader
-          title="Advanced Analytics"
-          description="Comprehensive performance insights across all operations."
+          title={analyticsCopy.title}
+          description={analyticsCopy.description}
         />
 
         {/* Row 1: Core Stats */}
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {statCards.map((card) => {
-            const Icon = card.icon;
+          {analyticsCopy.overviewStats.map((card) => {
+            const Icon = statIcons[card.key];
             return (
               <Card key={card.key} className="flex items-center justify-between p-5">
                 <div>
@@ -137,28 +254,28 @@ export default function AnalyticsPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Card className="flex items-center justify-between p-5">
             <div>
-              <p className="text-sm text-textSecondary">Total Revenue</p>
+              <p className="text-sm text-textSecondary">{analyticsCopy.extendedStats[0].label}</p>
               <p className="text-2xl font-semibold">{usd.format(totalRevenue)}</p>
             </div>
             <DollarSign size={18} className="text-gold" />
           </Card>
           <Card className="flex items-center justify-between p-5">
             <div>
-              <p className="text-sm text-textSecondary">Total Purchases</p>
+              <p className="text-sm text-textSecondary">{analyticsCopy.extendedStats[1].label}</p>
               <p className="text-2xl font-semibold">{totalPurchases}</p>
             </div>
             <CreditCard size={18} className="text-gold" />
           </Card>
           <Card className="flex items-center justify-between p-5">
             <div>
-              <p className="text-sm text-textSecondary">Total Vehicles</p>
+              <p className="text-sm text-textSecondary">{analyticsCopy.extendedStats[2].label}</p>
               <p className="text-2xl font-semibold">{totalVehicles}</p>
             </div>
             <CarFront size={18} className="text-gold" />
           </Card>
           <Card className="flex items-center justify-between p-5">
             <div>
-              <p className="text-sm text-textSecondary">Win Rate</p>
+              <p className="text-sm text-textSecondary">{analyticsCopy.extendedStats[3].label}</p>
               <p className="text-2xl font-semibold">{(winRate * 100).toFixed(1)}%</p>
             </div>
             <TrendingUp size={18} className="text-gold" />
@@ -169,7 +286,7 @@ export default function AnalyticsPage() {
         <div className="grid gap-6 xl:grid-cols-3">
           <Card className="xl:col-span-2 p-4 sm:p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-semibold">Bid Volume Trend</h2>
+              <h2 className="text-base font-semibold">{analyticsCopy.bidTrendTitle}</h2>
               <Badge className="border-gold/30 bg-gold/10 text-gold">Last 14 days</Badge>
             </div>
             <div className="h-80">
@@ -284,7 +401,7 @@ export default function AnalyticsPage() {
         <Card className="p-4 sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold">Bid Outcomes</h2>
-            <p className="text-sm text-textSecondary">Current won versus lost totals</p>
+            <p className="text-sm text-textSecondary">{analyticsCopy.outcomeNote}</p>
           </div>
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
@@ -306,14 +423,14 @@ export default function AnalyticsPage() {
         {brokerLeaderboard.length > 0 ? (
           <Card className="p-4 sm:p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-semibold">Broker Leaderboard</h2>
+              <h2 className="text-base font-semibold">{analyticsCopy.leaderboardTitle}</h2>
               <Badge className="border-gold/30 bg-gold/10 text-gold">Top {brokerLeaderboard.length}</Badge>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">
                 <thead>
                   <tr>
-                    {['Rank', 'Broker', 'Email', 'Dealer', 'Total Bids', 'Win Rate'].map((h) => (
+                    {['Rank', 'Broker', 'Email', analyticsCopy.leaderboardDealerColumn, 'Total Bids', 'Win Rate'].map((h) => (
                       <th key={h} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{h}</th>
                     ))}
                   </tr>

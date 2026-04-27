@@ -10,6 +10,17 @@ import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehicleQueryDto } from './dto/vehicle-query.dto';
 
+type VehicleVisibility = {
+  hasGrantAccess: boolean;
+  accessibleAuctionAccountIds?: string[];
+  ownedDealerIds?: string[];
+  brokerId?: string;
+  hideAuctionName?: boolean;
+  hideSellerName?: boolean;
+  hideMaxBid?: boolean;
+  hideUnscheduled?: boolean;
+};
+
 @Injectable()
 export class VehiclesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -75,9 +86,27 @@ export class VehiclesService {
     },
   } satisfies Prisma.VehicleInclude;
 
-  private async resolveActorVisibility(actor: AuthUser, requestedDealerId?: string | null) {
-    if (actor.role === Role.ADMIN || actor.role === Role.DEALER) {
+  private async resolveActorVisibility(actor: AuthUser, requestedDealerId?: string | null, requestedBrokerId?: string | null): Promise<VehicleVisibility | null> {
+    if (actor.role === Role.ADMIN) {
       return null;
+    }
+
+    if (actor.role === Role.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      const ownedDealerIds = dealers.map((dealer) => dealer.id);
+
+      if (ownedDealerIds.length === 0 || (requestedDealerId && !ownedDealerIds.includes(requestedDealerId))) {
+        return { hasGrantAccess: false, ownedDealerIds: [] };
+      }
+
+      return {
+        hasGrantAccess: true,
+        ownedDealerIds,
+      };
     }
 
     if (actor.role === Role.BROKER) {
@@ -86,29 +115,13 @@ export class VehiclesService {
         select: { id: true, dealerId: true },
       });
 
-      if (!broker || (requestedDealerId && broker.dealerId !== requestedDealerId)) {
-        return { hasGrantAccess: false, accessibleAuctionAccountIds: [] as string[], hideUnscheduled: false };
+      if (!broker || (requestedDealerId && broker.dealerId !== requestedDealerId) || (requestedBrokerId && broker.id !== requestedBrokerId)) {
+        return { hasGrantAccess: false, hideUnscheduled: false };
       }
 
-      const grants = await this.prisma.auctionAccountAccessGrant.findMany({
-        where: {
-          dealerId: broker.dealerId,
-          ...this.activeGrantWhere(),
-          OR: [
-            { brokerId: broker.id },
-            { brokerId: null, customerId: null },
-          ],
-        },
-        select: {
-          auctionAccountId: true,
-        },
-      });
-
-      const accessibleAuctionAccountIds = Array.from(new Set(grants.map((grant) => grant.auctionAccountId)));
-
       return {
-        hasGrantAccess: accessibleAuctionAccountIds.length > 0,
-        accessibleAuctionAccountIds,
+        hasGrantAccess: true,
+        brokerId: broker.id,
         hideUnscheduled: false,
       };
     }
@@ -185,7 +198,7 @@ export class VehiclesService {
   async findAll(query: VehicleQueryDto, actor?: AuthUser): Promise<PaginatedResponse<Vehicle>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
-    const visibility = actor ? await this.resolveActorVisibility(actor, query.dealerId) : null;
+    const visibility = actor ? await this.resolveActorVisibility(actor, query.dealerId, query.brokerId) : null;
 
     if (visibility && !visibility.hasGrantAccess) {
       return {
@@ -196,31 +209,52 @@ export class VehiclesService {
       };
     }
 
+    const roleScopedDealerFilter = visibility?.ownedDealerIds
+      ? query.dealerId
+        ? query.dealerId
+        : { in: visibility.ownedDealerIds }
+      : query.dealerId;
+
+    const roleScopedBrokerFilter = visibility?.brokerId ?? query.brokerId;
+
+    const andFilters: Prisma.VehicleWhereInput[] = [];
+
+    if (actor && actor.role !== Role.CUSTOMER && !query.status) {
+      andFilters.push({
+        OR: [
+          { purchase: { isNot: null } },
+          { status: 'won' },
+        ],
+      });
+    }
+
+    if (search) {
+      andFilters.push({
+        OR: [
+          { lotNumber: { contains: search, mode: 'insensitive' } },
+          { make: { contains: search, mode: 'insensitive' } },
+          { model: { contains: search, mode: 'insensitive' } },
+          { vin: { contains: search, mode: 'insensitive' } },
+          { location: { contains: search, mode: 'insensitive' } },
+          { damage: { contains: search, mode: 'insensitive' } },
+          { dealer: { is: { name: { contains: search, mode: 'insensitive' } } } },
+          { broker: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+          { customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+        ],
+      });
+    }
+
     const where: Prisma.VehicleWhereInput = {
       status: query.status,
-      dealerId: query.dealerId,
+      dealerId: roleScopedDealerFilter,
       ...(visibility?.accessibleAuctionAccountIds?.length
         ? { auctionAccountId: { in: visibility.accessibleAuctionAccountIds } }
         : {}),
-      brokerId: query.brokerId,
+      brokerId: roleScopedBrokerFilter,
       customerId: query.customerId,
       platform: query.platform,
       ...(visibility?.hideUnscheduled ? { auctionDate: { not: null } } : {}),
-      ...(search
-        ? {
-            OR: [
-              { lotNumber: { contains: search, mode: 'insensitive' } },
-              { make: { contains: search, mode: 'insensitive' } },
-              { model: { contains: search, mode: 'insensitive' } },
-              { vin: { contains: search, mode: 'insensitive' } },
-              { location: { contains: search, mode: 'insensitive' } },
-              { damage: { contains: search, mode: 'insensitive' } },
-              { dealer: { is: { name: { contains: search, mode: 'insensitive' } } } },
-              { broker: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
-              { customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
-            ],
-          }
-        : {}),
+      ...(andFilters.length ? { AND: andFilters } : {}),
     };
 
     const [data, total] = await Promise.all([
@@ -314,9 +348,29 @@ export class VehiclesService {
       throw new NotFoundException('Vehicle not found');
     }
 
+    if (actor?.role === Role.DEALER) {
+      const dealerVisibility = await this.resolveActorVisibility(actor, vehicle.dealerId);
+
+      if (!dealerVisibility?.hasGrantAccess || !dealerVisibility.ownedDealerIds?.includes(vehicle.dealerId)) {
+        throw new ForbiddenException('You do not have access to this vehicle view');
+      }
+
+      return vehicle;
+    }
+
+    if (actor?.role === Role.BROKER) {
+      const brokerVisibility = await this.resolveActorVisibility(actor, vehicle.dealerId, vehicle.brokerId);
+
+      if (!brokerVisibility?.hasGrantAccess || brokerVisibility.brokerId !== vehicle.brokerId) {
+        throw new ForbiddenException('You do not have access to this vehicle view');
+      }
+
+      return vehicle;
+    }
+
     const visibility = actor ? await this.resolveActorVisibility(actor, vehicle.dealerId) : null;
 
-    if (visibility && (!visibility.hasGrantAccess || !vehicle.auctionAccountId || !visibility.accessibleAuctionAccountIds.includes(vehicle.auctionAccountId))) {
+    if (actor?.role === Role.CUSTOMER && visibility && (!visibility.hasGrantAccess || !vehicle.auctionAccountId || !visibility.accessibleAuctionAccountIds?.includes(vehicle.auctionAccountId))) {
       throw new ForbiddenException('You do not have an active auction account grant for this vehicle view');
     }
 
