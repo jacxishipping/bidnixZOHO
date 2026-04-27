@@ -127,6 +127,36 @@ function buildProxyUrl(target: URL, sessionCookies: string | null) {
   return `/api/v1/proxy?${params.toString()}`;
 }
 
+function repairMalformedAssetRequest(targetUrl: string, sessionCookies: string | null) {
+  if (!sessionCookies) {
+    return { targetUrl, sessionCookies };
+  }
+
+  try {
+    const repairedTarget = new URL(targetUrl);
+    if (!isEscapedAssetPath(repairedTarget.pathname) || !repairedTarget.pathname.endsWith('_')) {
+      return { targetUrl, sessionCookies };
+    }
+
+    const assetSuffixMatch = sessionCookies.match(/([0-9]{6,}\.(?:css|js))(?:[?#].*)?$/i)
+      || sessionCookies.match(/([a-f0-9]{8,}\.(?:css|js))(?:[?#].*)?$/i);
+
+    if (!assetSuffixMatch) {
+      return { targetUrl, sessionCookies };
+    }
+
+    const assetSuffix = assetSuffixMatch[1];
+    repairedTarget.pathname += assetSuffix;
+
+    return {
+      targetUrl: repairedTarget.toString(),
+      sessionCookies: sessionCookies.slice(0, sessionCookies.length - assetSuffix.length),
+    };
+  } catch {
+    return { targetUrl, sessionCookies };
+  }
+}
+
 function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string | null) {
   const rewriteAttribute = (attribute: 'src' | 'href' | 'action') => {
     const pattern = new RegExp(`(${attribute}=["'])([^"']+)(["'])`, 'gi');
@@ -179,8 +209,54 @@ function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string |
           return baseProxyUrl + encodeURIComponent(url);
         }
 
+        function repairMalformedProxyUrl(url) {
+          if (!url || typeof url !== 'string') {
+            return url;
+          }
+
+          try {
+            var normalizedUrl = url;
+            if (normalizedUrl.startsWith(window.location.origin + '/api/v1/proxy')) {
+              normalizedUrl = normalizedUrl.slice(window.location.origin.length);
+            }
+
+            if (!normalizedUrl.startsWith('/api/v1/proxy')) {
+              return url;
+            }
+
+            var parsedUrl = new URL(normalizedUrl, window.location.origin);
+            var proxiedTarget = parsedUrl.searchParams.get('url');
+            var proxiedSession = parsedUrl.searchParams.get('session');
+
+            if (!proxiedTarget || !proxiedSession) {
+              return url;
+            }
+
+            var assetSuffixMatch = proxiedSession.match(/([0-9]{6,}\.(?:css|js))(?:[?#].*)?$/i)
+              || proxiedSession.match(/([a-f0-9]{8,}\.(?:css|js))(?:[?#].*)?$/i);
+            if (!assetSuffixMatch) {
+              return url;
+            }
+
+            var targetUrlObject = new URL(proxiedTarget);
+            if (!targetUrlObject.pathname.endsWith('_')) {
+              return url;
+            }
+
+            var assetSuffix = assetSuffixMatch[1];
+            var repairedSession = proxiedSession.slice(0, proxiedSession.length - assetSuffix.length);
+            targetUrlObject.pathname += assetSuffix;
+            parsedUrl.searchParams.set('url', targetUrlObject.toString());
+            parsedUrl.searchParams.set('session', repairedSession);
+            return parsedUrl.pathname + '?' + parsedUrl.searchParams.toString();
+          } catch (e) {
+            return url;
+          }
+        }
+
         function resolveUrl(url) {
           if (!url || typeof url !== 'string') return url;
+          url = repairMalformedProxyUrl(url);
           if (
             url.startsWith('blob:') ||
             url.startsWith('data:') ||
@@ -440,6 +516,12 @@ function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string |
 
         rewriteTree(document.documentElement);
 
+        [50, 250, 1000, 2500].forEach(function(delay) {
+          setTimeout(function() {
+            rewriteTree(document.documentElement);
+          }, delay);
+        });
+
         var originalFetch = window.fetch;
         window.fetch = function() {
           var args = Array.prototype.slice.call(arguments);
@@ -474,14 +556,16 @@ function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string |
 async function proxyHandler(req: NextRequest) {
   const urlParams = new URL(req.url).searchParams;
   const targetUrl = urlParams.get('url');
-  const sessionCookies = urlParams.get('session');
+  const rawSessionCookies = urlParams.get('session');
 
   if (!targetUrl) {
     return new NextResponse('Missing url parameter', { status: 400 });
   }
 
   try {
-    const resolvedTargetUrl = new URL(targetUrl);
+    const repairedRequest = repairMalformedAssetRequest(targetUrl, rawSessionCookies);
+    const sessionCookies = repairedRequest.sessionCookies;
+    const resolvedTargetUrl = new URL(repairedRequest.targetUrl);
     const upstreamReferer = resolveUpstreamReferer(req, resolvedTargetUrl);
 
     if (isEscapedAssetPath(resolvedTargetUrl.pathname)) {
