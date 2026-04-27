@@ -1,5 +1,5 @@
-import { APP_ROUTES, getSidebarRoutesForRole } from '../../lib/app-routes';
-import { getDefaultRouteForRole, hasRouteAccess } from '../../lib/role-access';
+import { APP_ROUTES, getSidebarRoutesForRole } from '../../shared/app-routes';
+import { getDefaultRouteForRole, hasRouteAccess } from '../../shared/role-access';
 
 describe('web route manifest', () => {
   it('keeps route paths unique', () => {
