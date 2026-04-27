@@ -34,12 +34,12 @@ if ! run_migrate_deploy; then
 
     echo "Re-running Prisma migrations after baseline..."
     if ! run_migrate_deploy; then
-      echo "Prisma migrate deploy still failed after baseline. Falling back to prisma db push for service continuity."
-      npx prisma db push --skip-generate
+      echo "Prisma migrate deploy still failed after baseline. Refusing to start with unresolved migration history." >&2
+      exit 1
     fi
   else
-    echo "Prisma migrate deploy failed. Falling back to prisma db push for service continuity."
-    npx prisma db push --skip-generate
+    echo "Prisma migrate deploy failed. Refusing to start with unresolved migration history." >&2
+    exit 1
   fi
 fi
 
