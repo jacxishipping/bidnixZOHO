@@ -36,6 +36,7 @@ interface AuthState {
   login: (payload: LoginPayload) => Promise<AuthUser>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
+  setUser: (user: AuthUser | null) => void;
 }
 
 export const useAuthStore = create<AuthState>()((set) => ({
@@ -107,5 +108,9 @@ export const useAuthStore = create<AuthState>()((set) => ({
       await clearToken();
       set({ user: null, token: null, hydrated: true });
     }
+  },
+
+  setUser: (user) => {
+    set((state) => ({ ...state, user }));
   },
 }));

@@ -59,6 +59,7 @@ type LiveLaneRow = {
   auctionDate: string | null;
   imageUrl: string | null;
   sourceUrl: string | null;
+  viewListUrl: string | null;
   currentBid: number | null;
   myMaxBid: number | null;
   invoiceAmount: number | null;
@@ -156,12 +157,22 @@ const laneAccent: Record<string, string> = {
   'lots-won': Colors.success,
 };
 
+const buildLaneRowKey = (scope: string, row: LiveLaneRow, index: number) => {
+  const identity = row.vehicleId ?? row.sourceUrl ?? row.viewListUrl;
+
+  if (identity) {
+    return `${scope}-${identity}`;
+  }
+
+  return `${scope}-${row.lotNumber}-${row.label}-${row.auctionDate ?? 'pending'}-${index}`;
+};
+
 export default function LiveBiddingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
-  const canPlaceBid = canAccessLiveCopart;
+  const canPlaceBid = user?.role === 'broker';
 
   if (user?.role && !canAccessLiveCopart) {
     return <Redirect href={getDefaultMobileRouteForRole(user.role)} />;
@@ -265,6 +276,32 @@ export default function LiveBiddingScreen() {
         lotNumber: row.lotNumber,
         vehicleId: row.vehicleId ?? undefined,
         sourceUrl: row.sourceUrl,
+        mode: 'auction',
+      },
+    } as never);
+  }, [data?.accountId, router]);
+
+  const openViewList = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'viewListUrl'> | null) => {
+    const targetUrl = row?.viewListUrl ?? row?.sourceUrl;
+
+    if (!targetUrl) {
+      Alert.alert('Unavailable', 'This Copart lane does not have a view-list link yet.');
+      return;
+    }
+
+    if (!data?.accountId) {
+      Alert.alert('Sync required', 'The secure Copart session is not ready yet. Refresh the live lane and try again.');
+      return;
+    }
+
+    router.push({
+      pathname: '/live-auction',
+      params: {
+        accountId: data.accountId,
+        lotNumber: row?.lotNumber,
+        vehicleId: row?.vehicleId ?? undefined,
+        sourceUrl: targetUrl,
+        mode: 'view-list',
       },
     } as never);
   }, [data?.accountId, router]);
@@ -365,7 +402,7 @@ export default function LiveBiddingScreen() {
               <View style={styles.liveNowCopy}>
                 <Text style={styles.sectionEyebrow}>Live now</Text>
                 <Text style={styles.liveNowTitle}>{liveNowRows.length} auction{liveNowRows.length === 1 ? '' : 's'} ready to open</Text>
-                <Text style={styles.liveNowSubtitle}>Tap any row below or use the button to enter the current live auction in Copart.</Text>
+                <Text style={styles.liveNowSubtitle}>Tap any row below to open the Copart view list, or use the button to enter the current live auction.</Text>
               </View>
               <TouchableOpacity style={styles.primaryButton} onPress={() => openSecureAuction(liveNowRows[0])}>
                 <Ionicons name="open-outline" size={15} color={Colors.background} />
@@ -374,8 +411,8 @@ export default function LiveBiddingScreen() {
             </View>
 
             <View style={styles.liveNowList}>
-              {liveNowRows.map((row) => (
-                <TouchableOpacity key={`live-now-${row.lotNumber}`} style={styles.liveNowRow} onPress={() => openSecureAuction(row)}>
+              {liveNowRows.map((row, index) => (
+                <TouchableOpacity key={buildLaneRowKey('live-now', row, index)} style={styles.liveNowRow} onPress={() => openViewList(row)}>
                   <View style={styles.liveNowRowCopy}>
                     <Text style={styles.liveNowRowLot}>Lot #{row.lotNumber}</Text>
                     <Text style={styles.liveNowRowTitle}>{row.label}</Text>
@@ -474,11 +511,11 @@ export default function LiveBiddingScreen() {
               subtitle={activeLane.emptyMessage ?? 'Run a Copart sync and this lane will populate here.'}
             />
           ) : (
-            activeLane.rows.map((row) => {
+            activeLane.rows.map((row, index) => {
               const trackedAmount = row.myMaxBid ?? row.latestTrackedBid ?? row.currentBid;
 
               return (
-                <TouchableOpacity key={`${activeLane.key}-${row.lotNumber}`} style={styles.liveCard} activeOpacity={0.92} onPress={() => openSecureAuction(row)}>
+                <TouchableOpacity key={buildLaneRowKey(activeLane.key, row, index)} style={styles.liveCard} activeOpacity={0.92} onPress={() => openViewList(row)}>
                   <View style={styles.liveCardTopRow}>
                     <View style={styles.liveCardCopy}>
                       <Text style={styles.lotLabel}>Lot #{row.lotNumber}</Text>
@@ -488,7 +525,7 @@ export default function LiveBiddingScreen() {
                     <View style={styles.liveCardTopRight}>
                       <StatusBadge status={row.localStatus ?? row.status ?? row.bidStatus ?? row.paymentStatus ?? 'active'} />
                       <View style={styles.enterAuctionHint}>
-                        <Text style={styles.enterAuctionHintText}>Tap card to enter</Text>
+                        <Text style={styles.enterAuctionHintText}>Tap card for view list</Text>
                         <Ionicons name="open-outline" size={12} color={Colors.highlightSoft} />
                       </View>
                     </View>

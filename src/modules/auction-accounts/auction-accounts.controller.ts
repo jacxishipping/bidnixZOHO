@@ -12,6 +12,7 @@ import { AuctionAccountQueryDto } from './dto/auction-account-query.dto';
 import { CreateAuctionAccountDto } from './dto/create-auction-account.dto';
 import { UpdateAuctionAccountDto } from './dto/update-auction-account.dto';
 import { CreateAccessGrantDto } from './dto/create-access-grant.dto';
+import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
 import { PlaceCopartBidDto } from './dto/place-copart-bid.dto';
 import { ValidateCopartWebviewBidDto } from './dto/validate-copart-webview-bid.dto';
@@ -110,6 +111,12 @@ export class AuctionAccountsController {
   @Post('copart-live/bid-check')
   validateCopartWebviewBid(@Body() dto: ValidateCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
     return this.copartSessionService.validateMobileBidForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Post('copart-live/bid-success')
+  finalizeCopartWebviewBid(@Body() dto: FinalizeCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
+    return this.copartSessionService.finalizeMobileBidForActor(dto, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')

@@ -53,9 +53,19 @@ type BidCheckResponse = {
   remainingDailyBids: number | null;
 };
 
+type BidSuccessResponse = {
+  accountId: string;
+  vehicleId: string;
+  lotNumber: string;
+  amount: number;
+  message: string;
+  localBidId: string;
+};
+
 type WebviewMessage =
   | { type: 'ready'; url: string }
   | { type: 'bidMissingAmount' }
+  | { type: 'bidOutcome'; id: string; lotNumber: string; vehicleId: string | null; amount: number; status: 'success' | 'error'; currentUrl: string; message: string }
   | { type: 'bidIntercept'; id: string; lotNumber: string; vehicleId: string | null; amount: number; currentUrl: string };
 
 const toSingle = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -68,6 +78,8 @@ const escapeForInjectedString = (value: string) =>
     .replace(/\$/g, '\\\$');
 
 const buildInjectedScript = (session: WebviewSessionResponse) => {
+  const successPatterns = ['your bid has been placed', 'bid placed', 'pre-bid submitted', 'you are winning'];
+  const errorPatterns = ['invalid bid', 'minimum bid', 'enter a valid', 'unable to place bid', 'not eligible', 'error'];
   const cookiePayload = session.cookies
     .filter((cookie) => !cookie.httpOnly)
     .map((cookie) => ({
@@ -92,6 +104,10 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
         vehicleId: session.vehicleId,
       })};
 
+      var ACTIVE_BID_KEY = '__JXBIDDING_ACTIVE_BID__';
+      var successPatterns = ${JSON.stringify(successPatterns)};
+      var errorPatterns = ${JSON.stringify(errorPatterns)};
+
       var bootstrapCookies = ${JSON.stringify(cookiePayload)};
       bootstrapCookies.forEach(function(cookie) {
         try {
@@ -107,6 +123,41 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
       });
 
       var pendingClicks = Object.create(null);
+      var outcomeObserver = null;
+      var outcomeInterval = null;
+
+      function loadActiveBid() {
+        try {
+          var raw = sessionStorage.getItem(ACTIVE_BID_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (error) {
+          return null;
+        }
+      }
+
+      function saveActiveBid(value) {
+        try {
+          sessionStorage.setItem(ACTIVE_BID_KEY, JSON.stringify(value));
+        } catch (error) {}
+      }
+
+      function clearActiveBid() {
+        try {
+          sessionStorage.removeItem(ACTIVE_BID_KEY);
+        } catch (error) {}
+      }
+
+      function cleanupOutcomeWatch() {
+        if (outcomeObserver) {
+          outcomeObserver.disconnect();
+          outcomeObserver = null;
+        }
+
+        if (outcomeInterval) {
+          clearInterval(outcomeInterval);
+          outcomeInterval = null;
+        }
+      }
 
       function normalize(value) {
         return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -182,20 +233,100 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
         window.ReactNativeWebView.postMessage(JSON.stringify(payload));
       }
 
+      function emitBidOutcome(status, message) {
+        var activeBid = loadActiveBid();
+        if (!activeBid) {
+          cleanupOutcomeWatch();
+          return;
+        }
+
+        postMessage({
+          type: 'bidOutcome',
+          id: activeBid.id,
+          lotNumber: activeBid.lotNumber,
+          vehicleId: activeBid.vehicleId,
+          amount: activeBid.amount,
+          status: status,
+          currentUrl: location.href,
+          message: message,
+        });
+        clearActiveBid();
+        cleanupOutcomeWatch();
+      }
+
+      function checkBidOutcome() {
+        var activeBid = loadActiveBid();
+        if (!activeBid) {
+          cleanupOutcomeWatch();
+          return;
+        }
+
+        var text = normalize(document.body && document.body.innerText);
+
+        if (errorPatterns.some(function(pattern) { return text.indexOf(pattern) >= 0; })) {
+          emitBidOutcome('error', 'Copart displayed an error after bid submission.');
+          return;
+        }
+
+        if (successPatterns.some(function(pattern) { return text.indexOf(pattern) >= 0; })) {
+          emitBidOutcome('success', 'Copart confirmed the bid on the live page.');
+          return;
+        }
+
+        if (Date.now() - activeBid.startedAt > 20000) {
+          cleanupOutcomeWatch();
+        }
+      }
+
+      function ensureOutcomeWatch() {
+        cleanupOutcomeWatch();
+
+        if (!loadActiveBid()) {
+          return;
+        }
+
+        if (!document.body) {
+          setTimeout(ensureOutcomeWatch, 300);
+          return;
+        }
+
+        outcomeObserver = new MutationObserver(function() {
+          checkBidOutcome();
+        });
+        outcomeObserver.observe(document.body, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+        outcomeInterval = setInterval(checkBidOutcome, 1000);
+        checkBidOutcome();
+      }
+
       window.__JXBIDDING_APPROVE_BID__ = function(id, allowed, payload) {
-        var target = pendingClicks[id];
-        if (!target) return;
+        var pending = pendingClicks[id];
+        if (!pending) return;
+
+        var target = pending.element;
 
         delete pendingClicks[id];
         delete target.dataset.jxbiddingPending;
 
         if (!allowed) {
+          clearActiveBid();
           if (payload && payload.message) {
             alert(payload.message);
           }
           return;
         }
 
+        saveActiveBid({
+          id: id,
+          lotNumber: pending.lotNumber,
+          vehicleId: pending.vehicleId,
+          amount: pending.amount,
+          startedAt: Date.now(),
+        });
+        ensureOutcomeWatch();
         target.dataset.jxbiddingApproved = '1';
         setTimeout(function() {
           try {
@@ -233,7 +364,12 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
         }
 
         var id = 'secure-bid-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-        pendingClicks[id] = target;
+        pendingClicks[id] = {
+          element: target,
+          lotNumber: window.__JXBIDDING_CONTEXT__.lotNumber,
+          vehicleId: window.__JXBIDDING_CONTEXT__.vehicleId,
+          amount: amount,
+        };
         target.dataset.jxbiddingPending = '1';
 
         event.preventDefault();
@@ -252,6 +388,7 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
         });
       }, true);
 
+      ensureOutcomeWatch();
       postMessage({ type: 'ready', url: location.href });
       return true;
     })();
@@ -268,6 +405,7 @@ export default function LiveAuctionScreen() {
     lotNumber?: string | string[];
     vehicleId?: string | string[];
     sourceUrl?: string | string[];
+    mode?: string | string[];
   }>();
   const webViewRef = useRef<WebView>(null);
 
@@ -275,12 +413,16 @@ export default function LiveAuctionScreen() {
   const lotNumber = toSingle(params.lotNumber);
   const vehicleId = toSingle(params.vehicleId);
   const sourceUrl = toSingle(params.sourceUrl);
+  const mode = toSingle(params.mode);
+  const isViewList = mode === 'view-list';
 
   const [session, setSession] = useState<WebviewSessionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
   const [approvingBid, setApprovingBid] = useState(false);
+  const [syncingBid, setSyncingBid] = useState(false);
+  const handledBidOutcomesRef = useRef<Set<string>>(new Set());
 
   if (userRole && !canAccessRealtimeCopartAuctions(userRole)) {
     return <Redirect href={getDefaultMobileRouteForRole(userRole)} />;
@@ -351,6 +493,46 @@ export default function LiveAuctionScreen() {
       return;
     }
 
+    if (message.type === 'bidOutcome') {
+      if (handledBidOutcomesRef.current.has(message.id)) {
+        return;
+      }
+
+      handledBidOutcomesRef.current.add(message.id);
+      setCurrentUrl(message.currentUrl);
+
+      if (message.status === 'error') {
+        Alert.alert('Bid failed', message.message);
+        return;
+      }
+
+      setSyncingBid(true);
+
+      try {
+        const result = await post<BidSuccessResponse, { accountId: string; lotNumber: string; vehicleId?: string; amount: number; targetUrl?: string }>(
+          '/auction-accounts/copart-live/bid-success',
+          {
+            accountId: session.accountId,
+            lotNumber: message.lotNumber,
+            amount: message.amount,
+            ...(message.vehicleId ? { vehicleId: message.vehicleId } : {}),
+            ...(message.currentUrl ? { targetUrl: message.currentUrl } : {}),
+          },
+        );
+
+        Alert.alert('Bid recorded', result.message);
+      } catch (bidError) {
+        const bidErrorMessage = bidError instanceof ApiError
+          ? bidError.message
+          : 'Copart accepted the bid, but the local workspace could not record it yet.';
+        Alert.alert('Bid accepted upstream', bidErrorMessage);
+      } finally {
+        setSyncingBid(false);
+      }
+
+      return;
+    }
+
     if (message.type !== 'bidIntercept') {
       return;
     }
@@ -406,6 +588,17 @@ export default function LiveAuctionScreen() {
     }
   }, []);
 
+  const screenEyebrow = isViewList ? 'Lane view list' : 'Secure auction';
+  const screenTitle = isViewList ? 'Copart View List' : lotNumber ? `Lot #${lotNumber}` : 'Copart Live';
+  const loadingSubtitle = isViewList
+    ? 'Preparing authenticated Copart view list…'
+    : 'Preparing authenticated Copart session…';
+  const loadingHelperText = isViewList ? 'Preparing secure Copart view list…' : 'Preparing secure WebView session…';
+  const errorTitle = isViewList ? 'View list unavailable' : 'Secure auction unavailable';
+  const bannerText = isViewList
+    ? 'Authenticated via a secure workspace session. Open the Copart lane list, inspect lots, and keep protected bidding tools available from the same mobile flow.'
+    : 'Authenticated via a secure workspace session. Bid clicks are checked against dealer and broker workspace rules before Copart receives them.';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={[styles.header, { paddingTop: insets.top > 0 ? 0 : 14 }]}>
@@ -414,11 +607,11 @@ export default function LiveAuctionScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>Secure auction</Text>
-          <Text style={styles.title}>{lotNumber ? `Lot #${lotNumber}` : 'Copart Live'}</Text>
+          <Text style={styles.eyebrow}>{screenEyebrow}</Text>
+          <Text style={styles.title}>{screenTitle}</Text>
           <Text style={styles.subtitle} numberOfLines={1}>
             {loading
-              ? 'Preparing authenticated Copart session…'
+              ? loadingSubtitle
               : error
                 ? error
                 : `${session?.loginMode === 'cached' ? 'Cached' : 'Fresh'} session · ${currentUrl ?? session?.targetUrl ?? 'Copart'}`}
@@ -434,12 +627,12 @@ export default function LiveAuctionScreen() {
         {loading ? (
           <View style={styles.centered}>
             <ActivityIndicator size="large" color={Colors.highlightSoft} />
-            <Text style={styles.helperText}>Preparing secure WebView session…</Text>
+            <Text style={styles.helperText}>{loadingHelperText}</Text>
           </View>
         ) : error || !session ? (
           <View style={styles.centered}>
             <Ionicons name="alert-circle-outline" size={34} color={Colors.danger} />
-            <Text style={styles.errorTitle}>Secure auction unavailable</Text>
+            <Text style={styles.errorTitle}>{errorTitle}</Text>
             <Text style={styles.helperText}>{error ?? 'No secure Copart session could be prepared.'}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={() => void loadSession()}>
               <Text style={styles.retryButtonText}>Retry</Text>
@@ -449,10 +642,15 @@ export default function LiveAuctionScreen() {
           <>
             <View style={styles.banner}>
               <Ionicons name="shield-checkmark-outline" size={16} color={Colors.highlightSoft} />
-              <Text style={styles.bannerText}>
-                Authenticated via a secure workspace session. Bid clicks are checked against dealer and broker workspace rules before Copart receives them.
-              </Text>
+              <Text style={styles.bannerText}>{bannerText}</Text>
             </View>
+
+            {syncingBid ? (
+              <View style={styles.banner}>
+                <ActivityIndicator size="small" color={Colors.highlightSoft} />
+                <Text style={styles.bannerText}>Recording the accepted Copart bid in your workspace…</Text>
+              </View>
+            ) : null}
 
             <WebView
               key={`${session.accountId}:${session.cookieExpiresAt ?? 'session'}:${session.targetUrl}`}
