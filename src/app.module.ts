@@ -22,6 +22,7 @@ import { LiveBiddingModule } from './modules/live-bidding/live-bidding.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { ProfileModule } from './modules/profile/profile.module';
 import { UsersModule } from './modules/users/users.module';
 import { PurchasesModule } from './modules/purchases/purchases.module';
 import { VehiclesModule } from './modules/vehicles/vehicles.module';
@@ -75,6 +76,7 @@ import { HealthController } from './health.controller';
     PurchasesModule,
     InvoicesModule,
     PaymentsModule,
+    ProfileModule,
     AuctionAccountsModule,
     AnalyticsModule,
     LiveBiddingModule,

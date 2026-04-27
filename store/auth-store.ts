@@ -38,6 +38,7 @@ type AuthState = {
   user: AuthUser | null;
   token: string | null;
   hydrated: boolean;
+  setUser: (user: AuthUser | null) => void;
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => void;
   restoreSession: () => Promise<void>;
@@ -55,6 +56,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   token: null,
   hydrated: false,
+
+  setUser: (user) => {
+    set({ user });
+  },
 
   login: async (payload) => {
     const response = await post<AuthResponse, LoginPayload>('/auth/login', payload);

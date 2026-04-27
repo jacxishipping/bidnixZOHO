@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ComponentType } from 'react';
 import { usePathname } from 'next/navigation';
-import { Activity, BarChart3, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Key, LayoutDashboard, Radio, Settings, Store, Users, X } from 'lucide-react';
+import { Activity, BarChart3, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Key, LayoutDashboard, Radio, Settings, Store, UserRound, Users, X } from 'lucide-react';
 import { useUiStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { label: 'Overview', icon: LayoutDashboard, href: '/', roles: ['admin', 'dealer'] },
+  { label: 'Profile', icon: UserRound, href: '/profile', roles: ['admin', 'dealer', 'broker', 'customer'] },
   { label: 'Dealers', icon: Store, href: '/dealers', roles: ['admin'] },
   { label: 'Analytics', icon: BarChart3, href: '/analytics', roles: ['admin'] },
   { label: 'Auction Accounts', icon: Key, href: '/auction-accounts', roles: ['dealer', 'broker'] },

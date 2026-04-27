@@ -18,6 +18,56 @@ export interface AuthUser {
   createdAt: string;
 }
 
+export interface CurrentUserProfile {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: AppRole;
+    createdAt: string;
+    updatedAt: string;
+  };
+  dealerProfile: {
+    ownedDealers: Array<{
+      id: string;
+      name: string;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+  } | null;
+  brokerProfile: {
+    id: string;
+    brokerCode: string;
+    createdAt: string;
+    updatedAt: string;
+    dealer: {
+      id: string;
+      name: string;
+    };
+  } | null;
+  customerProfile: {
+    id: string;
+    customerCode: string | null;
+    createdAt: string;
+    updatedAt: string;
+    dealer: {
+      id: string;
+      name: string;
+    };
+  } | null;
+}
+
+export interface UpdateProfilePayload {
+  name?: string;
+  email?: string;
+  currentPassword?: string;
+  newPassword?: string;
+  ownedDealers?: Array<{
+    id: string;
+    name: string;
+  }>;
+}
+
 export interface AuthResponse {
   user: AuthUser;
   access_token: string;
