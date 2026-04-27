@@ -51,6 +51,22 @@ const resolveLocalWebApiBaseUrl = () => {
   return null;
 };
 
+const resolveCodespacesForwardedOrigin = (targetPort: number) => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return null;
+  }
+
+  const { hostname, protocol } = window.location;
+  const match = hostname.match(/^(.*?)-(\d+)\.(app\.github\.dev)$/i);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, prefix, , domain] = match;
+  return `${protocol}//${prefix}-${targetPort}.${domain}`;
+};
+
 const DEPLOYED_API_BASE_URLS = [
   normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL),
   `http://${DROPLET_HOST}/api`,
@@ -126,12 +142,22 @@ const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)))
 const getApiBaseUrlCandidates = () => {
   if (Platform.OS === 'web') {
     const localWebApiBaseUrl = resolveLocalWebApiBaseUrl();
+    const forwardedWebApiBaseUrl = resolveCodespacesForwardedOrigin(4000);
+
+    if (localWebApiBaseUrl) {
+      return unique([
+        localWebApiBaseUrl,
+        'http://localhost:4000/api',
+        'http://127.0.0.1:4000/api',
+        ...DEPLOYED_API_BASE_URLS,
+      ]);
+    }
 
     return unique([
-      ...(localWebApiBaseUrl ? [localWebApiBaseUrl] : []),
+      ...(forwardedWebApiBaseUrl ? [`${forwardedWebApiBaseUrl}/api`] : []),
+      ...DEPLOYED_API_BASE_URLS,
       'http://localhost:4000/api',
       'http://127.0.0.1:4000/api',
-      ...DEPLOYED_API_BASE_URLS,
     ]);
   }
 

@@ -27,6 +27,8 @@ type UseGetOneOptions = {
   params?: QueryParams;
 };
 
+const EMPTY_QUERY_PARAMS: QueryParams = {};
+
 const toSearchParams = (params: QueryParams = {}): URLSearchParams => {
   const search = new URLSearchParams();
 
@@ -49,7 +51,8 @@ const toErrorMessage = (error: unknown): string => {
 };
 
 export function useGet<T>(path: string, options: UseGetOptions = {}) {
-  const { pageSize = 20, params = {} } = options;
+  const pageSize = options.pageSize ?? 20;
+  const params = options.params ?? EMPTY_QUERY_PARAMS;
   const [page, setPage] = useState(1);
   const [data, setData] = useState<PaginatedResponse<T> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,7 +61,10 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const dataRef = useRef<PaginatedResponse<T> | null>(null);
 
-  const staticKey = JSON.stringify({ path, pageSize, params });
+  const paramsKey = JSON.stringify(params);
+  const stableParams = useMemo(() => params, [paramsKey]);
+
+  const staticKey = JSON.stringify({ path, pageSize, params: stableParams });
 
   useEffect(() => {
     setPage(1);
@@ -77,7 +83,7 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
 
     try {
       const offset = (page - 1) * pageSize;
-      const query = toSearchParams({ ...params, limit: pageSize, offset });
+      const query = toSearchParams({ ...stableParams, limit: pageSize, offset });
       const response = await get<PaginatedResponse<T>>(withQuery(path, query));
       dataRef.current = response;
       setData(response);
@@ -88,7 +94,7 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, pageSize, params, path]);
+  }, [page, pageSize, path, paramsKey, stableParams]);
 
   useEffect(() => {
     void fetchPage();
@@ -127,7 +133,7 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
 }
 
 export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
-  const { params = {} } = options;
+  const params = options.params ?? EMPTY_QUERY_PARAMS;
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -135,7 +141,10 @@ export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const dataRef = useRef<T | null>(null);
 
-  const staticKey = JSON.stringify({ path, params });
+  const paramsKey = JSON.stringify(params);
+  const stableParams = useMemo(() => params, [paramsKey]);
+
+  const staticKey = JSON.stringify({ path, params: stableParams });
 
   const fetchResource = useCallback(async (mode: 'load' | 'refresh' = 'load') => {
     const hasExistingData = dataRef.current !== null;
@@ -149,7 +158,7 @@ export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
     setError(null);
 
     try {
-      const query = toSearchParams(params);
+      const query = toSearchParams(stableParams);
       const response = await get<T>(withQuery(path, query));
       dataRef.current = response;
       setData(response);
@@ -160,7 +169,7 @@ export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [path, staticKey]);
+  }, [path, staticKey, stableParams]);
 
   useEffect(() => {
     void fetchResource();
