@@ -62,13 +62,14 @@ export class UsersService {
     return this.prisma.user.findUnique({ where: { email } });
   }
 
-  createUser(data: CreateUserDto & { password: string }): Promise<User> {
+  createUser(data: CreateUserDto & { password: string; emailVerifiedAt?: Date | null }): Promise<User> {
     return this.prisma.user.create({
       data: {
         name: data.name,
         email: data.email,
         password: data.password,
         role: data.role ?? Role.CUSTOMER,
+        emailVerifiedAt: data.emailVerifiedAt ?? new Date(),
       },
     });
   }

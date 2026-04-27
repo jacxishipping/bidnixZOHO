@@ -14,12 +14,25 @@ describe('web route manifest', () => {
     expect(hasRouteAccess('dealer', '/customer-desk')).toBe(false);
   });
 
+  it('keeps notifications available to every signed-in role and operations admin-only', () => {
+    expect(hasRouteAccess('admin', '/notifications')).toBe(true);
+    expect(hasRouteAccess('dealer', '/notifications')).toBe(true);
+    expect(hasRouteAccess('broker', '/notifications')).toBe(true);
+    expect(hasRouteAccess('customer', '/notifications')).toBe(true);
+
+    expect(hasRouteAccess('admin', '/operations')).toBe(true);
+    expect(hasRouteAccess('dealer', '/operations')).toBe(false);
+    expect(hasRouteAccess('broker', '/operations')).toBe(false);
+    expect(hasRouteAccess('customer', '/operations')).toBe(false);
+  });
+
   it('keeps customer sidebar links aligned with access control', () => {
     const customerRoutes = getSidebarRoutesForRole('customer');
 
     expect(customerRoutes.map((route) => route.path)).toEqual([
       '/customer-desk',
       '/profile',
+      '/notifications',
       '/my-bids',
       '/my-purchases',
       '/my-vehicles',

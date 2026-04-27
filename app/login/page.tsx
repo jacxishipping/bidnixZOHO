@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, getApiBaseUrl } from '@/lib/api';
+import { ApiError, getApiBaseUrl, post } from '@/lib/api';
 import { getDefaultRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import { Card } from '@/components/ui/card';
@@ -38,7 +38,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [brokerCode, setBrokerCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setApiBaseUrl(getApiBaseUrl());
@@ -48,6 +50,7 @@ export default function LoginPage() {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setVerificationMessage(null);
 
     const normalizedEmail = email.trim();
     const normalizedBrokerCode = brokerCode.trim();
@@ -88,6 +91,28 @@ export default function LoginPage() {
   };
 
   const passwordHasEdgeWhitespace = password.length > 0 && password !== password.trim();
+  const canResendVerification = mode === 'account' && Boolean(email.trim()) && error?.includes('Verify your email') === true;
+
+  const resendVerification = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      setError('Enter your email address to resend verification.');
+      return;
+    }
+
+    setResending(true);
+    setVerificationMessage(null);
+
+    try {
+      const response = await post<{ message: string }, { email: string }>('/auth/resend-verification', { email: normalizedEmail });
+      setVerificationMessage(response.message);
+    } catch (resendError) {
+      setError(getLoginErrorMessage(resendError, apiBaseUrl));
+    } finally {
+      setResending(false);
+    }
+  };
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -165,6 +190,18 @@ export default function LoginPage() {
             <p aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
             </p>
+          ) : null}
+
+          {verificationMessage ? (
+            <p aria-live="polite" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              {verificationMessage}
+            </p>
+          ) : null}
+
+          {canResendVerification ? (
+            <Button type="button" variant="outline" className="w-full" onClick={() => void resendVerification()} disabled={resending}>
+              {resending ? 'Sending verification...' : 'Resend verification email'}
+            </Button>
           ) : null}
 
           <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-textSecondary">

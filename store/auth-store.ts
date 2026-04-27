@@ -1,8 +1,8 @@
 'use client';
 
 import { create } from 'zustand';
-import { get, post, ApiError } from '@/lib/api';
-import type { AppRole } from '@/shared/types';
+import { get, post, ApiError, REFRESH_TOKEN_STORAGE_KEY, SESSION_ID_STORAGE_KEY } from '@/lib/api';
+import type { AppRole, AuthResponse } from '@/shared/types';
 
 export const ACCESS_TOKEN_STORAGE_KEY = 'accessToken';
 
@@ -19,6 +19,7 @@ type AuthUser = {
   name: string;
   email: string;
   role: AppRole;
+  emailVerifiedAt: string | null;
   createdAt: string;
 };
 
@@ -26,12 +27,6 @@ type LoginPayload = {
   email?: string;
   password?: string;
   brokerCode?: string;
-};
-
-type AuthResponse = {
-  accessToken: string;
-  refreshToken: string;
-  user: AuthUser;
 };
 
 type AuthState = {
@@ -48,7 +43,8 @@ const clearSession = () => {
   if (typeof window !== 'undefined') {
     localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
     localStorage.removeItem('token');
-    localStorage.removeItem('refreshToken');
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    localStorage.removeItem(SESSION_ID_STORAGE_KEY);
   }
 };
 
@@ -65,20 +61,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     const response = await post<AuthResponse, LoginPayload>('/auth/login', payload);
 
     if (typeof window !== 'undefined') {
-      localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, response.accessToken);
-      localStorage.setItem('refreshToken', response.refreshToken);
+      localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+      localStorage.removeItem('token');
+      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      localStorage.setItem(SESSION_ID_STORAGE_KEY, response.session.id);
     }
 
-    set({ token: response.accessToken, user: response.user, hydrated: true });
+    set({ token: 'cookie-session', user: response.user, hydrated: true });
   },
 
   logout: () => {
-    if (typeof window !== 'undefined') {
-      const refreshToken = localStorage.getItem('refreshToken');
-      if (refreshToken) {
-        void post('/auth/logout', { refreshToken }).catch(() => {});
-      }
-    }
+    void post('/auth/logout', {}).catch(() => {});
     clearSession();
     set({ user: null, token: null });
 
@@ -92,19 +85,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       return;
     }
 
-    const token = localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) ?? localStorage.getItem('token');
-
-    if (!token) {
-      set({ user: null, token: null, hydrated: true });
-      return;
-    }
-
-    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
-    set({ token });
-
     try {
       const user = await get<AuthUser>('/auth/me');
-      set({ user, token, hydrated: true });
+      set({ user, token: 'cookie-session', hydrated: true });
     } catch (error) {
       clearSession();
       set({ user: null, token: null, hydrated: true });

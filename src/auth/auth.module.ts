@@ -6,6 +6,7 @@ import { AdminOnlyGuard } from '../common/guards/admin-only.guard';
 import { AppConfigService } from '../config/app-config.service';
 import { DealerOnlyGuard } from '../common/guards/dealer-only.guard';
 import { ActivityModule } from '../modules/activity/activity.module';
+import { NotificationsModule } from '../modules/notifications/notifications.module';
 import { UsersModule } from '../modules/users/users.module';
 
 import { AuthController } from './auth.controller';
@@ -18,6 +19,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   imports: [
     UsersModule,
     ActivityModule,
+    NotificationsModule,
     PassportModule,
     JwtModule.registerAsync({
       inject: [AppConfigService],
@@ -31,6 +33,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   ],
   controllers: [AuthController],
   providers: [AuthService, LoginRateLimitService, RefreshTokenService, JwtStrategy, AdminOnlyGuard, DealerOnlyGuard],
-  exports: [AuthService],
+  exports: [AuthService, RefreshTokenService],
 })
 export class AuthModule {}

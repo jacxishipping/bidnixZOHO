@@ -9,6 +9,8 @@ export type AppRouteIcon =
   | 'dashboard'
   | 'dealers'
   | 'invoices'
+  | 'notifications'
+  | 'operations'
   | 'payments'
   | 'profile'
   | 'purchases'
@@ -29,8 +31,10 @@ export const APP_ROUTES: AppRoute[] = [
   { path: '/broker-dashboard', label: 'Broker Dashboard', roles: ['broker'], navIcon: 'dashboard', defaultForRoles: ['broker'] },
   { path: '/customer-desk', label: 'My Desk', roles: ['customer'], navIcon: 'dashboard', defaultForRoles: ['customer'] },
   { path: '/profile', label: 'Profile', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'profile' },
+  { path: '/notifications', label: 'Notifications', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'notifications' },
   { path: '/dealers', label: 'Dealers', roles: ['admin'], navIcon: 'dealers' },
   { path: '/analytics', label: 'Analytics', roles: ['admin'], navIcon: 'analytics' },
+  { path: '/operations', label: 'Operations', roles: ['admin'], navIcon: 'operations' },
   { path: '/auction-accounts', label: 'Auction Accounts', roles: ['dealer', 'broker'], navIcon: 'auctionAccounts' },
   { path: '/brokers', label: 'Brokers', roles: ['admin', 'dealer'], navIcon: 'customers' },
   { path: '/customers', label: 'Customers', roles: ['dealer', 'broker'], navIcon: 'customers' },

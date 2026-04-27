@@ -11,6 +11,7 @@ type AuthGuardProps = {
 };
 
 const LOGIN_ROUTE = '/login';
+const PUBLIC_ROUTES = new Set(['/login', '/verify-email']);
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
@@ -21,7 +22,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     const onAuthExpired = () => {
       useAuthStore.setState({ user: null, token: null, hydrated: true });
 
-      if (window.location.pathname !== LOGIN_ROUTE) {
+      if (!PUBLIC_ROUTES.has(window.location.pathname)) {
         router.replace(LOGIN_ROUTE);
       }
     };
@@ -47,9 +48,10 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
 
     const isLoginRoute = pathname === LOGIN_ROUTE;
+    const isPublicRoute = PUBLIC_ROUTES.has(pathname);
     const isAuthenticated = Boolean(user && token);
 
-    if (!isAuthenticated && !isLoginRoute) {
+    if (!isAuthenticated && !isPublicRoute) {
       router.replace(LOGIN_ROUTE);
       return;
     }
@@ -69,13 +71,13 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }
 
   const isAuthenticated = Boolean(user && token);
-  const isLoginRoute = pathname === LOGIN_ROUTE;
+  const isPublicRoute = PUBLIC_ROUTES.has(pathname ?? '');
 
-  if (!isAuthenticated && !isLoginRoute) {
+  if (!isAuthenticated && !isPublicRoute) {
     return <div className="min-h-screen bg-background" />;
   }
 
-  if (isAuthenticated && !isLoginRoute && !hasRouteAccess(user?.role, pathname ?? '')) {
+  if (isAuthenticated && !isPublicRoute && !hasRouteAccess(user?.role, pathname ?? '')) {
     return <div className="min-h-screen bg-background" />;
   }
 

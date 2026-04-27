@@ -1,7 +1,8 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim() || null;
 const LOCAL_API_FALLBACK_PORT = '4000';
 const TOKEN_STORAGE_KEYS = ['accessToken', 'token'] as const;
-const REFRESH_TOKEN_KEY = 'refreshToken';
+export const REFRESH_TOKEN_STORAGE_KEY = 'refreshToken';
+export const SESSION_ID_STORAGE_KEY = 'sessionId';
 export const AUTH_EXPIRED_EVENT = 'jxbidding:auth-expired';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -71,17 +72,6 @@ export const getApiBaseUrl = (): string | null => {
 };
 
 const getAuthToken = (): string | null => {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  for (const key of TOKEN_STORAGE_KEYS) {
-    const token = localStorage.getItem(key);
-    if (token) {
-      return token;
-    }
-  }
-
   return null;
 };
 
@@ -90,7 +80,8 @@ const notifyAuthExpired = () => {
     for (const key of TOKEN_STORAGE_KEYS) {
       localStorage.removeItem(key);
     }
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    localStorage.removeItem(SESSION_ID_STORAGE_KEY);
 
     window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
   }
@@ -171,14 +162,12 @@ let refreshPromise: Promise<boolean> | null = null;
 const tryRefreshToken = async (): Promise<boolean> => {
   if (typeof window === 'undefined') return false;
 
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-  if (!refreshToken) return false;
-
   try {
     const res = await fetch(buildUrl('/auth/refresh'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ refreshToken }),
+      credentials: 'include',
+      body: JSON.stringify({}),
     });
 
     if (!res.ok) return false;
@@ -186,13 +175,13 @@ const tryRefreshToken = async (): Promise<boolean> => {
     const body = (await res.json()) as {
       accessToken?: string;
       refreshToken?: string;
+      session?: {
+        id?: string;
+      };
     };
 
-    if (body.accessToken) {
-      localStorage.setItem('accessToken', body.accessToken);
-    }
-    if (body.refreshToken) {
-      localStorage.setItem(REFRESH_TOKEN_KEY, body.refreshToken);
+    if (body.session?.id) {
+      localStorage.setItem(SESSION_ID_STORAGE_KEY, body.session.id);
     }
 
     return true;
@@ -205,6 +194,7 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
   const response = await fetch(buildUrl(url), {
     method,
     headers: buildHeaders(data),
+    credentials: 'include',
     ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
   });
 
@@ -223,6 +213,7 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
       const retryResponse = await fetch(buildUrl(url), {
         method,
         headers: buildHeaders(data),
+        credentials: 'include',
         ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
       });
 

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+ENV_FILE=".env.docker"
+COMPOSE_CMD=(docker compose --env-file "$ENV_FILE")
+
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "Missing ${ROOT_DIR}/${ENV_FILE}. Run scripts/server-setup.sh on the droplet first."
+  exit 1
+fi
+
+PREVIOUS_FRONTEND_IMAGE="$(docker inspect -f '{{.Image}}' jxbidding_frontend 2>/dev/null || true)"
+PREVIOUS_BACKEND_IMAGE="$(docker inspect -f '{{.Image}}' jxbidding_backend 2>/dev/null || true)"
+
+wait_for_health() {
+  local attempt
+
+  echo "Waiting for app to be healthy..."
+  for attempt in $(seq 1 60); do
+    if curl -sf http://localhost:4000/api/health > /dev/null 2>&1 \
+      && curl -sfI http://localhost:3000/login > /dev/null 2>&1 \
+      && curl -sfI http://localhost:3000/customer-desk > /dev/null 2>&1; then
+      echo "App is healthy!"
+      "${COMPOSE_CMD[@]}" ps
+      return 0
+    fi
+
+    echo "Waiting... (${attempt}/60)"
+    sleep 2
+  done
+
+  return 1
+}
+
+rollback() {
+  echo "Health check failed. Attempting rollback to previous application images..."
+
+  if [[ -n "$PREVIOUS_FRONTEND_IMAGE" ]]; then
+    docker tag "$PREVIOUS_FRONTEND_IMAGE" jxbidding-frontend:latest
+  else
+    echo "No previous frontend image found."
+  fi
+
+  if [[ -n "$PREVIOUS_BACKEND_IMAGE" ]]; then
+    docker tag "$PREVIOUS_BACKEND_IMAGE" jxbidding-backend:latest
+  else
+    echo "No previous backend image found."
+  fi
+
+  "${COMPOSE_CMD[@]}" up -d --force-recreate frontend backend
+
+  if wait_for_health; then
+    echo "Rollback completed successfully."
+    return 0
+  fi
+
+  echo "Rollback health check failed. Manual intervention required."
+  return 1
+}
+
+"${COMPOSE_CMD[@]}" pull postgres redis browserless
+"${COMPOSE_CMD[@]}" up -d --build --remove-orphans
+
+if wait_for_health; then
+  docker image prune -f
+  exit 0
+fi
+
+echo "Recent logs from failed rollout:"
+"${COMPOSE_CMD[@]}" ps
+"${COMPOSE_CMD[@]}" logs --tail 50 backend frontend
+
+rollback

@@ -15,7 +15,43 @@ export interface AuthUser {
   name: string;
   email: string;
   role: AppRole;
+  emailVerifiedAt: string | null;
   createdAt: string;
+}
+
+export interface AuthSession {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+export interface NotificationEvent {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  readAt: string | null;
+  data?: Record<string, unknown> | null;
+}
+
+export interface SystemHealthResponse {
+  status: 'ok' | 'degraded';
+  timestamp: string;
+  dependencies: {
+    redis: {
+      status: string;
+      latencyMs?: number;
+    };
+    browserless: {
+      status: string;
+      latencyMs?: number;
+    };
+  };
 }
 
 export interface CurrentUserProfile {
@@ -24,6 +60,7 @@ export interface CurrentUserProfile {
     name: string;
     email: string;
     role: AppRole;
+    emailVerifiedAt: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -70,8 +107,9 @@ export interface UpdateProfilePayload {
 
 export interface AuthResponse {
   user: AuthUser;
-  access_token: string;
-  refresh_token: string;
+  accessToken: string;
+  refreshToken: string;
+  session: AuthSession;
 }
 
 // ── Enums (string unions matching Prisma enums) ────────────────

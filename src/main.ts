@@ -22,7 +22,7 @@ async function bootstrap() {
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
     exposedHeaders: ['X-Request-Id'],
-    credentials: false,
+    credentials: true,
   });
 
   app.use(json({ limit: '1mb' }));

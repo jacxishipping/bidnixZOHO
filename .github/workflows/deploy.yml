@@ -106,35 +106,8 @@ jobs:
           key: ${{ env.DO_SSH_PRIVATE_KEY }}
           script: |
             set -euo pipefail
-
             cd /opt/jxbidding
-
-            if [ ! -f .env.docker ]; then
-              echo "Missing /opt/jxbidding/.env.docker. Run scripts/server-setup.sh on the droplet first."
-              exit 1
-            fi
-
-            docker compose --env-file .env.docker pull postgres redis browserless
-            docker compose --env-file .env.docker up -d --build --remove-orphans
-
-            echo "Waiting for app to be healthy..."
-            for i in $(seq 1 60); do
-              if curl -sf http://localhost:4000/api/health > /dev/null 2>&1 \
-                && curl -sfI http://localhost:3000/login > /dev/null 2>&1 \
-                && curl -sfI http://localhost:3000/customer-desk > /dev/null 2>&1; then
-                echo "App is healthy!"
-                docker compose --env-file .env.docker ps
-                docker image prune -f
-                exit 0
-              fi
-              echo "Waiting... ($i/60)"
-              sleep 2
-            done
-
-            echo "Health check failed. Recent logs:"
-            docker compose --env-file .env.docker ps
-            docker compose --env-file .env.docker logs --tail 50 backend frontend
-            exit 1
+            bash ./scripts/deploy-on-droplet.sh
 
       - name: Deploy to DigitalOcean
         if: ${{ env.DO_SSH_PRIVATE_KEY == '' }}
@@ -145,32 +118,5 @@ jobs:
           password: ${{ env.DO_PASSWORD }}
           script: |
             set -euo pipefail
-
             cd /opt/jxbidding
-
-            if [ ! -f .env.docker ]; then
-              echo "Missing /opt/jxbidding/.env.docker. Run scripts/server-setup.sh on the droplet first."
-              exit 1
-            fi
-
-            docker compose --env-file .env.docker pull postgres redis browserless
-            docker compose --env-file .env.docker up -d --build --remove-orphans
-
-            echo "Waiting for app to be healthy..."
-            for i in $(seq 1 60); do
-              if curl -sf http://localhost:4000/api/health > /dev/null 2>&1 \
-                && curl -sfI http://localhost:3000/login > /dev/null 2>&1 \
-                && curl -sfI http://localhost:3000/customer-desk > /dev/null 2>&1; then
-                echo "App is healthy!"
-                docker compose --env-file .env.docker ps
-                docker image prune -f
-                exit 0
-              fi
-              echo "Waiting... ($i/60)"
-              sleep 2
-            done
-
-            echo "Health check failed. Recent logs:"
-            docker compose --env-file .env.docker ps
-            docker compose --env-file .env.docker logs --tail 50 backend frontend
-            exit 1
+            bash ./scripts/deploy-on-droplet.sh

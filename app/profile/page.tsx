@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useGet, usePatch } from '@/hooks/useApi';
+import { delete as deleteRequest, post, SESSION_ID_STORAGE_KEY } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
-import type { CurrentUserProfile, UpdateProfilePayload } from '@/shared/types';
+import type { AuthSession, CurrentUserProfile, UpdateProfilePayload } from '@/shared/types';
 
 type DealerFormState = {
   id: string;
@@ -50,6 +51,14 @@ const formatDate = (value: string) => new Date(value).toLocaleDateString('en-US'
   day: 'numeric',
 });
 
+const formatDateTime = (value: string) => new Date(value).toLocaleString('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
 const getRoleDescription = (profile: CurrentUserProfile) => {
   if (profile.user.role === 'dealer') {
     const dealerCount = profile.dealerProfile?.ownedDealers.length ?? 0;
@@ -70,11 +79,17 @@ const getRoleDescription = (profile: CurrentUserProfile) => {
 export default function ProfilePage() {
   const [profile, setProfile] = useState<CurrentUserProfile | null>(null);
   const [form, setForm] = useState<ProfileFormState>(createEmptyForm());
+  const [sessions, setSessions] = useState<AuthSession[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
+  const [revokingAllSessions, setRevokingAllSessions] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const { data, loading, error } = useGet<CurrentUserProfile>('/profile');
+  const { data: sessionsData, loading: sessionsLoading, error: sessionsError } = useGet<AuthSession[]>('/auth/sessions');
   const { execute, loading: saving, error: saveError, errorInfo } = usePatch<CurrentUserProfile, UpdateProfilePayload>('/profile');
   const setUser = useAuthStore((state) => state.setUser);
+  const logout = useAuthStore((state) => state.logout);
 
   useEffect(() => {
     if (!data) {
@@ -85,6 +100,18 @@ export default function ProfilePage() {
     setForm(mapProfileToForm(data));
     setLocalError(null);
   }, [data]);
+
+  useEffect(() => {
+    setSessions(sessionsData ?? []);
+  }, [sessionsData]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    setCurrentSessionId(localStorage.getItem(SESSION_ID_STORAGE_KEY));
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -143,9 +170,62 @@ export default function ProfilePage() {
       name: updatedProfile.user.name,
       email: updatedProfile.user.email,
       role: updatedProfile.user.role,
+      emailVerifiedAt: updatedProfile.user.emailVerifiedAt,
       createdAt: updatedProfile.user.createdAt,
     });
+
+    if (payload.newPassword) {
+      setSuccessMessage('Password updated. Redirecting you to sign in again...');
+      window.setTimeout(() => logout(), 800);
+      return;
+    }
+
+    if (payload.email) {
+      setSuccessMessage('Profile updated. Check your inbox to verify the new email address.');
+      return;
+    }
+
     setSuccessMessage('Profile updated successfully.');
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    setLocalError(null);
+    setSuccessMessage(null);
+    setRevokingSessionId(sessionId);
+
+    try {
+      await deleteRequest<void>(`/auth/sessions/${sessionId}`);
+      setSessions((current) => current.filter((session) => session.id !== sessionId));
+
+      if (sessionId === currentSessionId) {
+        setSuccessMessage('Current session revoked. Redirecting to sign in again...');
+        window.setTimeout(() => logout(), 400);
+        return;
+      }
+
+      setSuccessMessage('Session revoked successfully.');
+    } catch (sessionError) {
+      setLocalError(sessionError instanceof Error ? sessionError.message : 'Unable to revoke the session.');
+    } finally {
+      setRevokingSessionId(null);
+    }
+  };
+
+  const handleSignOutEverywhere = async () => {
+    setLocalError(null);
+    setSuccessMessage(null);
+    setRevokingAllSessions(true);
+
+    try {
+      await post<void, Record<string, never>>('/auth/logout-all', {});
+      setSessions([]);
+      setSuccessMessage('All sessions revoked. Redirecting to sign in again...');
+      window.setTimeout(() => logout(), 400);
+    } catch (sessionError) {
+      setLocalError(sessionError instanceof Error ? sessionError.message : 'Unable to revoke active sessions.');
+    } finally {
+      setRevokingAllSessions(false);
+    }
   };
 
   const profileError = localError ?? saveError;
@@ -193,7 +273,7 @@ export default function ProfilePage() {
                 <div className="space-y-4 rounded-xl border border-border bg-background/60 p-4">
                   <div className="space-y-1">
                     <h3 className="text-sm font-semibold text-textPrimary">Security</h3>
-                    <p className="text-sm text-textSecondary">Leave these blank if you do not want to change your password.</p>
+                    <p className="text-sm text-textSecondary">Leave these blank if you do not want to change your password. Changing your password signs out every active session.</p>
                   </div>
 
                   <div className="grid gap-4 md:grid-cols-3">
@@ -288,6 +368,10 @@ export default function ProfilePage() {
                       <span className="font-medium text-textPrimary">{formatDate(profile.user.createdAt)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
+                      <span>Email Verification</span>
+                      <span className="font-medium text-textPrimary">{profile.user.emailVerifiedAt ? 'Verified' : 'Pending verification'}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
                       <span>Last Updated</span>
                       <span className="font-medium text-textPrimary">{formatDate(profile.user.updatedAt)}</span>
                     </div>
@@ -342,6 +426,56 @@ export default function ProfilePage() {
                     </div>
                   </Card>
                 ) : null}
+
+                <Card className="space-y-4 p-4 sm:p-6">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-semibold text-textPrimary">Active Sessions</h2>
+                      <p className="text-sm text-textSecondary">Review signed-in sessions and revoke any you no longer trust.</p>
+                    </div>
+                    <Button variant="outline" onClick={() => void handleSignOutEverywhere()} disabled={revokingAllSessions || sessionsLoading || sessions.length === 0}>
+                      {revokingAllSessions ? 'Signing out...' : 'Sign Out Everywhere'}
+                    </Button>
+                  </div>
+
+                  {sessionsError ? <p className="text-sm text-red-600">{sessionsError}</p> : null}
+                  {sessionsLoading ? <p className="text-sm text-textSecondary">Loading sessions...</p> : null}
+                  {!sessionsLoading && !sessionsError && sessions.length === 0 ? <p className="text-sm text-textSecondary">No active sessions found.</p> : null}
+
+                  {!sessionsLoading && !sessionsError && sessions.length > 0 ? (
+                    <div className="space-y-3">
+                      {sessions.map((session) => {
+                        const isCurrentSession = session.id === currentSessionId;
+
+                        return (
+                          <div key={session.id} className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="space-y-1 text-sm text-textSecondary">
+                                <p className="font-medium text-textPrimary">
+                                  {isCurrentSession ? 'Current session' : 'Active session'}
+                                </p>
+                                <p>Started {formatDateTime(session.createdAt)}</p>
+                                <p>Last used {formatDateTime(session.lastUsedAt)}</p>
+                                <p>Expires {formatDateTime(session.expiresAt)}</p>
+                                {session.ipAddress ? <p>IP {session.ipAddress}</p> : null}
+                                {session.userAgent ? <p className="max-w-xl truncate">{session.userAgent}</p> : null}
+                              </div>
+                              <Button
+                                variant="ghost"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => void handleRevokeSession(session.id)}
+                                disabled={revokingAllSessions || revokingSessionId === session.id}
+                              >
+                                {revokingSessionId === session.id ? 'Revoking...' : isCurrentSession ? 'Sign Out' : 'Revoke'}
+                              </Button>
+                            </div>
+                            <p className="text-xs text-textSecondary">Session ID: {session.id}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </Card>
               </div>
             </div>
           </form>

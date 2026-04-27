@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/
 import { Role as PrismaRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
+import { AuthService } from '../../auth/auth.service';
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../database/prisma.service';
@@ -43,6 +44,7 @@ export type CurrentProfileResponse = {
     name: string;
     email: string;
     role: PrismaRole;
+    emailVerifiedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
   };
@@ -55,7 +57,10 @@ export type CurrentProfileResponse = {
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly authService: AuthService,
+  ) {}
 
   async getCurrentProfile(actor: AuthUser): Promise<CurrentProfileResponse> {
     const user = await this.prisma.user.findUnique({
@@ -65,6 +70,7 @@ export class ProfileService {
         name: true,
         email: true,
         role: true,
+        emailVerifiedAt: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -153,6 +159,7 @@ export class ProfileService {
     }
 
     const hasUserUpdates = dto.name !== undefined || dto.email !== undefined || dto.newPassword !== undefined;
+    const emailChanged = dto.email !== undefined && dto.email.trim().toLowerCase() !== user.email;
 
     if (!hasUserUpdates && dto.ownedDealers === undefined) {
       return this.getCurrentProfile(actor);
@@ -201,7 +208,7 @@ export class ProfileService {
       }
     }
 
-    const userData: { name?: string; email?: string; password?: string } = {};
+    const userData: { name?: string; email?: string; password?: string; emailVerifiedAt?: null } = {};
 
     if (dto.name !== undefined) {
       userData.name = dto.name.trim();
@@ -209,6 +216,9 @@ export class ProfileService {
 
     if (dto.email !== undefined) {
       userData.email = dto.email.trim().toLowerCase();
+      if (emailChanged) {
+        userData.emailVerifiedAt = null;
+      }
     }
 
     if (dto.newPassword) {
@@ -232,6 +242,14 @@ export class ProfileService {
         );
       }
     });
+
+    if (dto.newPassword) {
+      await this.authService.revokeAllSessions(actor.id);
+    }
+
+    if (emailChanged) {
+      await this.authService.issueEmailVerificationForUser(actor.id, true);
+    }
 
     return this.getCurrentProfile(actor);
   }

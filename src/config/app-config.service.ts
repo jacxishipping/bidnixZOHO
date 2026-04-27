@@ -69,6 +69,14 @@ export class AppConfigService {
     return (getOptionalEnv('JWT_EXPIRES_IN', '1d') ?? '1d') as NonNullable<SignOptions['expiresIn']>;
   }
 
+  get appBaseUrl(): string {
+    return getOptionalEnv('APP_BASE_URL', getOptionalEnv('NEXT_PUBLIC_WEB_URL', 'http://localhost:3000') ?? 'http://localhost:3000') ?? 'http://localhost:3000';
+  }
+
+  get authCookieSecure(): boolean {
+    return parseBooleanEnv(getOptionalEnv('AUTH_COOKIE_SECURE'), false);
+  }
+
   get auctionCredentialsEncryptionKey(): string {
     return ensureMinLength(
       'AUCTION_CREDENTIALS_ENCRYPTION_KEY',
