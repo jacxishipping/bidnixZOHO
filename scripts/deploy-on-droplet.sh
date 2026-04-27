@@ -36,6 +36,11 @@ wait_for_health() {
   return 1
 }
 
+verify_migration_history() {
+  echo "Verifying Prisma migration history against configured DATABASE_URL..."
+  docker exec jxbidding_backend sh -lc 'cd /app && npx prisma migrate status'
+}
+
 rollback() {
   echo "Health check failed. Attempting rollback to previous application images..."
 
@@ -74,6 +79,15 @@ if ! "${COMPOSE_CMD[@]}" up -d --build --remove-orphans; then
 fi
 
 if wait_for_health; then
+  if ! verify_migration_history; then
+    echo "Prisma migration history verification failed after rollout."
+    echo "Recent logs from failed rollout:"
+    "${COMPOSE_CMD[@]}" ps || true
+    "${COMPOSE_CMD[@]}" logs --tail 50 backend frontend || true
+    rollback
+    exit $?
+  fi
+
   docker image prune -f
   exit 0
 fi
