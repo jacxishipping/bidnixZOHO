@@ -43,6 +43,7 @@ function ManageAccessModalContent({
     canViewPayments: true,
     hideAuctionCredentials: true,
     hideMaxBidFromCustomer: true,
+    requireLogoutCode: false,
   });
 
   const { execute: submitGrant, loading: submitting, error } = usePost<any>(`/auction-accounts/${accountId}/access-grants`);
@@ -55,6 +56,7 @@ function ManageAccessModalContent({
       await submitGrant({
         brokerId: assignType === 'broker' ? selectedUserId : undefined,
         customerId: assignType === 'customer' ? selectedUserId : undefined,
+        status: 'active',
         ...permissions,
       });
       onGrantAdded();
@@ -207,6 +209,7 @@ function ManageAccessModalContent({
                     { key: 'canViewPayments', label: 'View Payments' },
                     { key: 'hideAuctionCredentials', label: 'Hide Root Credentials' },
                     { key: 'hideMaxBidFromCustomer', label: 'Hide Proxy Max Bids' },
+                    { key: 'requireLogoutCode', label: 'Require Logout Code' },
                   ].map(opt => (
                     <label key={opt.key} className="flex items-center gap-2 cursor-pointer group">
                       <input 
