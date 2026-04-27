@@ -108,11 +108,20 @@ const buildUrl = (url: string) => {
   return `${resolvedApiBaseUrl}${normalizedPath}`;
 };
 
+const createRequestId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
+
 const buildHeaders = (data?: unknown): HeadersInit => {
   const token = getAuthToken();
 
   return {
     Accept: 'application/json',
+    'X-Request-Id': createRequestId(),
     ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };

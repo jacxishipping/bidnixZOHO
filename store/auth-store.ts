@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { get, post, ApiError } from '@/lib/api';
-import type { AppRole } from '@/lib/role-access';
+import type { AppRole } from '@/shared/types';
 
 export const ACCESS_TOKEN_STORAGE_KEY = 'accessToken';
 

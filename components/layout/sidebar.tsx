@@ -4,41 +4,28 @@ import Link from 'next/link';
 import type { ComponentType } from 'react';
 import { usePathname } from 'next/navigation';
 import { Activity, BarChart3, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Key, LayoutDashboard, Radio, Settings, Store, UserRound, Users, X } from 'lucide-react';
+import { getSidebarRoutesForRole, type AppRouteIcon } from '@/lib/app-routes';
 import { useUiStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { AppRole } from '@/lib/role-access';
 
-type NavItem = {
-  label: string;
-  icon: ComponentType<{ size?: number; className?: string }>; 
-  href: string;
-  roles: AppRole[];
+const iconMap: Record<AppRouteIcon, ComponentType<{ size?: number; className?: string }>> = {
+  activity: Activity,
+  analytics: BarChart3,
+  auctionAccounts: Key,
+  bids: Gavel,
+  customers: Users,
+  dashboard: LayoutDashboard,
+  dealers: Store,
+  invoices: FileText,
+  liveLanes: Radio,
+  payments: CreditCard,
+  profile: UserRound,
+  purchases: CarFront,
+  settings: Settings,
+  vehicles: CarFront,
 };
-
-const navItems: NavItem[] = [
-  { label: 'Overview', icon: LayoutDashboard, href: '/', roles: ['admin', 'dealer'] },
-  { label: 'Profile', icon: UserRound, href: '/profile', roles: ['admin', 'dealer', 'broker', 'customer'] },
-  { label: 'Dealers', icon: Store, href: '/dealers', roles: ['admin'] },
-  { label: 'Analytics', icon: BarChart3, href: '/analytics', roles: ['admin'] },
-  { label: 'Auction Accounts', icon: Key, href: '/auction-accounts', roles: ['dealer', 'broker'] },
-  { label: 'Brokers', icon: Users, href: '/brokers', roles: ['dealer'] },
-  { label: 'Customers', icon: Users, href: '/customers', roles: ['dealer', 'broker'] },
-  { label: 'Vehicles', icon: CarFront, href: '/vehicles', roles: ['admin', 'dealer', 'broker'] },
-  { label: 'Bids', icon: Gavel, href: '/bids', roles: ['admin', 'dealer', 'broker'] },
-  { label: 'Live Lanes', icon: Radio, href: '/live-lanes', roles: ['dealer', 'broker'] },
-  { label: 'Purchases', icon: CarFront, href: '/purchases', roles: ['admin', 'dealer'] },
-  { label: 'Invoices', icon: FileText, href: '/invoices', roles: ['admin', 'dealer', 'broker'] },
-  { label: 'Payments', icon: CreditCard, href: '/payments', roles: ['admin', 'dealer', 'broker'] },
-  { label: 'Activity', icon: Activity, href: '/activity', roles: ['admin', 'dealer', 'broker'] },
-  { label: 'Settings', icon: Settings, href: '/settings', roles: ['admin', 'dealer'] },
-  
-  // Customer specific views
-  { label: 'My Desk', icon: LayoutDashboard, href: '/customer-desk', roles: ['customer'] },
-  { label: 'My Bids', icon: Gavel, href: '/my-bids', roles: ['customer'] },
-  { label: 'My Invoices', icon: FileText, href: '/my-purchases', roles: ['customer'] },
-];
 
 type SidebarProps = {
   mobileOpen?: boolean;
@@ -54,7 +41,7 @@ type SidebarContentProps = {
 };
 
 function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBranding = true }: SidebarContentProps) {
-  const visibleNavItems = navItems.filter((item) => (userRole ? item.roles.includes(userRole as AppRole) : false));
+  const visibleNavItems = getSidebarRoutesForRole(userRole as Parameters<typeof getSidebarRoutesForRole>[0]);
 
   return (
     <>
@@ -74,7 +61,9 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
       </div>
 
       <nav className="flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden pr-2 scrollbar-hide" aria-label="Primary navigation">
-        {visibleNavItems.map(({ label, icon: Icon, href }) => {
+        {visibleNavItems.map(({ label, navIcon, path }) => {
+          const Icon = navIcon ? iconMap[navIcon] : LayoutDashboard;
+          const href = path;
           const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
 
           return (

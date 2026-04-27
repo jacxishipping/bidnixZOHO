@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { config as loadDotenv } from 'dotenv';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -19,7 +20,8 @@ async function bootstrap() {
   app.enableCors({
     origin: configService.corsOrigins,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
     credentials: false,
   });
 
@@ -28,7 +30,11 @@ async function bootstrap() {
 
   const http = app.getHttpAdapter().getInstance();
   http.disable('x-powered-by');
-  app.use((_, res, next) => {
+  app.use((req, res, next) => {
+    const incomingRequestId = req.header('x-request-id')?.trim();
+    const requestId = incomingRequestId || randomUUID();
+
+    res.setHeader('X-Request-Id', requestId);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');

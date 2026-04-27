@@ -1,34 +1,10 @@
-export type AppRole = 'admin' | 'dealer' | 'broker' | 'customer';
+import type { AppRole } from '@/shared/types';
 
-export const DEFAULT_ROUTE_BY_ROLE: Record<AppRole, string> = {
-  admin: '/',
-  dealer: '/',
-  broker: '/broker-dashboard',
-  customer: '/my-bids',
-};
+import { DEFAULT_ROUTE_BY_ROLE, ROUTE_PERMISSIONS } from './app-routes';
 
-export const ROUTE_PERMISSIONS: Record<string, AppRole[]> = {
-  '/': ['admin', 'dealer'],
-  '/broker-dashboard': ['broker'],
-  '/customer-desk': ['customer'],
-  '/profile': ['admin', 'dealer', 'broker', 'customer'],
-  '/dealers': ['admin'],
-  '/analytics': ['admin'],
-  '/auction-accounts': ['dealer', 'broker'],
-  '/brokers': ['admin', 'dealer'],
-  '/customers': ['dealer', 'broker'],
-  '/vehicles': ['admin', 'dealer', 'broker'],
-  '/bids': ['admin', 'dealer', 'broker'],
-  '/live-lanes': ['dealer', 'broker'],
-  '/purchases': ['admin', 'dealer'],
-  '/invoices': ['admin', 'dealer', 'broker'],
-  '/payments': ['admin', 'dealer', 'broker'],
-  '/activity': ['admin', 'dealer', 'broker'],
-  '/settings': ['admin', 'dealer'],
-  '/my-bids': ['customer'],
-  '/my-purchases': ['customer'],
-  '/my-vehicles': ['customer'],
-};
+export type { AppRole } from '@/shared/types';
+
+export { DEFAULT_ROUTE_BY_ROLE, ROUTE_PERMISSIONS };
 
 export const hasRouteAccess = (role: string | undefined, pathname: string) => {
   if (!role) {
