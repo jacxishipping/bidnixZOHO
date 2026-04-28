@@ -97,6 +97,18 @@ const formatSaleLabel = (value: string | null) => {
   });
 };
 
+const buildDashboardAuctionUrl = (row: Pick<LiveLaneRow, 'sourceUrl' | 'yardNumber' | 'laneName'>) => {
+  if (row.sourceUrl?.includes('auctionDetails=')) {
+    return row.sourceUrl;
+  }
+
+  if (row.yardNumber && row.laneName) {
+    return `https://www.copart.com/auctionDashboard?auctionDetails=${row.yardNumber}-${row.laneName}`;
+  }
+
+  return 'https://www.copart.com/auctionDashboard';
+};
+
 export default function LiveLanesPage() {
   const router = useRouter();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -129,11 +141,7 @@ export default function LiveLanesPage() {
       return;
     }
 
-    const targetUrl = row.sourceUrl?.includes('auctionDashboard') 
-      ? row.sourceUrl 
-      : row.yardNumber && row.laneName
-        ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.yardNumber}-${row.laneName}`
-        : 'https://www.copart.com/auctionDashboard';
+    const targetUrl = buildDashboardAuctionUrl(row);
 
     const params = new URLSearchParams({
       accountId: data.accountId,

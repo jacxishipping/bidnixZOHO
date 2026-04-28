@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 interface WebProxyAuctionProps {
   brokerSessionCookies: string;
   targetUrl: string;
+  upstreamReferer?: string | null;
   accountEmail?: string | null;
   loginMode?: 'cached' | 'fresh';
   cookieExpiresAt?: string | null;
@@ -31,6 +32,7 @@ const formatCookieExpiry = (value?: string | null) => {
 export function WebProxyAuctionFrame({
   brokerSessionCookies,
   targetUrl,
+  upstreamReferer,
   accountEmail,
   loginMode,
   cookieExpiresAt,
@@ -48,7 +50,7 @@ export function WebProxyAuctionFrame({
   // 3. Strips the "X-Frame-Options: SAMEORIGIN" header from the response
   
   // Use our local Next.js proxy endpoint to securely load Copart with the saved cookies 
-  const proxyUrl = `/api/v1/proxy?url=${encodeURIComponent(targetUrl)}&session=${encodeURIComponent(brokerSessionCookies)}`;
+  const proxyUrl = `/api/v1/proxy?url=${encodeURIComponent(targetUrl)}&session=${encodeURIComponent(brokerSessionCookies)}${upstreamReferer ? `&upstreamReferer=${encodeURIComponent(upstreamReferer)}` : ''}`;
   const loading = loadedProxyUrl !== proxyUrl;
 
   const loginModeLabel = loginMode === 'fresh' ? 'Fresh login' : loginMode === 'cached' ? 'Cached session' : 'Session active';

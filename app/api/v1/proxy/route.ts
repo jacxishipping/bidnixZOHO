@@ -16,7 +16,7 @@ function isSpecialPassthroughResponse(target: URL) {
   );
 }
 
-function rewriteEscapedAssetReference(value: string, target: URL, sessionCookies: string | null) {
+function rewriteEscapedAssetReference(value: string, target: URL, sessionCookies: string | null, upstreamReferer: string | null) {
   const normalizedValue = value.replace(/\\\//g, '/');
 
   if (!normalizedValue.startsWith('/')) {
@@ -24,7 +24,7 @@ function rewriteEscapedAssetReference(value: string, target: URL, sessionCookies
   }
 
   try {
-    const rewrittenValue = buildProxyUrl(new URL(normalizedValue, target), sessionCookies);
+    const rewrittenValue = buildProxyUrl(new URL(normalizedValue, target), sessionCookies, upstreamReferer);
     return value.includes('\\/') ? rewrittenValue.replace(/\//g, '\\/') : rewrittenValue;
   } catch {
     return value;
@@ -38,8 +38,8 @@ function collectEscapedAssetReferences(body: string) {
   return Array.from(new Set(matches)).slice(0, 12);
 }
 
-function rewriteTextResponseBody(body: string, target: URL, sessionCookies: string | null) {
-  const rewriteMatch = (rawValue: string) => rewriteEscapedAssetReference(rawValue, target, sessionCookies);
+function rewriteTextResponseBody(body: string, target: URL, sessionCookies: string | null, upstreamReferer: string | null) {
+  const rewriteMatch = (rawValue: string) => rewriteEscapedAssetReference(rawValue, target, sessionCookies, upstreamReferer);
 
   let rewritten = body.replace(
     /url\(((?:\\\/|\/)(?:dist|css)(?:(?:\\\/|\/)[^\s"'`)\\]+)+|(?:\\\/|\/)serviceWorker\.js(?:[^\s"'`)\\]*)?)\)/gi,
@@ -77,6 +77,16 @@ function logProxyEscape(message: string, details: Record<string, string | number
 }
 
 function resolveUpstreamReferer(req: NextRequest, target: URL) {
+  const explicitUpstreamReferer = new URL(req.url).searchParams.get('upstreamReferer');
+
+  if (explicitUpstreamReferer) {
+    try {
+      return new URL(explicitUpstreamReferer).toString();
+    } catch {
+      return `${target.origin}/`;
+    }
+  }
+
   const incomingReferer = req.headers.get('referer');
 
   if (!incomingReferer) {
@@ -117,11 +127,15 @@ function resolveAcceptHeader(req: NextRequest, target: URL) {
   return 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/json,text/plain';
 }
 
-function buildProxyUrl(target: URL, sessionCookies: string | null) {
+function buildProxyUrl(target: URL, sessionCookies: string | null, upstreamReferer: string | null = null) {
   const params = new URLSearchParams({ url: target.toString() });
 
   if (sessionCookies) {
     params.set('session', sessionCookies);
+  }
+
+  if (upstreamReferer) {
+    params.set('upstreamReferer', upstreamReferer);
   }
 
   return `/api/v1/proxy?${params.toString()}`;
@@ -157,7 +171,7 @@ function repairMalformedAssetRequest(targetUrl: string, sessionCookies: string |
   }
 }
 
-function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string | null) {
+function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string | null, upstreamReferer: string | null) {
   const rewriteAttribute = (attribute: 'src' | 'href' | 'action') => {
     const pattern = new RegExp(`(${attribute}=["'])([^"']+)(["'])`, 'gi');
 
@@ -176,7 +190,7 @@ function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string |
 
         try {
           const resolved = new URL(value, target);
-          return `${prefix}${buildProxyUrl(resolved, sessionCookies)}${suffix}`;
+          return `${prefix}${buildProxyUrl(resolved, sessionCookies, upstreamReferer)}${suffix}`;
         } catch {
           return match;
         }
@@ -196,7 +210,8 @@ function rewriteHtmlDocument(html: string, target: URL, sessionCookies: string |
       (function() {
         var params = new URLSearchParams(window.location.search);
         var sessionValue = params.get('session') || "";
-        var baseProxyUrl = "/api/v1/proxy?session=" + encodeURIComponent(sessionValue) + "&url=";
+        var upstreamRefererValue = params.get('upstreamReferer') || "";
+        var baseProxyUrl = "/api/v1/proxy?session=" + encodeURIComponent(sessionValue) + (upstreamRefererValue ? "&upstreamReferer=" + encodeURIComponent(upstreamRefererValue) : "") + "&url=";
         var fallbackTargetUrl = "${target.toString()}";
         var currentUrlAttr = params.get('url');
         var targetUrl = fallbackTargetUrl;
@@ -684,7 +699,7 @@ async function proxyHandler(req: NextRequest) {
 
     if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
       const html = await response.text();
-      const rewrittenHtml = rewriteHtmlDocument(html, resolvedTargetUrl, sessionCookies);
+      const rewrittenHtml = rewriteHtmlDocument(html, resolvedTargetUrl, sessionCookies, upstreamReferer);
       newHeaders.set('content-type', 'text/html; charset=utf-8');
 
       return new NextResponse(rewrittenHtml, {
@@ -705,7 +720,7 @@ async function proxyHandler(req: NextRequest) {
         });
       }
 
-      const rewrittenBody = rewriteTextResponseBody(body, resolvedTargetUrl, sessionCookies);
+      const rewrittenBody = rewriteTextResponseBody(body, resolvedTargetUrl, sessionCookies, upstreamReferer);
       const remainingEscapes = collectEscapedAssetReferences(rewrittenBody);
 
       if (remainingEscapes.length > 0) {

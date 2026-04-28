@@ -22,6 +22,39 @@ type CopartWebviewSession = {
   cookieHeader: string;
 };
 
+function getAuctionDetailsValue(targetUrl: string) {
+  try {
+    const parsed = new URL(targetUrl);
+    const directAuctionDetails = parsed.searchParams.get('auctionDetails');
+
+    if (directAuctionDetails) {
+      return directAuctionDetails;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function getAuctionUrls(targetUrl: string) {
+  const auctionDetails = getAuctionDetailsValue(targetUrl);
+
+  if (targetUrl.includes('/auctionWidget/')) {
+    return {
+      frameUrl: targetUrl,
+      upstreamReferer: auctionDetails
+        ? `https://www.copart.com/auctionDashboard?auctionDetails=${encodeURIComponent(auctionDetails)}`
+        : 'https://www.copart.com/',
+    };
+  }
+
+  return {
+    frameUrl: targetUrl,
+    upstreamReferer: targetUrl,
+  };
+}
+
 export default function JoinAuctionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -32,12 +65,13 @@ export default function JoinAuctionPage() {
   const accountId = searchParams.get('accountId');
   const targetUrl = searchParams.get('targetUrl');
   const lotNumber = searchParams.get('lotNumber');
+  const auctionUrls = useMemo(() => (targetUrl ? getAuctionUrls(targetUrl) : null), [targetUrl]);
 
   const title = useMemo(() => (lotNumber ? `Join Lot #${lotNumber}` : 'Join Auction'), [lotNumber]);
 
   useEffect(() => {
     const establishSession = async () => {
-      if (!accountId || !targetUrl) {
+      if (!accountId || !auctionUrls) {
         setError('Missing auction account or Copart target URL.');
         setLoading(false);
         return;
@@ -49,7 +83,7 @@ export default function JoinAuctionPage() {
       try {
         const nextSession = await post<CopartWebviewSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
           '/auction-accounts/copart-live/webview-session',
-          lotNumber ? { accountId, targetUrl, lotNumber } : { accountId, targetUrl },
+          lotNumber ? { accountId, targetUrl: auctionUrls.frameUrl, lotNumber } : { accountId, targetUrl: auctionUrls.frameUrl },
         );
 
         setSession(nextSession);
@@ -61,7 +95,7 @@ export default function JoinAuctionPage() {
     };
 
     void establishSession();
-  }, [accountId, lotNumber, targetUrl]);
+  }, [accountId, auctionUrls, lotNumber]);
 
   return (
     <AppShell>
@@ -96,6 +130,7 @@ export default function JoinAuctionPage() {
           <WebProxyAuctionFrame
             brokerSessionCookies={session.cookieHeader}
             targetUrl={session.targetUrl}
+            upstreamReferer={auctionUrls?.upstreamReferer ?? targetUrl}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
           />

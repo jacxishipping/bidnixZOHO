@@ -211,13 +211,12 @@ export default function LiveBiddingScreen() {
       return;
     }
 
-    const todaysLane = lanes.find((lane) => lane.key === 'todays-auctions' && lane.rows.length > 0);
-    const firstPopulatedLane = lanes.find((lane) => lane.rows.length > 0);
-    const nextLaneKey = todaysLane?.key ?? firstPopulatedLane?.key ?? lanes[0].key;
-
-    if (!lanes.some((lane) => lane.key === activeLaneKey) || activeLaneKey !== nextLaneKey) {
-      setActiveLaneKey(nextLaneKey);
-    }
+      if (!lanes.some((lane) => lane.key === activeLaneKey)) {
+        const todaysLane = lanes.find((lane) => lane.key === 'todays-auctions' && lane.rows.length > 0);
+        const firstPopulatedLane = lanes.find((lane) => lane.rows.length > 0);
+        const nextLaneKey = todaysLane?.key ?? firstPopulatedLane?.key ?? lanes[0].key;
+        setActiveLaneKey(nextLaneKey);
+      }
   }, [activeLaneKey, lanes]);
 
   const activeLane = useMemo(() => {
