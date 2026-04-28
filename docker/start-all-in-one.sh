@@ -25,6 +25,32 @@ fi
 
 BACKEND_ENTRY=""
 
+MIGRATE_OUTPUT=""
+
+run_migrate_deploy() {
+  if MIGRATE_OUTPUT="$(npx prisma migrate deploy 2>&1)"; then
+    printf '%s\n' "$MIGRATE_OUTPUT"
+    return 0
+  fi
+
+  printf '%s\n' "$MIGRATE_OUTPUT" >&2
+  return 1
+}
+
+baseline_legacy_database() {
+  echo "Baselining legacy database against existing Prisma migration history..."
+
+  for migration_dir in /app/prisma/migrations/*; do
+    if [ ! -d "$migration_dir" ]; then
+      continue
+    fi
+
+    migration_name="$(basename "$migration_dir")"
+    echo "Marking ${migration_name} as applied..."
+    npx prisma migrate resolve --applied "$migration_name"
+  done
+}
+
 if [ -f "/app/dist/main.js" ]; then
   BACKEND_ENTRY="/app/dist/main.js"
 elif [ -f "/app/dist/src/main.js" ]; then
@@ -38,8 +64,21 @@ if [ -z "${BACKEND_ENTRY}" ]; then
   exit 1
 fi
 
-echo "Syncing Prisma schema with external database..."
-npx prisma db push --accept-data-loss
+echo "Applying Prisma migrations..."
+if ! run_migrate_deploy; then
+  if printf '%s\n' "$MIGRATE_OUTPUT" | grep -Eq 'P3005|schema is not empty|no migration table'; then
+    baseline_legacy_database
+
+    echo "Re-running Prisma migrations after baseline..."
+    if ! run_migrate_deploy; then
+      echo "Prisma migrate deploy still failed after baseline. Refusing to start with unresolved migration history." >&2
+      exit 1
+    fi
+  else
+    echo "Prisma migrate deploy failed. Refusing to start with unresolved migration history." >&2
+    exit 1
+  fi
+fi
 
 echo "Starting NestJS backend (with WebSockets + cron jobs) on port ${BACKEND_PORT}..."
 node "${BACKEND_ENTRY}" &

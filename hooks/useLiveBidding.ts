@@ -4,14 +4,34 @@ import { useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore } from '@/store/auth-store';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') ?? 'http://localhost:4000';
+const getBackendUrl = () => {
+  const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+
+  if (configuredApiUrl) {
+    if (configuredApiUrl.startsWith('/')) {
+      if (typeof window !== 'undefined') {
+        return window.location.origin;
+      }
+
+      return '';
+    }
+
+    return configuredApiUrl.replace(/\/api(?:\/v1)?\/?$/, '');
+  }
+
+  if (typeof window !== 'undefined') {
+    return `${window.location.protocol}//${window.location.hostname}:4000`;
+  }
+
+  return 'http://localhost:4000';
+};
 
 let sharedSocket: Socket | null = null;
 let refCount = 0;
 
 function getSocket(): Socket {
   if (!sharedSocket) {
-    sharedSocket = io(`${BACKEND_URL}/live-bidding`, {
+    sharedSocket = io(`${getBackendUrl()}/live-bidding`, {
       transports: ['websocket', 'polling'],
       autoConnect: false,
     });

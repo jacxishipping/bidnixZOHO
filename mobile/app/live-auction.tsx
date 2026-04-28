@@ -81,7 +81,6 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
   const successPatterns = ['your bid has been placed', 'bid placed', 'pre-bid submitted', 'you are winning'];
   const errorPatterns = ['invalid bid', 'minimum bid', 'enter a valid', 'unable to place bid', 'not eligible', 'error'];
   const cookiePayload = session.cookies
-    .filter((cookie) => !cookie.httpOnly)
     .map((cookie) => ({
       name: cookie.name,
       value: cookie.value,
@@ -112,15 +111,25 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
       bootstrapCookies.forEach(function(cookie) {
         try {
           var parts = [
-            encodeURIComponent(cookie.name) + '=' + encodeURIComponent(cookie.value),
+            cookie.name + '=' + cookie.value,
             'path=' + (cookie.path || '/'),
           ];
-          if (cookie.domain) parts.push('domain=' + cookie.domain);
+          if (cookie.domain) {
+            parts.push('domain=' + cookie.domain);
+          } else {
+            parts.push('domain=.copart.com');
+          }
           if (cookie.secure) parts.push('Secure');
           if (cookie.sameSite) parts.push('SameSite=' + cookie.sameSite);
           document.cookie = parts.join('; ');
         } catch (error) {}
       });
+
+      // Fallback: If Copart dropped the headers and went to login, bounce to the secure auction dashboard
+      if (window.location.pathname.toLowerCase().indexOf('login') >= 0 || window.location.pathname === '/') {
+        window.location.replace(${JSON.stringify(session.targetUrl)});
+        return true;
+      }
 
       var pendingClicks = Object.create(null);
       var outcomeObserver = null;
@@ -445,7 +454,7 @@ export default function LiveAuctionScreen() {
           accountId,
           ...(lotNumber ? { lotNumber } : {}),
           ...(vehicleId ? { vehicleId } : {}),
-          ...(isViewList && sourceUrl ? { targetUrl: sourceUrl } : {}),
+          ...(sourceUrl ? { targetUrl: sourceUrl } : {}),
         },
       );
 
@@ -661,6 +670,7 @@ export default function LiveAuctionScreen() {
                   Cookie: session.cookieHeader,
                 },
               }}
+              userAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
               style={styles.webview}
               onMessage={(event) => void handleMessage(event)}
               onNavigationStateChange={(navState) => setCurrentUrl(navState.url)}
@@ -673,7 +683,7 @@ export default function LiveAuctionScreen() {
               allowsInlineMediaPlayback
               mediaPlaybackRequiresUserAction={false}
               setSupportMultipleWindows={false}
-              originWhitelist={['https://*']}
+              originWhitelist={['*']}
               startInLoadingState
               renderLoading={() => (
                 <View style={styles.centered}>

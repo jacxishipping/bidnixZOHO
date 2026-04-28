@@ -77,6 +77,8 @@ type LiveLaneRow = {
   estimatedValue: number | null;
   localStatus: string | null;
   latestTrackedBid: number | null;
+  yardNumber: string | null;
+  laneName: string | null;
 };
 
 type LiveLane = {
@@ -258,7 +260,7 @@ export default function LiveBiddingScreen() {
     })) ?? [];
   }, [data?.dashboardCounters, lanes]);
 
-  const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId'> | null) => {
+  const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'yardNumber' | 'laneName'> | null) => {
     if (!row?.lotNumber) {
       Alert.alert('Unavailable', 'This Copart lot does not have an auction reference yet.');
       return;
@@ -269,12 +271,19 @@ export default function LiveBiddingScreen() {
       return;
     }
 
+    const targetUrl = row.sourceUrl?.includes('auctionDashboard') 
+      ? row.sourceUrl 
+      : row.yardNumber && row.laneName
+        ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.yardNumber}-${row.laneName}`
+        : 'https://www.copart.com/auctionDashboard';
+
     router.push({
       pathname: '/live-auction',
       params: {
         accountId: data.accountId,
         lotNumber: row.lotNumber,
-        vehicleId: row.vehicleId ?? undefined,
+        ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
+        sourceUrl: targetUrl,
         mode: 'auction',
       },
     } as never);

@@ -112,12 +112,14 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+        NEXT_PUBLIC_API_URL: /api
+        INTERNAL_API_URL: http://backend:4000/api
     image: ${FRONTEND_IMAGE:-jxbidding-frontend:latest}
     container_name: jxbidding_frontend
     restart: unless-stopped
     environment:
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+      - NEXT_PUBLIC_API_URL=/api
+      - INTERNAL_API_URL=http://backend:4000/api
     ports:
       - "${FRONTEND_BIND_HOST:-127.0.0.1}:3000:3000"
     depends_on:

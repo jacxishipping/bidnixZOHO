@@ -75,10 +75,10 @@ export function CopartWebView({ initialUrl, cookies, onBidAttempt, onError }: Co
   const webviewRef = useRef<WebView>(null);
   const [isInjecting, setIsInjecting] = useState(true);
 
-  // We build a cookie injeciton string. RN WebView can set cookies via sharedCookiesEnabled,
-  // but iOS/Android sometimes have async delays. Injected JS is synchronous before DOM content loads.
+  // Note: we don't filter out httpOnly cookies here because adding them via JS is the only way
+  // to get the WebView to send them on subsequent cross-domain requests without a native module.
   const cookieInjectionScript = cookies.map(c => 
-    `document.cookie = "${c.name}=${c.value}; domain=${c.domain}; path=${c.path}; ${c.secure ? 'secure;' : ''}";`
+    `document.cookie = "${c.name}=${c.value}; domain=${c.domain || '.copart.com'}; path=${c.path || '/'}; ${c.secure ? 'secure;' : ''}";`
   ).join('\\n') + '\\n' + INJECTED_JS_SPY;
 
   const handleMessage = (event: any) => {

@@ -109,12 +109,6 @@ const getDefaultApiBaseUrl = () => {
     return localWebApiBaseUrl;
   }
 
-  const deployedApiBaseUrl = DEPLOYED_API_BASE_URLS[0];
-
-  if (deployedApiBaseUrl) {
-    return deployedApiBaseUrl;
-  }
-
   if (Platform.OS === 'web') {
     return 'http://localhost:4000/api';
   }
@@ -123,6 +117,12 @@ const getDefaultApiBaseUrl = () => {
 
   if (host) {
     return `http://${host}:4000/api`;
+  }
+
+  const deployedApiBaseUrl = DEPLOYED_API_BASE_URLS[0];
+
+  if (deployedApiBaseUrl) {
+    return deployedApiBaseUrl;
   }
 
   return 'http://localhost:4000/api';
@@ -155,9 +155,9 @@ const getApiBaseUrlCandidates = () => {
 
     return unique([
       ...(forwardedWebApiBaseUrl ? [`${forwardedWebApiBaseUrl}/api`] : []),
-      ...DEPLOYED_API_BASE_URLS,
       'http://localhost:4000/api',
       'http://127.0.0.1:4000/api',
+      ...DEPLOYED_API_BASE_URLS,
     ]);
   }
 
@@ -165,12 +165,12 @@ const getApiBaseUrlCandidates = () => {
   const emulatorUrls = Platform.OS === 'android' ? ['http://10.0.2.2:4000/api'] : [];
 
   return unique([
-    ...DEPLOYED_API_BASE_URLS,
     ...hostUrls,
     ...emulatorUrls,
     getDefaultApiBaseUrl(),
     'http://127.0.0.1:4000/api',
     'http://localhost:4000/api',
+    ...DEPLOYED_API_BASE_URLS,
   ]);
 };
 
