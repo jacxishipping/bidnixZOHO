@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { API_BASE_URL } from '@/lib/api';
 import { getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
@@ -81,56 +80,23 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.glowTop} />
-      <View style={styles.glowBottom} />
       <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
-          <View style={styles.heroTopRow}>
-            <View style={styles.logoWrap}>
-              <Ionicons name="car-sport" size={26} color={Colors.textInverse} />
-            </View>
-            <View style={styles.heroBadge}>
-              <Text style={styles.heroBadgeText}>Mobile control center</Text>
-            </View>
+          <View style={styles.logoWrap}>
+            <Ionicons name="car-sport" size={26} color={Colors.textInverse} />
           </View>
-
-          <View style={styles.heroCopy}>
-            <Text style={styles.appName}>JXBidding</Text>
-            <Text style={styles.tagline}>Same system, mobile-first flow</Text>
-            <Text style={styles.heroDesc}>
-              Use the same sign-in model as the web app with a lighter, quicker mobile flow: clear modes, calmer cards, and fewer heavy panels.
-            </Text>
-          </View>
-
-          <View style={styles.heroMetrics}>
-            <View style={styles.metricCard}>
-              <Text style={styles.metricLabel}>Roles</Text>
-              <Text style={styles.metricValue}>3</Text>
-            </View>
-            <View style={styles.metricCard}>
-              <Text style={styles.metricLabel}>Modes</Text>
-              <Text style={styles.metricValue}>2</Text>
-            </View>
-            <View style={styles.metricCard}>
-              <Text style={styles.metricLabel}>Desk</Text>
-              <Text style={styles.metricValue}>Mobile</Text>
-            </View>
-          </View>
+          <Text style={styles.appName}>JXBidding</Text>
+          <Text style={styles.tagline}>Sign in to continue</Text>
         </View>
 
         <View style={styles.formCard}>
           <View style={styles.formHeader}>
-            <View>
-              <Text style={styles.formTitle}>Access your desk</Text>
-              <Text style={styles.formSubtitle}>
-                {mode === 'account'
-                  ? 'Dealers sign in with the same email and password they use on the web.'
-                  : 'Brokers and customers sign in with the same 8-digit code shared from the web workspace.'}
-              </Text>
-            </View>
-            <View style={styles.formHeaderIcon}>
-              <Ionicons name={mode === 'account' ? 'mail-outline' : 'key-outline'} size={18} color={Colors.highlightSoft} />
-            </View>
+            <Text style={styles.formTitle}>Sign in</Text>
+            <Text style={styles.formSubtitle}>
+              {mode === 'account'
+                ? 'Use your dealer email and password.'
+                : 'Use your 8-digit broker or customer access code.'}
+            </Text>
           </View>
 
           <View style={styles.modeSwitch}>
@@ -158,16 +124,6 @@ export default function LoginScreen() {
 
           {mode === 'access-code' ? (
             <View style={styles.field}>
-              <View style={styles.codePreviewRow}>
-                {digits.map((digit, index) => (
-                  <View key={index} style={[styles.codePreviewCell, digit && styles.codePreviewCellFilled]}>
-                    <Text style={[styles.codePreviewText, !digit && styles.codePreviewDot]}>
-                      {digit || '·'}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-
               <TextInput
                 style={styles.input}
                 value={code}
@@ -180,12 +136,6 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => { void handleLogin(); }}
               />
-              <View style={styles.helperRow}>
-                <View style={styles.helperPill}>
-                  <Text style={styles.helperPillText}>{normalizedCode.length}/8 digits</Text>
-                </View>
-                <Text style={styles.helper}>{API_BASE_URL}</Text>
-              </View>
             </View>
           ) : (
             <View style={styles.field}>
@@ -213,12 +163,6 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => { void handleLogin(); }}
               />
-              <View style={styles.helperRow}>
-                <View style={styles.helperPill}>
-                  <Text style={styles.helperPillText}>Dealer account</Text>
-                </View>
-                <Text style={styles.helper}>{API_BASE_URL}</Text>
-              </View>
             </View>
           )}
 
@@ -238,26 +182,10 @@ export default function LoginScreen() {
             {loading ? (
               <ActivityIndicator color={Colors.background} />
             ) : (
-              <>
-                <Ionicons name="log-in-outline" size={18} color={Colors.background} />
-                <Text style={styles.btnText}>{mode === 'account' ? 'Enter Dealer Desk' : 'Enter Mobile Desk'}</Text>
-              </>
+              <Text style={styles.btnText}>Sign in</Text>
             )}
           </TouchableOpacity>
-
-          <View style={styles.supportCard}>
-            <Ionicons name="shield-checkmark-outline" size={16} color={Colors.highlightSoft} />
-            <Text style={styles.supportText}>
-              {mode === 'account'
-                ? 'Dealers use the same credentials as the web portal. Contact your administrator if you need a reset.'
-                : 'Contact your broker administrator if you need a fresh access code.'}
-            </Text>
-          </View>
         </View>
-
-        <Text style={styles.footerNote}>
-          Secure access is required before lanes, bids, and invoices can be loaded.
-        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -268,26 +196,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  glowTop: {
-    position: 'absolute',
-    top: -64,
-    right: -32,
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: Colors.highlightSoftLight,
-    opacity: 1,
-  },
-  glowBottom: {
-    position: 'absolute',
-    bottom: 40,
-    left: -48,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: Colors.primaryLight,
-    opacity: 1,
-  },
   inner: {
     flexGrow: 1,
     justifyContent: 'center',
@@ -295,24 +203,9 @@ const styles = StyleSheet.create({
     paddingVertical: 36,
     gap: 18,
   },
-  // ── Hero ──────────────────────────────────────────────
   hero: {
-    backgroundColor: Colors.card,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 22,
-    gap: 16,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
   logoWrap: {
     width: 54,
@@ -322,24 +215,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: Colors.highlightSoftLight,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  heroBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.highlightSoft,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  heroCopy: {
-    gap: 8,
-  },
   appName: {
     fontSize: 32,
     fontWeight: '800',
@@ -347,41 +222,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.7,
   },
   tagline: {
-    fontSize: 12,
-    color: Colors.highlightSoft,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  heroDesc: {
     fontSize: 14,
     color: Colors.textSecondary,
-    lineHeight: 21,
-  },
-  heroMetrics: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  metricCard: {
-    flex: 1,
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    gap: 4,
-  },
-  metricLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  metricValue: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: Colors.textPrimary,
   },
   formCard: {
     backgroundColor: Colors.card,
@@ -397,20 +239,7 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   formHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  formHeaderIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: Colors.highlightSoftLight,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 4,
   },
   formTitle: {
     fontSize: 22,
@@ -454,35 +283,6 @@ const styles = StyleSheet.create({
   field: {
     gap: 12,
   },
-  codePreviewRow: {
-    flexDirection: 'row',
-    gap: 6,
-    justifyContent: 'center',
-  },
-  codePreviewCell: {
-    flex: 1,
-    height: 48,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surfaceRaised,
-    alignItems: 'center',
-    justifyContent: 'center',
-    maxWidth: 44,
-  },
-  codePreviewCellFilled: {
-    borderColor: 'rgba(212,160,23,0.22)',
-    backgroundColor: Colors.highlightSoftLight,
-  },
-  codePreviewText: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-  },
-  codePreviewDot: {
-    color: Colors.textMuted,
-    fontSize: 22,
-  },
   input: {
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
@@ -515,31 +315,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 16,
     color: Colors.textPrimary,
-  },
-  helperRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  helperPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: Colors.highlightSoftLight,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  helperPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.highlightSoft,
-  },
-  helper: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    flexShrink: 1,
-    textAlign: 'right',
   },
   errorCard: {
     flexDirection: 'row',
@@ -574,29 +349,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: Colors.textInverse,
-  },
-  supportCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  supportText: {
-    flex: 1,
-    fontSize: 13,
-    color: Colors.textSecondary,
-    lineHeight: 18,
-  },
-  footerNote: {
-    fontSize: 12,
-    color: Colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 18,
   },
 });
 

@@ -4,9 +4,16 @@ import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'jxbidding_access_token';
 const REFRESH_TOKEN_KEY = 'jxbidding_refresh_token';
-const DROPLET_HOST = '68.183.100.21';
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
+
+const isExpoTunnelHost = (value: string) => {
+  const normalizedValue = value.trim().toLowerCase();
+
+  return normalizedValue.endsWith('.exp.direct')
+    || normalizedValue.endsWith('.exp.host')
+    || normalizedValue.endsWith('.expo.dev');
+};
 
 const normalizeOrigin = (value: string | undefined | null) => {
   if (!value) {
@@ -67,24 +74,12 @@ const resolveCodespacesForwardedOrigin = (targetPort: number) => {
   return `${protocol}//${prefix}-${targetPort}.${domain}`;
 };
 
-const DEPLOYED_API_BASE_URLS = [
+const ENV_API_BASE_URLS = [
   normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL),
-  `http://${DROPLET_HOST}/api`,
-  `http://${DROPLET_HOST}:4000/api`,
 ].filter((value): value is string => Boolean(value));
 
 export const WEB_BASE_URL =
-  normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? `http://${DROPLET_HOST}`;
-
-export const SOCKET_BASE_URL_CANDIDATES = Array.from(
-  new Set(
-    [
-      normalizeOrigin(process.env.EXPO_PUBLIC_SOCKET_URL),
-      `http://${DROPLET_HOST}`,
-      `http://${DROPLET_HOST}:4000`,
-    ].filter((value): value is string => Boolean(value)),
-  ),
-);
+  normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? 'http://localhost:3000';
 
 const getHostFromUri = (value: string | undefined | null) => {
   if (!value) {
@@ -103,6 +98,12 @@ const getHostFromUri = (value: string | undefined | null) => {
 };
 
 const getDefaultApiBaseUrl = () => {
+  const envApiBaseUrl = ENV_API_BASE_URLS[0];
+
+  if (envApiBaseUrl) {
+    return envApiBaseUrl;
+  }
+
   const localWebApiBaseUrl = resolveLocalWebApiBaseUrl();
 
   if (localWebApiBaseUrl) {
@@ -113,16 +114,10 @@ const getDefaultApiBaseUrl = () => {
     return 'http://localhost:4000/api';
   }
 
-  const host = getHostFromUri(Constants.expoConfig?.hostUri) ?? getHostFromUri(Constants.linkingUri);
+  const host = getHostCandidates()[0];
 
   if (host) {
     return `http://${host}:4000/api`;
-  }
-
-  const deployedApiBaseUrl = DEPLOYED_API_BASE_URLS[0];
-
-  if (deployedApiBaseUrl) {
-    return deployedApiBaseUrl;
   }
 
   return 'http://localhost:4000/api';
@@ -134,10 +129,40 @@ const getHostCandidates = () => {
   const expoHost = getHostFromUri(Constants.expoConfig?.hostUri);
   const linkingHost = getHostFromUri(Constants.linkingUri);
 
-  return [expoHost, manifestHost, manifest2Host, linkingHost].filter((value): value is string => Boolean(value));
+  return [expoHost, manifestHost, manifest2Host, linkingHost].filter(
+    (value): value is string => Boolean(value) && !isExpoTunnelHost(value),
+  );
 };
 
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
+
+const getSocketBaseUrlCandidates = () => {
+  const envSocketUrl = normalizeOrigin(process.env.EXPO_PUBLIC_SOCKET_URL);
+
+  if (Platform.OS === 'web') {
+    const forwardedWebApiBaseUrl = resolveCodespacesForwardedOrigin(4000);
+
+    return unique([
+      ...(envSocketUrl ? [envSocketUrl] : []),
+      ...(forwardedWebApiBaseUrl ? [forwardedWebApiBaseUrl] : []),
+      'http://localhost:4000',
+      'http://127.0.0.1:4000',
+    ]);
+  }
+
+  const hostUrls = getHostCandidates().map((host) => `http://${host}:4000`);
+  const emulatorUrls = Platform.OS === 'android' ? ['http://10.0.2.2:4000'] : [];
+
+  return unique([
+    ...(envSocketUrl ? [envSocketUrl] : []),
+    ...hostUrls,
+    ...emulatorUrls,
+    'http://127.0.0.1:4000',
+    'http://localhost:4000',
+  ]);
+};
+
+export const SOCKET_BASE_URL_CANDIDATES = getSocketBaseUrlCandidates();
 
 const getApiBaseUrlCandidates = () => {
   if (Platform.OS === 'web') {
@@ -149,7 +174,7 @@ const getApiBaseUrlCandidates = () => {
         localWebApiBaseUrl,
         'http://localhost:4000/api',
         'http://127.0.0.1:4000/api',
-        ...DEPLOYED_API_BASE_URLS,
+        ...ENV_API_BASE_URLS,
       ]);
     }
 
@@ -157,7 +182,7 @@ const getApiBaseUrlCandidates = () => {
       ...(forwardedWebApiBaseUrl ? [`${forwardedWebApiBaseUrl}/api`] : []),
       'http://localhost:4000/api',
       'http://127.0.0.1:4000/api',
-      ...DEPLOYED_API_BASE_URLS,
+      ...ENV_API_BASE_URLS,
     ]);
   }
 
@@ -165,12 +190,12 @@ const getApiBaseUrlCandidates = () => {
   const emulatorUrls = Platform.OS === 'android' ? ['http://10.0.2.2:4000/api'] : [];
 
   return unique([
+    ...ENV_API_BASE_URLS,
     ...hostUrls,
     ...emulatorUrls,
     getDefaultApiBaseUrl(),
     'http://127.0.0.1:4000/api',
     'http://localhost:4000/api',
-    ...DEPLOYED_API_BASE_URLS,
   ]);
 };
 
@@ -332,7 +357,7 @@ const doFetch = async (path: string, method: string, data?: unknown): Promise<{ 
 
   const message = networkError instanceof Error ? networkError.message : 'Unknown network error';
   throw new ApiError(
-    `Network error while reaching the backend. Tried ${baseUrls.join(', ')}. Confirm the droplet endpoint is reachable, or if you are developing locally, confirm the backend is running and that the phone can reach your computer on the same network. (${message})`,
+    `Network error while reaching the backend. Tried ${baseUrls.join(', ')}. Confirm the backend is running and that the device can reach your development machine. For a physical phone, localhost will not work unless you expose the backend through a reachable host or replace it with your machine's LAN IP. (${message})`,
     0,
     networkError,
   );

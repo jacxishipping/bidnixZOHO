@@ -153,11 +153,60 @@ const formatSaleLabel = (value?: string | null) => {
   return parsed.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 
-const laneAccent: Record<string, string> = {
-  'todays-auctions': Colors.highlightSoft,
-  'my-bids': Colors.gold,
-  'lots-won': Colors.success,
+const formatAuctionTime = (value?: string | null) => {
+  if (!value) {
+    return 'TBD';
+  }
+
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return 'TBD';
+  }
+
+  const hours = String(parsed.getHours()).padStart(2, '0');
+  const minutes = String(parsed.getMinutes()).padStart(2, '0');
+  const seconds = String(parsed.getSeconds()).padStart(2, '0');
+
+  return `${hours}:${minutes}:${seconds}`;
 };
+
+const buildAuctionDetailLines = (row: LiveLaneRow) => {
+  const candidates = [
+    row.saleTitle,
+    row.location,
+    row.laneName,
+    row.label,
+    `Lot #${row.lotNumber}`,
+  ];
+
+  const lines: string[] = [];
+
+  for (const candidate of candidates) {
+    const normalized = candidate?.replace(/\s+/g, ' ').trim().toUpperCase();
+
+    if (normalized && !lines.includes(normalized)) {
+      lines.push(normalized);
+    }
+  }
+
+  return lines.slice(0, 3);
+};
+
+const formatRowActivity = (row: LiveLaneRow) => {
+  const raw = row.localStatus ?? row.status ?? row.bidStatus ?? row.paymentStatus;
+
+  if (!raw) {
+    return 'In Progress';
+  }
+
+  const formatted = formatStatus(raw);
+
+  return formatted === 'Active' ? 'In Progress' : formatted;
+};
+
+const getRowValue = (row: LiveLaneRow) =>
+  formatMoney(row.currentBid ?? row.latestTrackedBid ?? row.estimatedValue ?? row.invoiceAmount);
 
 const buildLaneRowKey = (scope: string, row: LiveLaneRow, index: number) => {
   const identity = row.vehicleId ?? row.sourceUrl ?? row.viewListUrl;
@@ -195,6 +244,7 @@ export default function LiveBiddingScreen() {
   const [diagnosticsModalVisible, setDiagnosticsModalVisible] = useState(false);
   const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
   const [bidAmount, setBidAmount] = useState('');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
   const lanes = useMemo(
     () =>
@@ -203,8 +253,6 @@ export default function LiveBiddingScreen() {
       ),
     [data?.lanes],
   );
-
-  const liveNowRows = useMemo(() => (data?.liveNowRows ?? []).slice(0, 3), [data?.liveNowRows]);
 
   useEffect(() => {
     if (lanes.length === 0) {
@@ -227,6 +275,28 @@ export default function LiveBiddingScreen() {
     return lanes.find((lane) => lane.key === activeLaneKey) ?? lanes[0];
   }, [activeLaneKey, lanes]);
 
+  const totalLiveLots = useMemo(
+    () => lanes.reduce((sum, lane) => sum + lane.rowCount, 0),
+    [lanes],
+  );
+
+  const activeRows = useMemo(() => {
+    const rows = [...(activeLane?.rows ?? [])];
+
+    rows.sort((left, right) => {
+      const leftTime = left.auctionDate ? new Date(left.auctionDate).getTime() : Number.POSITIVE_INFINITY;
+      const rightTime = right.auctionDate ? new Date(right.auctionDate).getTime() : Number.POSITIVE_INFINITY;
+
+      if (leftTime !== rightTime) {
+        return sortDirection === 'asc' ? leftTime - rightTime : rightTime - leftTime;
+      }
+
+      return left.label.localeCompare(right.label);
+    });
+
+    return rows;
+  }, [activeLane?.rows, sortDirection]);
+
   const statusText = useMemo(() => {
     if (refreshing) {
       return 'Refreshing Copart live lane…';
@@ -242,22 +312,6 @@ export default function LiveBiddingScreen() {
 
     return 'Copart live lane';
   }, [data?.checkedAt, data?.loginMode, lastUpdatedAt, refreshing]);
-
-  const quickStats = useMemo(() => {
-    const laneCards = lanes.map((lane) => ({
-      label: lane.label,
-      value: String(lane.rows.length),
-    }));
-
-    if (laneCards.length >= 3) {
-      return laneCards.slice(0, 3);
-    }
-
-    return data?.dashboardCounters.slice(0, 3).map((counter) => ({
-      label: counter.label,
-      value: counter.value,
-    })) ?? [];
-  }, [data?.dashboardCounters, lanes]);
 
   const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'yardNumber' | 'laneName'> | null) => {
     if (!row?.lotNumber) {
@@ -385,211 +439,134 @@ export default function LiveBiddingScreen() {
 
   return (
     <ScrollView
-      style={[styles.container, { paddingTop: insets.top }]}
-      contentContainerStyle={styles.content}
+      style={styles.auctionsScreen}
+      contentContainerStyle={styles.auctionsContent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={Colors.highlightSoft} />}
       showsVerticalScrollIndicator={false}
     >
-      <MobileHeader
-        eyebrow="Copart lane"
-        title="Live Auctions"
-        subtitle="Brokers and dealers can jump into live Copart lanes and use secure auction tools from one mobile lane."
-        statusText={statusText}
-        aside={(
-          <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/(tabs)/lots')}>
-            <Ionicons name="car-outline" size={18} color={Colors.highlightSoft} />
-          </TouchableOpacity>
-        )}
-      />
+      <View style={{ paddingTop: insets.top }}>
+        <MobileHeader
+          eyebrow="Copart lane"
+          title="Live Auctions"
+          subtitle="Live lanes, sale times, and quick-entry actions in one mobile desk."
+          statusText={`${statusText} · ${totalLiveLots} live lots`}
+          aside={(
+            <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/(tabs)/lots')}>
+              <Ionicons name="car-outline" size={18} color={Colors.highlightSoft} />
+            </TouchableOpacity>
+          )}
+        />
+      </View>
 
-      {liveNowRows.length > 0 ? (
-        <View style={styles.section}>
-          <View style={styles.liveNowCard}>
-            <View style={styles.liveNowHeader}>
-              <View style={styles.liveNowCopy}>
-                <Text style={styles.sectionEyebrow}>Live now</Text>
-                <Text style={styles.liveNowTitle}>{liveNowRows.length} auction{liveNowRows.length === 1 ? '' : 's'} ready to open</Text>
-                <Text style={styles.liveNowSubtitle}>Tap any row below to open the Copart view list, or use the button to enter the current live auction.</Text>
-              </View>
-              <TouchableOpacity style={styles.primaryButton} onPress={() => openSecureAuction(liveNowRows[0])}>
-                <Ionicons name="open-outline" size={15} color={Colors.background} />
-                <Text style={styles.primaryButtonText}>Enter Auction</Text>
+      <View style={styles.segmentShell}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.segmentTabs}>
+          {lanes.map((lane) => {
+            const active = activeLane?.key === lane.key;
+
+            return (
+              <TouchableOpacity
+                key={lane.key}
+                style={styles.segmentTab}
+                onPress={() => setActiveLaneKey(lane.key)}
+              >
+                <Text style={[styles.segmentTabCount, active && styles.segmentTabCountActive]}>
+                  {lane.label} ({lane.rowCount})
+                </Text>
+                <View style={[styles.segmentUnderline, active && styles.segmentUnderlineActive]} />
               </TouchableOpacity>
-            </View>
-
-            <View style={styles.liveNowList}>
-              {liveNowRows.map((row, index) => (
-                <TouchableOpacity key={buildLaneRowKey('live-now', row, index)} style={styles.liveNowRow} onPress={() => openViewList(row)}>
-                  <View style={styles.liveNowRowCopy}>
-                    <Text style={styles.liveNowRowLot}>Lot #{row.lotNumber}</Text>
-                    <Text style={styles.liveNowRowTitle}>{row.label}</Text>
-                    <Text style={styles.liveNowRowMeta}>{formatSaleLabel(row.auctionDate)} · {formatMoney(row.currentBid) ?? 'No bid yet'}</Text>
-                  </View>
-                  <Ionicons name="open-outline" size={18} color={Colors.highlightSoft} />
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </View>
-      ) : null}
-
-      {quickStats.length > 0 ? (
-        <View style={styles.summaryRow}>
-          {quickStats.map((item) => (
-            <View key={item.label} style={styles.summaryCard}>
-              <Text style={styles.summaryLabel}>{item.label}</Text>
-              <Text style={styles.summaryValue}>{item.value}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {data.lastBidExecution ? (
-        <View style={styles.auditCard}>
-          <View style={styles.auditHeader}>
-            <View style={styles.auditCopy}>
-              <Text style={styles.auditEyebrow}>Last remote bid</Text>
-              <Text style={styles.auditTitle}>Lot #{data.lastBidExecution.lotNumber}</Text>
-              <Text style={styles.auditMessage}>{data.lastBidExecution.message}</Text>
-            </View>
-            <StatusBadge status={data.lastBidExecution.accepted ? 'success' : 'failed'} />
-          </View>
-
-          <View style={styles.auditMetricsRow}>
-            <ValueBlock label="Bid" value={formatMoney(data.lastBidExecution.amount) ?? '—'} />
-            <ValueBlock label="Current" value={formatMoney(data.lastBidExecution.liveCurrentBid) ?? '—'} />
-            <ValueBlock label="Max" value={formatMoney(data.lastBidExecution.liveMaxBid) ?? '—'} />
-          </View>
-
-          <View style={styles.auditActionRow}>
-            <Text style={styles.auditTimestamp}>
-              Checked {new Date(data.lastBidExecution.checkedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-            </Text>
-            <TouchableOpacity style={styles.secondaryButton} onPress={() => setDiagnosticsModalVisible(true)}>
-              <Ionicons name="list-outline" size={15} color={Colors.highlightSoft} />
-              <Text style={styles.secondaryButtonText}>Diagnostics</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : null}
-
-      {data.dashboardCounters.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.counterRow}>
-          {data.dashboardCounters.map((counter) => (
-            <View key={`${counter.label}-${counter.value}`} style={styles.counterCard}>
-              <Text style={styles.counterValue}>{counter.value}</Text>
-              <Text style={styles.counterLabel}>{counter.label}</Text>
-            </View>
-          ))}
+            );
+          })}
         </ScrollView>
-      ) : null}
+      </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.laneTabs}>
-        {lanes.map((lane) => {
-          const active = activeLane?.key === lane.key;
+      <View style={styles.sortBar}>
+        <Text style={styles.sortBarText}>
+          Live Auctions - Sale Date - {sortDirection === 'asc' ? 'Soonest to Latest' : 'Latest to Soonest'}
+        </Text>
 
-          return (
-            <TouchableOpacity
-              key={lane.key}
-              style={[styles.laneTab, active && styles.laneTabActive]}
-              onPress={() => setActiveLaneKey(lane.key)}
-            >
-              <Text style={[styles.laneTabEyebrow, active && styles.laneTabEyebrowActive]}>{lane.rowCount} lots</Text>
-              <Text style={[styles.laneTabText, active && styles.laneTabTextActive]}>{lane.label}</Text>
+        <View style={styles.sortBarActions}>
+          {data.lastBidExecution ? (
+            <TouchableOpacity style={styles.utilityButton} onPress={() => setDiagnosticsModalVisible(true)}>
+              <Ionicons name="pulse-outline" size={15} color={Colors.brandBlueLight} />
+              <Text style={styles.utilityButtonText}>Diagnostics</Text>
             </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+          ) : null}
+
+          <TouchableOpacity
+            style={styles.sortIconButton}
+            onPress={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
+          >
+            <Ionicons name="swap-vertical-outline" size={18} color={Colors.white} />
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {activeLane ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionEyebrow}>Current lane</Text>
-              <Text style={styles.sectionTitle}>{activeLane.label}</Text>
-            </View>
-            <View style={[styles.sectionAccent, { backgroundColor: laneAccent[activeLane.key] ?? Colors.highlightSoft }]} />
-          </View>
-
-          {activeLane.rows.length === 0 ? (
+        activeRows.length === 0 ? (
+          <View style={styles.emptyShell}>
             <EmptyState
               icon="car-outline"
               message="No live lots in this lane"
               subtitle={activeLane.emptyMessage ?? 'Run a Copart sync and this lane will populate here.'}
             />
-          ) : (
-            activeLane.rows.map((row, index) => {
-              const trackedAmount = row.myMaxBid ?? row.latestTrackedBid ?? row.currentBid;
+          </View>
+        ) : (
+          <View style={styles.listShell}>
+            {activeRows.map((row, index) => {
+              const detailLines = buildAuctionDetailLines(row);
+              const activity = formatRowActivity(row);
+              const rowValue = getRowValue(row);
 
               return (
-                <TouchableOpacity key={buildLaneRowKey(activeLane.key, row, index)} style={styles.liveCard} activeOpacity={0.92} onPress={() => openViewList(row)}>
-                  <View style={styles.liveCardTopRow}>
-                    <View style={styles.liveCardCopy}>
-                      <Text style={styles.lotLabel}>Lot #{row.lotNumber}</Text>
-                      <Text style={styles.vehicleLabel}>{row.label}</Text>
-                      <Text style={styles.locationLabel}>{row.saleTitle ?? row.location ?? 'Copart lane'}</Text>
-                    </View>
-                    <View style={styles.liveCardTopRight}>
-                      <StatusBadge status={row.localStatus ?? row.status ?? row.bidStatus ?? row.paymentStatus ?? 'active'} />
-                      <View style={styles.enterAuctionHint}>
-                        <Text style={styles.enterAuctionHintText}>Tap card for view list</Text>
-                        <Ionicons name="open-outline" size={12} color={Colors.highlightSoft} />
-                      </View>
-                    </View>
-                  </View>
+                <TouchableOpacity
+                  key={buildLaneRowKey(activeLane.key, row, index)}
+                  style={styles.auctionRow}
+                  activeOpacity={0.9}
+                  onPress={() => openSecureAuction(row)}
+                >
+                  <Text style={styles.auctionTime}>{formatAuctionTime(row.auctionDate)}</Text>
 
-                  <View style={styles.detailChipRow}>
-                    <DetailChip icon="calendar-outline" text={formatSaleLabel(row.auctionDate)} />
-                    {row.damage ? <DetailChip icon="warning-outline" text={row.damage} /> : null}
-                    {row.titleCode ? <DetailChip icon="document-text-outline" text={row.titleCode} /> : null}
-                  </View>
-
-                  <View style={styles.amountRow}>
-                    <ValueBlock label="Current" value={formatMoney(row.currentBid) ?? '—'} />
-                    <ValueBlock label="Tracked Max" value={formatMoney(trackedAmount) ?? '—'} />
-                    <ValueBlock label="Est. Value" value={formatMoney(row.estimatedValue) ?? '—'} />
-                  </View>
-
-                  {row.sellerHighlights.length > 0 ? (
-                    <View style={styles.highlightWrap}>
-                      {row.sellerHighlights.slice(0, 3).map((highlight) => (
-                        <View key={highlight} style={styles.highlightChip}>
-                          <Text style={styles.highlightChipText}>{highlight}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  <View style={styles.actionRow}>
-                    {row.vehicleId ? (
-                      <TouchableOpacity style={styles.secondaryButton} onPress={() => router.push(`/lot/${row.vehicleId}`)}>
-                        <Ionicons name="eye-outline" size={15} color={Colors.highlightSoft} />
-                        <Text style={styles.secondaryButtonText}>Details</Text>
-                      </TouchableOpacity>
-                    ) : null}
-
-                    <TouchableOpacity style={styles.secondaryButton} onPress={() => openSecureAuction(row)}>
-                      <Ionicons name="open-outline" size={15} color={Colors.highlightSoft} />
-                      <Text style={styles.secondaryButtonText}>Enter Auction</Text>
-                    </TouchableOpacity>
-
-                    {canPlaceBid && activeLane.key !== 'lots-won' ? (
-                      <TouchableOpacity
-                        style={[styles.primaryButton, !row.vehicleId && styles.primaryButtonDisabled]}
-                        onPress={() => openBidModal(row)}
-                        disabled={!row.vehicleId}
+                  <View style={styles.auctionRowCenter}>
+                    {detailLines.map((line, lineIndex) => (
+                      <Text
+                        key={`${buildLaneRowKey(activeLane.key, row, index)}-${lineIndex}`}
+                        style={lineIndex === 0 ? styles.auctionHeadline : styles.auctionDetailLine}
+                        numberOfLines={1}
                       >
-                        <Ionicons name="flash-outline" size={15} color={Colors.background} />
-                        <Text style={styles.primaryButtonText}>Bid</Text>
-                      </TouchableOpacity>
-                    ) : null}
+                        {line}
+                      </Text>
+                    ))}
+                  </View>
+
+                  <View style={styles.auctionRowRight}>
+                    <Text style={styles.auctionRowValue}>{rowValue ?? 'Open'}</Text>
+                    <Text style={styles.auctionRowStatus}>{activity}</Text>
+                    <View style={styles.auctionRowRightFooter}>
+                      {canPlaceBid && activeLane.key !== 'lots-won' && row.vehicleId ? (
+                        <TouchableOpacity style={styles.rowBidPill} onPress={() => openBidModal(row)}>
+                          <Text style={styles.rowBidPillText}>Bid</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      <Ionicons name="chevron-forward" size={22} color="#9ba0aa" />
+                    </View>
                   </View>
                 </TouchableOpacity>
               );
-            })
-          )}
-        </View>
+            })}
+          </View>
+        )
       ) : null}
+
+      <View style={styles.bottomToolbar}>
+        <TouchableOpacity
+          style={styles.bottomSortButton}
+          onPress={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
+        >
+          <Ionicons name="swap-vertical-outline" size={20} color={Colors.white} />
+          <Text style={styles.bottomSortButtonText}>Sort</Text>
+        </TouchableOpacity>
+      </View>
 
       <Modal visible={bidModalVisible} transparent animationType="slide" onRequestClose={() => setBidModalVisible(false)}>
         <View style={styles.modalOverlay}>
@@ -704,6 +681,208 @@ function DetailChip({ icon, text }: { icon: React.ComponentProps<typeof Ionicons
 }
 
 const styles = StyleSheet.create({
+  auctionsScreen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  auctionsContent: {
+    paddingBottom: 120,
+    gap: 14,
+  },
+  segmentShell: {
+    marginHorizontal: 16,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  segmentTabs: {
+    minWidth: '100%',
+  },
+  segmentTab: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingTop: 14,
+    paddingHorizontal: 18,
+    backgroundColor: Colors.card,
+  },
+  segmentTabCount: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '700',
+  },
+  segmentTabCountActive: {
+    color: Colors.textPrimary,
+  },
+  segmentUnderline: {
+    marginTop: 12,
+    width: '100%',
+    height: 4,
+    backgroundColor: 'transparent',
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+  segmentUnderlineActive: {
+    backgroundColor: Colors.highlightSoft,
+  },
+  sortBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginHorizontal: 16,
+    backgroundColor: Colors.cardAlt,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  sortBarText: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+  },
+  sortBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  utilityButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  utilityButtonText: {
+    fontSize: 11,
+    color: Colors.brandBlue,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  sortIconButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Colors.highlightSoftLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyShell: {
+    paddingHorizontal: 12,
+    paddingVertical: 16,
+  },
+  listShell: {
+    marginHorizontal: 16,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  auctionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 104,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderSubtle,
+    backgroundColor: Colors.card,
+  },
+  auctionTime: {
+    width: 92,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+  },
+  auctionRowCenter: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 4,
+  },
+  auctionHeadline: {
+    fontSize: 13,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  auctionDetailLine: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '400',
+    textAlign: 'center',
+  },
+  auctionRowRight: {
+    width: 96,
+    alignItems: 'flex-end',
+    gap: 3,
+  },
+  auctionRowValue: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  auctionRowStatus: {
+    fontSize: 11,
+    color: Colors.danger,
+    fontWeight: '600',
+  },
+  auctionRowRightFooter: {
+    marginTop: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rowBidPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.22)',
+  },
+  rowBidPillText: {
+    fontSize: 11,
+    color: Colors.highlightSoft,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  bottomToolbar: {
+    alignItems: 'center',
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  bottomSortButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  bottomSortButtonText: {
+    fontSize: 14,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

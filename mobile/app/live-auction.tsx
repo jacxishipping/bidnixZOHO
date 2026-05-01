@@ -431,7 +431,9 @@ export default function LiveAuctionScreen() {
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
   const [approvingBid, setApprovingBid] = useState(false);
   const [syncingBid, setSyncingBid] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const handledBidOutcomesRef = useRef<Set<string>>(new Set());
+  const controlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   if (userRole && !canAccessRealtimeCopartAuctions(userRole)) {
     return <Redirect href={getDefaultMobileRouteForRole(userRole)} />;
@@ -446,6 +448,7 @@ export default function LiveAuctionScreen() {
 
     setLoading(true);
     setError(null);
+  setControlsVisible(true);
 
     try {
       const response = await post<WebviewSessionResponse, { accountId: string; lotNumber?: string; vehicleId?: string; targetUrl?: string }>(
@@ -472,6 +475,26 @@ export default function LiveAuctionScreen() {
     void loadSession();
   }, [loadSession]);
 
+  useEffect(() => () => {
+    if (controlsHideTimerRef.current) {
+      clearTimeout(controlsHideTimerRef.current);
+      controlsHideTimerRef.current = null;
+    }
+  }, []);
+
+  const showControlsTemporarily = useCallback((durationMs = 2600) => {
+    setControlsVisible(true);
+
+    if (controlsHideTimerRef.current) {
+      clearTimeout(controlsHideTimerRef.current);
+    }
+
+    controlsHideTimerRef.current = setTimeout(() => {
+      setControlsVisible(false);
+      controlsHideTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
   const injectedScript = useMemo(() => (session ? buildInjectedScript(session) : ''), [session]);
 
   const handleApprovalResult = useCallback((id: string, result: BidCheckResponse) => {
@@ -494,6 +517,7 @@ export default function LiveAuctionScreen() {
 
     if (message.type === 'ready') {
       setCurrentUrl(message.url);
+      showControlsTemporarily();
       return;
     }
 
@@ -581,7 +605,7 @@ export default function LiveAuctionScreen() {
     } finally {
       setApprovingBid(false);
     }
-  }, [approvingBid, handleApprovalResult, session]);
+  }, [approvingBid, handleApprovalResult, session, showControlsTemporarily]);
 
   const shouldStartLoad = useCallback((request: { url: string }) => {
     if (!request.url || request.url === 'about:blank') {
@@ -597,41 +621,14 @@ export default function LiveAuctionScreen() {
     }
   }, []);
 
-  const screenEyebrow = isViewList ? 'Lane view list' : 'Secure auction';
-  const screenTitle = isViewList ? 'Copart View List' : lotNumber ? `Lot #${lotNumber}` : 'Copart Live';
   const loadingSubtitle = isViewList
     ? 'Preparing authenticated Copart view list…'
     : 'Preparing authenticated Copart session…';
   const loadingHelperText = isViewList ? 'Preparing secure Copart view list…' : 'Preparing secure WebView session…';
   const errorTitle = isViewList ? 'View list unavailable' : 'Secure auction unavailable';
-  const bannerText = isViewList
-    ? 'Authenticated via a secure workspace session. Open the Copart lane list, inspect lots, and keep protected bidding tools available from the same mobile flow.'
-    : 'Authenticated via a secure workspace session. Bid clicks are checked against dealer and broker workspace rules before Copart receives them.';
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={[styles.header, { paddingTop: insets.top > 0 ? 0 : 14 }]}>
-        <TouchableOpacity style={styles.headerButton} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={18} color={Colors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>{screenEyebrow}</Text>
-          <Text style={styles.title}>{screenTitle}</Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {loading
-              ? loadingSubtitle
-              : error
-                ? error
-                : `${session?.loginMode === 'cached' ? 'Cached' : 'Fresh'} session · ${currentUrl ?? session?.targetUrl ?? 'Copart'}`}
-          </Text>
-        </View>
-
-        <TouchableOpacity style={styles.headerButton} onPress={() => void loadSession()}>
-          <Ionicons name="refresh" size={18} color={Colors.highlightSoft} />
-        </TouchableOpacity>
-      </View>
-
       <View style={styles.content}>
         {loading ? (
           <View style={styles.centered}>
@@ -648,19 +645,7 @@ export default function LiveAuctionScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <>
-            <View style={styles.banner}>
-              <Ionicons name="shield-checkmark-outline" size={16} color={Colors.highlightSoft} />
-              <Text style={styles.bannerText}>{bannerText}</Text>
-            </View>
-
-            {syncingBid ? (
-              <View style={styles.banner}>
-                <ActivityIndicator size="small" color={Colors.highlightSoft} />
-                <Text style={styles.bannerText}>Recording the accepted Copart bid in your workspace…</Text>
-              </View>
-            ) : null}
-
+          <View style={styles.webviewShell}>
             <WebView
               key={`${session.accountId}:${session.cookieExpiresAt ?? 'session'}:${session.targetUrl}`}
               ref={webViewRef}
@@ -693,13 +678,39 @@ export default function LiveAuctionScreen() {
               )}
             />
 
+            {controlsVisible ? (
+              <View style={[styles.floatingControls, { top: insets.top + 10 }]}>
+                <TouchableOpacity style={styles.floatingButton} onPress={() => router.back()}>
+                  <Ionicons name="chevron-back" size={18} color={Colors.textInverse} />
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.floatingButton} onPress={() => { showControlsTemporarily(); void loadSession(); }}>
+                  <Ionicons name="refresh" size={17} color={Colors.textInverse} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.revealHandle, { top: insets.top + 10 }]}
+                onPress={() => showControlsTemporarily(3200)}
+              >
+                <Ionicons name="chevron-down" size={16} color={Colors.textInverse} />
+              </TouchableOpacity>
+            )}
+
+            {syncingBid ? (
+              <View style={[styles.inlineStatusPill, { top: insets.top + 10, right: 68 }]}> 
+                <ActivityIndicator size="small" color={Colors.textInverse} />
+                <Text style={styles.inlineStatusText}>Recording bid…</Text>
+              </View>
+            ) : null}
+
             {approvingBid ? (
               <View style={styles.approvalOverlay}>
                 <ActivityIndicator size="small" color={Colors.textInverse} />
                 <Text style={styles.approvalText}>Checking bid policy…</Text>
               </View>
             ) : null}
-          </>
+          </View>
         )}
       </View>
     </SafeAreaView>
@@ -764,34 +775,13 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 18,
-    backgroundColor: Colors.highlightSoftLight,
-    borderWidth: 1,
-    borderColor: 'rgba(212,160,23,0.16)',
-  },
-  bannerText: {
+  webviewShell: {
     flex: 1,
-    color: Colors.textPrimary,
-    fontSize: 12,
-    lineHeight: 18,
+    backgroundColor: Colors.black,
   },
   webview: {
     flex: 1,
-    backgroundColor: Colors.background,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    borderRadius: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Colors.black,
   },
   centered: {
     flex: 1,
@@ -799,12 +789,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     paddingHorizontal: 24,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderRadius: 20,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Colors.background,
   },
   helperText: {
     color: Colors.textSecondary,
@@ -828,6 +813,47 @@ const styles = StyleSheet.create({
     color: Colors.textInverse,
     fontSize: 14,
     fontWeight: '800',
+  },
+  floatingControls: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    pointerEvents: 'box-none',
+  },
+  floatingButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(17,24,39,0.72)',
+  },
+  revealHandle: {
+    position: 'absolute',
+    alignSelf: 'center',
+    width: 34,
+    height: 28,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(17,24,39,0.62)',
+  },
+  inlineStatusPill: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(17,24,39,0.82)',
+  },
+  inlineStatusText: {
+    color: Colors.textInverse,
+    fontSize: 12,
+    fontWeight: '700',
   },
   approvalOverlay: {
     position: 'absolute',
