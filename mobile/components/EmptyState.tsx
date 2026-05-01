@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/colors';
 
@@ -9,9 +9,11 @@ interface Props {
   message?: string;
   title?: string;
   subtitle?: string;
+  /** When provided, shows a "Try again" button that calls this handler. */
+  onRetry?: () => void;
 }
 
-export const EmptyState = ({ icon = 'archive-outline', title, message, subtitle }: Props) => (
+export const EmptyState = ({ icon = 'archive-outline', title, message, subtitle, onRetry }: Props) => (
   <View style={styles.container}>
     <View style={styles.card}>
       <View style={styles.eyebrow}>
@@ -22,6 +24,12 @@ export const EmptyState = ({ icon = 'archive-outline', title, message, subtitle 
       </View>
       <Text style={styles.title}>{title ?? message ?? 'Nothing here yet'}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      {onRetry ? (
+        <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
+          <Ionicons name="refresh-outline" size={14} color={Colors.highlightSoft} />
+          <Text style={styles.retryText}>Try again</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   </View>
 );
@@ -91,5 +99,22 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 21,
     maxWidth: 280,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.25)',
+  },
+  retryText: {
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

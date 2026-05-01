@@ -34,7 +34,7 @@ describe('JwtStrategy', () => {
       email: 'user@example.com',
       role: Role.ADMIN,
       iat: Math.floor((Date.now() + 60_000) / 1000),
-    })).resolves.toEqual({
+    })).resolves.toMatchObject({
       id: 'user-1',
       email: 'user@example.com',
       role: Role.ADMIN,

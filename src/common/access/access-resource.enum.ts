@@ -12,6 +12,7 @@ export enum AccessResource {
   CUSTOMER_POLICY = 'customer_policy',
   ACTIVITY = 'activity',
   ANALYTICS = 'analytics',
+  LIVE_LANE = 'live_lane',
 }
 
 export type AccessAction = 'read' | 'write';

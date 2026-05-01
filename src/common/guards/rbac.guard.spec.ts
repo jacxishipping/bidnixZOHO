@@ -342,4 +342,64 @@ describe('RbacGuard', () => {
 
     await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
+
+  // ── ACTIVITY resource tests ─────────────────────────────────────────
+
+  it('blocks broker write to ACTIVITY (system-managed)', async () => {
+    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'write' });
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+
+    const context = createContext({
+      params: {},
+      query: {},
+      body: {},
+      user: { id: 'broker-user-1', role: Role.broker },
+    });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('allows broker read access to own activity event', async () => {
+    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'read' });
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+    prisma.activityEvent.findUnique.mockResolvedValue({ id: 'event-1', dealerId: 'dealer-1', brokerId: 'broker-1', customerId: null });
+
+    const context = createContext({
+      params: { id: 'event-1' },
+      query: {},
+      body: {},
+      user: { id: 'broker-user-1', role: Role.broker },
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
+
+  it('blocks broker read access to another brokers activity event', async () => {
+    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'read' });
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+    prisma.activityEvent.findUnique.mockResolvedValue({ id: 'event-2', dealerId: 'dealer-1', brokerId: 'broker-2', customerId: null });
+
+    const context = createContext({
+      params: { id: 'event-2' },
+      query: {},
+      body: {},
+      user: { id: 'broker-user-1', role: Role.broker },
+    });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('allows dealer read access to activity events', async () => {
+    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'read' });
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+
+    const context = createContext({
+      params: {},
+      query: {},
+      body: {},
+      user: { id: 'dealer-owner-1', role: Role.dealer },
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
 });

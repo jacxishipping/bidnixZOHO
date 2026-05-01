@@ -39,6 +39,7 @@ const tabIconStyles = StyleSheet.create({
 export default function TabsLayout() {
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+  const isCustomer = user?.role === 'customer';
   const { data: unreadAlerts, refresh: refreshUnreadAlerts } = useGet<{ id: string }>('/notifications', {
     pageSize: 1,
     params: { unreadOnly: true },
@@ -121,6 +122,7 @@ export default function TabsLayout() {
         name="lots"
         options={{
           title: user?.role === 'customer' ? 'Vehicles' : 'Inventory',
+          href: isCustomer ? null : undefined,
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="car" focused={focused} />,
         }}
       />
@@ -149,14 +151,16 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="invoices"
         options={{
-          title: 'Purchases',
+          title: isCustomer ? 'Statement' : 'Purchases',
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="receipt" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
-          href: null,
+          title: 'Profile',
+          href: isCustomer ? undefined : null,
+          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="person-circle" focused={focused} />,
         }}
       />
       <Tabs.Screen

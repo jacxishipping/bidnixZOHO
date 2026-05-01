@@ -878,9 +878,26 @@ export class VehiclesService {
         return { hasGrantAccess: false, hideUnscheduled: false };
       }
 
+      const now = new Date();
+      const grants = await this.prisma.auctionAccountAccessGrant.findMany({
+        where: {
+          dealerId: broker.dealerId,
+          status: 'active' as const,
+          AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          ],
+          OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
+        },
+        select: { auctionAccountId: true },
+      });
+
+      const accessibleAuctionAccountIds = Array.from(new Set(grants.map((g) => g.auctionAccountId)));
+
       return {
         hasGrantAccess: true,
         brokerId: broker.id,
+        accessibleAuctionAccountIds,
         hideUnscheduled: false,
       };
     }

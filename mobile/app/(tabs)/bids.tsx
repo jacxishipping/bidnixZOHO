@@ -204,7 +204,7 @@ export default function BidsScreen() {
       {initialLoading ? (
         <ScreenListSkeleton variant="bid" count={5} />
       ) : error ? (
-        <EmptyState icon="alert-circle-outline" message="Failed to load bids." subtitle="Pull to retry once the backend is reachable again." />
+        <EmptyState icon="alert-circle-outline" message="Failed to load bids." subtitle="Pull to retry once the backend is reachable again." onRetry={refresh} />
       ) : (
         <FlatList
           data={data?.data ?? []}

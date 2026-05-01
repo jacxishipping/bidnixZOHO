@@ -18,4 +18,10 @@ export class AnalyticsController {
   dashboard(@Req() req: { user: AuthUser }) {
     return this.analyticsService.getDashboard(req.user);
   }
+
+  @AccessControl(AccessResource.ANALYTICS, 'read')
+  @Get('broker-overview')
+  brokerOverview(@Req() req: { user: AuthUser }) {
+    return this.analyticsService.getBrokerGrantOverview(req.user);
+  }
 }

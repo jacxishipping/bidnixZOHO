@@ -15,6 +15,7 @@ const iconMap: Record<AppRouteIcon, ComponentType<{ size?: number; className?: s
   analytics: BarChart3,
   auctionAccounts: Key,
   bids: Gavel,
+  brokers: Users,
   customers: Users,
   dashboard: LayoutDashboard,
   dealers: Store,

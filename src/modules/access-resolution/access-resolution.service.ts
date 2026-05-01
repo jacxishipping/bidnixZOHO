@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Role } from '@prisma/client';
 
@@ -13,9 +13,35 @@ export interface VisibilityMask {
   hiddenAccountIds: string[];
 }
 
+export interface GrantFlags {
+  canViewLiveBids: boolean;
+  canPlacePreBids: boolean;
+  canPlaceLiveBids: boolean;
+  canViewInvoices: boolean;
+  canViewPayments: boolean;
+  hideAuctionCredentials: boolean;
+  hideMaxBidFromCustomer: boolean;
+  requireLogoutCode: boolean;
+}
+
 @Injectable()
 export class AccessResolutionService {
   constructor(private readonly prisma: PrismaService) {}
+
+  // ── Shared active grant filter ────────────────────────────────────
+
+  private activeGrantConditions() {
+    const now = new Date();
+    return {
+      status: 'active' as const,
+      AND: [
+        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+        { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+      ],
+    };
+  }
+
+  // ── Customer visibility mask ──────────────────────────────────────
 
   async resolveCustomerVisibility(customerId: string): Promise<VisibilityMask> {
     const policy = await this.prisma.customerAccountPolicy.findUnique({
@@ -25,8 +51,9 @@ export class AccessResolutionService {
     const grants = await this.prisma.auctionAccountAccessGrant.findMany({
       where: {
         customerId,
-        status: 'active',
+        ...this.activeGrantConditions(),
       },
+      select: { auctionAccountId: true, hideAuctionCredentials: true },
     });
 
     const hiddenAccounts = grants
@@ -58,9 +85,10 @@ export class AccessResolutionService {
     };
   }
 
+  // ── Accessible account IDs for a user ────────────────────────────
+
   async resolveAccessibleAccounts(userId: string, role: Role): Promise<string[]> {
     if (role === Role.admin) {
-      // Admins see all
       const accounts = await this.prisma.auctionAccount.findMany({ select: { id: true } });
       return accounts.map((a) => a.id);
     }
@@ -79,10 +107,10 @@ export class AccessResolutionService {
     let brokerId: string | undefined;
 
     if (role === Role.customer) {
-      const customer = await this.prisma.customer.findUnique({ where: { userId } });
+      const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
       if (customer) customerId = customer.id;
     } else if (role === Role.broker) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId } });
+      const broker = await this.prisma.broker.findUnique({ where: { userId }, select: { id: true } });
       if (broker) brokerId = broker.id;
     }
 
@@ -90,11 +118,11 @@ export class AccessResolutionService {
 
     const grants = await this.prisma.auctionAccountAccessGrant.findMany({
       where: {
+        ...this.activeGrantConditions(),
         OR: [
-          { customerId: customerId || undefined },
-          { brokerId: brokerId || undefined },
+          ...(customerId ? [{ customerId }] : []),
+          ...(brokerId ? [{ brokerId }] : []),
         ],
-        status: 'active',
       },
       select: { auctionAccountId: true },
     });
@@ -102,14 +130,74 @@ export class AccessResolutionService {
     return [...new Set(grants.map((g) => g.auctionAccountId))];
   }
 
+  // ── Check if a user has an active grant for a specific account ───
+
+  async hasActiveGrantForAccount(userId: string, role: Role, auctionAccountId: string): Promise<boolean> {
+    if (role === Role.admin || role === Role.dealer) return true;
+
+    let customerId: string | undefined;
+    let brokerId: string | undefined;
+
+    if (role === Role.customer) {
+      const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
+      customerId = customer?.id;
+    } else if (role === Role.broker) {
+      const broker = await this.prisma.broker.findUnique({ where: { userId }, select: { id: true } });
+      brokerId = broker?.id;
+    }
+
+    if (!customerId && !brokerId) return false;
+
+    const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+      where: {
+        auctionAccountId,
+        ...this.activeGrantConditions(),
+        OR: [
+          ...(customerId ? [{ customerId }, { brokerId: null, customerId: null }] : []),
+          ...(brokerId ? [{ brokerId }, { brokerId: null, customerId: null }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+
+    return Boolean(grant);
+  }
+
+  // ── Resolve grant flags for a customer on a specific account ─────
+
+  async resolveGrantFlagsForAccount(customerId: string, auctionAccountId: string): Promise<GrantFlags | null> {
+    const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+      where: {
+        auctionAccountId,
+        ...this.activeGrantConditions(),
+        OR: [
+          { customerId },
+          { brokerId: null, customerId: null },
+        ],
+      },
+      select: {
+        canViewLiveBids: true,
+        canPlacePreBids: true,
+        canPlaceLiveBids: true,
+        canViewInvoices: true,
+        canViewPayments: true,
+        hideAuctionCredentials: true,
+        hideMaxBidFromCustomer: true,
+        requireLogoutCode: true,
+      },
+    });
+
+    return grant;
+  }
+
+  // ── Vehicle access check ──────────────────────────────────────────
+
   async canAccessVehicle(vehicleId: string, userId: string, role: Role): Promise<boolean> {
     if (role === Role.admin) return true;
 
     const vehicle = await this.prisma.vehicle.findUnique({
       where: { id: vehicleId },
-      include: {
-        dealer: true,
-      },
+      select: { dealerId: true, auctionAccountId: true, customerId: true, brokerId: true, dealer: { select: { ownerId: true } } },
     });
 
     if (!vehicle) return false;
@@ -118,20 +206,19 @@ export class AccessResolutionService {
       return vehicle.dealer.ownerId === userId;
     }
 
-    const accessibleAccounts = await this.resolveAccessibleAccounts(userId, role);
-
-    if (vehicle.auctionAccountId && accessibleAccounts.includes(vehicle.auctionAccountId)) {
-      return true;
+    if (vehicle.auctionAccountId) {
+      const hasGrant = await this.hasActiveGrantForAccount(userId, role, vehicle.auctionAccountId);
+      if (hasGrant) return true;
     }
 
-    // Direct assignment check
+    // Direct assignment check fallback
     if (role === Role.customer) {
-      const customer = await this.prisma.customer.findUnique({ where: { userId } });
+      const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
       return vehicle.customerId === customer?.id;
     }
 
     if (role === Role.broker) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId } });
+      const broker = await this.prisma.broker.findUnique({ where: { userId }, select: { id: true } });
       return vehicle.brokerId === broker?.id;
     }
 

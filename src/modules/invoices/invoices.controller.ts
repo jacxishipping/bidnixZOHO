@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -8,6 +8,7 @@ import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { InvoiceQueryDto } from './dto/invoice-query.dto';
+import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { InvoicesService } from './invoices.service';
 
 @UseGuards(JwtAuthGuard, RbacGuard)
@@ -37,5 +38,15 @@ export class InvoicesController {
   @Get(':id')
   findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.invoicesService.findOne(id, req.user);
+  }
+
+  @AccessControl(AccessResource.INVOICE, 'write')
+  @Patch(':id')
+  update(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateInvoiceDto,
+  ) {
+    return this.invoicesService.update(id, dto, req.user.id);
   }
 }

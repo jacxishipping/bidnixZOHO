@@ -49,6 +49,20 @@ export class AuctionAccountAccessGrantsService {
       throw new BadRequestException('Customer must belong to the same dealer as the auction account');
     }
 
+    // Prevent duplicate active grants for the same account + assignee pair
+    const existingActive = await this.prisma.auctionAccountAccessGrant.findFirst({
+      where: {
+        auctionAccountId: dto.auctionAccountId,
+        status: 'active',
+        ...(dto.brokerId ? { brokerId: dto.brokerId } : { customerId: dto.customerId }),
+      },
+      select: { id: true },
+    });
+
+    if (existingActive) {
+      throw new BadRequestException('An active grant for this auction account and assignee already exists');
+    }
+
     const logoutCodeHash = dto.logoutCode ? await bcrypt.hash(dto.logoutCode, 10) : undefined;
 
     const grant = await this.prisma.auctionAccountAccessGrant.create({
@@ -175,6 +189,118 @@ export class AuctionAccountAccessGrantsService {
         previousStatus: existing.status,
         nextStatus: grant.status,
       },
+    });
+
+    return grant;
+  }
+
+  async revoke(id: string, actorUserId?: string): Promise<AuctionAccountAccessGrantListItem> {
+    const existing = await this.prisma.auctionAccountAccessGrant.findUnique({ where: { id } });
+
+    if (!existing) {
+      throw new NotFoundException('Auction account access grant not found');
+    }
+
+    if (existing.status === 'revoked') {
+      throw new BadRequestException('Grant is already revoked');
+    }
+
+    const grant = await this.prisma.auctionAccountAccessGrant.update({
+      where: { id },
+      data: { status: 'revoked' },
+      include: {
+        auctionAccount: { select: { id: true, platform: true, status: true } },
+        broker: { select: { id: true, brokerCode: true, user: { select: { name: true } } } },
+        customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+      },
+    });
+
+    await this.activityService.record({
+      dealerId: grant.dealerId,
+      actorUserId,
+      brokerId: grant.brokerId,
+      customerId: grant.customerId,
+      auctionAccountId: grant.auctionAccountId,
+      type: 'access_grant_updated',
+      title: 'Auction account connection revoked',
+      body: `Revoked ${grant.brokerId ? 'broker' : 'customer'} access to the auction account.`,
+      metadata: { grantId: grant.id, previousStatus: existing.status, nextStatus: 'revoked' },
+    });
+
+    return grant;
+  }
+
+  async suspend(id: string, actorUserId?: string): Promise<AuctionAccountAccessGrantListItem> {
+    const existing = await this.prisma.auctionAccountAccessGrant.findUnique({ where: { id } });
+
+    if (!existing) {
+      throw new NotFoundException('Auction account access grant not found');
+    }
+
+    if (existing.status === 'suspended') {
+      throw new BadRequestException('Grant is already suspended');
+    }
+
+    if (existing.status === 'revoked') {
+      throw new BadRequestException('Revoked grants cannot be suspended');
+    }
+
+    const grant = await this.prisma.auctionAccountAccessGrant.update({
+      where: { id },
+      data: { status: 'suspended' },
+      include: {
+        auctionAccount: { select: { id: true, platform: true, status: true } },
+        broker: { select: { id: true, brokerCode: true, user: { select: { name: true } } } },
+        customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+      },
+    });
+
+    await this.activityService.record({
+      dealerId: grant.dealerId,
+      actorUserId,
+      brokerId: grant.brokerId,
+      customerId: grant.customerId,
+      auctionAccountId: grant.auctionAccountId,
+      type: 'access_grant_updated',
+      title: 'Auction account connection suspended',
+      body: `Suspended ${grant.brokerId ? 'broker' : 'customer'} access to the auction account.`,
+      metadata: { grantId: grant.id, previousStatus: existing.status, nextStatus: 'suspended' },
+    });
+
+    return grant;
+  }
+
+  async reinstate(id: string, actorUserId?: string): Promise<AuctionAccountAccessGrantListItem> {
+    const existing = await this.prisma.auctionAccountAccessGrant.findUnique({ where: { id } });
+
+    if (!existing) {
+      throw new NotFoundException('Auction account access grant not found');
+    }
+
+    if (existing.status !== 'suspended') {
+      throw new BadRequestException('Only suspended grants can be reinstated');
+    }
+
+    const grant = await this.prisma.auctionAccountAccessGrant.update({
+      where: { id },
+      data: { status: 'active' },
+      include: {
+        auctionAccount: { select: { id: true, platform: true, status: true } },
+        broker: { select: { id: true, brokerCode: true, user: { select: { name: true } } } },
+        customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+      },
+    });
+
+    await this.activityService.record({
+      dealerId: grant.dealerId,
+      actorUserId,
+      brokerId: grant.brokerId,
+      customerId: grant.customerId,
+      auctionAccountId: grant.auctionAccountId,
+      type: 'access_grant_updated',
+      title: 'Auction account connection reinstated',
+      body: `Reinstated ${grant.brokerId ? 'broker' : 'customer'} access to the auction account.`,
+      metadata: { grantId: grant.id, previousStatus: existing.status, nextStatus: 'active' },
     });
 
     return grant;

@@ -11,6 +11,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  /** True when at least one active grant for this customer requires a logout code. */
+  requiresLogoutCode?: boolean;
 }
 
 const USER_KEY = 'jxbidding_auth_user';
@@ -105,6 +107,7 @@ interface AuthState {
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
   setUser: (user: AuthUser | null) => void;
+  verifyLogoutCode: (code: string) => Promise<boolean>;
 }
 
 export const useAuthStore = create<AuthState>()((set) => ({
@@ -205,5 +208,14 @@ export const useAuthStore = create<AuthState>()((set) => ({
       void clearStoredUser();
     }
     set((state) => ({ ...state, user }));
+  },
+
+  verifyLogoutCode: async (code) => {
+    try {
+      const res = await post<{ valid: boolean }, { code: string }>('/auth/verify-logout-code', { code });
+      return res.valid === true;
+    } catch {
+      return false;
+    }
   },
 }));

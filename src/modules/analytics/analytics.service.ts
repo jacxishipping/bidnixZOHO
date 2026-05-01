@@ -26,6 +26,14 @@ export interface DashboardAnalytics {
   };
 }
 
+export interface BrokerGrantOverview {
+  activeGrantsCount: number;
+  customersWithGrants: number;
+  accountsShared: number;
+  suspendedGrantsCount: number;
+  revokedGrantsCount: number;
+}
+
 const CACHE_TTL_MS = 30_000; // 30 seconds
 
 interface CacheEntry<T> {
@@ -297,6 +305,41 @@ export class AnalyticsService {
     });
 
     return Array.from(new Set(grants.map((grant) => grant.auctionAccountId)));
+  }
+
+  async getBrokerGrantOverview(actor: AuthUser): Promise<BrokerGrantOverview> {
+    const now = new Date();
+    const dealerScope = await this.resolveDealerIds(actor);
+    const dealerIds = dealerScope ?? [];
+
+    if (dealerIds.length === 0 && actor.role !== Role.ADMIN) {
+      return { activeGrantsCount: 0, customersWithGrants: 0, accountsShared: 0, suspendedGrantsCount: 0, revokedGrantsCount: 0 };
+    }
+
+    const whereBase = dealerIds.length > 0 ? { dealerId: { in: dealerIds } } : {};
+
+    const [active, suspended, revoked] = await Promise.all([
+      this.prisma.auctionAccountAccessGrant.findMany({
+        where: { ...whereBase, status: AccessGrantStatus.active, AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+        ] },
+        select: { customerId: true, auctionAccountId: true },
+      }),
+      this.prisma.auctionAccountAccessGrant.count({ where: { ...whereBase, status: AccessGrantStatus.suspended } }),
+      this.prisma.auctionAccountAccessGrant.count({ where: { ...whereBase, status: AccessGrantStatus.revoked } }),
+    ]);
+
+    const uniqueCustomers = new Set(active.filter((g) => g.customerId).map((g) => g.customerId!));
+    const uniqueAccounts = new Set(active.map((g) => g.auctionAccountId));
+
+    return {
+      activeGrantsCount: active.length,
+      customersWithGrants: uniqueCustomers.size,
+      accountsShared: uniqueAccounts.size,
+      suspendedGrantsCount: suspended,
+      revokedGrantsCount: revoked,
+    };
   }
 
   private emptyDashboard(): DashboardAnalytics {

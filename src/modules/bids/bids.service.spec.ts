@@ -18,6 +18,7 @@ describe('BidsService', () => {
     customer: { findUnique: jest.Mock };
     customerAccountPolicy: { findUnique: jest.Mock };
     bid: { create: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock; count: jest.Mock };
+    auctionAccountAccessGrant: { findFirst: jest.Mock };
   };
   let notifications: { createBidStatusAlertForBrokerId: jest.Mock };
   let activity: { record: jest.Mock };
@@ -34,6 +35,7 @@ describe('BidsService', () => {
       customer: { findUnique: jest.fn() },
       customerAccountPolicy: { findUnique: jest.fn() },
       bid: { create: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), update: jest.fn(), count: jest.fn() },
+      auctionAccountAccessGrant: { findFirst: jest.fn().mockResolvedValue({ id: 'grant-1', canPlacePreBids: true, canPlaceLiveBids: true }) },
     };
 
     notifications = {
@@ -254,6 +256,178 @@ describe('BidsService', () => {
       expect(notifications.createBidStatusAlertForBrokerId).toHaveBeenCalledWith(
         expect.objectContaining({ status: BidStatus.won }),
       );
+    });
+  });
+
+  describe('customer policy enforcement', () => {
+    const baseDto = {
+      vehicleId: 'vehicle-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      amount: 3000,
+      source: 'live_lane' as never,
+    };
+
+    const mockCreatedBid = {
+      id: 'bid-live',
+      vehicleId: 'vehicle-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      amount: new Decimal(3000),
+      status: BidStatus.pending,
+      source: 'live_lane',
+      auctionAccountId: null,
+      accessGrantId: null,
+      enteredByUserId: null,
+      requestedAmount: new Decimal(3000),
+      approvedAmount: new Decimal(3000),
+      maxAllowedAmount: null,
+      rejectedReason: null,
+      createdAt: new Date(),
+    };
+
+    beforeEach(() => {
+      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, customerId: 'customer-1', lotNumber: 'LOT123', auctionAccountId: null });
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: dealer1 });
+      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: dealer1 });
+      prisma.bid.create.mockResolvedValue(mockCreatedBid);
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.bid.count.mockResolvedValue(0);
+    });
+
+    it('rejects live bid when allowLiveBidding is false', async () => {
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue({
+        allowPreBidding: true,
+        allowLiveBidding: false,
+        maxBidAmount: null,
+        maxActiveVehicles: null,
+        maxDailyBids: null,
+      });
+
+      await expect(service.create(baseDto)).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects bid when maxActiveVehicles is exceeded', async () => {
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue({
+        allowPreBidding: true,
+        allowLiveBidding: true,
+        maxBidAmount: null,
+        maxActiveVehicles: 2,
+        maxDailyBids: null,
+      });
+      // Already has 2 active vehicles (pending/submitted statuses)
+      prisma.bid.findMany.mockResolvedValue([{ vehicleId: 'v1' }, { vehicleId: 'v2' }]);
+
+      await expect(service.create({ ...baseDto, source: 'desk' as never })).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects bid when maxDailyBids is exceeded', async () => {
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue({
+        allowPreBidding: true,
+        allowLiveBidding: true,
+        maxBidAmount: null,
+        maxActiveVehicles: null,
+        maxDailyBids: 5,
+      });
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.bid.count.mockResolvedValue(5);
+
+      await expect(service.create({ ...baseDto, source: 'desk' as never })).rejects.toThrow(BadRequestException);
+    });
+
+    it('allows bid when within all policy limits', async () => {
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue({
+        allowPreBidding: true,
+        allowLiveBidding: true,
+        maxBidAmount: null,
+        maxActiveVehicles: 5,
+        maxDailyBids: 10,
+      });
+      prisma.bid.findMany.mockResolvedValue([{ vehicleId: 'v1' }]);
+      prisma.bid.count.mockResolvedValue(3);
+
+      const result = await service.create(baseDto);
+      expect(result.id).toBe('bid-live');
+    });
+  });
+
+  describe('grant validation on bid creation', () => {
+    const dto = {
+      vehicleId: 'vehicle-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      amount: 5000,
+    };
+
+    const createdBid = {
+      id: 'bid-1',
+      vehicleId: 'vehicle-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      amount: new Decimal(5000),
+      status: BidStatus.pending,
+      source: 'desk',
+      auctionAccountId: 'account-1',
+      accessGrantId: 'grant-1',
+      enteredByUserId: null,
+      requestedAmount: new Decimal(5000),
+      approvedAmount: new Decimal(5000),
+      maxAllowedAmount: null,
+      rejectedReason: null,
+      createdAt: new Date(),
+    };
+
+    beforeEach(() => {
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: dealer1 });
+      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: dealer1 });
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue(null);
+      prisma.bid.create.mockResolvedValue(createdBid);
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.bid.count.mockResolvedValue(0);
+    });
+
+    it('rejects bid when no active grant exists for the auction account', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, customerId: 'customer-1', lotNumber: 'LOT123', auctionAccountId: 'account-1' });
+      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
+
+      await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+      await expect(service.create(dto)).rejects.toThrow('No active access grant');
+    });
+
+    it('rejects live bid when grant does not allow live bidding', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, customerId: 'customer-1', lotNumber: 'LOT123', auctionAccountId: 'account-1' });
+      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({ id: 'grant-1', canPlacePreBids: true, canPlaceLiveBids: false });
+
+      await expect(service.create({ ...dto, source: 'live_lane' as never })).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects pre-bid when grant does not allow pre-bidding', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, customerId: 'customer-1', lotNumber: 'LOT123', auctionAccountId: 'account-1' });
+      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({ id: 'grant-1', canPlacePreBids: false, canPlaceLiveBids: true });
+
+      await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+    });
+
+    it('attaches accessGrantId to bid when grant exists', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, customerId: 'customer-1', lotNumber: 'LOT123', auctionAccountId: 'account-1' });
+      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({ id: 'grant-1', canPlacePreBids: true, canPlaceLiveBids: true });
+
+      await service.create(dto);
+
+      expect(prisma.bid.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ accessGrantId: 'grant-1' }),
+        }),
+      );
+    });
+
+    it('skips grant check when vehicle has no auctionAccountId', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, customerId: 'customer-1', lotNumber: 'LOT123', auctionAccountId: null });
+      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
+
+      const result = await service.create(dto);
+      expect(result.id).toBe('bid-1');
+      expect(prisma.auctionAccountAccessGrant.findFirst).not.toHaveBeenCalled();
     });
   });
 });

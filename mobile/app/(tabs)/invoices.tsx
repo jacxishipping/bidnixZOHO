@@ -18,6 +18,7 @@ import PurchaseCard from '@/components/PurchaseCard';
 import ReferenceSegmentTabs from '@/components/ReferenceSegmentTabs';
 import Colors from '@/constants/colors';
 import { useGet } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
 
 const PAGE_SIZE = 20;
 
@@ -60,6 +61,8 @@ function formatStatus(value: string) {
 export default function InvoicesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const isCustomer = userRole === 'customer';
   const params = useLocalSearchParams<{ tab?: string }>();
   const [paymentTab, setPaymentTab] = useState<'unpaid' | 'history' | 'funds'>('unpaid');
   const invoicesFeed = useGet<InvoiceRecord>('/invoices/my', { pageSize: PAGE_SIZE });
@@ -173,11 +176,55 @@ export default function InvoicesScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}> 
       <MobileHeader
-        eyebrow="Post-sale"
-        title="Purchases"
-        subtitle="Track unpaid invoices, payment history, and available funds from one mobile ledger."
+        eyebrow={isCustomer ? 'My account' : 'Post-sale'}
+        title={isCustomer ? 'Statement' : 'Purchases'}
+        subtitle={isCustomer ? 'Your outstanding invoices, payment history, and account balance.' : 'Track unpaid invoices, payment history, and available funds from one mobile ledger.'}
         statusText={refreshLabel}
       />
+
+      {/* Overdue alert banner for customers */}
+      {isCustomer && overdueAmount > 0 ? (
+        <TouchableOpacity style={styles.overdueAlert} onPress={() => setPaymentTab('unpaid')}>
+          <Ionicons name="warning-outline" size={16} color={Colors.danger} />
+          <Text style={styles.overdueAlertText}>{fmt(overdueAmount)} overdue — tap to review</Text>
+          <Ionicons name="chevron-forward" size={14} color={Colors.danger} />
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Net position card — customers only */}
+      {isCustomer ? (
+        <View style={styles.netPositionCard}>
+          <Text style={styles.netPositionTitle}>Your Account Position</Text>
+          <View style={styles.netPositionRow}>
+            <View style={styles.netPositionItem}>
+              <Text style={styles.netPositionLabel}>Total Owed</Text>
+              <Text style={[styles.netPositionValue, currentBalance > 0 && styles.netPositionValueDanger]}>
+                {fmt(currentBalance)}
+              </Text>
+            </View>
+            <View style={styles.netPositionDivider} />
+            <View style={styles.netPositionItem}>
+              <Text style={styles.netPositionLabel}>Available Funds</Text>
+              <Text style={[styles.netPositionValue, fundsTotal > 0 && styles.netPositionValueSuccess]}>
+                {fmt(fundsTotal)}
+              </Text>
+            </View>
+          </View>
+          {currentBalance > 0 || fundsTotal > 0 ? (
+            <View style={styles.netPositionStatus}>
+              {fundsTotal >= currentBalance ? (
+                <Text style={styles.netPositionAhead}>
+                  You’re ahead by {fmt(fundsTotal - currentBalance)}
+                </Text>
+              ) : (
+                <Text style={styles.netPositionOwes}>
+                  Net balance due: {fmt(currentBalance - fundsTotal)}
+                </Text>
+              )}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <ReferenceSegmentTabs
         tabs={[
@@ -219,7 +266,7 @@ export default function InvoicesScreen() {
       {activeInitialLoading ? (
         <ScreenListSkeleton variant="purchase" count={4} />
       ) : activeError ? (
-        <EmptyState icon="alert-circle-outline" message="Failed to load billing data." subtitle="Pull to retry once the backend is reachable again." />
+        <EmptyState icon="alert-circle-outline" message="Failed to load billing data." subtitle="Pull to retry once the backend is reachable again." onRetry={onRefresh} />
       ) : paymentTab === 'unpaid' ? (
         <FlatList
           data={invoiceCards}
@@ -426,5 +473,95 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontSize: 13,
     color: Colors.textPrimary,
+  },
+  overdueAlert: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: 'rgba(255,69,58,0.3)',
+  },
+  overdueAlertText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.danger,
+  },
+  netPositionCard: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 16,
+    gap: 12,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
+  },
+  netPositionTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  netPositionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  netPositionItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+  },
+  netPositionLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    fontWeight: '600',
+  },
+  netPositionValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  netPositionValueDanger: {
+    color: Colors.danger,
+  },
+  netPositionValueSuccess: {
+    color: Colors.success,
+  },
+  netPositionDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: Colors.border,
+  },
+  netPositionStatus: {
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    alignItems: 'center',
+  },
+  netPositionAhead: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.success,
+  },
+  netPositionOwes: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.danger,
   },
 });

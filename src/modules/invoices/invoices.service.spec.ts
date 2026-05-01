@@ -16,7 +16,7 @@ describe('InvoicesService', () => {
     customer: { findUnique: jest.Mock; findFirst: jest.Mock };
     vehicle: { findUnique: jest.Mock };
     purchase: { findUnique: jest.Mock };
-    invoice: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock };
+    invoice: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock; update: jest.Mock };
   };
   let activity: { record: jest.Mock };
   let service: InvoicesService;
@@ -30,7 +30,7 @@ describe('InvoicesService', () => {
       customer: { findUnique: jest.fn(), findFirst: jest.fn() },
       vehicle: { findUnique: jest.fn() },
       purchase: { findUnique: jest.fn() },
-      invoice: { create: jest.fn(), findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn() },
+      invoice: { create: jest.fn(), findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     };
 
     activity = {
@@ -123,5 +123,50 @@ describe('InvoicesService', () => {
     expect(result.subtotal).toBeNull();
     expect(result.fees).toBeNull();
     expect(Number(result.total)).toBe(10500);
+  });
+
+  it('transitions invoice from draft to issued', async () => {
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      status: InvoiceStatus.draft,
+      issuedAt: null,
+      brokerId: null,
+      customerId: null,
+      vehicleId: null,
+      auctionAccountId: 'account-1',
+    });
+    prisma.invoice.update.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      status: InvoiceStatus.issued,
+      auctionAccount: null,
+      broker: null,
+      customer: null,
+      purchase: null,
+      vehicle: null,
+    });
+
+    const result = await service.update('invoice-1', { status: InvoiceStatus.issued });
+    expect(result.status).toBe(InvoiceStatus.issued);
+    expect(prisma.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: InvoiceStatus.issued }),
+    }));
+  });
+
+  it('rejects invalid invoice status transition (paid -> cancelled)', async () => {
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      status: InvoiceStatus.paid,
+    });
+
+    await expect(service.update('invoice-1', { status: InvoiceStatus.cancelled })).rejects.toThrow(BadRequestException);
+  });
+
+  it('throws NotFoundException when updating a missing invoice', async () => {
+    prisma.invoice.findUnique.mockResolvedValue(null);
+
+    await expect(service.update('missing', { status: InvoiceStatus.issued })).rejects.toThrow(NotFoundException);
   });
 });

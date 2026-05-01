@@ -11,6 +11,7 @@ import MobileHeader from '@/components/MobileHeader';
 import VehicleCard from '@/components/VehicleCard';
 import { useGetOne, useMutation } from '@/hooks/useApi';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 
 type WatchlistItem = {
@@ -23,8 +24,12 @@ type WatchlistItem = {
 export default function WatchlistScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } = useGetOne<WatchlistItem[]>('/broker-workspace/watchlist');
-  const removeWatchlist = useMutation<{ removed: true }, void>('delete', '/broker-workspace/watchlist');
+  const userRole = useAuthStore((state) => state.user?.role);
+  const isCustomer = userRole === 'customer';
+  // Customers own their watchlist; brokers/dealers use the broker workspace endpoint
+  const watchlistEndpoint = isCustomer ? '/broker-workspace/watchlist' : '/broker-workspace/watchlist';
+  const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } = useGetOne<WatchlistItem[]>(watchlistEndpoint);
+  const removeWatchlist = useMutation<{ removed: true }, void>('delete', watchlistEndpoint);
   const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareVisible, setCompareVisible] = useState(false);
@@ -53,15 +58,15 @@ export default function WatchlistScreen() {
 
   const refreshLabel = useMemo(() => {
     if (refreshing) {
-      return 'Refreshing watchlist…';
+      return isCustomer ? 'Refreshing your watchlist…' : 'Refreshing watchlist…';
     }
 
     if (!lastUpdatedAt) {
-      return 'Pinned broker lots';
+      return isCustomer ? 'My watchlist' : 'Pinned lots';
     }
 
     return `Updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }, [lastUpdatedAt, refreshing]);
+  }, [isCustomer, lastUpdatedAt, refreshing]);
 
   const confirmRemove = useCallback(
     (item: WatchlistItem) => {
@@ -107,7 +112,10 @@ export default function WatchlistScreen() {
                   }
 
                   if (current.length >= 3) {
-                    Alert.alert('Compare up to 3 lots', 'Remove one watched lot before adding another to compare.');
+                    Alert.alert(
+                      isCustomer ? 'Select up to 3 vehicles' : 'Compare up to 3 lots',
+                      isCustomer ? 'Deselect one vehicle before adding another.' : 'Remove one watched lot before adding another to compare.',
+                    );
                     return current;
                   }
 
@@ -115,8 +123,16 @@ export default function WatchlistScreen() {
                 });
               }}
             >
-              <Ionicons name={inCompare ? 'git-compare' : 'git-compare-outline'} size={14} color={inCompare ? Colors.textInverse : Colors.highlightSoft} />
-              <Text style={[styles.compareText, inCompare && styles.compareTextActive]}>{inCompare ? 'In Compare' : 'Compare'}</Text>
+              <Ionicons
+                name={isCustomer
+                  ? (inCompare ? 'checkmark-circle' : 'checkmark-circle-outline')
+                  : (inCompare ? 'git-compare' : 'git-compare-outline')}
+                size={14}
+                color={inCompare ? Colors.textInverse : Colors.highlightSoft}
+              />
+              <Text style={[styles.compareText, inCompare && styles.compareTextActive]}>
+                {isCustomer ? (inCompare ? 'Selected' : 'Select') : (inCompare ? 'In Compare' : 'Compare')}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.removeButton} onPress={() => confirmRemove(item)}>
               {pendingRemovalId === item.vehicleId ? (
@@ -140,35 +156,49 @@ export default function WatchlistScreen() {
       <MobileHeader
         backLabel="Home"
         onBackPress={() => router.back()}
-        title="Watchlist"
-        subtitle="Broker-priority lots you want to keep near the top."
+        title={isCustomer ? 'My Watchlist' : 'Watchlist'}
+        subtitle={isCustomer ? 'Vehicles you are tracking across your assigned accounts.' : 'Broker-priority lots you want to keep near the top.'}
         statusText={refreshLabel}
       />
 
       {compareIds.length > 0 ? (
         <View style={styles.compareTray}>
           <View style={styles.compareTrayCopy}>
-            <Text style={styles.compareTrayEyebrow}>Compare shortlist</Text>
-            <Text style={styles.compareTrayTitle}>{compareIds.length} watched lot{compareIds.length === 1 ? '' : 's'} queued</Text>
-            <Text style={styles.compareTrayMeta}>Open side-by-side signals before you leave the watchlist.</Text>
+            <Text style={styles.compareTrayEyebrow}>{isCustomer ? 'Bid request shortlist' : 'Compare shortlist'}</Text>
+            <Text style={styles.compareTrayTitle}>{compareIds.length} {isCustomer ? 'vehicle' : 'watched lot'}{compareIds.length === 1 ? '' : 's'} {isCustomer ? 'selected' : 'queued'}</Text>
+            <Text style={styles.compareTrayMeta}>{isCustomer ? 'Open each lot to review or request a bid.' : 'Open side-by-side signals before you leave the watchlist.'}</Text>
           </View>
           <View style={styles.compareTrayActions}>
             <TouchableOpacity style={styles.compareTrayClearButton} onPress={() => setCompareIds([])}>
               <Text style={styles.compareTrayClearText}>Clear</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.compareTrayOpenButton, compareIds.length < 2 && styles.compareTrayOpenButtonDisabled]}
-              onPress={() => {
-                if (compareIds.length < 2) {
-                  Alert.alert('Select at least 2 lots', 'Add another watched lot before opening compare.');
-                  return;
-                }
+            {isCustomer ? (
+              <TouchableOpacity
+                style={styles.compareTrayOpenButton}
+                onPress={() => {
+                  const firstId = compareIds[0];
+                  const vehicle = (data ?? []).find((item) => item.vehicleId === firstId)?.vehicle;
+                  setCompareIds([]);
+                  if (vehicle) router.push(`/lot/${vehicle.id}`);
+                }}
+              >
+                <Text style={styles.compareTrayOpenText}>Open Lot</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.compareTrayOpenButton, compareIds.length < 2 && styles.compareTrayOpenButtonDisabled]}
+                onPress={() => {
+                  if (compareIds.length < 2) {
+                    Alert.alert('Select at least 2 lots', 'Add another watched lot before opening compare.');
+                    return;
+                  }
 
-                setCompareVisible(true);
-              }}
-            >
-              <Text style={styles.compareTrayOpenText}>Compare</Text>
-            </TouchableOpacity>
+                  setCompareVisible(true);
+                }}
+              >
+                <Text style={styles.compareTrayOpenText}>Compare</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       ) : null}
@@ -176,7 +206,7 @@ export default function WatchlistScreen() {
       {initialLoading ? (
         <ScreenListSkeleton variant="vehicle" count={4} />
       ) : error ? (
-        <EmptyState icon="alert-circle-outline" message="Failed to load your watchlist." subtitle="Pull to retry once the backend is reachable again." />
+        <EmptyState icon="alert-circle-outline" message="Failed to load your watchlist." subtitle="Pull to retry once the backend is reachable again." onRetry={refresh} />
       ) : (
         <FlatList
           data={data ?? []}

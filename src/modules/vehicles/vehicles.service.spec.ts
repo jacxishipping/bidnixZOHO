@@ -94,6 +94,7 @@ describe('VehiclesService', () => {
 
   it('scopes broker vehicle listings to the broker vehicle records and won purchases by default', async () => {
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([]);
     prisma.vehicle.findMany.mockResolvedValue([]);
     prisma.vehicle.count.mockResolvedValue(0);
 

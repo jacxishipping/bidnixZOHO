@@ -99,6 +99,11 @@ export class PaymentsService {
       },
     });
 
+    // Reconcile invoice status when a payment is posted
+    if (payment.status === 'posted') {
+      await this.reconcileInvoiceStatus(payment.invoiceId, payment.invoice.total, payment.invoice.status);
+    }
+
     return payment;
   }
 
@@ -255,5 +260,31 @@ export class PaymentsService {
       (payment.invoice.auctionAccountId && accountIds.includes(payment.invoice.auctionAccountId))
       || (payment.invoice.vehicle?.auctionAccountId && accountIds.includes(payment.invoice.vehicle.auctionAccountId)),
     );
+  }
+
+  private async reconcileInvoiceStatus(invoiceId: string, invoiceTotal: Prisma.Decimal, currentStatus: string): Promise<void> {
+    // Only reconcile if the invoice is in a payable state
+    if (currentStatus === 'paid' || currentStatus === 'cancelled') {
+      return;
+    }
+
+    const result = await this.prisma.payment.aggregate({
+      where: { invoiceId, status: 'posted' },
+      _sum: { amount: true },
+    });
+
+    const postedTotal = result._sum.amount ?? new Prisma.Decimal(0);
+
+    if (postedTotal.gte(invoiceTotal)) {
+      await this.prisma.invoice.update({
+        where: { id: invoiceId },
+        data: { status: 'paid', paidAt: new Date() },
+      });
+    } else if (postedTotal.gt(0)) {
+      await this.prisma.invoice.update({
+        where: { id: invoiceId },
+        data: { status: 'partially_paid' },
+      });
+    }
   }
 }

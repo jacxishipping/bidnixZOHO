@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Activity, ArrowRight, CarFront, CheckSquare, Gavel, Users } from 'lucide-react';
+import { Activity, ArrowRight, CarFront, CheckSquare, Gavel, Key, ShieldCheck, Users } from 'lucide-react';
 import {
   ResponsiveContainer,
   CartesianGrid,
@@ -37,9 +37,19 @@ type DashboardResponse = {
   };
 };
 
-const statIcons = [Users, Activity, Gavel, CarFront];
+type BrokerGrantOverview = {
+  activeGrantsCount: number;
+  customersWithGrants: number;
+  accountsShared: number;
+  suspendedGrantsCount: number;
+  revokedGrantsCount: number;
+};
 
-const statHrefs = ['/dealers', '/brokers', '/bids', '/bids'];
+const adminStatIcons = [Users, Activity, Gavel, CarFront];
+const adminStatHrefs = ['/dealers', '/brokers', '/bids', '/bids'];
+
+const brokerStatIcons = [Key, Users, Gavel, ShieldCheck];
+const brokerStatHrefs = ['/auction-accounts', '/customers', '/bids', '/auction-accounts/assignments'];
 
 const formatCompact = (value: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(value);
 
@@ -82,13 +92,13 @@ function getDashboardCopy(role: string | undefined) {
 
   if (role === 'broker') {
     return {
-      title: 'Broker Overview',
-      description: 'Track the dealer scope and auction activity assigned to your broker account.',
+      title: 'Account Sharing Overview',
+      description: 'Monitor active account grants, customer assignments, and bidding velocity across your shared auction accounts.',
       stats: [
-        { label: 'Assigned Dealers', delta: 'Scope' },
-        { label: 'Dealer Brokers', delta: 'Network' },
+        { label: 'Accounts Shared', delta: 'Active' },
+        { label: 'Customers Assigned', delta: 'Active' },
         { label: 'Bids Today', delta: 'Today' },
-        { label: 'Wins Today', delta: 'Today' },
+        { label: 'Active Grants', delta: 'Live' },
       ],
     };
   }
@@ -120,7 +130,9 @@ function getDashboardCopy(role: string | undefined) {
 
 export default function HomePage() {
   const userRole = useAuthStore((state) => state.user?.role);
+  const isBroker = userRole === 'broker';
   const { data, loading, error } = useGet<DashboardResponse>('/analytics/dashboard');
+  const { data: grantData } = useGet<BrokerGrantOverview>(isBroker ? '/analytics/broker-overview' : '');
 
   if (loading) {
     return (
@@ -153,12 +165,24 @@ export default function HomePage() {
 
   const dashboardCopy = getDashboardCopy(userRole);
 
-  const statItems = [
-    { label: dashboardCopy.stats[0].label, value: overview.totalDealers, delta: dashboardCopy.stats[0].delta },
-    { label: dashboardCopy.stats[1].label, value: overview.totalBrokers, delta: dashboardCopy.stats[1].delta },
-    { label: dashboardCopy.stats[2].label, value: overview.bidsToday, delta: dashboardCopy.stats[2].delta },
-    { label: dashboardCopy.stats[3].label, value: overview.winsToday, delta: dashboardCopy.stats[3].delta },
-  ];
+  // Build stat items: broker gets grant-centric stats, others get analytics stats
+  const statIcons = isBroker ? brokerStatIcons : adminStatIcons;
+  const statHrefs = isBroker ? brokerStatHrefs : adminStatHrefs;
+
+  const statValues = isBroker
+    ? [
+        grantData?.accountsShared ?? 0,
+        grantData?.customersWithGrants ?? 0,
+        overview.bidsToday,
+        grantData?.activeGrantsCount ?? 0,
+      ]
+    : [overview.totalDealers, overview.totalBrokers, overview.bidsToday, overview.winsToday];
+
+  const statItems = dashboardCopy.stats.map((s, i) => ({
+    label: s.label,
+    value: statValues[i],
+    delta: s.delta,
+  }));
 
   const bidsOverTime = (data?.charts.bidsOverTime ?? []).map((point) => ({
     time: new Date(point.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -184,8 +208,7 @@ export default function HomePage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {statItems.map((stat, index) => {
             const Icon = statIcons[index];
-            const href = statHrefs[index];
-            return (
+            const href = statHrefs[index];            return (
               <Card key={stat.label} className="space-y-3 p-4 sm:p-5">
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-textSecondary">{stat.label}</span>
@@ -247,7 +270,38 @@ export default function HomePage() {
           </Card>
         </div>
 
-        {/* Feature Y: Decisions Queue */}
+        {/* Broker: Grant Health Panel */}
+        {isBroker && grantData ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <ShieldCheck size={18} className="text-gold" />
+              <h2 className="text-base font-semibold">Grant Health</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg bg-emerald-500/10 p-4">
+                <p className="text-xs text-textSecondary">Active Grants</p>
+                <p className="text-2xl font-semibold text-emerald-400">{grantData.activeGrantsCount}</p>
+              </div>
+              <div className="rounded-lg bg-amber-500/10 p-4">
+                <p className="text-xs text-textSecondary">Suspended</p>
+                <p className="text-2xl font-semibold text-amber-400">{grantData.suspendedGrantsCount}</p>
+              </div>
+              <div className="rounded-lg bg-rose-500/10 p-4">
+                <p className="text-xs text-textSecondary">Revoked</p>
+                <p className="text-2xl font-semibold text-rose-400">{grantData.revokedGrantsCount}</p>
+              </div>
+            </div>
+            <div className="mt-3">
+              <Link href="/auction-accounts/assignments">
+                <Button variant="ghost" size="sm" className="gap-1 text-xs text-textSecondary hover:text-textPrimary">
+                  Manage Assignments <ArrowRight size={12} />
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        ) : null}
+
+        {/* Admin/Dealer: Decisions Queue */}
         {(userRole === 'admin' || userRole === 'dealer') ? (
           <Card className="p-4 sm:p-5">
             <div className="mb-4 flex items-center gap-2">
@@ -273,7 +327,7 @@ export default function HomePage() {
           </Card>
         ) : null}
 
-        {/* Feature Z: Quick Actions */}
+        {/* Quick Actions */}
         <Card className="p-4 sm:p-5">
           <h2 className="mb-4 text-base font-semibold">Quick Actions</h2>
           <div className="flex flex-wrap gap-2">
@@ -287,15 +341,16 @@ export default function HomePage() {
             ) : userRole === 'dealer' ? (
               <>
                 <Link href="/brokers"><Button variant="outline" size="sm">Manage Brokers</Button></Link>
-                <Link href="/bids"><Button variant="outline" size="sm">View My Bids</Button></Link>
-                <Link href="/watchlist"><Button variant="outline" size="sm">My Watchlist</Button></Link>
+                <Link href="/customers"><Button variant="outline" size="sm">Manage Customers</Button></Link>
+                <Link href="/auction-accounts/assignments"><Button variant="outline" size="sm">Account Assignments</Button></Link>
                 <Link href="/invoices"><Button variant="outline" size="sm">Invoices</Button></Link>
               </>
             ) : userRole === 'broker' ? (
               <>
+                <Link href="/auction-accounts/assignments"><Button variant="outline" size="sm">Manage Assignments</Button></Link>
+                <Link href="/customers"><Button variant="outline" size="sm">View Customers</Button></Link>
                 <Link href="/bids"><Button variant="outline" size="sm">Place a Bid</Button></Link>
                 <Link href="/vehicle-search"><Button variant="outline" size="sm">Search Vehicles</Button></Link>
-                <Link href="/watchlist"><Button variant="outline" size="sm">My Watchlist</Button></Link>
               </>
             ) : (
               <>

@@ -2310,6 +2310,32 @@ export class CopartSessionService {
       },
     });
 
+    // Fetch dealer for activity record
+    const account = await this.prisma.auctionAccount.findUnique({
+      where: { id: params.accountId },
+      select: { dealerId: true },
+    });
+
+    if (account) {
+      await this.activityService.record({
+        dealerId: account.dealerId,
+        actorUserId: params.enteredByUserId,
+        brokerId: params.brokerId,
+        customerId: params.customerId,
+        vehicleId: params.vehicleId,
+        bidId: localBid.id,
+        auctionAccountId: params.accountId,
+        type: 'bid_submitted',
+        title: 'Live bid placed',
+        body: `Live bid of $${params.amount.toLocaleString('en-US')} placed on lot ${params.lotNumber} via Copart.`,
+        metadata: {
+          source: 'live_lane',
+          status: params.status,
+          lotNumber: params.lotNumber,
+        },
+      });
+    }
+
     await this.notificationsService.createBidStatusAlertForBrokerId({
       brokerId: params.brokerId,
       vehicleId: params.vehicleId,

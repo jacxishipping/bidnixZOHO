@@ -238,6 +238,33 @@ export class AuthService {
     await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Session revoked');
   }
 
+  async verifyLogoutCode(userId: string, code: string): Promise<boolean> {
+    const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
+    if (!customer) return false;
+
+    const now = new Date();
+    const grants = await this.prisma.auctionAccountAccessGrant.findMany({
+      where: {
+        customerId: customer.id,
+        requireLogoutCode: true,
+        status: 'active',
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+        ],
+      },
+      select: { logoutCodeHash: true },
+    });
+
+    for (const grant of grants) {
+      if (grant.logoutCodeHash && await bcrypt.compare(code, grant.logoutCodeHash)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   async revokeUserSessionAsAdmin(userId: string, sessionId: string): Promise<void> {
     const revokedSession = await this.refreshTokenService.revokeSessionForUser(userId, sessionId);
     await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Admin revoked session');
@@ -655,6 +682,27 @@ export class AuthService {
   private async toAuthUserDto(user: User, impersonatedByUserId: string | null, supportReason: string | null): Promise<AuthUserDto> {
     const impersonatedBy = impersonatedByUserId ? await this.usersService.findById(impersonatedByUserId) : null;
 
+    let requiresLogoutCode = false;
+    if (user.role === Role.CUSTOMER) {
+      const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
+      if (customer) {
+        const now = new Date();
+        const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+          where: {
+            customerId: customer.id,
+            requireLogoutCode: true,
+            status: 'active',
+            AND: [
+              { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+              { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+            ],
+          },
+          select: { id: true },
+        });
+        requiresLogoutCode = Boolean(grant);
+      }
+    }
+
     return {
       id: user.id,
       name: user.name,
@@ -670,6 +718,7 @@ export class AuthService {
           }
         : null,
       supportReason,
+      requiresLogoutCode,
     };
   }
 

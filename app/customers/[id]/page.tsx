@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Check, Copy } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Key, RefreshCw, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -75,6 +76,24 @@ type ActivityEvent = {
   createdAt: string;
 };
 
+type AccessGrantStatus = 'active' | 'suspended' | 'revoked';
+
+type CustomerGrant = {
+  id: string;
+  status: AccessGrantStatus;
+  canPlacePreBids: boolean;
+  canPlaceLiveBids: boolean;
+  canViewInvoices: boolean;
+  canViewPayments: boolean;
+  hideMaxBidFromCustomer: boolean;
+  hideAuctionCredentials: boolean;
+  requireLogoutCode: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  auctionAccount: { id: string; platform: string; email: string } | null;
+};
+
 type PolicyFormState = {
   maxBidAmount: string;
   maxActiveVehicles: string;
@@ -117,9 +136,14 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const { showToast } = useToast();
   const [copiedCustomerCode, setCopiedCustomerCode] = useState<string | null>(null);
   const [policyVersion, setPolicyVersion] = useState(0);
+  const [grantVersion, setGrantVersion] = useState(0);
+  const [grantActionLoading, setGrantActionLoading] = useState<string | null>(null);
   const { data, loading, error } = useGet<CustomerProfile>(`/customers/${id}`);
   const { data: policyResponse } = useGet<PaginatedResponse<CustomerPolicy>>(`/customer-policies?customerId=${id}&limit=1&offset=0&_v=${policyVersion}`);
   const { data: activityResponse } = useGet<PaginatedResponse<ActivityEvent>>(`/activity?customerId=${id}&limit=8&offset=0`);
+  const { data: grantsResponse } = useGet<PaginatedResponse<CustomerGrant>>(
+    `/auction-account-access-grants?customerId=${id}&limit=20&offset=0&_v=${grantVersion}`,
+  );
   const [policyForm, setPolicyForm] = useState<PolicyFormState>(defaultPolicyForm);
   const [savingPolicy, setSavingPolicy] = useState(false);
 
@@ -179,6 +203,21 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
 
   const policy = policyResponse?.data?.[0] ?? null;
   const activity = activityResponse?.data ?? [];
+  const grants = grantsResponse?.data ?? [];
+
+  const handleGrantAction = async (grantId: string, action: 'revoke' | 'suspend' | 'reinstate') => {
+    if (action === 'revoke' && !confirm('Revoke this access grant? This cannot be undone.')) return;
+    setGrantActionLoading(grantId);
+    try {
+      await post(`/auction-account-access-grants/${grantId}/${action}`, {});
+      showToast({ title: `Grant ${action}d`, variant: 'success' });
+      setGrantVersion((v) => v + 1);
+    } catch (err: any) {
+      showToast({ title: `Failed to ${action}`, description: err?.message ?? String(err), variant: 'error' });
+    } finally {
+      setGrantActionLoading(null);
+    }
+  };
 
   const onSavePolicy = async () => {
     setSavingPolicy(true);
@@ -307,9 +346,80 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
           </div>
         </Card>
 
+        {/* Access Grants */}
+        <Card className="p-4 sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Auction Account Access</h2>
+              <p className="text-sm text-textSecondary">Auction accounts this customer can access and their permission flags.</p>
+            </div>
+            <Link href="/auction-accounts/assignments">
+              <Button variant="ghost" size="sm" className="text-xs text-textSecondary hover:text-textPrimary">
+                View all assignments
+              </Button>
+            </Link>
+          </div>
+          {grants.length === 0 ? (
+            <p className="text-sm text-textSecondary rounded-lg border border-border bg-background p-4">
+              No auction account grants are assigned to this customer.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {grants.map((grant) => (
+                <div key={grant.id} className="rounded-lg border border-border bg-background p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        <Key size={14} className="text-textSecondary shrink-0" />
+                        {grant.auctionAccount
+                          ? `${grant.auctionAccount.platform.toUpperCase()} — ${grant.auctionAccount.email}`
+                          : 'Unknown account'}
+                      </div>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {grant.canPlacePreBids && <Badge tone="muted" className="text-xs">Pre-bids</Badge>}
+                        {grant.canPlaceLiveBids && <Badge tone="muted" className="text-xs">Live bids</Badge>}
+                        {grant.canViewInvoices && <Badge tone="muted" className="text-xs">Invoices</Badge>}
+                        {grant.hideMaxBidFromCustomer && <Badge tone="warning" className="text-xs">Max-bid hidden</Badge>}
+                        {grant.requireLogoutCode && <Badge tone="warning" className="text-xs">Logout code</Badge>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {grant.status === 'active'
+                        ? <ShieldCheck size={16} className="text-emerald-400" />
+                        : grant.status === 'suspended'
+                        ? <ShieldOff size={16} className="text-amber-400" />
+                        : <ShieldX size={16} className="text-rose-400" />}
+                      <span className={`text-xs font-medium capitalize ${grant.status === 'active' ? 'text-emerald-400' : grant.status === 'suspended' ? 'text-amber-400' : 'text-rose-400'}`}>
+                        {grant.status}
+                      </span>
+                      {grant.status === 'active' && (
+                        <>
+                          <Button variant="outline" size="sm" className="h-6 text-xs" disabled={grantActionLoading === grant.id} onClick={() => handleGrantAction(grant.id, 'suspend')}>Suspend</Button>
+                          <Button variant="outline" size="sm" className="h-6 text-xs border-rose-500/50 text-rose-400 hover:bg-rose-500/10" disabled={grantActionLoading === grant.id} onClick={() => handleGrantAction(grant.id, 'revoke')}>Revoke</Button>
+                        </>
+                      )}
+                      {grant.status === 'suspended' && (
+                        <>
+                          <Button variant="outline" size="sm" className="h-6 text-xs border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10" disabled={grantActionLoading === grant.id} onClick={() => handleGrantAction(grant.id, 'reinstate')}><RefreshCw size={10} className="mr-1" />Reinstate</Button>
+                          <Button variant="outline" size="sm" className="h-6 text-xs border-rose-500/50 text-rose-400 hover:bg-rose-500/10" disabled={grantActionLoading === grant.id} onClick={() => handleGrantAction(grant.id, 'revoke')}>Revoke</Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {(grant.startsAt || grant.endsAt) && (
+                    <p className="mt-2 text-xs text-textSecondary">
+                      {grant.startsAt && `From ${new Date(grant.startsAt).toLocaleDateString()} `}
+                      {grant.endsAt && `· Expires ${new Date(grant.endsAt).toLocaleDateString()}`}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
         <div className="grid gap-4 xl:grid-cols-3">
           <Card className="xl:col-span-1 p-4 sm:p-5">
-            <h2 className="mb-4 text-base font-semibold">Vehicles List</h2>
             <ul className="space-y-3">
               {data.vehicles.length === 0 ? (
                 <li className="rounded-lg border border-border bg-background p-3 text-sm text-textSecondary">
