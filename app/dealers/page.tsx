@@ -29,6 +29,8 @@ export default function DealersPage() {
 
   const { lastPageSize, lastSearchQuery, setLastPageSize, setLastSearchQuery } = usePreferencesStore();
 
+  const UNDO_DURATION_MS = 5000;
+
   const [searchQuery, setSearchQuery] = useState(lastSearchQuery);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(lastPageSize);
@@ -119,7 +121,7 @@ export default function DealersPage() {
       if (!cancelled) {
         await doDelete(id);
       }
-    }, 5000);
+    }, UNDO_DURATION_MS);
   };
 
   const handleBulkDelete = async () => {
@@ -135,7 +137,7 @@ export default function DealersPage() {
     undoToast({
       title: `${ids.length} dealer${ids.length > 1 ? 's' : ''} deleted`,
       description: 'You can undo this action.',
-      duration: 5000,
+      duration: UNDO_DURATION_MS,
       onUndo: () => {
         cancelled = true;
         setDealers(originalDealers);
@@ -145,9 +147,13 @@ export default function DealersPage() {
 
     window.setTimeout(async () => {
       if (!cancelled) {
-        await Promise.all(ids.map((id) => removeRequest<{ message: string }>(`/dealers/${id}`).catch(() => {})));
+        await Promise.all(ids.map((id) =>
+          removeRequest<{ message: string }>(`/dealers/${id}`).catch((err: unknown) => {
+            console.error('Bulk delete failed for dealer:', id, err);
+          }),
+        ));
       }
-    }, 5000);
+    }, UNDO_DURATION_MS);
   };
 
   const handleCreateDealer = async (payload: CreateDealerPayload | UpdateDealerPayload) => {

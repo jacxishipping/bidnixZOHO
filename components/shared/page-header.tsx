@@ -9,6 +9,11 @@ const roleContextColors: Record<string, string> = {
   customer: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 };
 
+function getRoleContextClass(roleContext: string): string {
+  const roleKey = roleContext.toLowerCase().split(' ')[0];
+  return roleContextColors[roleKey] ?? 'border-gray-200 bg-gray-50 text-gray-600';
+}
+
 type PageHeaderProps = {
   title: string;
   description?: string;
@@ -19,7 +24,7 @@ type PageHeaderProps = {
 };
 
 export function PageHeader({ title, description, actions, badge, breadcrumbs, roleContext }: PageHeaderProps) {
-  const roleClass = roleContext ? (roleContextColors[roleContext.toLowerCase().split(' ')[0]] ?? 'border-gray-200 bg-gray-50 text-gray-600') : undefined;
+  const roleClass = roleContext ? getRoleContextClass(roleContext) : undefined;
 
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

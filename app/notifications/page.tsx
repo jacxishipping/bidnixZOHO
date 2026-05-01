@@ -15,10 +15,9 @@ import { Card } from '@/components/ui/card';
 import { useGet } from '@/hooks/useApi';
 import { patch } from '@/lib/api';
 import type { NotificationEvent, PaginatedResponse } from '@/shared/types';
+import { ACTIONABLE_NOTIFICATION_TYPES } from '@/lib/notification-constants';
 
 const PAGE_SIZE = 25;
-
-const ACTIONABLE_TYPES = new Set(['bid_loss', 'payment_failure', 'verification_request']);
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString('en-US', {
   month: 'short',
@@ -97,15 +96,15 @@ export default function NotificationsPage() {
   };
 
   const filteredNotifications = showActionableOnly
-    ? notifications.filter((n) => ACTIONABLE_TYPES.has(n.type))
+    ? notifications.filter((n) => ACTIONABLE_NOTIFICATION_TYPES.has(n.type))
     : notifications;
 
-  const needsActionGroup = filteredNotifications.filter((n) => ACTIONABLE_TYPES.has(n.type));
-  const updatesGroup = filteredNotifications.filter((n) => !ACTIONABLE_TYPES.has(n.type));
+  const needsActionGroup = filteredNotifications.filter((n) => ACTIONABLE_NOTIFICATION_TYPES.has(n.type));
+  const updatesGroup = filteredNotifications.filter((n) => !ACTIONABLE_NOTIFICATION_TYPES.has(n.type));
 
   const renderNotificationCard = (notification: NotificationEvent) => {
     const routeHref = getRouteHref(notification);
-    const isActionable = ACTIONABLE_TYPES.has(notification.type);
+    const isActionable = ACTIONABLE_NOTIFICATION_TYPES.has(notification.type);
 
     return (
       <Card key={notification.id} className={`space-y-4 p-4 sm:p-6 ${isActionable && !notification.readAt ? 'border-amber-200' : ''}`}>

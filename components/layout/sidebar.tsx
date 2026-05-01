@@ -116,7 +116,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
 
   // Desktop: group by navGroup
   const groupOrder: NavGroup[] = ['monitoring', 'transactions', 'users', 'accounts', 'personal', 'admin'];
-  const grouped = new Map<NavGroup | 'other', AppRoute[]>();
+  const grouped = new Map<NavGroup, AppRoute[]>();
 
   for (const route of allItems) {
     const group = route.navGroup ?? 'other';
@@ -124,7 +124,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
     grouped.get(group)!.push(route);
   }
 
-  const orderedGroups: Array<{ key: NavGroup | 'other'; label: string; routes: AppRoute[] }> = [];
+  const orderedGroups: Array<{ key: NavGroup; label: string; routes: AppRoute[] }> = [];
   for (const g of groupOrder) {
     const routes = grouped.get(g);
     if (routes?.length) {

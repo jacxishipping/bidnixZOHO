@@ -24,7 +24,7 @@ export function StepProgress({ steps, currentStep, className }: StepProgressProp
                   isCurrent && 'bg-gold text-black ring-2 ring-gold/30',
                   !isCompleted && !isCurrent && 'bg-border text-textSecondary',
                 )}
-                aria-label={`${step}${isCompleted ? ' (completed)' : isCurrent ? ' (current)' : ''}`}
+                aria-label={`${step}${isCompleted ? ' (completed)' : isCurrent ? ' (current)' : ' (pending)'}`}
               >
                 {isCompleted ? <Check size={14} /> : <span>{index + 1}</span>}
               </div>

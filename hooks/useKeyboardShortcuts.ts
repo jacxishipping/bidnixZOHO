@@ -8,6 +8,8 @@ export type KeyboardShortcut = {
   handler: () => void
 }
 
+const SEQUENCE_TIMEOUT_MS = 1000;
+
 export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
   const shortcutsRef = useRef(shortcuts)
   shortcutsRef.current = shortcuts
@@ -54,7 +56,7 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
       // Reset after 1s of inactivity
       sequenceTimer = setTimeout(() => {
         sequence = ''
-      }, 1000)
+      }, SEQUENCE_TIMEOUT_MS)
     }
 
     window.addEventListener('keydown', handleKeydown)

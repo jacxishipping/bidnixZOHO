@@ -20,6 +20,7 @@ import { useToast } from '@/components/ui/toast-provider';
 import type { LotWatchlistItem } from '@/shared/types';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const UNDO_DURATION_MS = 5000;
 
 export default function WatchlistPage() {
   const { showToast, undoToast } = useToast();
@@ -81,6 +82,7 @@ export default function WatchlistPage() {
     undoToast({
       title: 'Removed from watchlist',
       description: `Lot ${item.lotNumber} was removed.`,
+      duration: UNDO_DURATION_MS,
       onUndo: () => {
         cancelled.current = true;
         setItems((current) => {
@@ -108,7 +110,7 @@ export default function WatchlistPage() {
       } finally {
         setRemovingId(null);
       }
-    }, 5000);
+    }, UNDO_DURATION_MS);
   };
 
   return (

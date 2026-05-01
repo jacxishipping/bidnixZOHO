@@ -19,7 +19,7 @@ export type AppRouteIcon =
   | 'liveLanes'
   | 'watchlist';
 
-export type NavGroup = 'monitoring' | 'accounts' | 'transactions' | 'users' | 'admin' | 'personal';
+export type NavGroup = 'monitoring' | 'accounts' | 'transactions' | 'users' | 'admin' | 'personal' | 'other';
 
 export type AppRoute = {
   path: string;
@@ -35,14 +35,14 @@ export const APP_ROUTES: AppRoute[] = [
   { path: '/', label: 'Overview', roles: ['admin', 'dealer'], navIcon: 'dashboard', defaultForRoles: ['admin', 'dealer'], navGroup: 'monitoring' },
   { path: '/broker-dashboard', label: 'Broker Dashboard', roles: ['broker'], navIcon: 'dashboard', defaultForRoles: ['broker'], navGroup: 'monitoring' },
   { path: '/customer-desk', label: 'My Desk', roles: ['customer'], navIcon: 'dashboard', defaultForRoles: ['customer'], navGroup: 'monitoring' },
-  { path: '/vehicle-search', label: 'Vehicle Search', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'vehicles', navGroup: 'users' },
+  { path: '/vehicle-search', label: 'Vehicle Search', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'vehicles', navGroup: 'monitoring' },
   { path: '/watchlist', label: 'Watchlist', roles: ['admin', 'dealer', 'broker'], navIcon: 'watchlist', navGroup: 'personal', mobilePriority: true },
   { path: '/profile', label: 'Profile', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'profile', navGroup: 'personal' },
   { path: '/notifications', label: 'Notifications', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'notifications', navGroup: 'personal', mobilePriority: true },
   { path: '/dealers', label: 'Dealers', roles: ['admin'], navIcon: 'dealers', navGroup: 'users' },
   { path: '/analytics', label: 'Analytics', roles: ['admin'], navIcon: 'analytics', navGroup: 'monitoring' },
   { path: '/diagnostics', label: 'Diagnostics', roles: ['admin'], navIcon: 'operations', navGroup: 'monitoring' },
-  { path: '/operations', label: 'Operations', roles: ['admin'], navIcon: 'operations', navGroup: 'accounts' },
+  { path: '/operations', label: 'Operations', roles: ['admin'], navIcon: 'operations', navGroup: 'admin' },
   { path: '/auction-accounts', label: 'Auction Accounts', roles: ['admin', 'dealer', 'broker'], navIcon: 'auctionAccounts', navGroup: 'accounts' },
   { path: '/brokers', label: 'Brokers', roles: ['admin', 'dealer'], navIcon: 'customers', navGroup: 'users' },
   { path: '/customers', label: 'Customers', roles: ['dealer', 'broker'], navIcon: 'customers', navGroup: 'users' },
@@ -86,4 +86,5 @@ export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
   users: 'Users',
   admin: 'Admin',
   personal: 'Personal',
+  other: 'More',
 };

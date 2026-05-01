@@ -40,6 +40,8 @@ const toneByVariant = {
   pending: 'border-indigo-200 bg-indigo-50 text-indigo-800',
 } satisfies Record<ToastVariant, string>;
 
+const DEFAULT_TOAST_DURATION = 4000;
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -52,7 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => [...prev, { ...toast, id }]);
 
     if (toast.variant !== 'pending') {
-      window.setTimeout(() => removeToast(id), 4000);
+      window.setTimeout(() => removeToast(id), DEFAULT_TOAST_DURATION);
     }
 
     return id;

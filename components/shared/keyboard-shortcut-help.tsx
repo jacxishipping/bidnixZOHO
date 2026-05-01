@@ -17,9 +17,9 @@ type KeyboardShortcutHelpProps = {
 function formatKey(key: string) {
   return key
     .split(' ')
-    .map((k) => (
+    .map((k, i) => (
       <kbd
-        key={k}
+        key={`${k}-${i}`}
         className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded border border-border bg-background px-1 font-mono text-[11px] text-textPrimary"
       >
         {k}

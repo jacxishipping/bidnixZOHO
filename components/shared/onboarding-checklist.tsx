@@ -31,7 +31,7 @@ export function OnboardingChecklist({ isAdmin }: { isAdmin: boolean }) {
         const parsed = JSON.parse(savedChecked) as boolean[]
         setChecked(parsed)
       } catch {
-        // ignore
+        console.warn('Failed to parse onboarding checklist state, using defaults')
       }
     }
   }, [])
