@@ -98,6 +98,24 @@ docker compose --env-file .env.docker logs -f backend frontend
 bash scripts/production-smoke-check.sh
 ```
 
+One-command release from a local workspace:
+
+```bash
+DO_HOST=68.183.100.21 DO_SSH_KEY_FILE=~/.ssh/do_deploy_key scripts/release-to-droplet.sh
+```
+
+Password fallback for ad hoc deploys:
+
+```bash
+DO_HOST=68.183.100.21 SSHPASS='your-password' scripts/release-to-droplet.sh
+```
+
+Notes:
+
+- The wrapper syncs the current workspace snapshot to `/opt/jxbidding` with the same excludes used in the GitHub deploy workflow and then runs `scripts/deploy-on-droplet.sh` remotely.
+- It records `APP_RELEASE`, `APP_GIT_SHA`, and `APP_BUILD_TIMESTAMP` automatically, or you can override them with environment variables.
+- Prefer `DO_SSH_KEY_FILE` over `SSHPASS`; password auth should stay a temporary fallback only.
+
 ## Required Environment Variables
 
 - `JWT_SECRET` - REQUIRED
