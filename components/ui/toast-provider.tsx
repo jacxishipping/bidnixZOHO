@@ -1,34 +1,43 @@
 'use client';
 
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react';
-import { CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
+import { CheckCircle2, Info, Loader2, TriangleAlert, Undo2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-type ToastVariant = 'success' | 'error' | 'info';
+type ToastVariant = 'success' | 'error' | 'info' | 'pending';
 
 type ToastItem = {
   id: string;
   title: string;
   description?: string;
   variant: ToastVariant;
+  undoLabel?: string;
+  onUndo?: () => void;
 };
 
+type ShowToastInput = Omit<ToastItem, 'id'>;
+
 type ToastContextValue = {
-  showToast: (toast: Omit<ToastItem, 'id'>) => void;
+  showToast: (toast: ShowToastInput) => string;
+  dismissToast: (id: string) => void;
+  showPendingToast: (title: string, description?: string) => () => void;
+  undoToast: (opts: { title: string; description?: string; onUndo: () => void; duration?: number }) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-const iconByVariant = {
+const iconByVariant: Record<ToastVariant, typeof CheckCircle2> = {
   success: CheckCircle2,
   error: TriangleAlert,
   info: Info,
+  pending: Loader2,
 };
 
-const toneByVariant = {
+const toneByVariant: Record<ToastVariant, string> = {
   success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   error: 'border-red-200 bg-red-50 text-red-800',
   info: 'border-blue-200 bg-blue-50 text-blue-800',
+  pending: 'border-indigo-200 bg-indigo-50 text-indigo-800',
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -38,17 +47,42 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  const showToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
+  const showToast = useCallback((toast: ShowToastInput): string => {
     const id = crypto.randomUUID();
-
     setToasts((prev) => [...prev, { ...toast, id }]);
 
-    window.setTimeout(() => {
-      removeToast(id);
-    }, 4000);
+    if (toast.variant !== 'pending') {
+      window.setTimeout(() => removeToast(id), 4000);
+    }
+
+    return id;
   }, [removeToast]);
 
-  const value = useMemo(() => ({ showToast }), [showToast]);
+  const dismissToast = useCallback((id: string) => {
+    removeToast(id);
+  }, [removeToast]);
+
+  const showPendingToast = useCallback((title: string, description?: string): () => void => {
+    const id = showToast({ title, description, variant: 'pending' });
+    return () => removeToast(id);
+  }, [showToast, removeToast]);
+
+  const undoToast = useCallback(({
+    title,
+    description,
+    onUndo,
+    duration = 5000,
+  }: { title: string; description?: string; onUndo: () => void; duration?: number }) => {
+    const id = crypto.randomUUID();
+    setToasts((prev) => [...prev, { id, title, description, variant: 'info', undoLabel: 'Undo', onUndo }]);
+
+    window.setTimeout(() => removeToast(id), duration);
+  }, [removeToast]);
+
+  const value = useMemo(
+    () => ({ showToast, dismissToast, showPendingToast, undoToast }),
+    [showToast, dismissToast, showPendingToast, undoToast],
+  );
 
   return (
     <ToastContext.Provider value={value}>
@@ -67,11 +101,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               )}
             >
               <div className="flex items-start gap-3">
-                <Icon size={18} className="mt-0.5 shrink-0" />
+                <Icon
+                  size={18}
+                  className={cn('mt-0.5 shrink-0', toast.variant === 'pending' && 'animate-spin')}
+                />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{toast.title}</p>
                   {toast.description ? <p className="mt-1 text-xs opacity-90">{toast.description}</p> : null}
                 </div>
+                {toast.onUndo ? (
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold opacity-90 hover:opacity-100 underline"
+                    onClick={() => {
+                      toast.onUndo?.();
+                      removeToast(toast.id);
+                    }}
+                    aria-label="Undo action"
+                  >
+                    <Undo2 size={12} />
+                    Undo
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="rounded p-1 opacity-70 hover:opacity-100"

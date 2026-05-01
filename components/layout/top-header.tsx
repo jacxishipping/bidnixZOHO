@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Menu, Search, UserCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -9,17 +11,72 @@ import { useGet } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/auth-store';
 import type { NotificationEvent, PaginatedResponse } from '@/shared/types';
 
+type SearchCategory = {
+  label: string;
+  path: string;
+};
+
+const SEARCH_CATEGORIES: SearchCategory[] = [
+  { label: 'Vehicles', path: '/vehicles' },
+  { label: 'Users', path: '/customers' },
+  { label: 'Dealers', path: '/dealers' },
+  { label: 'Invoices', path: '/invoices' },
+  { label: 'Bids', path: '/bids' },
+];
+
 type TopHeaderProps = {
   onMenuClick?: () => void;
 };
 
 export function TopHeader({ onMenuClick }: TopHeaderProps) {
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const { data: unreadNotifications } = useGet<PaginatedResponse<NotificationEvent>>(
     user ? '/notifications?limit=1&offset=0&unreadOnly=true' : null,
   );
   const unreadCount = unreadNotifications?.total ?? 0;
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [focusedIndex, setFocusedIndex] = useState(-1);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const showDropdown = dropdownOpen && searchQuery.trim().length > 0;
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showDropdown) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setFocusedIndex((i) => Math.min(i + 1, SEARCH_CATEGORIES.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setFocusedIndex((i) => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = focusedIndex >= 0 ? SEARCH_CATEGORIES[focusedIndex] : SEARCH_CATEGORIES[0];
+      if (target) {
+        router.push(`${target.path}?search=${encodeURIComponent(searchQuery.trim())}`);
+        setDropdownOpen(false);
+        setSearchQuery('');
+      }
+    } else if (e.key === 'Escape') {
+      setDropdownOpen(false);
+    }
+  };
 
   return (
     <header className="flex flex-col gap-3 border-b border-border bg-card p-4 md:flex-row md:items-center md:justify-between md:px-6">
@@ -33,9 +90,56 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
         >
           <Menu size={18} />
         </Button>
-        <div className="relative w-full max-w-md flex-1">
+        <div ref={containerRef} className="relative w-full max-w-md flex-1">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary" />
-          <Input placeholder="Search users, invoices, metrics..." className="pl-9" />
+          <Input
+            id="global-search"
+            ref={inputRef}
+            placeholder="Search users, invoices, metrics..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setFocusedIndex(-1);
+              setDropdownOpen(true);
+            }}
+            onFocus={() => {
+              if (searchQuery.trim()) setDropdownOpen(true);
+            }}
+            onKeyDown={handleKeyDown}
+            autoComplete="off"
+          />
+          {showDropdown ? (
+            <div
+              className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-card"
+              role="listbox"
+              aria-label="Search suggestions"
+            >
+              {SEARCH_CATEGORIES.map((cat, index) => (
+                <button
+                  key={cat.path}
+                  type="button"
+                  role="option"
+                  aria-selected={focusedIndex === index}
+                  className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors ${
+                    focusedIndex === index ? 'bg-background text-textPrimary' : 'text-textSecondary hover:bg-background hover:text-textPrimary'
+                  }`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    router.push(`${cat.path}?search=${encodeURIComponent(searchQuery.trim())}`);
+                    setDropdownOpen(false);
+                    setSearchQuery('');
+                  }}
+                >
+                  <Search size={13} className="shrink-0 opacity-60" />
+                  <span>
+                    Search <span className="font-medium text-textPrimary">{cat.label}</span> for{' '}
+                    <span className="font-medium text-gold">'{searchQuery.trim()}'</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 

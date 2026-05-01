@@ -3,14 +3,16 @@
 import Link from 'next/link';
 import { use, useMemo } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Building2, Users, Gavel, CreditCard, TrendingUp } from 'lucide-react';
+import { Building2, Users, Gavel, CreditCard, TrendingUp } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Card } from '@/components/ui/card';
 import { useGet } from '@/hooks/useApi';
 import type { Dealer, BrokerListItem, Bid, PaginatedResponse, BidStatus } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
@@ -44,22 +46,21 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
   const wonBids = bids.filter((b) => b.status === 'won');
   const totalBidAmount = bids.reduce((sum, b) => sum + Number(b.amount), 0);
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Dealers', href: '/dealers' },
+    { label: dealer.name },
+  ];
+
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-2">
-          <Link href="/dealers" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to dealers
-          </Link>
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-semibold">{dealer.name}</h1>
-              <p className="text-sm text-textSecondary">Owner: {dealer.owner.name} ({dealer.owner.email})</p>
-            </div>
-            <Building2 size={24} className="text-gold" />
-          </div>
-        </div>
+        <PageHeader
+          title={dealer.name}
+          description={`Owner: ${dealer.owner.name} (${dealer.owner.email})`}
+          breadcrumbs={breadcrumbs}
+          badge={{ label: 'Dealer', tone: 'info' }}
+          actions={<Building2 size={24} className="text-gold" />}
+        />
 
         {/* Summary Cards */}
         <div className="grid gap-4 md:grid-cols-4">

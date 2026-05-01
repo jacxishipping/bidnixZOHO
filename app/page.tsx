@@ -1,6 +1,7 @@
 'use client';
 
-import { Activity, CarFront, Gavel, Users } from 'lucide-react';
+import Link from 'next/link';
+import { Activity, ArrowRight, CarFront, CheckSquare, Gavel, Users } from 'lucide-react';
 import {
   ResponsiveContainer,
   CartesianGrid,
@@ -37,6 +38,8 @@ type DashboardResponse = {
 };
 
 const statIcons = [Users, Activity, Gavel, CarFront];
+
+const statHrefs = ['/dealers', '/brokers', '/bids', '/bids'];
 
 const formatCompact = (value: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(value);
 
@@ -181,6 +184,7 @@ export default function HomePage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {statItems.map((stat, index) => {
             const Icon = statIcons[index];
+            const href = statHrefs[index];
             return (
               <Card key={stat.label} className="space-y-3 p-4 sm:p-5">
                 <div className="flex items-center justify-between">
@@ -193,6 +197,11 @@ export default function HomePage() {
                   <p className="text-2xl font-semibold tracking-tight">{formatCompact(stat.value)}</p>
                   <Badge className="border-gold/30 bg-gold/10 text-gold">{stat.delta}</Badge>
                 </div>
+                <Link href={href}>
+                  <Button variant="ghost" size="sm" className="h-7 w-full gap-1 text-xs text-textSecondary hover:text-textPrimary">
+                    View <ArrowRight size={12} />
+                  </Button>
+                </Link>
               </Card>
             );
           })}
@@ -237,6 +246,66 @@ export default function HomePage() {
             </div>
           </Card>
         </div>
+
+        {/* Feature Y: Decisions Queue */}
+        {(userRole === 'admin' || userRole === 'dealer') ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <CheckSquare size={18} className="text-gold" />
+              <h2 className="text-base font-semibold">Decisions Queue</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: 'Pending Verifications', description: 'Accounts awaiting approval', href: '/operations' },
+                { label: 'Overdue Invoices', description: 'Invoices past due date', href: '/invoices' },
+                { label: 'Active Bids', description: 'Bids still in auction', href: '/bids' },
+                { label: 'Recent Losses', description: 'Outbid lots to review', href: '/bids' },
+              ].map((item) => (
+                <Link key={item.label} href={item.href}>
+                  <Card className="cursor-pointer space-y-1 p-4 transition-colors hover:border-gold/50">
+                    <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
+                    <p className="text-xs text-textSecondary">{item.description}</p>
+                    <ArrowRight size={14} className="mt-2 text-gold" />
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+
+        {/* Feature Z: Quick Actions */}
+        <Card className="p-4 sm:p-5">
+          <h2 className="mb-4 text-base font-semibold">Quick Actions</h2>
+          <div className="flex flex-wrap gap-2">
+            {userRole === 'admin' ? (
+              <>
+                <Link href="/dealers"><Button variant="outline" size="sm">Add Dealer</Button></Link>
+                <Link href="/brokers"><Button variant="outline" size="sm">Add Broker</Button></Link>
+                <Link href="/operations"><Button variant="outline" size="sm">Review Verifications</Button></Link>
+                <Link href="/invoices"><Button variant="outline" size="sm">Manage Invoices</Button></Link>
+              </>
+            ) : userRole === 'dealer' ? (
+              <>
+                <Link href="/brokers"><Button variant="outline" size="sm">Manage Brokers</Button></Link>
+                <Link href="/bids"><Button variant="outline" size="sm">View My Bids</Button></Link>
+                <Link href="/watchlist"><Button variant="outline" size="sm">My Watchlist</Button></Link>
+                <Link href="/invoices"><Button variant="outline" size="sm">Invoices</Button></Link>
+              </>
+            ) : userRole === 'broker' ? (
+              <>
+                <Link href="/bids"><Button variant="outline" size="sm">Place a Bid</Button></Link>
+                <Link href="/vehicle-search"><Button variant="outline" size="sm">Search Vehicles</Button></Link>
+                <Link href="/watchlist"><Button variant="outline" size="sm">My Watchlist</Button></Link>
+              </>
+            ) : (
+              <>
+                <Link href="/vehicle-search"><Button variant="outline" size="sm">Browse Vehicles</Button></Link>
+                <Link href="/watchlist"><Button variant="outline" size="sm">My Watchlist</Button></Link>
+                <Link href="/bids"><Button variant="outline" size="sm">My Bids</Button></Link>
+              </>
+            )}
+          </div>
+        </Card>
       </section>
     </AppShell>
   );

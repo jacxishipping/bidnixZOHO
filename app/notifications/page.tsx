@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCheck, ExternalLink } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
+import { AlertBanner } from '@/components/shared/alert-banner';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { EmptyState } from '@/components/shared/empty-state';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +17,8 @@ import { patch } from '@/lib/api';
 import type { NotificationEvent, PaginatedResponse } from '@/shared/types';
 
 const PAGE_SIZE = 25;
+
+const ACTIONABLE_TYPES = new Set(['bid_loss', 'payment_failure', 'verification_request']);
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString('en-US', {
   month: 'short',
@@ -41,6 +45,7 @@ const getRouteHref = (notification: NotificationEvent) => {
 
 export default function NotificationsPage() {
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [showActionableOnly, setShowActionableOnly] = useState(false);
   const [notifications, setNotifications] = useState<NotificationEvent[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [markingId, setMarkingId] = useState<string | null>(null);
@@ -91,6 +96,55 @@ export default function NotificationsPage() {
     }
   };
 
+  const filteredNotifications = showActionableOnly
+    ? notifications.filter((n) => ACTIONABLE_TYPES.has(n.type))
+    : notifications;
+
+  const needsActionGroup = filteredNotifications.filter((n) => ACTIONABLE_TYPES.has(n.type));
+  const updatesGroup = filteredNotifications.filter((n) => !ACTIONABLE_TYPES.has(n.type));
+
+  const renderNotificationCard = (notification: NotificationEvent) => {
+    const routeHref = getRouteHref(notification);
+    const isActionable = ACTIONABLE_TYPES.has(notification.type);
+
+    return (
+      <Card key={notification.id} className={`space-y-4 p-4 sm:p-6 ${isActionable && !notification.readAt ? 'border-amber-200' : ''}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {isActionable ? <AlertTriangle size={16} className="text-amber-600 shrink-0" /> : null}
+              <h2 className="text-base font-semibold text-textPrimary">{notification.title}</h2>
+              <Badge tone={notification.readAt ? 'muted' : isActionable ? 'critical' : 'warning'}>
+                {notification.readAt ? 'Read' : 'Unread'}
+              </Badge>
+            </div>
+            <p className="text-sm text-textSecondary">{notification.body}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!notification.readAt ? (
+              <Button variant="outline" onClick={() => void markRead(notification.id)} disabled={markingId === notification.id}>
+                <CheckCheck size={16} className="mr-2" />
+                {markingId === notification.id ? 'Saving...' : 'Mark Read'}
+              </Button>
+            ) : null}
+            {routeHref ? (
+              <Link href={routeHref} className="inline-flex items-center justify-center rounded-lg bg-textPrimary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
+                Open
+                <ExternalLink size={16} className="ml-2" />
+              </Link>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs text-textSecondary">
+          <span className="uppercase tracking-wider">{notification.type.replace(/_/g, ' ')}</span>
+          <span>{formatDateTime(notification.createdAt)}</span>
+        </div>
+      </Card>
+    );
+  };
+
   return (
     <AppShell>
       <section className="space-y-6">
@@ -99,6 +153,12 @@ export default function NotificationsPage() {
           description="Bid updates, system alerts, and account notices across your workspace."
           actions={(
             <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={showActionableOnly ? 'outline' : 'ghost'}
+                onClick={() => setShowActionableOnly((current) => !current)}
+              >
+                {showActionableOnly ? 'Show All' : 'Actionable Only'}
+              </Button>
               <Button variant={showUnreadOnly ? 'outline' : 'ghost'} onClick={() => setShowUnreadOnly((current) => !current)}>
                 {showUnreadOnly ? 'Show All' : 'Unread Only'}
               </Button>
@@ -132,57 +192,37 @@ export default function NotificationsPage() {
         {actionError ? <Card className="p-4 text-sm text-red-600">{actionError}</Card> : null}
 
         {!loading && !error ? (
-          <div className="space-y-3">
-            {notifications.length === 0 ? (
-              <Card className="space-y-3 p-8 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-background text-textSecondary">
-                  <Bell size={20} />
-                </div>
-                <div className="space-y-1">
-                  <h2 className="text-base font-semibold text-textPrimary">No notifications right now</h2>
-                  <p className="text-sm text-textSecondary">New bid alerts and system messages will show up here.</p>
-                </div>
+          <div className="space-y-6">
+            {filteredNotifications.length === 0 ? (
+              <Card className="p-8">
+                <EmptyState
+                  icon={<Bell size={22} />}
+                  title="No notifications right now"
+                  description="New bid alerts and system messages will show up here."
+                />
               </Card>
             ) : (
-              notifications.map((notification) => {
-                const routeHref = getRouteHref(notification);
+              <>
+                {needsActionGroup.length > 0 ? (
+                  <div className="space-y-3">
+                    <AlertBanner
+                      severity="warning"
+                      title={`Needs Action (${needsActionGroup.length})`}
+                      description="These notifications require your immediate attention."
+                    />
+                    {needsActionGroup.map(renderNotificationCard)}
+                  </div>
+                ) : null}
 
-                return (
-                  <Card key={notification.id} className="space-y-4 p-4 sm:p-6">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base font-semibold text-textPrimary">{notification.title}</h2>
-                          <Badge tone={notification.readAt ? 'muted' : 'warning'}>
-                            {notification.readAt ? 'Read' : 'Unread'}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-textSecondary">{notification.body}</p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!notification.readAt ? (
-                          <Button variant="outline" onClick={() => void markRead(notification.id)} disabled={markingId === notification.id}>
-                            <CheckCheck size={16} className="mr-2" />
-                            {markingId === notification.id ? 'Saving...' : 'Mark Read'}
-                          </Button>
-                        ) : null}
-                        {routeHref ? (
-                          <Link href={routeHref} className="inline-flex items-center justify-center rounded-lg bg-textPrimary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
-                            Open
-                            <ExternalLink size={16} className="ml-2" />
-                          </Link>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs text-textSecondary">
-                      <span className="uppercase tracking-wider">{notification.type.replace(/_/g, ' ')}</span>
-                      <span>{formatDateTime(notification.createdAt)}</span>
-                    </div>
-                  </Card>
-                );
-              })
+                {updatesGroup.length > 0 ? (
+                  <div className="space-y-3">
+                    {needsActionGroup.length > 0 ? (
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-textSecondary">Updates</h3>
+                    ) : null}
+                    {updatesGroup.map(renderNotificationCard)}
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         ) : null}

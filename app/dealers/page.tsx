@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Trash2, UserPen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Store, Trash2, UserPen } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useDebounce } from '@/hooks/useDebounce';
 import { CreateDealerModal } from '@/components/dealers/create-dealer-modal';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { BulkActionsBar } from '@/components/shared/bulk-actions-bar';
+import { EmptyState } from '@/components/shared/empty-state';
 import { FilterSelect } from '@/components/shared/filter-select';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -17,17 +19,21 @@ import { delete as removeRequest, patch, post } from '@/lib/api';
 import { useGet } from '@/hooks/useApi';
 import { getTotalPages } from '@/lib/pagination';
 import { useAuthStore } from '@/store/auth-store';
+import { usePreferencesStore } from '@/store/preferences-store';
 import type { CreateDealerPayload, Dealer, DealerOwner, PaginatedResponse, UpdateDealerPayload } from '@/shared/types';
 
-const DEFAULT_PAGE_SIZE = 10;
-
 export default function DealersPage() {
-  const { showToast } = useToast();
+  const { showToast, undoToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
   const isAdmin = userRole === 'admin';
-  const [searchQuery, setSearchQuery] = useState('');
+
+  const { lastPageSize, lastSearchQuery, setLastPageSize, setLastSearchQuery } = usePreferencesStore();
+
+  const [searchQuery, setSearchQuery] = useState(lastSearchQuery);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(lastPageSize);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
   const dealersOffset = (currentPage - 1) * pageSize;
   const dealersParams = new URLSearchParams({
     limit: String(pageSize),
@@ -40,7 +46,7 @@ export default function DealersPage() {
     dealersParams.set('search', debouncedSearch.trim());
   }
 
-  const { data, loading, error } = useGet<PaginatedResponse<Dealer>>(`/dealers?${dealersParams.toString()}`);  
+  const { data, loading, error } = useGet<PaginatedResponse<Dealer>>(`/dealers?${dealersParams.toString()}`);
   const { data: ownersResponse, loading: ownersLoading, error: ownersError } = useGet<PaginatedResponse<DealerOwner>>(isAdmin ? '/users?role=dealer&limit=100&offset=0' : null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingDealer, setEditingDealer] = useState<Dealer | null>(null);
@@ -69,17 +75,12 @@ export default function DealersPage() {
       year: 'numeric',
     }).format(new Date(value));
 
-  const handleDelete = async (id: string) => {
+  const doDelete = async (id: string) => {
     try {
       setDeletingId(id);
       await removeRequest<{ message: string }>(`/dealers/${id}`);
       setDealers((current) => current.filter((dealer) => dealer.id !== id));
       setServerTotal((prev) => prev - 1);
-      showToast({
-        title: 'Dealer deleted',
-        description: 'The dealer was removed from the backend successfully.',
-        variant: 'success',
-      });
     } catch (deleteError) {
       const message = deleteError instanceof Error ? deleteError.message : 'Unable to delete dealer.';
       showToast({
@@ -90,6 +91,63 @@ export default function DealersPage() {
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const handleDelete = (id: string, name: string) => {
+    // Optimistically remove
+    const dealerToDelete = dealers.find((d) => d.id === id);
+    if (!dealerToDelete) return;
+
+    setDealers((current) => current.filter((d) => d.id !== id));
+    setServerTotal((prev) => prev - 1);
+
+    let cancelled = false;
+
+    undoToast({
+      title: 'Dealer deleted',
+      description: `"${name}" was removed.`,
+      duration: 5000,
+      onUndo: () => {
+        cancelled = true;
+        setDealers((current) => [dealerToDelete, ...current]);
+        setServerTotal((prev) => prev + 1);
+      },
+    });
+
+    // Actually delete after undo window
+    window.setTimeout(async () => {
+      if (!cancelled) {
+        await doDelete(id);
+      }
+    }, 5000);
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    const originalDealers = [...dealers];
+
+    setDealers((current) => current.filter((d) => !selectedIds.has(d.id)));
+    setServerTotal((prev) => prev - ids.length);
+    setSelectedIds(new Set());
+
+    let cancelled = false;
+
+    undoToast({
+      title: `${ids.length} dealer${ids.length > 1 ? 's' : ''} deleted`,
+      description: 'You can undo this action.',
+      duration: 5000,
+      onUndo: () => {
+        cancelled = true;
+        setDealers(originalDealers);
+        setServerTotal((prev) => prev + ids.length);
+      },
+    });
+
+    window.setTimeout(async () => {
+      if (!cancelled) {
+        await Promise.all(ids.map((id) => removeRequest<{ message: string }>(`/dealers/${id}`).catch(() => {})));
+      }
+    }, 5000);
   };
 
   const handleCreateDealer = async (payload: CreateDealerPayload | UpdateDealerPayload) => {
@@ -153,6 +211,20 @@ export default function DealersPage() {
     }
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allSelected = paginatedDealers.length > 0 && paginatedDealers.every((d) => selectedIds.has(d.id));
+
+  const selectAll = () => setSelectedIds(new Set(paginatedDealers.map((d) => d.id)));
+  const deselectAll = () => setSelectedIds(new Set());
+
   if (loading && !data) {
     return (
       <AppShell>
@@ -189,6 +261,17 @@ export default function DealersPage() {
           </Card>
         ) : null}
 
+        {isAdmin ? (
+          <BulkActionsBar
+            selectedCount={selectedIds.size}
+            totalCount={paginatedDealers.length}
+            allSelected={allSelected}
+            onSelectAll={selectAll}
+            onDeselectAll={deselectAll}
+            onBulkDelete={handleBulkDelete}
+          />
+        ) : null}
+
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <Input
@@ -196,6 +279,7 @@ export default function DealersPage() {
               value={searchQuery}
               onChange={(event) => {
                 setSearchQuery(event.target.value);
+                setLastSearchQuery(event.target.value);
                 setCurrentPage(1);
               }}
               className="w-full md:max-w-md"
@@ -206,7 +290,18 @@ export default function DealersPage() {
             <table className="w-full min-w-[840px] border-separate border-spacing-0 text-left text-sm">
               <caption className="sr-only">Dealers management table</caption>
               <thead>
-                <tr>
+                <tr className="sticky top-0 bg-card z-10">
+                  {isAdmin ? (
+                    <th className="border-b border-border px-3 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={allSelected ? deselectAll : selectAll}
+                        aria-label="Select all dealers"
+                        className="accent-gold"
+                      />
+                    </th>
+                  ) : null}
                   {['Name', 'Owner', 'Owner Email', 'Created', 'Updated', ...(isAdmin ? ['Actions'] : [])].map((column) => (
                     <th
                       key={column}
@@ -220,13 +315,29 @@ export default function DealersPage() {
               <tbody>
                 {paginatedDealers.length === 0 ? (
                   <tr>
-                    <td className="px-3 py-6 text-center text-textSecondary" colSpan={isAdmin ? 6 : 5}>
-                      No dealers found for the current filters.
+                    <td className="px-3 py-6" colSpan={isAdmin ? 7 : 5}>
+                      <EmptyState
+                        icon={<Store size={24} />}
+                        title="No dealers found"
+                        description="Try adjusting your search or create a new dealer."
+                        action={isAdmin ? { label: 'Create Dealer', onClick: () => setIsCreateOpen(true) } : undefined}
+                      />
                     </td>
                   </tr>
                 ) : (
                   paginatedDealers.map((dealer) => (
                     <tr key={dealer.id} className="transition-colors hover:bg-background/70">
+                      {isAdmin ? (
+                        <td className="border-b border-border px-3 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(dealer.id)}
+                            onChange={() => toggleSelect(dealer.id)}
+                            aria-label={`Select ${dealer.name}`}
+                            className="accent-gold"
+                          />
+                        </td>
+                      ) : null}
                       <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{dealer.name}</td>
                       <td className="border-b border-border px-3 py-3 text-textPrimary">{dealer.owner.name}</td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{dealer.owner.email}</td>
@@ -248,7 +359,7 @@ export default function DealersPage() {
                               variant="ghost"
                               className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
                               aria-label={`Delete ${dealer.name}`}
-                              onClick={() => void handleDelete(dealer.id)}
+                              onClick={() => handleDelete(dealer.id, dealer.name)}
                               disabled={deletingId === dealer.id}
                             >
                               <Trash2 size={15} />
@@ -273,7 +384,9 @@ export default function DealersPage() {
                 label="Rows per page"
                 value={String(pageSize)}
                 onChange={(event) => {
-                  setPageSize(Number(event.target.value));
+                  const newSize = Number(event.target.value);
+                  setPageSize(newSize);
+                  setLastPageSize(newSize);
                   setCurrentPage(1);
                 }}
                 className="w-28"

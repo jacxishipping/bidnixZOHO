@@ -22,7 +22,7 @@ import type { LotWatchlistItem } from '@/shared/types';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 export default function WatchlistPage() {
-  const { showToast } = useToast();
+  const { undoToast } = useToast();
   const user = useAuthStore((state) => state.user);
   const role = user?.role;
   const isAdmin = role === 'admin';
@@ -74,21 +74,41 @@ export default function WatchlistPage() {
 
   const onRemove = async (item: LotWatchlistItem) => {
     setRemovingId(item.id);
+    setItems((current) => current.filter((entry) => entry.id !== item.id));
 
-    try {
-      await deleteRequest<{ removed: true }>(`/vehicles/watchlist/${encodeURIComponent(item.lotNumber)}?platform=${item.platform}`);
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-      showToast({
-        title: 'Removed from watchlist',
-        description: `Lot ${item.lotNumber} was removed from your watchlist.`,
-        variant: 'success',
-      });
-    } catch (removeError) {
-      const message = removeError instanceof Error ? removeError.message : 'Unable to remove this lot from the watchlist.';
-      showToast({ title: 'Remove failed', description: message, variant: 'error' });
-    } finally {
-      setRemovingId(null);
-    }
+    const cancelled = { current: false };
+
+    undoToast({
+      title: 'Removed from watchlist',
+      description: `Lot ${item.lotNumber} was removed.`,
+      onUndo: () => {
+        cancelled.current = true;
+        setItems((current) => {
+          const exists = current.some((entry) => entry.id === item.id);
+          return exists ? current : [item, ...current];
+        });
+      },
+    });
+
+    setTimeout(async () => {
+      if (cancelled.current) {
+        setRemovingId(null);
+        return;
+      }
+
+      try {
+        await deleteRequest<{ removed: true }>(`/vehicles/watchlist/${encodeURIComponent(item.lotNumber)}?platform=${item.platform}`);
+      } catch (removeError) {
+        const message = removeError instanceof Error ? removeError.message : 'Unable to remove this lot from the watchlist.';
+        setItems((current) => {
+          const exists = current.some((entry) => entry.id === item.id);
+          return exists ? current : [item, ...current];
+        });
+        undoToast({ title: 'Remove failed', description: message });
+      } finally {
+        setRemovingId(null);
+      }
+    }, 5000);
   };
 
   return (

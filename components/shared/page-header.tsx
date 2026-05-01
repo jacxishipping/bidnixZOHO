@@ -1,16 +1,39 @@
 import { ReactNode } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs, type BreadcrumbItem } from '@/components/shared/breadcrumbs';
+
+const roleContextColors: Record<string, string> = {
+  admin: 'border-purple-200 bg-purple-50 text-purple-700',
+  dealer: 'border-blue-200 bg-blue-50 text-blue-700',
+  broker: 'border-amber-200 bg-amber-50 text-amber-700',
+  customer: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+};
 
 type PageHeaderProps = {
   title: string;
   description?: string;
   actions?: ReactNode;
+  badge?: { label: string; tone?: 'default' | 'success' | 'warning' | 'muted' | 'critical' | 'info' | 'neutral' };
+  breadcrumbs?: BreadcrumbItem[];
+  roleContext?: string;
 };
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, badge, breadcrumbs, roleContext }: PageHeaderProps) {
+  const roleClass = roleContext ? (roleContextColors[roleContext.toLowerCase().split(' ')[0]] ?? 'border-gray-200 bg-gray-50 text-gray-600') : undefined;
+
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <div className="space-y-1.5">
+        {breadcrumbs ? <Breadcrumbs items={breadcrumbs} /> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+          {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
+          {roleContext ? (
+            <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${roleClass}`}>
+              {roleContext}
+            </span>
+          ) : null}
+        </div>
         {description ? <p className="text-sm text-textSecondary">{description}</p> : null}
       </div>
       {actions ? <div className="shrink-0">{actions}</div> : null}
