@@ -42,7 +42,7 @@ const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKi
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
 const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
-const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won']);
+const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won', 'sale-list']);
 const COPART_MAX_TABLE_PAGES = 25;
 const FALLBACK_BROWSER_PATHS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -252,15 +252,17 @@ export class CopartSessionService {
           row.primaryUrl?.match(/\/lot\/(\d+)/)?.[1] ||
           ''
         ).toString().trim();
-        
+        const normalizedLocation = typeof row.normalized?.location === 'string' ? row.normalized.location : null;
+        const normalizedTitleCode = typeof row.normalized?.titleCode === 'string' ? row.normalized.titleCode : null;
+        const normalizedOdometer = typeof row.normalized?.odometer === 'string' ? row.normalized.odometer : null;
         const damage = row.values['Damage'] || row.values['Primary Damage'] || null;
         const estRetailMatch = (row.values['Est. Retail Value'] || row.values['Retail Value'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
         const estRetail = estRetailMatch ? parseInt(estRetailMatch[0].replace(/[^0-9]/g, ''), 10) : null;
         const currentBidMatch = (row.values['Current Bid'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
         const currentBid = currentBidMatch ? parseInt(currentBidMatch[0].replace(/[^0-9]/g, ''), 10) : null;
-        
+
         const lotInfo = row.values['Lot Info'] || row.values['Lot'] || null;
-        const vehicleInfo = row.values['Vehicle Info'] || row.values['Vehicle'] || row.values['Make'] ? `${row.values['Year'] || ''} ${row.values['Make'] || ''} ${row.values['Model'] || ''}`.trim() : null;
+        const vehicleInfo = row.values['Vehicle Info'] || row.values['Vehicle'] || (row.values['Make'] ? `${row.values['Year'] || ''} ${row.values['Make'] || ''} ${row.values['Model'] || ''}`.trim() : null);
         const condition = row.values['Condition'] || row.values['Conditions'] || null;
         const saleInfo = row.values['Sale Info'] || row.values['Sale Date'] || null;
 
@@ -270,18 +272,25 @@ export class CopartSessionService {
           vehicleInfo,
           condition,
           saleInfo,
+          location: normalizedLocation || row.values['Location'] || lotInfo,
           year: parseInt(row.values['Year'] || '', 10) || null,
           make: row.values['Make'] || null,
           model: row.values['Model'] || null,
           damage,
+          titleCode: normalizedTitleCode || row.values['Title'] || row.values['Title Type'] || null,
+          odometer: normalizedOdometer || row.values['Odometer'] || null,
           estimatedRetailValue: estRetail,
           currentBid,
           primaryUrl: row.primaryUrl,
+          sourceUrl: row.primaryUrl,
           imageUrl: row.imageUrl,
         };
       }).filter((entry) => Boolean(entry.lotNumber));
 
-      return { rows: parsedRows };
+      return {
+        rowCount: snapshot[0]?.rowCount ?? parsedRows.length,
+        rows: parsedRows,
+      };
     } finally {
       await session.browser.close().catch(() => {});
     }
