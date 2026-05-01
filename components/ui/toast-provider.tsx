@@ -42,6 +42,14 @@ const toneByVariant = {
 
 const DEFAULT_TOAST_DURATION = 4000;
 
+const createToastId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -49,8 +57,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  const showToast = useCallback((toast: ShowToastInput): string => {
-    const id = crypto.randomUUID();
+  const showToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
+    const id = createToastId();
+
     setToasts((prev) => [...prev, { ...toast, id }]);
 
     if (toast.variant !== 'pending') {
