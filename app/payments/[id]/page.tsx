@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CreditCard, FileText, Receipt } from 'lucide-react';
+import { CreditCard, FileText, Receipt } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
 import type { InvoiceRecord, PaymentRecord } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
@@ -65,20 +66,20 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
     return null;
   }
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Payments', href: '/payments' },
+    { label: payment.reference ?? `Payment ${payment.id.slice(0, 8)}` },
+  ];
+
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-3">
-          <Link href="/payments" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to payments
-          </Link>
-          <PageHeader
-            title={payment.reference ?? `Payment ${payment.id.slice(0, 8)}`}
-            description={`Settlement record for ${payment.customer?.user.name ?? 'an unassigned customer'} against invoice ${payment.invoice.id.slice(0, 8)}.`}
-            actions={<StatusBadge label={formatStatusLabel(payment.status)} tone={paymentToneMap[payment.status]} />}
-          />
-        </div>
+        <PageHeader
+          title={payment.reference ?? `Payment ${payment.id.slice(0, 8)}`}
+          description={`Settlement record for ${payment.customer?.user.name ?? 'an unassigned customer'} against invoice ${payment.invoice.id.slice(0, 8)}.`}
+          breadcrumbs={breadcrumbs}
+          actions={<StatusBadge label={formatStatusLabel(payment.status)} tone={paymentToneMap[payment.status]} />}
+        />
 
         <div className="grid gap-4 md:grid-cols-4">
           <Card className="p-5">

@@ -3,14 +3,16 @@
 import Link from 'next/link';
 import { use, useMemo } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, DollarSign, Clock, User, Car } from 'lucide-react';
+import { DollarSign, Clock, User, Car } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Card } from '@/components/ui/card';
 import { useGet } from '@/hooks/useApi';
 import type { Bid, BidStatus, Vehicle } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted' | 'highlight'> = {
   pending: 'muted',
@@ -41,23 +43,20 @@ export default function BidDetailPage({ params }: { params: Promise<{ id: string
   const vehicleName = vehicle
     ? [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`
     : bid.vehicleId;
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Bids', href: '/bids' },
+    { label: `Bid ${bid.id.slice(0, 8)}` },
+  ];
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-2">
-          <Link href="/bids" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to bids
-          </Link>
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-semibold">Bid Details</h1>
-              <p className="text-sm text-textSecondary">Bid #{bid.id.slice(0, 8)}</p>
-            </div>
-            <StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />
-          </div>
-        </div>
+        <PageHeader
+          title={`Bid #${bid.id.slice(0, 8)}`}
+          description={`Placed for ${vehicleName}. Review linked vehicle, broker, and customer details without leaving the bid context.`}
+          breadcrumbs={breadcrumbs}
+          actions={<StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />}
+        />
 
         {/* Summary Cards */}
         <div className="grid gap-4 md:grid-cols-3">

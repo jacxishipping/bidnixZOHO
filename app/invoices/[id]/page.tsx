@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, FileText, Receipt, Wallet } from 'lucide-react';
+import { FileText, Receipt, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
 import type { InvoiceRecord, PaginatedResponse, PaymentRecord } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
@@ -70,21 +71,20 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     .filter((payment) => payment.status === 'posted')
     .reduce((sum, payment) => sum + Number(payment.amount), 0);
   const balanceDue = Math.max(Number(invoice.total) - amountPaid, 0);
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Invoices', href: '/invoices' },
+    { label: invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}` },
+  ];
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-3">
-          <Link href="/invoices" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to invoices
-          </Link>
-          <PageHeader
-            title={invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}`}
-            description={`Billing record for ${invoice.vehicle?.lotNumber ?? 'an unlinked lot'} and ${invoice.customer?.user.name ?? 'an unassigned customer'}.`}
-            actions={<StatusBadge label={formatStatusLabel(invoice.status)} tone={invoiceToneMap[invoice.status]} />}
-          />
-        </div>
+        <PageHeader
+          title={invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}`}
+          description={`Billing record for ${invoice.vehicle?.lotNumber ?? 'an unlinked lot'} and ${invoice.customer?.user.name ?? 'an unassigned customer'}.`}
+          breadcrumbs={breadcrumbs}
+          actions={<StatusBadge label={formatStatusLabel(invoice.status)} tone={invoiceToneMap[invoice.status]} />}
+        />
 
         <div className="grid gap-4 md:grid-cols-4">
           <Card className="p-5">

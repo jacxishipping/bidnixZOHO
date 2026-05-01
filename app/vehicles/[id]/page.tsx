@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Calendar, Car, DollarSign, ExternalLink, FileText, Hash, ImageIcon, MapPin, ShieldCheck } from 'lucide-react';
+import { Calendar, Car, DollarSign, ExternalLink, FileText, Hash, ImageIcon, MapPin, ShieldCheck } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
 import type { Vehicle, VehicleStatus } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'muted'> = {
   watching: 'muted',
@@ -108,21 +109,20 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
       : formatDate.format(new Date(vehicle.createdAt));
   const auctionSourceLabel = vehicle.platform === 'copart' ? 'Copart lot page' : 'Auction lot page';
   const sellerHighlights = vehicle.sellerHighlights ?? [];
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Vehicles', href: '/vehicles' },
+    { label: vehicleName },
+  ];
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-3">
-          <Link href="/vehicles" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to purchased inventory
-          </Link>
-          <PageHeader
-            title={vehicleName}
-            description={`Purchased inventory record for lot #${vehicle.lotNumber} on ${vehicle.platform.toUpperCase()}. Auction activity remains visible for reference, but this page is framed as an acquired vehicle record.`}
-            actions={<StatusBadge label={inventoryStatusLabel} tone={vehicle.status === 'won' ? 'success' : statusToneMap[vehicle.status]} />}
-          />
-        </div>
+        <PageHeader
+          title={vehicleName}
+          description={`Purchased inventory record for lot #${vehicle.lotNumber} on ${vehicle.platform.toUpperCase()}. Auction activity remains visible for reference, but this page is framed as an acquired vehicle record.`}
+          breadcrumbs={breadcrumbs}
+          actions={<StatusBadge label={inventoryStatusLabel} tone={vehicle.status === 'won' ? 'success' : statusToneMap[vehicle.status]} />}
+        />
 
         <div className="grid gap-4 md:grid-cols-4">
           <Card className="space-y-2 p-5">

@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Check, Copy, Key, RefreshCw, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react';
+import { Check, Copy, Key, RefreshCw, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +17,7 @@ import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
 import type { PaginatedResponse } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 type CustomerProfile = {
   id: string;
@@ -283,17 +285,20 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
     return null;
   }
 
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Customers', href: '/customers' },
+    { label: data.user.name },
+  ];
+
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-2">
-          <Link href="/customers" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to customers
-          </Link>
-          <h1 className="text-2xl font-semibold">{data.user.name}</h1>
-          <p className="text-sm text-textSecondary">{data.user.email}</p>
-        </div>
+        <PageHeader
+          title={data.user.name}
+          description={`${data.user.email} · Dealer: ${data.dealer.name}`}
+          breadcrumbs={breadcrumbs}
+          badge={{ label: 'Customer', tone: 'info' }}
+        />
 
         <div className="grid gap-4 md:grid-cols-3">
           <Card className="p-5">

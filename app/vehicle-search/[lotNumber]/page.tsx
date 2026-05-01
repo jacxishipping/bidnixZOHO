@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Calendar, ExternalLink, FileText, Heart, ImageIcon, MapPin, ShieldCheck } from 'lucide-react';
+import { Calendar, ExternalLink, FileText, Heart, ImageIcon, MapPin, ShieldCheck } from 'lucide-react';
 
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
@@ -17,6 +17,7 @@ import { post } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import { useToast } from '@/components/ui/toast-provider';
 import type { LotWatchlistItem } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 type PublicCopartLotDetail = {
   lotNumber: string;
@@ -99,6 +100,10 @@ export default function VehicleSearchLotPage({ params }: { params: Promise<{ lot
     const lotKey = `copart:${data.lotNumber}`;
     const isSaved = savedLotKeys.includes(lotKey);
     const vehicleName = [data.year, data.make, data.model].filter(Boolean).join(' ') || `Lot ${data.lotNumber}`;
+    const breadcrumbs: BreadcrumbItem[] = [
+      { label: 'Vehicle Search', href: '/vehicle-search' },
+      { label: `Lot ${data.lotNumber}` },
+    ];
     const galleryImages = Array.from(new Set([data.imageUrl, ...data.imageUrls].filter((value): value is string => Boolean(value))));
     const primaryImage = galleryImages[0] ?? null;
 
@@ -167,13 +172,10 @@ export default function VehicleSearchLotPage({ params }: { params: Promise<{ lot
     return (
       <section className="space-y-6">
         <div className="space-y-3">
-          <Link href="/vehicle-search" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to vehicle search
-          </Link>
           <PageHeader
             title={vehicleName}
             description={`Public Copart lot detail for lot #${data.lotNumber}. This page opens the listing inside JX Bidding without sending you to Copart.`}
+            breadcrumbs={breadcrumbs}
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" className="gap-2" onClick={() => void onSaveLot()} disabled={isSaved || saving}>

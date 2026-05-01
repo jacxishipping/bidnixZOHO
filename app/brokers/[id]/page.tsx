@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { use, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Check, Copy, Award, Gavel, TrendingUp, BarChart3 } from 'lucide-react';
+import { Check, Copy, Award, Gavel, TrendingUp, BarChart3 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
 import type { BrokerListItem, Bid, PaginatedResponse, BidStatus } from '@/shared/types';
+import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
@@ -56,18 +58,20 @@ export default function BrokerDetailPage({ params }: { params: Promise<{ id: str
   const bids = bidsData?.data ?? [];
   const wonBids = bids.filter((b) => b.status === 'won');
   const totalBidAmount = bids.reduce((sum, b) => sum + Number(b.amount), 0);
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Brokers', href: '/brokers' },
+    { label: broker.user.name },
+  ];
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-2">
-          <Link href="/brokers" className="inline-flex items-center gap-2 text-sm text-textSecondary hover:text-textPrimary">
-            <ArrowLeft size={14} />
-            Back to brokers
-          </Link>
-          <h1 className="text-2xl font-semibold">{broker.user.name}</h1>
-          <p className="text-sm text-textSecondary">{broker.user.email}</p>
-        </div>
+        <PageHeader
+          title={broker.user.name}
+          description={broker.user.email}
+          breadcrumbs={breadcrumbs}
+          badge={{ label: 'Broker', tone: 'info' }}
+        />
 
         {/* Performance Cards */}
         <div className="grid gap-4 md:grid-cols-4">
