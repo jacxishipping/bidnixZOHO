@@ -12,7 +12,7 @@ type WatchlistToggleProps = {
   className?: string
 }
 
-export function WatchlistToggle({ isWatching, onToggle, className }: WatchlistToggleProps) {
+export function WatchlistToggle({ lotNumber, platform, isWatching, onToggle, className }: WatchlistToggleProps) {
   return (
     <Button
       type="button"
@@ -23,7 +23,7 @@ export function WatchlistToggle({ isWatching, onToggle, className }: WatchlistTo
         isWatching ? 'text-red-500 hover:text-red-600' : 'text-textSecondary hover:text-red-400',
         className,
       )}
-      aria-label={isWatching ? 'Remove from watchlist' : 'Add to watchlist'}
+      aria-label={isWatching ? `Remove lot ${lotNumber} (${platform}) from watchlist` : `Add lot ${lotNumber} (${platform}) to watchlist`}
       onClick={onToggle}
     >
       <Heart
