@@ -93,7 +93,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
           </div>
         ) : null}
 
-        <nav className="flex-1 space-y-1 overflow-y-auto pr-1 scrollbar-hide" aria-label="Primary navigation">
+        <nav className="flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Primary navigation">
           {priorityItems.length > 0 ? (
             <>
               <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-textSecondary">Quick Access</div>
@@ -150,7 +150,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
         </div>
       ) : null}
 
-      <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-2 scrollbar-hide" aria-label="Primary navigation">
+      <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-2" aria-label="Primary navigation">
         {orderedGroups.map(({ key, label, routes }) => (
           <div key={key} className="space-y-1">
             {!collapsed ? (

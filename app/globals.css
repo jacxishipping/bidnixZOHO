@@ -9,10 +9,43 @@
   --gold: 46 65% 52%;
   --text-primary: 240 4% 12%;
   --text-secondary: 215 6% 39%;
+  --scrollbar-track: 220 21% 94%;
+  --scrollbar-thumb: 215 12% 74%;
+  --scrollbar-thumb-hover: 215 13% 58%;
+}
+
+html {
+  scrollbar-gutter: stable;
 }
 
 * {
   @apply border-border;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--scrollbar-thumb)) hsl(var(--scrollbar-track));
+}
+
+*::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+*::-webkit-scrollbar-track {
+  background: hsl(var(--scrollbar-track));
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 3px solid hsl(var(--scrollbar-track));
+  border-radius: 9999px;
+  background: linear-gradient(180deg, hsl(var(--scrollbar-thumb)), hsl(var(--scrollbar-thumb-hover)));
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--scrollbar-thumb-hover));
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 body {
