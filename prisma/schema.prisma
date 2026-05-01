@@ -660,6 +660,7 @@ model RefreshToken {
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([impersonatedByUserId])
   @@index([revokedAt])
 }
 
