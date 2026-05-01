@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Play, Trash2, Users, KeyRound, Shield, UserPlus } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Play, Trash2, Users, KeyRound, Shield, UserPlus } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FilterSelect } from '@/components/shared/filter-select';
@@ -146,7 +146,16 @@ export default function SettingsPage() {
   const [accountsTotal, setAccountsTotal] = useState(0);
 
   // User management state
-  type UserEntry = { id: string; name: string; email: string; role: AppRole; createdAt: string };
+  type UserEntry = {
+    id: string;
+    name: string;
+    email: string;
+    role: AppRole;
+    emailVerifiedAt: string | null;
+    createdAt: string;
+    activeSessionCount: number;
+    lastSessionAt: string | null;
+  };
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | AppRole>('all');
   const [userSearch, setUserSearch] = useState('');
   const [usersPage, setUsersPage] = useState(1);
@@ -156,6 +165,7 @@ export default function SettingsPage() {
   const [createUserForm, setCreateUserForm] = useState({ name: '', email: '', password: '', role: 'dealer' as AppRole });
   const [creatingUser, setCreatingUser] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
 
   const usersOffset = (usersPage - 1) * usersPageSize;
   const usersParams = new URLSearchParams({ limit: String(usersPageSize), offset: String(usersOffset) });
@@ -203,6 +213,24 @@ export default function SettingsPage() {
       showToast({ title: 'Delete failed', description: msg, variant: 'error' });
     } finally {
       setDeletingUserId(null);
+    }
+  };
+
+  const onVerifyUser = async (userId: string) => {
+    setVerifyingUserId(userId);
+    try {
+      const verifiedUser = await patchRequest<UserEntry, Record<string, never>>(`/users/${userId}/verify`, {});
+      setUsers((prev) => prev.map((user) => (user.id === userId ? { ...user, ...verifiedUser } : user)));
+      showToast({
+        title: 'Account verified',
+        description: `${verifiedUser.name} can now sign in with email and password.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to verify user.';
+      showToast({ title: 'Verify failed', description: msg, variant: 'error' });
+    } finally {
+      setVerifyingUserId(null);
     }
   };
 
@@ -471,14 +499,14 @@ export default function SettingsPage() {
                   <table className="w-full min-w-[700px] border-separate border-spacing-0 text-left text-sm">
                     <thead>
                       <tr>
-                        {['Name', 'Email', 'Role', 'Created', 'Actions'].map((h) => (
+                        {['Name', 'Email', 'Role', 'Verification', 'Created', 'Actions'].map((h) => (
                           <th key={h} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {users.length === 0 ? (
-                        <tr><td colSpan={5} className="px-3 py-6 text-center text-textSecondary">No users match the filters.</td></tr>
+                        <tr><td colSpan={6} className="px-3 py-6 text-center text-textSecondary">No users match the filters.</td></tr>
                       ) : (
                         users.map((user) => (
                           <tr key={user.id} className="transition-colors hover:bg-background/70">
@@ -487,15 +515,41 @@ export default function SettingsPage() {
                             <td className="border-b border-border px-3 py-3">
                               <StatusBadge label={user.role} tone={roleBadgeTone[user.role]} />
                             </td>
+                            <td className="border-b border-border px-3 py-3">
+                              <div className="flex flex-col gap-1">
+                                <StatusBadge
+                                  label={user.emailVerifiedAt ? 'Verified' : 'Unverified'}
+                                  tone={user.emailVerifiedAt ? 'success' : 'warning'}
+                                />
+                                <span className="text-xs text-textSecondary">
+                                  {user.emailVerifiedAt
+                                    ? new Date(user.emailVerifiedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                    : 'Email login blocked until verified'}
+                                </span>
+                              </div>
+                            </td>
                             <td className="border-b border-border px-3 py-3 text-textSecondary">
                               {new Date(user.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                             </td>
                             <td className="border-b border-border px-3 py-3">
                               {currentUser?.role === 'admin' && user.id !== currentUser.id ? (
-                                <Button variant="ghost" className="h-8 gap-2 px-2 text-red-600 hover:text-red-700" onClick={() => onDeleteUser(user.id)} disabled={deletingUserId === user.id}>
-                                  {deletingUserId === user.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                                  Delete
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                  {!user.emailVerifiedAt ? (
+                                    <Button
+                                      variant="outline"
+                                      className="h-8 gap-2 px-2"
+                                      onClick={() => onVerifyUser(user.id)}
+                                      disabled={verifyingUserId === user.id}
+                                    >
+                                      {verifyingUserId === user.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                                      {verifyingUserId === user.id ? 'Verifying...' : 'Verify'}
+                                    </Button>
+                                  ) : null}
+                                  <Button variant="ghost" className="h-8 gap-2 px-2 text-red-600 hover:text-red-700" onClick={() => onDeleteUser(user.id)} disabled={deletingUserId === user.id}>
+                                    {deletingUserId === user.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                                    Delete
+                                  </Button>
+                                </div>
                               ) : (
                                 <span className="text-xs text-textSecondary">{user.id === currentUser?.id ? 'You' : '—'}</span>
                               )}

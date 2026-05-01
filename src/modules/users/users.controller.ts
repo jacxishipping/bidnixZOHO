@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 
 import { AdminOnlyGuard } from '../../common/guards/admin-only.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -14,5 +14,10 @@ export class UsersController {
   @Get()
   findAll(@Query() query: UserQueryDto) {
     return this.usersService.findAll(query);
+  }
+
+  @Patch(':id/verify')
+  verify(@Param('id') id: string) {
+    return this.usersService.verifyUser(id);
   }
 }

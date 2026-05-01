@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, User } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
@@ -95,6 +95,58 @@ export class UsersService {
 
   findByEmail(email: string): Promise<User | null> {
     return this.prisma.user.findUnique({ where: { email } });
+  }
+
+  async verifyUser(id: string): Promise<UserListItem> {
+    try {
+      const [user, sessions] = await Promise.all([
+        this.prisma.user.update({
+          where: { id },
+          data: { emailVerifiedAt: new Date() },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            emailVerifiedAt: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.refreshToken.findMany({
+          where: {
+            userId: id,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          select: {
+            lastUsedAt: true,
+          },
+        }),
+      ]);
+
+      const lastSessionAt = sessions.reduce<Date | null>((latest, session) => {
+        if (!latest || latest < session.lastUsedAt) {
+          return session.lastUsedAt;
+        }
+
+        return latest;
+      }, null);
+
+      return {
+        ...user,
+        activeSessionCount: sessions.length,
+        lastSessionAt,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError
+        && error.code === 'P2025'
+      ) {
+        throw new NotFoundException('User not found');
+      }
+
+      throw error;
+    }
   }
 
   createUser(data: CreateUserDto & { password: string; emailVerifiedAt?: Date | null }): Promise<User> {
