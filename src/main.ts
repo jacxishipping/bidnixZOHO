@@ -3,10 +3,12 @@ import { config as loadDotenv } from 'dotenv';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { json, urlencoded } from 'express';
+import type { Server } from 'http';
 
 import { AppModule } from './app.module';
 import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
+import { CopartLiveProxyService } from './modules/auction-accounts/copart-live-proxy.service';
 
 loadDotenv();
 
@@ -82,6 +84,13 @@ async function bootstrap() {
 
   const port = configService.port;
   await app.listen(port, '0.0.0.0');
+
+  const httpServer = app.getHttpServer() as Server;
+  const copartLiveProxyService = app.get(CopartLiveProxyService);
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    copartLiveProxyService.handleUpgrade(req, socket, head);
+  });
 
   bootstrapLogger.log(JSON.stringify({
     event: 'app_started',

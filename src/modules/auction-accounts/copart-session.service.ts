@@ -29,6 +29,7 @@ import {
   CopartSelectorHit,
   CopartSyncSummary,
 } from './auction-accounts.service';
+import { CopartLiveProxyService } from './copart-live-proxy.service';
 import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
 import { PlaceCopartBidDto } from './dto/place-copart-bid.dto';
@@ -149,6 +150,8 @@ export type CopartMobileSessionResult = {
   dealerId: string;
   platform: 'copart';
   targetUrl: string;
+  upstreamReferer: string | null;
+  proxySessionId: string;
   lotNumber: string | null;
   vehicleId: string | null;
   loginMode: 'cached' | 'fresh';
@@ -217,6 +220,7 @@ export class CopartSessionService {
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
     private readonly notificationsService: NotificationsService,
+    private readonly copartLiveProxyService: CopartLiveProxyService,
   ) {}
 
   async scrapeSaleList(accountId: string, url: string, actor: AuthUser) {
@@ -509,11 +513,14 @@ export class CopartSessionService {
     }
 
     const lotNumber = dto.lotNumber?.trim() || null;
-    const targetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
+    const requestedTargetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
     const session = await this.createAuthenticatedSession(account);
 
     try {
-      await this.safeGoto(session.page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await this.safeGoto(session.page, requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+
+      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, requestedTargetUrl);
+      const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(requestedTargetUrl, targetUrl);
 
       const cookies = await session.page.cookies(targetUrl, this.configService.copartDashboardUrl);
       const cookieHeader = this.buildCookieHeader(cookies);
@@ -522,11 +529,21 @@ export class CopartSessionService {
         throw new InternalServerErrorException('Authenticated Copart session is missing cookie state for the mobile auction view');
       }
 
+      const proxySessionId = this.copartLiveProxyService.createSession({
+        accountId: account.id,
+        targetUrl,
+        upstreamReferer,
+        cookieHeader,
+        cookieExpiresAt: session.cookieExpiresAt,
+      });
+
       return {
         accountId: account.id,
         dealerId: account.dealerId,
         platform: 'copart',
         targetUrl,
+        upstreamReferer,
+        proxySessionId,
         lotNumber,
         vehicleId: dto.vehicleId ?? null,
         loginMode: session.usedCachedSession ? 'cached' : 'fresh',
@@ -2213,6 +2230,48 @@ export class CopartSessionService {
     return this.configService.copartDashboardUrl;
   }
 
+  private resolveCopartWebviewUpstreamReferer(requestedTargetUrl: string, resolvedTargetUrl: string) {
+    if (resolvedTargetUrl.includes('/auctionWidget/')) {
+      return requestedTargetUrl;
+    }
+
+    return resolvedTargetUrl;
+  }
+
+  private async resolvePreferredCopartAuctionUrl(page: any, targetUrl: string) {
+    if (targetUrl.includes('/auctionWidget/')) {
+      return targetUrl;
+    }
+
+    try {
+      const widgetUrl = await page.evaluate(() => {
+        const candidates = Array.from(document.querySelectorAll('iframe[src*="/auctionWidget/"], a[href*="/auctionWidget/"]'))
+          .map((element) => {
+            if (element instanceof HTMLIFrameElement) {
+              return element.src;
+            }
+
+            if (element instanceof HTMLAnchorElement) {
+              return element.href;
+            }
+
+            return null;
+          })
+          .filter((value): value is string => Boolean(value));
+
+        return candidates[0] ?? null;
+      });
+
+      if (typeof widgetUrl === 'string' && widgetUrl.trim().length > 0) {
+        return widgetUrl;
+      }
+    } catch {
+      // Keep the requested target when the widget cannot be resolved from the page.
+    }
+
+    return targetUrl;
+  }
+
   private buildCookieHeader(cookies: CookieParam[]): string {
     return cookies
       .filter((cookie) => Boolean(cookie.name) && typeof cookie.value === 'string')
@@ -3057,7 +3116,8 @@ export class CopartSessionService {
               values[header] = cell;
             });
 
-            const joinLink = rowLinks.find((l) => l.includes('auctionDashboard'));
+            const joinLink = rowLinks.find((l) => l.includes('/auctionWidget/'))
+              || rowLinks.find((l) => l.includes('auctionDashboard'));
             const lotLink = rowLinks.find((l) => l.includes('/lot/'));
             const viewListUrl = rowLinks.find((l) => l.includes('saleListResult')) || null;
 
@@ -3173,7 +3233,8 @@ export class CopartSessionService {
                 .map((img) => img.getAttribute('src') || img.getAttribute('data-src') || '')
                 .map((v) => normalize(v))
                 .filter(Boolean);
-              const joinLink = links.find((l) => l.includes('auctionDashboard'));
+              const joinLink = links.find((l) => l.includes('/auctionWidget/'))
+                || links.find((l) => l.includes('auctionDashboard'));
               const lotLink = links.find((l) => l.includes('/lot/')) || links[0] || null;
               const viewListUrl = links.find((l) => l.includes('saleListResult')) || null;
 

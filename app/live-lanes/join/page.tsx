@@ -18,6 +18,8 @@ type CopartWebviewSession = {
   dealerId: string;
   platform: 'copart';
   targetUrl: string;
+  upstreamReferer: string | null;
+  proxySessionId: string;
   lotNumber: string | null;
   vehicleId: string | null;
   loginMode: 'cached' | 'fresh';
@@ -69,12 +71,10 @@ export default function JoinAuctionPage() {
   const accountId = searchParams.get('accountId');
   const targetUrl = searchParams.get('targetUrl');
   const lotNumber = searchParams.get('lotNumber');
-  const auctionUrls = useMemo(() => (targetUrl ? getAuctionUrls(targetUrl) : null), [targetUrl]);
-
   const title = useMemo(() => (lotNumber ? `Join Lot #${lotNumber}` : 'Join Auction'), [lotNumber]);
 
   const establishSession = useCallback(async () => {
-    if (!accountId || !auctionUrls) {
+    if (!accountId || !targetUrl) {
       setError('Missing auction account or Copart target URL.');
       setLoading(false);
       return;
@@ -86,7 +86,7 @@ export default function JoinAuctionPage() {
     try {
       const nextSession = await post<CopartWebviewSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
         '/auction-accounts/copart-live/webview-session',
-        lotNumber ? { accountId, targetUrl: auctionUrls.frameUrl, lotNumber } : { accountId, targetUrl: auctionUrls.frameUrl },
+        lotNumber ? { accountId, targetUrl, lotNumber } : { accountId, targetUrl },
       );
 
       setSession(nextSession);
@@ -96,7 +96,7 @@ export default function JoinAuctionPage() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, auctionUrls, lotNumber]);
+  }, [accountId, lotNumber, targetUrl]);
 
   const liveConnection = useLiveBidding(
     session?.vehicleId ? { type: 'vehicle', id: session.vehicleId } : { type: 'dealer', id: session?.dealerId },
@@ -208,9 +208,9 @@ export default function JoinAuctionPage() {
 
         {!loading && session ? (
           <WebProxyAuctionFrame
-            brokerSessionCookies={session.cookieHeader}
+            proxySessionId={session.proxySessionId}
             targetUrl={session.targetUrl}
-            upstreamReferer={auctionUrls?.upstreamReferer ?? targetUrl}
+            upstreamReferer={session.upstreamReferer}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
             connectionPhase={liveConnection.phase}

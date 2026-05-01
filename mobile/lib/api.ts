@@ -4,6 +4,10 @@ import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'jxbidding_access_token';
 const REFRESH_TOKEN_KEY = 'jxbidding_refresh_token';
+const DROPLET_PUBLIC_ORIGIN = 'http://68.183.100.21';
+const DEFAULT_API_BASE_URL = `${DROPLET_PUBLIC_ORIGIN}/api`;
+const DEFAULT_SOCKET_BASE_URL = DROPLET_PUBLIC_ORIGIN;
+const DEFAULT_WEB_BASE_URL = DROPLET_PUBLIC_ORIGIN;
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
 
@@ -44,20 +48,6 @@ const normalizeApiBaseUrl = (value: string | undefined | null) => {
   return `${origin}/api`;
 };
 
-const resolveLocalWebApiBaseUrl = () => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') {
-    return null;
-  }
-
-  const hostname = window.location.hostname.trim().toLowerCase();
-
-  if (hostname === 'localhost' || hostname === '127.0.0.1') {
-    return `http://${hostname}:4000/api`;
-  }
-
-  return null;
-};
-
 const resolveCodespacesForwardedOrigin = (targetPort: number) => {
   if (Platform.OS !== 'web' || typeof window === 'undefined') {
     return null;
@@ -79,7 +69,7 @@ const ENV_API_BASE_URLS = [
 ].filter((value): value is string => Boolean(value));
 
 export const WEB_BASE_URL =
-  normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? 'http://localhost:3000';
+  normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? DEFAULT_WEB_BASE_URL;
 
 const getHostFromUri = (value: string | undefined | null) => {
   if (!value) {
@@ -104,23 +94,7 @@ const getDefaultApiBaseUrl = () => {
     return envApiBaseUrl;
   }
 
-  const localWebApiBaseUrl = resolveLocalWebApiBaseUrl();
-
-  if (localWebApiBaseUrl) {
-    return localWebApiBaseUrl;
-  }
-
-  if (Platform.OS === 'web') {
-    return 'http://localhost:4000/api';
-  }
-
-  const host = getHostCandidates()[0];
-
-  if (host) {
-    return `http://${host}:4000/api`;
-  }
-
-  return 'http://localhost:4000/api';
+  return DEFAULT_API_BASE_URL;
 };
 
 const getHostCandidates = () => {
@@ -144,21 +118,14 @@ const getSocketBaseUrlCandidates = () => {
 
     return unique([
       ...(envSocketUrl ? [envSocketUrl] : []),
+      DEFAULT_SOCKET_BASE_URL,
       ...(forwardedWebApiBaseUrl ? [forwardedWebApiBaseUrl] : []),
-      'http://localhost:4000',
-      'http://127.0.0.1:4000',
     ]);
   }
 
-  const hostUrls = getHostCandidates().map((host) => `http://${host}:4000`);
-  const emulatorUrls = Platform.OS === 'android' ? ['http://10.0.2.2:4000'] : [];
-
   return unique([
     ...(envSocketUrl ? [envSocketUrl] : []),
-    ...hostUrls,
-    ...emulatorUrls,
-    'http://127.0.0.1:4000',
-    'http://localhost:4000',
+    DEFAULT_SOCKET_BASE_URL,
   ]);
 };
 
@@ -166,36 +133,19 @@ export const SOCKET_BASE_URL_CANDIDATES = getSocketBaseUrlCandidates();
 
 const getApiBaseUrlCandidates = () => {
   if (Platform.OS === 'web') {
-    const localWebApiBaseUrl = resolveLocalWebApiBaseUrl();
     const forwardedWebApiBaseUrl = resolveCodespacesForwardedOrigin(4000);
 
-    if (localWebApiBaseUrl) {
-      return unique([
-        localWebApiBaseUrl,
-        'http://localhost:4000/api',
-        'http://127.0.0.1:4000/api',
-        ...ENV_API_BASE_URLS,
-      ]);
-    }
-
     return unique([
+      DEFAULT_API_BASE_URL,
       ...(forwardedWebApiBaseUrl ? [`${forwardedWebApiBaseUrl}/api`] : []),
-      'http://localhost:4000/api',
-      'http://127.0.0.1:4000/api',
       ...ENV_API_BASE_URLS,
     ]);
   }
 
-  const hostUrls = getHostCandidates().map((host) => `http://${host}:4000/api`);
-  const emulatorUrls = Platform.OS === 'android' ? ['http://10.0.2.2:4000/api'] : [];
-
   return unique([
     ...ENV_API_BASE_URLS,
-    ...hostUrls,
-    ...emulatorUrls,
     getDefaultApiBaseUrl(),
-    'http://127.0.0.1:4000/api',
-    'http://localhost:4000/api',
+    DEFAULT_API_BASE_URL,
   ]);
 };
 
@@ -357,7 +307,7 @@ const doFetch = async (path: string, method: string, data?: unknown): Promise<{ 
 
   const message = networkError instanceof Error ? networkError.message : 'Unknown network error';
   throw new ApiError(
-    `Network error while reaching the backend. Tried ${baseUrls.join(', ')}. Confirm the backend is running and that the device can reach your development machine. For a physical phone, localhost will not work unless you expose the backend through a reachable host or replace it with your machine's LAN IP. (${message})`,
+    `Network error while reaching the backend. Tried ${baseUrls.join(', ')}. Confirm the droplet API is reachable from the device and that the public proxy is serving requests correctly. (${message})`,
     0,
     networkError,
   );

@@ -98,7 +98,7 @@ const formatSaleLabel = (value: string | null) => {
 };
 
 const buildDashboardAuctionUrl = (row: Pick<LiveLaneRow, 'sourceUrl' | 'yardNumber' | 'laneName'>) => {
-  if (row.sourceUrl?.includes('auctionDetails=')) {
+  if (row.sourceUrl?.includes('/auctionWidget/') || row.sourceUrl?.includes('auctionDetails=')) {
     return row.sourceUrl;
   }
 
