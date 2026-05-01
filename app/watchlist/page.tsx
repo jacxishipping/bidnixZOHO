@@ -7,6 +7,7 @@ import { Eye, Heart, Trash2, UserRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FilterSelect } from '@/components/shared/filter-select';
+import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -165,14 +166,21 @@ export default function WatchlistPage() {
           <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
             {filteredItems.map((item) => {
               const vehicleTitle = [item.year, item.make, item.model].filter(Boolean).join(' ') || item.saleTitle || `Lot ${item.lotNumber}`;
+              const galleryImages = Array.from(new Set([item.imageUrl, ...(item.imageUrls ?? [])].filter((value): value is string => Boolean(value))));
 
               return (
                 <Card key={item.id} className="space-y-4 p-4">
-                  <div className="overflow-hidden rounded-lg border border-border bg-card">
-                    {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={vehicleTitle} className="aspect-[16/10] w-full object-cover" />
+                  <div className="overflow-hidden rounded-lg bg-card">
+                    {galleryImages.length ? (
+                      <FullscreenImageGallery
+                        images={galleryImages}
+                        title={item.saleTitle ?? vehicleTitle}
+                        vehicleName={vehicleTitle}
+                        variant="card"
+                        previewClassName="border-border"
+                      />
                     ) : (
-                      <div className="flex aspect-[16/10] items-center justify-center text-sm text-textSecondary">No photo available</div>
+                      <div className="flex aspect-[16/10] items-center justify-center rounded-lg border border-border text-sm text-textSecondary">No photo available</div>
                     )}
                   </div>
 

@@ -19,7 +19,7 @@ describe('VehiclesService', () => {
     dealer: { findUnique: jest.Mock; findMany: jest.Mock };
   };
   let service: VehiclesService;
-  let copartSessionService: { fetchLotImageGallery: jest.Mock; fetchLotDetail: jest.Mock };
+  let copartSessionService: { fetchLotImageGallery: jest.Mock; fetchLotDetail: jest.Mock; fetchPublicLotDetail: jest.Mock; searchPublicInventory: jest.Mock };
   let activityService: { record: jest.Mock };
 
   beforeEach(() => {
@@ -36,6 +36,8 @@ describe('VehiclesService', () => {
     copartSessionService = {
       fetchLotImageGallery: jest.fn(),
       fetchLotDetail: jest.fn(),
+      fetchPublicLotDetail: jest.fn(),
+      searchPublicInventory: jest.fn(),
     };
 
     activityService = {
@@ -211,6 +213,71 @@ describe('VehiclesService', () => {
     prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: 'dealer-1', auctionAccountId: 'account-1', bids: [] });
 
     await expect(service.findOneDetailed('vehicle-1', { id: 'user-1', email: 'a@example.com', role: Role.CUSTOMER })).rejects.toThrow(ForbiddenException);
+  });
+
+  it('uses public search fields as fallback when the public lot detail scrape is sparse', async () => {
+    copartSessionService.searchPublicInventory.mockResolvedValue({
+      query: '74029845',
+      searchResultsLabel: null,
+      results: [
+        {
+          lotNumber: '74029845',
+          title: '2014 TOYOTA CAMRY',
+          sourceUrl: 'https://www.copart.com/lot/74029845',
+          imageUrl: 'https://images.example.com/search.jpg',
+          location: 'TX - DALLAS',
+          saleInfo: 'TX - DALLAS | May 1, 2026',
+          titleType: 'TX - CERTIFICATE OF TITLE',
+          damage: 'Front End',
+          odometer: '120,000 mi Actual',
+          estimatedRetailValue: 8500,
+          currentBid: 6200,
+        },
+      ],
+    });
+    copartSessionService.fetchPublicLotDetail.mockResolvedValue({
+      lotNumber: '74029845',
+      sourceUrl: 'https://www.copart.com/lot/74029845',
+      year: null,
+      make: null,
+      model: null,
+      vin: null,
+      location: null,
+      titleCode: null,
+      damage: null,
+      odometer: null,
+      estimatedValue: null,
+      auctionDate: null,
+      description: null,
+      imageUrl: null,
+      imageUrls: [],
+      sellerName: null,
+      saleTitle: null,
+      sellerHighlights: [],
+    });
+
+    const result = await service.getPublicCopartLotDetail('74029845');
+
+    expect(copartSessionService.searchPublicInventory).toHaveBeenCalledWith('74029845', 24);
+    expect(copartSessionService.fetchPublicLotDetail).toHaveBeenCalledWith('74029845');
+    expect(result).toEqual(
+      expect.objectContaining({
+        lotNumber: '74029845',
+        platform: 'copart',
+        sourceUrl: 'https://www.copart.com/lot/74029845',
+        year: 2014,
+        make: 'TOYOTA',
+        model: 'CAMRY',
+        location: 'TX - DALLAS',
+        titleCode: 'TX - CERTIFICATE OF TITLE',
+        damage: 'Front End',
+        odometer: '120,000 mi Actual',
+        estimatedValue: 8500,
+        imageUrl: 'https://images.example.com/search.jpg',
+        imageUrls: ['https://images.example.com/search.jpg'],
+        saleTitle: '2014 TOYOTA CAMRY',
+      }),
+    );
   });
 
   it('throws when a broker opens another broker vehicle detail', async () => {

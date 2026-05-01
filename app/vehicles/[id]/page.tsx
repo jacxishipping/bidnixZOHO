@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Calendar, Car, DollarSign, ExternalLink, FileText, Hash, ImageIcon, MapPin, ShieldCheck } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -37,7 +38,6 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const { showToast } = useToast();
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [fallbackGalleryImages, setFallbackGalleryImages] = useState<string[]>([]);
-  const [selectedGalleryImage, setSelectedGalleryImage] = useState<string | null>(null);
   const { data, loading, error, errorInfo } = useGet<Vehicle>(`/vehicles/${id}`);
 
   const formatDate = useMemo(
@@ -89,16 +89,6 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     return () => controller.abort();
   }, [persistedGalleryImages.length, vehicle?.platform, vehicle?.sourceUrl]);
 
-  useEffect(() => {
-    setSelectedGalleryImage((currentImage) => {
-      if (currentImage && galleryImages.includes(currentImage)) {
-        return currentImage;
-      }
-
-      return galleryImages[0] ?? null;
-    });
-  }, [galleryImages]);
-
   if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !data) return <AppShell><PageSkeleton cards={4} rows={6} /></AppShell>;
   if (error) {
@@ -116,7 +106,6 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     : vehicle.auctionDate
       ? formatDate.format(new Date(vehicle.auctionDate))
       : formatDate.format(new Date(vehicle.createdAt));
-  const activeGalleryImage = selectedGalleryImage ?? galleryImages[0] ?? null;
   const auctionSourceLabel = vehicle.platform === 'copart' ? 'Copart lot page' : 'Auction lot page';
   const sellerHighlights = vehicle.sellerHighlights ?? [];
 
@@ -160,36 +149,12 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <Card className="overflow-hidden p-0">
-            {activeGalleryImage ? (
-              <div className="space-y-4 p-4 sm:p-5">
-                <div className="overflow-hidden rounded-xl border border-border bg-background">
-                  <img src={activeGalleryImage} alt={vehicle.saleTitle ?? vehicleName} className="h-72 w-full object-cover sm:h-96" />
-                </div>
-                {galleryImages.length > 1 ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-sm text-textSecondary">
-                      <p>All lot photos</p>
-                      <p>{galleryImages.length} images</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
-                      {galleryImages.map((imageUrl, index) => {
-                        const isSelected = imageUrl === activeGalleryImage;
-
-                        return (
-                          <button
-                            key={imageUrl}
-                            type="button"
-                            onClick={() => setSelectedGalleryImage(imageUrl)}
-                            className={`overflow-hidden rounded-lg border bg-background text-left transition ${isSelected ? 'border-gold ring-1 ring-gold/50' : 'border-border hover:border-gold/60'}`}
-                          >
-                            <img src={imageUrl} alt={`${vehicleName} preview ${index + 1}`} className="h-24 w-full object-cover" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
+            {galleryImages.length > 0 ? (
+              <FullscreenImageGallery
+                images={galleryImages}
+                title={vehicle.saleTitle ?? vehicleName}
+                vehicleName={vehicleName}
+              />
             ) : (
               <div className="flex h-full min-h-72 flex-col items-center justify-center gap-3 bg-background p-6 text-center text-textSecondary sm:min-h-96">
                 <ImageIcon size={28} />

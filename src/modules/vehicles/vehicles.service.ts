@@ -34,6 +34,8 @@ type CopartVehicleFields = {
   sellerHighlights?: string[] | null;
 };
 
+type CopartPublicSearchResult = Awaited<ReturnType<CopartSessionService['searchPublicInventory']>>['results'][number];
+
 type CopartLotImportContext = {
   dealerId: string;
   brokerId: string;
@@ -69,7 +71,12 @@ export class VehiclesService {
   async getPublicCopartLotDetail(lotInput: string) {
     const lotNumber = this.parseCopartLotNumber(lotInput);
     const sourceUrl = this.buildCopartLotUrl(lotNumber);
-    const liveDetail = await this.copartSessionService.fetchPublicLotDetail(lotNumber);
+    const [searchPayload, liveDetail] = await Promise.all([
+      this.copartSessionService.searchPublicInventory(lotNumber, 24).catch(() => null),
+      this.copartSessionService.fetchPublicLotDetail(lotNumber),
+    ]);
+    const searchMatch = searchPayload?.results.find((result) => result.lotNumber === lotNumber) ?? null;
+    const searchFallback = searchMatch ? this.buildCopartVehicleDataFromPublicSearchResult(searchMatch) : {};
 
     return {
       lotNumber,
@@ -79,6 +86,7 @@ export class VehiclesService {
           sourceUrl,
           imageUrls: [],
           sellerHighlights: [],
+          ...searchFallback,
         },
         liveDetail,
       ),
@@ -393,6 +401,27 @@ export class VehiclesService {
       sellerName: liveDetail.sellerName ?? base.sellerName ?? null,
       saleTitle: liveDetail.saleTitle ?? base.saleTitle ?? null,
       sellerHighlights,
+    };
+  }
+
+  private buildCopartVehicleDataFromPublicSearchResult(result: CopartPublicSearchResult): CopartVehicleFields {
+    const title = result.title?.trim() || null;
+    const titleMatch = title?.match(/^(\d{4})\s+([^\s]+)\s*(.*)$/i) ?? null;
+
+    return {
+      sourceUrl: result.sourceUrl?.trim() || null,
+      year: titleMatch ? Number(titleMatch[1]) : null,
+      make: titleMatch?.[2]?.trim() || null,
+      model: titleMatch?.[3]?.trim() || null,
+      location: result.location?.trim() || null,
+      titleCode: result.titleType?.trim() || null,
+      damage: result.damage?.trim() || null,
+      odometer: result.odometer?.trim() || null,
+      estimatedValue: result.estimatedRetailValue ?? null,
+      imageUrl: result.imageUrl?.trim() || null,
+      imageUrls: result.imageUrl ? [result.imageUrl] : [],
+      saleTitle: title,
+      sellerHighlights: [],
     };
   }
 

@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, ExternalLink, FileText, Heart, ImageIcon, MapPin, 
 
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { Button } from '@/components/ui/button';
@@ -213,20 +214,11 @@ export default function VehicleSearchLotPage({ params }: { params: Promise<{ lot
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <Card className="overflow-hidden p-0">
             {primaryImage ? (
-              <div className="space-y-4 p-4 sm:p-5">
-                <div className="overflow-hidden rounded-xl border border-border bg-background">
-                  <img src={primaryImage} alt={data.saleTitle ?? vehicleName} className="h-72 w-full object-cover sm:h-96" />
-                </div>
-                {galleryImages.length > 1 ? (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
-                    {galleryImages.map((imageUrl, index) => (
-                      <div key={imageUrl} className="overflow-hidden rounded-lg border border-border bg-background">
-                        <img src={imageUrl} alt={`${vehicleName} preview ${index + 1}`} className="h-24 w-full object-cover" />
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              <FullscreenImageGallery
+                images={galleryImages}
+                title={data.saleTitle ?? vehicleName}
+                vehicleName={vehicleName}
+              />
             ) : (
               <div className="flex min-h-72 flex-col items-center justify-center gap-3 bg-background p-6 text-center text-textSecondary sm:min-h-96">
                 <ImageIcon size={28} />

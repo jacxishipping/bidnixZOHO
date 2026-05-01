@@ -1,10 +1,10 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
+import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/page-header';
@@ -34,32 +34,33 @@ const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'm
 };
 
 function VehicleGalleryCard({ vehicle }: { vehicle: Vehicle }) {
-  const image = vehicle.imageUrl ?? vehicle.imageUrls?.[0] ?? null;
+  const galleryImages = Array.from(new Set([vehicle.imageUrl, ...(vehicle.imageUrls ?? [])].filter((value): value is string => Boolean(value))));
+  const image = galleryImages[0] ?? null;
   const title = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`;
 
   return (
-    <Link href={`/vehicles/${vehicle.id}`} className="group block">
-      <Card className="overflow-hidden p-0 transition-shadow hover:shadow-md">
-        <div className="relative aspect-video w-full bg-muted">
-          {image ? (
-            <Image
-              src={image}
-              alt={title}
-              fill
-              className="object-cover transition-transform duration-200 group-hover:scale-105"
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-textSecondary">
-              <ImageIcon size={32} />
-            </div>
-          )}
-          <div className="absolute right-2 top-2">
-            <StatusBadge tone={statusToneMap[vehicle.status]} label={vehicle.status} />
+    <Card className="overflow-hidden p-0 transition-shadow hover:shadow-md">
+      <div className="bg-muted">
+        {image ? (
+          <FullscreenImageGallery
+            images={galleryImages}
+            title={title}
+            vehicleName={title}
+            variant="card"
+            previewClassName="aspect-video rounded-none border-0"
+            imageClassName="aspect-video"
+          />
+        ) : (
+          <div className="flex aspect-video items-center justify-center text-textSecondary">
+            <ImageIcon size={32} />
           </div>
-        </div>
-        <div className="p-3">
-          <p className="truncate text-sm font-semibold text-text">{title}</p>
+        )}
+      </div>
+      <div className="space-y-3 p-3">
+        <div>
+          <Link href={`/vehicles/${vehicle.id}`} className="truncate text-sm font-semibold text-text hover:text-gold">
+            {title}
+          </Link>
           <p className="mt-0.5 text-xs text-textSecondary">Lot {vehicle.lotNumber}</p>
           {vehicle.estimatedValue ? (
             <p className="mt-1 text-xs text-textSecondary">
@@ -70,8 +71,14 @@ function VehicleGalleryCard({ vehicle }: { vehicle: Vehicle }) {
             <p className="mt-0.5 truncate text-xs text-textSecondary">{vehicle.damage}</p>
           ) : null}
         </div>
-      </Card>
-    </Link>
+        <div className="flex items-center justify-between gap-2">
+          <StatusBadge tone={statusToneMap[vehicle.status]} label={vehicle.status} />
+          <Link href={`/vehicles/${vehicle.id}`}>
+            <Button size="sm" variant="outline">Open Vehicle</Button>
+          </Link>
+        </div>
+      </div>
+    </Card>
   );
 }
 
