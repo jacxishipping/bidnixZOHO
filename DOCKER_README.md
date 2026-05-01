@@ -67,6 +67,7 @@ Why `3100`:
 - The frontend image receives `NEXT_PUBLIC_API_URL` as a Docker build argument because Next.js inlines public env vars during `next build`.
 - The backend container connects to the Compose PostgreSQL service by default using `postgresql://postgres:postgres@postgres:5432/auction_management?schema=public`.
 - If you need the backend container to use an external database, set `DOCKER_DATABASE_URL` in `.env.docker`. This avoids accidentally leaking a host-side `DATABASE_URL` like `localhost:5432` into the container.
+- The droplet deploy script runs `npx prisma migrate deploy` inside the backend container on every rollout, so any pending Prisma migrations are applied to the database referenced by `DOCKER_DATABASE_URL` before health verification.
 - The current Docker-validated Copart flow runs with `SCRAPER_USE_PROXY=false`, so Browserless connects directly without an upstream proxy.
 - If your host repo already contains a `.env`, prefer `docker compose --env-file .env.docker ...` so Docker uses the Docker-specific values instead of host-local ones.
 - The compose file binds frontend, backend, and Browserless to `127.0.0.1` by default. Set `FRONTEND_BIND_HOST`, `BACKEND_BIND_HOST`, or `BROWSERLESS_BIND_HOST` to `0.0.0.0` only if you explicitly need external access.
@@ -83,6 +84,7 @@ Recommended setup:
 4. Set `CORS_ORIGINS` to your public site origin, not `localhost`.
 5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_SSH_PRIVATE_KEY` so `.github/workflows/deploy.yml` can SSH into the droplet and sync the checked-out source tree.
 6. Keep `DO_PASSWORD` only as a temporary fallback while rotating the workflow to key-based auth.
+7. If you are using an external Postgres instance, set `DOCKER_DATABASE_URL` on the droplet before deploying. The rollout will apply Prisma migrations to that database automatically.
 
 Useful deploy commands on the droplet:
 
