@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { Role } from '../../common/enums/role.enum';
+import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
@@ -16,7 +17,7 @@ describe('CopartSessionService', () => {
     vehicle: { findFirst: jest.Mock };
     activityEvent: { count: jest.Mock };
   };
-  let auctionAccountsService: { getAccessibleAutomationAccount: jest.Mock };
+  let auctionAccountsService: { getAccessibleAutomationAccount: jest.Mock; getAutomationAccountById: jest.Mock };
   let activityService: { record: jest.Mock };
   let service: CopartSessionService;
 
@@ -37,6 +38,14 @@ describe('CopartSessionService', () => {
         email: 'broker@example.com',
         password: 'secret',
       }),
+      getAutomationAccountById: jest.fn().mockResolvedValue({
+        id: 'account-1',
+        dealerId: 'dealer-1',
+        platform: 'copart',
+        status: 'connected',
+        email: 'broker@example.com',
+        password: 'secret',
+      }),
     };
 
     activityService = {
@@ -46,6 +55,7 @@ describe('CopartSessionService', () => {
     service = new CopartSessionService(
       auctionAccountsService as unknown as AuctionAccountsService,
       {} as AppConfigService,
+      {} as RedisCacheService,
       prisma as unknown as PrismaService,
       activityService as unknown as ActivityService,
       {} as NotificationsService,
@@ -130,5 +140,54 @@ describe('CopartSessionService', () => {
         { id: 'user-2', email: 'broker@example.com', role: Role.BROKER },
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('uses the canonical lot URL for live lot detail fetches', async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const page = {};
+
+    jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
+      browser: { close },
+      page,
+      usedCachedSession: true,
+      cookieExpiresAt: null,
+    });
+    jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'waitForCopartGalleryReadiness').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'extractCopartLotDetail').mockResolvedValue({
+      lotNumber: '74029845',
+      sourceUrl: 'https://www.copart.com/lot/74029845/Photos/example',
+      year: 2014,
+      make: 'TOYOTA',
+      model: 'CAMRY',
+      vin: '4T1BF1FK7EU000000',
+      location: 'TX - DALLAS',
+      titleCode: 'TX - CERTIFICATE OF TITLE',
+      damage: 'Front End',
+      odometer: '120,000 mi Actual',
+      estimatedValue: 8500,
+      auctionDate: '2026-05-01T10:00:00.000Z',
+      description: 'Location: TX - DALLAS | Title: TX - CERTIFICATE OF TITLE | Damage: Front End',
+      imageUrl: 'https://images.example.com/1.jpg',
+      imageUrls: ['https://images.example.com/1.jpg'],
+      sellerName: 'Example Seller',
+      saleTitle: '2014 TOYOTA CAMRY',
+      sellerHighlights: ['Run and Drive'],
+    });
+    jest.spyOn(service as any, 'collectLotDetailGalleryImages').mockReturnValue(['https://images.example.com/1.jpg']);
+
+    const result = await service.fetchLotDetail(
+      'account-1',
+      '74029845',
+      'https://www.copart.com/lot/74029845/Photos/example',
+    );
+
+    expect((service as any).safeGoto).toHaveBeenCalledWith(
+      page,
+      'https://www.copart.com/lot/74029845',
+      expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+    );
+    expect(result.sourceUrl).toBe('https://www.copart.com/lot/74029845');
+    expect(close).toHaveBeenCalled();
   });
 });

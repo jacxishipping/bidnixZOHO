@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Eye } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Eye, Search } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { exportToCsv } from '@/lib/export-csv';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -12,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/shared/filter-select';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
-import { useGet } from '@/hooks/useApi';
+import { useGet, usePost } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/toast-provider';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { ApiFallback } from '@/components/shared/api-fallback';
@@ -23,6 +24,12 @@ const DEFAULT_PAGE_SIZE = 10;
 
 const platformOptions: AuctionPlatform[] = ['copart', 'iaai'];
 
+type ImportCopartLotResponse = {
+  vehicleId: string;
+  created: boolean;
+  lotNumber: string;
+};
+
 const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'muted'> = {
   watching: 'muted',
   bidding: 'warning',
@@ -31,13 +38,16 @@ const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'm
 };
 
 export default function VehiclesPage() {
+  const router = useRouter();
   const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
+  const [importLotInput, setImportLotInput] = useState('');
   const [platformFilter, setPlatformFilter] = useState<'all' | AuctionPlatform>('all');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const importCopartLot = usePost<ImportCopartLotResponse, { lotInput: string }>('/vehicles/import/copart-lot');
 
   const offset = (currentPage - 1) * pageSize;
   const params = new URLSearchParams({
@@ -95,6 +105,29 @@ export default function VehiclesPage() {
     showToast({ title: 'Export complete', description: `${vehicles.length} purchased vehicle(s) exported.`, variant: 'success' });
   };
 
+  const onImportCopartLot = async () => {
+    const lotInput = importLotInput.trim();
+
+    if (!lotInput) {
+      showToast({ title: 'Enter a Copart lot', description: 'Paste a Copart lot URL or type the lot number.', variant: 'error' });
+      return;
+    }
+
+    try {
+      const result = await importCopartLot.execute({ lotInput });
+      showToast({
+        title: result.created ? 'Copart lot imported' : 'Copart lot opened',
+        description: `Lot ${result.lotNumber} is ready to view.`,
+        variant: 'success',
+      });
+      setImportLotInput('');
+      router.push(`/vehicles/${result.vehicleId}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to import Copart lot';
+      showToast({ title: 'Unable to import Copart lot', description: message, variant: 'error' });
+    }
+  };
+
   return (
     <AppShell>
       <section className="space-y-6">
@@ -108,6 +141,32 @@ export default function VehiclesPage() {
             </Button>
           }
         />
+
+        <Card className="space-y-4 p-4 sm:p-6">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-textPrimary">Open a Copart lot directly</p>
+              <p className="text-sm text-textSecondary">Paste `www.copart.com/lot/{'{'}lotnumber{'}'}` or enter the lot number. The app will scrape the lot, create the record if needed, and open the detail page.</p>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:flex-row lg:max-w-2xl">
+              <Input
+                placeholder="https://www.copart.com/lot/74029845 or 74029845"
+                value={importLotInput}
+                onChange={(event) => setImportLotInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void onImportCopartLot();
+                  }
+                }}
+              />
+              <Button className="gap-2 sm:min-w-44" onClick={() => void onImportCopartLot()} disabled={importCopartLot.loading}>
+                <Search size={16} />
+                {importCopartLot.loading ? 'Importing...' : 'Import Copart Lot'}
+              </Button>
+            </div>
+          </div>
+        </Card>
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="space-y-2 p-4 sm:p-5">

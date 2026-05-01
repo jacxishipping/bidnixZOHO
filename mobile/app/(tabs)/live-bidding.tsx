@@ -324,11 +324,13 @@ export default function LiveBiddingScreen() {
       return;
     }
 
-    const targetUrl = row.sourceUrl?.includes('auctionDashboard') 
-      ? row.sourceUrl 
+    const sourceUrl = row.sourceUrl?.trim();
+    const hasCopartSourceUrl = Boolean(sourceUrl && /^https?:\/\/(?:www\.)?copart\.com\//i.test(sourceUrl));
+    const targetUrl = hasCopartSourceUrl
+      ? sourceUrl!
       : row.yardNumber && row.laneName
         ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.yardNumber}-${row.laneName}`
-        : 'https://www.copart.com/auctionDashboard';
+        : `https://www.copart.com/lot/${row.lotNumber}`;
 
     router.push({
       pathname: '/live-auction',

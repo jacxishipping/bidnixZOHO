@@ -14,7 +14,10 @@ import { CreateAuctionAccountDto } from './dto/create-auction-account.dto';
 import { CreateAccessGrantDto } from './dto/create-access-grant.dto';
 import { UpdateAuctionAccountDto } from './dto/update-auction-account.dto';
 
-type PublicAuctionAccount = Omit<AuctionAccount, 'password' | 'email' | 'sessionPayload'> & { email: string };
+type PublicAuctionAccount = Omit<AuctionAccount, 'password' | 'email' | 'sessionPayload'> & {
+  email: string;
+  isDefault: boolean;
+};
 
 export type AuctionSessionCookie = {
   name: string;
@@ -235,19 +238,39 @@ export class AuctionAccountsService {
   }
 
   async create(dto: CreateAuctionAccountDto): Promise<PublicAuctionAccount> {
-    await this.ensureDealerExists(dto.dealerId);
+    const created = await this.prisma.$transaction(async (tx) => {
+      const dealer = await tx.dealer.findUnique({
+        where: { id: dto.dealerId },
+        select: { id: true, defaultAuctionAccountId: true },
+      });
 
-    const account = await this.prisma.auctionAccount.create({
-      data: {
-        dealerId: dto.dealerId,
-        platform: dto.platform,
-        email: this.encrypt(dto.email),
-        password: this.encrypt(dto.password),
-        status: dto.status,
-      },
+      if (!dealer) {
+        throw new BadRequestException('Dealer does not exist');
+      }
+
+      const account = await tx.auctionAccount.create({
+        data: {
+          dealerId: dto.dealerId,
+          platform: dto.platform,
+          email: this.encrypt(dto.email),
+          password: this.encrypt(dto.password),
+          status: dto.status,
+        },
+      });
+
+      const shouldBecomeDefault = !dealer.defaultAuctionAccountId;
+
+      if (shouldBecomeDefault) {
+        await tx.dealer.update({
+          where: { id: dealer.id },
+          data: { defaultAuctionAccountId: account.id },
+        });
+      }
+
+      return { account, isDefault: shouldBecomeDefault };
     });
 
-    return this.toPublic(account);
+    return this.toPublic(created.account, created.isDefault);
   }
 
   async findAll(query: AuctionAccountQueryDto, actor: AuthUser): Promise<PaginatedResponse<PublicAuctionAccount>> {
@@ -264,6 +287,11 @@ export class AuctionAccountsService {
       this.prisma.auctionAccount.findMany({
         where,
         include: {
+          dealer: {
+            select: {
+              defaultAuctionAccountId: true,
+            },
+          },
           accessGrants: {
             where: { status: 'active' },
             select: {
@@ -289,7 +317,7 @@ export class AuctionAccountsService {
 
     return {
       data: accounts.map((account) => ({
-        ...this.toPublic(account),
+        ...this.toPublic(account, account.dealer.defaultAuctionAccountId === account.id),
         accessGrants: account.accessGrants,
       })),
       total,
@@ -473,13 +501,114 @@ export class AuctionAccountsService {
   }
 
   async remove(id: string): Promise<void> {
-    const account = await this.prisma.auctionAccount.findUnique({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      const account = await tx.auctionAccount.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          dealerId: true,
+          deletedAt: true,
+          dealer: {
+            select: {
+              defaultAuctionAccountId: true,
+            },
+          },
+        },
+      });
 
-    if (!account) {
-      throw new NotFoundException('Auction account not found');
-    }
+      if (!account || account.deletedAt) {
+        throw new NotFoundException('Auction account not found');
+      }
 
-    await this.prisma.softDelete('auctionAccount', { id });
+      const [vehicles, bids, invoices] = await Promise.all([
+        tx.vehicle.findMany({
+          where: { auctionAccountId: id },
+          select: { id: true },
+        }),
+        tx.bid.findMany({
+          where: {
+            OR: [
+              { auctionAccountId: id },
+              { vehicle: { auctionAccountId: id } },
+            ],
+          },
+          select: { id: true },
+        }),
+        tx.invoice.findMany({
+          where: { auctionAccountId: id },
+          select: { id: true },
+        }),
+      ]);
+
+      const vehicleIds = vehicles.map((vehicle) => vehicle.id);
+      const bidIds = bids.map((bid) => bid.id);
+      const invoiceIds = invoices.map((invoice) => invoice.id);
+
+      await tx.activityEvent.deleteMany({
+        where: {
+          OR: [
+            { auctionAccountId: id },
+            ...(vehicleIds.length > 0 ? [{ vehicleId: { in: vehicleIds } }] : []),
+            ...(bidIds.length > 0 ? [{ bidId: { in: bidIds } }] : []),
+            ...(invoiceIds.length > 0 ? [{ invoiceId: { in: invoiceIds } }] : []),
+          ],
+        },
+      });
+
+      await tx.vehicleAssignment.deleteMany({
+        where: { auctionAccountId: id },
+      });
+
+      await tx.invoice.deleteMany({
+        where: { auctionAccountId: id },
+      });
+
+      await tx.vehicle.deleteMany({
+        where: { auctionAccountId: id },
+      });
+
+      await tx.auctionAccountAccessGrant.deleteMany({
+        where: { auctionAccountId: id },
+      });
+
+      await tx.auctionAccount.update({
+        where: { id },
+        data: {
+          deletedAt: new Date(),
+          sessionPayload: null,
+          lastRunStatus: null,
+          lastExtractedValue: null,
+          lastRunDetails: Prisma.DbNull,
+          lastSessionExpiresAt: null,
+          lastRunAt: null,
+        },
+      });
+
+      if (account.dealer.defaultAuctionAccountId !== id) {
+        return;
+      }
+
+      const replacementAccount = await tx.auctionAccount.findFirst({
+        where: {
+          dealerId: account.dealerId,
+          id: { not: id },
+          deletedAt: null,
+        },
+        orderBy: [
+          { lastRunAt: 'desc' },
+          { updatedAt: 'desc' },
+          { createdAt: 'desc' },
+        ],
+        select: { id: true },
+      });
+
+      await tx.dealer.update({
+        where: { id: account.dealerId },
+        data: { defaultAuctionAccountId: replacementAccount?.id ?? null },
+      });
+    });
+
+    await this.redisCache.del(this.sessionCacheKey(id));
   }
 
   async getAutomationAccount(id: string, actor: AuthUser): Promise<AuctionAutomationAccount> {
@@ -504,6 +633,25 @@ export class AuctionAccountsService {
 
     if (actor.role === Role.DEALER && account.dealer.ownerId !== actor.id) {
       throw new ForbiddenException('Dealer can only access auction accounts for owned dealers');
+    }
+
+    return {
+      id: account.id,
+      dealerId: account.dealerId,
+      platform: account.platform,
+      status: account.status,
+      email: this.decrypt(account.email),
+      password: this.decrypt(account.password),
+    };
+  }
+
+  async getAutomationAccountById(id: string): Promise<AuctionAutomationAccount> {
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: { id, deletedAt: null },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
     }
 
     return {
@@ -581,14 +729,6 @@ export class AuctionAccountsService {
     }
 
     return value as unknown as AuctionRunDetails;
-  }
-
-  private async ensureDealerExists(dealerId: string): Promise<void> {
-    const dealer = await this.prisma.dealer.findUnique({ where: { id: dealerId } });
-
-    if (!dealer) {
-      throw new BadRequestException('Dealer does not exist');
-    }
   }
 
   private async resolveDealerIdsForActor(actor: AuthUser): Promise<string[]> {
@@ -855,28 +995,43 @@ export class AuctionAccountsService {
     return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
   }
 
-  private toPublic(account: AuctionAccount): PublicAuctionAccount {
+  private toPublic(account: AuctionAccount, isDefault = false): PublicAuctionAccount {
     const { password, email, sessionPayload, ...rest } = account;
     return {
       ...rest,
       email: this.decrypt(email),
+      isDefault,
     };
   }
 
   private async resolveCopartAccountForActor(actor: AuthUser, dealerIds: string[]) {
     const visibility = await this.resolveVisibilityForActor(actor);
+    const defaultAccountIds = await this.resolveDefaultAuctionAccountIds(dealerIds);
+
+    const baseOrderBy: Prisma.AuctionAccountOrderByWithRelationInput[] = [
+      { lastRunAt: 'desc' },
+      { updatedAt: 'desc' },
+    ];
 
     if (actor.role !== Role.BROKER && actor.role !== Role.CUSTOMER) {
-      const account = await this.prisma.auctionAccount.findFirst({
+      const defaultAccount = defaultAccountIds.length > 0
+        ? await this.prisma.auctionAccount.findFirst({
+            where: {
+              id: { in: defaultAccountIds },
+              platform: 'copart',
+              deletedAt: null,
+            },
+            orderBy: baseOrderBy,
+          })
+        : null;
+
+      const account = defaultAccount ?? await this.prisma.auctionAccount.findFirst({
         where: {
           dealerId: { in: dealerIds },
           platform: 'copart',
           deletedAt: null,
         },
-        orderBy: [
-          { lastRunAt: 'desc' },
-          { updatedAt: 'desc' },
-        ],
+        orderBy: baseOrderBy,
       });
 
       return { account, visibility };
@@ -884,25 +1039,49 @@ export class AuctionAccountsService {
 
     const grantWhere = await this.buildActorGrantWhere(actor);
 
-    const account = await this.prisma.auctionAccount.findFirst({
-      where: {
-        dealerId: { in: dealerIds },
-        platform: 'copart',
-        deletedAt: null,
-        accessGrants: {
-          some: {
-            ...grantWhere,
-            canViewLiveBids: true,
-          },
+    const accessibleWhere: Prisma.AuctionAccountWhereInput = {
+      dealerId: { in: dealerIds },
+      platform: 'copart',
+      deletedAt: null,
+      accessGrants: {
+        some: {
+          ...grantWhere,
+          canViewLiveBids: true,
         },
       },
-      orderBy: [
-        { lastRunAt: 'desc' },
-        { updatedAt: 'desc' },
-      ],
+    };
+
+    const defaultAccount = defaultAccountIds.length > 0
+      ? await this.prisma.auctionAccount.findFirst({
+          where: {
+            ...accessibleWhere,
+            id: { in: defaultAccountIds },
+          },
+          orderBy: baseOrderBy,
+        })
+      : null;
+
+    const account = defaultAccount ?? await this.prisma.auctionAccount.findFirst({
+      where: accessibleWhere,
+      orderBy: baseOrderBy,
     });
 
     return { account, visibility };
+  }
+
+  private async resolveDefaultAuctionAccountIds(dealerIds: string[]): Promise<string[]> {
+    if (dealerIds.length === 0) {
+      return [];
+    }
+
+    const dealers = await this.prisma.dealer.findMany({
+      where: { id: { in: dealerIds } },
+      select: { defaultAuctionAccountId: true },
+    });
+
+    return dealers
+      .map((dealer) => dealer.defaultAuctionAccountId)
+      .filter((accountId): accountId is string => Boolean(accountId));
   }
 
   private async resolveAccountGrantForActor(accountId: string, dealerId: string, actor: AuthUser, requireLiveBidAccess: boolean) {
@@ -1047,25 +1226,67 @@ export class AuctionAccountsService {
   }
 
   async update(id: string, dto: UpdateAuctionAccountDto): Promise<PublicAuctionAccount> {
-    const account = await this.prisma.auctionAccount.findUnique({ where: { id } });
-    if (!account) {
-      throw new NotFoundException('Auction account not found');
-    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.auctionAccount.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          dealerId: true,
+          email: true,
+          password: true,
+          platform: true,
+          status: true,
+          sessionPayload: true,
+          lastRunStatus: true,
+          lastExtractedValue: true,
+          lastRunDetails: true,
+          lastSessionExpiresAt: true,
+          lastRunAt: true,
+          createdAt: true,
+          updatedAt: true,
+          deletedAt: true,
+          dealer: {
+            select: {
+              defaultAuctionAccountId: true,
+            },
+          },
+        },
+      });
 
-    const { email, password, status, platform } = dto;
-    const dataToUpdate: Prisma.AuctionAccountUpdateInput = {};
+      if (!account || account.deletedAt) {
+        throw new NotFoundException('Auction account not found');
+      }
 
-    if (platform) dataToUpdate.platform = platform;
-    if (email) dataToUpdate.email = this.encrypt(email);
-    if (password) dataToUpdate.password = this.encrypt(password);
-    if (status) dataToUpdate.status = status;
+      const { email, password, status, platform, isDefault } = dto;
+      const dataToUpdate: Prisma.AuctionAccountUpdateInput = {};
 
-    const updatedAccount = await this.prisma.auctionAccount.update({
-      where: { id },
-      data: dataToUpdate,
+      if (platform) dataToUpdate.platform = platform;
+      if (email) dataToUpdate.email = this.encrypt(email);
+      if (password) dataToUpdate.password = this.encrypt(password);
+      if (status) dataToUpdate.status = status;
+
+      const updatedAccount = await tx.auctionAccount.update({
+        where: { id },
+        data: dataToUpdate,
+      });
+
+      let defaultAuctionAccountId = account.dealer.defaultAuctionAccountId;
+
+      if (isDefault) {
+        await tx.dealer.update({
+          where: { id: account.dealerId },
+          data: { defaultAuctionAccountId: account.id },
+        });
+        defaultAuctionAccountId = account.id;
+      }
+
+      return {
+        account: updatedAccount,
+        isDefault: defaultAuctionAccountId === updatedAccount.id,
+      };
     });
 
-    return this.toPublic(updatedAccount);
+    return this.toPublic(updated.account, updated.isDefault);
   }
 
   async createAccessGrant(accountId: string, actor: AuthUser, dto: CreateAccessGrantDto) {

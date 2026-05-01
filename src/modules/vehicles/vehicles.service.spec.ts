@@ -3,31 +3,43 @@ import { Decimal } from '@prisma/client/runtime/library';
 
 import { Role } from '../../common/enums/role.enum';
 import { PrismaService } from '../../database/prisma.service';
+import { CopartSessionService } from '../auction-accounts/copart-session.service';
 
 import { VehiclesService } from './vehicles.service';
 
 describe('VehiclesService', () => {
   let prisma: {
     user: { findUnique: jest.Mock };
-    customer: { findUnique: jest.Mock; findFirst: jest.Mock };
-    broker: { findUnique: jest.Mock };
+    customer: { findUnique: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock };
+    broker: { findUnique: jest.Mock; findMany: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
-    vehicle: { findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock };
+    auctionAccount: { findMany: jest.Mock };
+    vehicle: { findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock; findFirst: jest.Mock; update: jest.Mock; create: jest.Mock };
     dealer: { findUnique: jest.Mock; findMany: jest.Mock };
   };
   let service: VehiclesService;
+  let copartSessionService: { fetchLotImageGallery: jest.Mock; fetchLotDetail: jest.Mock };
 
   beforeEach(() => {
     prisma = {
       user: { findUnique: jest.fn() },
-      customer: { findUnique: jest.fn(), findFirst: jest.fn() },
-      broker: { findUnique: jest.fn() },
+      customer: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
+      broker: { findUnique: jest.fn(), findMany: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
-      vehicle: { findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn() },
+      auctionAccount: { findMany: jest.fn() },
+      vehicle: { findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
       dealer: { findUnique: jest.fn(), findMany: jest.fn() },
     };
 
-    service = new VehiclesService(prisma as unknown as PrismaService);
+    copartSessionService = {
+      fetchLotImageGallery: jest.fn(),
+      fetchLotDetail: jest.fn(),
+    };
+
+    service = new VehiclesService(
+      prisma as unknown as PrismaService,
+      copartSessionService as unknown as CopartSessionService,
+    );
   });
 
   it('returns no vehicles for customers without an active account grant', async () => {
@@ -204,5 +216,202 @@ describe('VehiclesService', () => {
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
 
     await expect(service.findOneDetailed('vehicle-1', { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER })).rejects.toThrow(ForbiddenException);
+  });
+
+  it('refreshes and persists live Copart lot details when a vehicle is opened', async () => {
+    prisma.vehicle.findFirst.mockResolvedValue(null);
+    prisma.vehicle.findUnique.mockResolvedValue({
+      id: 'vehicle-1',
+      dealerId: 'dealer-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      auctionAccountId: 'account-1',
+      lotNumber: '74029845',
+      platform: 'copart',
+      sourceUrl: null,
+      year: 2012,
+      make: 'TOYOTA',
+      model: 'PRIUS',
+      imageUrl: 'https://images.example.com/old.jpg',
+      imageUrls: [],
+      sellerHighlights: [],
+      purchase: null,
+      bids: [],
+    });
+    prisma.vehicle.update.mockResolvedValue({});
+    copartSessionService.fetchLotDetail.mockResolvedValue({
+      lotNumber: '74029845',
+      sourceUrl: 'https://www.copart.com/lot/74029845',
+      year: 2014,
+      make: 'TOYOTA',
+      model: 'CAMRY',
+      vin: '4T1BF1FK7EU000000',
+      location: 'TX - DALLAS',
+      titleCode: 'TX - CERTIFICATE OF TITLE',
+      damage: 'Front End',
+      odometer: '120,000 mi Actual',
+      estimatedValue: 8500,
+      auctionDate: '2026-05-01T10:00:00.000Z',
+      description: 'Location: TX - DALLAS | Title: TX - CERTIFICATE OF TITLE | Damage: Front End',
+      imageUrl: 'https://images.example.com/1.jpg',
+      imageUrls: ['https://images.example.com/1.jpg', 'https://images.example.com/2.jpg'],
+      sellerName: 'Example Seller',
+      saleTitle: '2014 TOYOTA CAMRY',
+      sellerHighlights: ['Run and Drive'],
+    });
+
+    const result = await service.findOneDetailed('vehicle-1', { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN });
+
+    expect(copartSessionService.fetchLotDetail).toHaveBeenCalledWith(
+      'account-1',
+      '74029845',
+      null,
+    );
+    expect(prisma.vehicle.update).toHaveBeenCalledWith({
+      where: { id: 'vehicle-1' },
+      data: expect.objectContaining({
+        year: 2014,
+        make: 'TOYOTA',
+        model: 'CAMRY',
+        vin: '4T1BF1FK7EU000000',
+        location: 'TX - DALLAS',
+        titleCode: 'TX - CERTIFICATE OF TITLE',
+        damage: 'Front End',
+        odometer: '120,000 mi Actual',
+        estimatedValue: 8500,
+        sourceUrl: 'https://www.copart.com/lot/74029845',
+        imageUrl: 'https://images.example.com/1.jpg',
+        imageUrls: ['https://images.example.com/1.jpg', 'https://images.example.com/2.jpg'],
+        sellerName: 'Example Seller',
+        saleTitle: '2014 TOYOTA CAMRY',
+        sellerHighlights: ['Run and Drive'],
+      }),
+    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        year: 2014,
+        make: 'TOYOTA',
+        model: 'CAMRY',
+        vin: '4T1BF1FK7EU000000',
+        location: 'TX - DALLAS',
+        titleCode: 'TX - CERTIFICATE OF TITLE',
+        damage: 'Front End',
+        odometer: '120,000 mi Actual',
+        estimatedValue: 8500,
+        sourceUrl: 'https://www.copart.com/lot/74029845',
+        imageUrl: 'https://images.example.com/1.jpg',
+        imageUrls: ['https://images.example.com/1.jpg', 'https://images.example.com/2.jpg'],
+        sellerName: 'Example Seller',
+        saleTitle: '2014 TOYOTA CAMRY',
+        sellerHighlights: ['Run and Drive'],
+      }),
+    );
+  });
+
+  it('persists recovered gallery images when the fallback returns more than the stored record', async () => {
+    prisma.vehicle.findFirst.mockResolvedValue(null);
+    prisma.vehicle.findUnique.mockResolvedValue({
+      id: 'vehicle-1',
+      dealerId: 'dealer-1',
+      brokerId: 'broker-1',
+      auctionAccountId: 'account-1',
+      lotNumber: '12345',
+      platform: 'copart',
+      sourceUrl: null,
+      imageUrl: 'https://images.example.com/1.jpg',
+      imageUrls: [],
+      bids: [],
+    });
+    prisma.vehicle.update.mockResolvedValue({});
+    copartSessionService.fetchLotImageGallery.mockResolvedValue([
+      'https://images.example.com/1.jpg',
+      'https://images.example.com/2.jpg',
+    ]);
+
+    const result = await service.findGallery('vehicle-1', { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN });
+
+    expect(result).toEqual({
+      images: [
+        'https://images.example.com/1.jpg',
+        'https://images.example.com/2.jpg',
+      ],
+    });
+    expect(prisma.vehicle.update).toHaveBeenCalledWith({
+      where: { id: 'vehicle-1' },
+      data: {
+        imageUrl: 'https://images.example.com/1.jpg',
+        imageUrls: [
+          'https://images.example.com/1.jpg',
+          'https://images.example.com/2.jpg',
+        ],
+      },
+    });
+    expect(copartSessionService.fetchLotImageGallery).toHaveBeenCalledWith(
+      'account-1',
+      '12345',
+      null,
+    );
+  });
+
+  it('imports a Copart lot by canonical lot number and creates a watching vehicle record', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+    prisma.dealer.findUnique.mockResolvedValue({ defaultAuctionAccountId: 'account-1' });
+    prisma.broker.findMany.mockResolvedValue([{ id: 'broker-1' }]);
+    prisma.customer.findMany.mockResolvedValue([{ id: 'customer-1' }]);
+    prisma.auctionAccount.findMany.mockResolvedValue([{ id: 'account-1' }]);
+    prisma.vehicle.findFirst.mockResolvedValue(null);
+    prisma.vehicle.create.mockResolvedValue({ id: 'vehicle-99' });
+    copartSessionService.fetchLotDetail.mockResolvedValue({
+      lotNumber: '74029845',
+      sourceUrl: 'https://www.copart.com/lot/74029845',
+      year: 2014,
+      make: 'TOYOTA',
+      model: 'CAMRY',
+      vin: '4T1BF1FK7EU000000',
+      location: 'TX - DALLAS',
+      titleCode: 'TX - CERTIFICATE OF TITLE',
+      damage: 'Front End',
+      odometer: '120,000 mi Actual',
+      estimatedValue: 8500,
+      auctionDate: '2026-05-01T10:00:00.000Z',
+      description: 'Location: TX - DALLAS | Title: TX - CERTIFICATE OF TITLE | Damage: Front End',
+      imageUrl: 'https://images.example.com/1.jpg',
+      imageUrls: ['https://images.example.com/1.jpg', 'https://images.example.com/2.jpg'],
+      sellerName: 'Example Seller',
+      saleTitle: '2014 TOYOTA CAMRY',
+      sellerHighlights: ['Run and Drive'],
+    });
+
+    const result = await service.importCopartLot(
+      { lotInput: 'https://www.copart.com/lot/74029845' },
+      { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN },
+    );
+
+    expect(copartSessionService.fetchLotDetail).toHaveBeenCalledWith(
+      'account-1',
+      '74029845',
+      'https://www.copart.com/lot/74029845',
+    );
+    expect(prisma.vehicle.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        lotNumber: '74029845',
+        platform: 'copart',
+        status: 'watching',
+        dealerId: 'dealer-1',
+        brokerId: 'broker-1',
+        customerId: 'customer-1',
+        auctionAccountId: 'account-1',
+        sourceUrl: 'https://www.copart.com/lot/74029845',
+        year: 2014,
+        make: 'TOYOTA',
+        model: 'CAMRY',
+      }),
+      select: { id: true },
+    });
+    expect(result).toEqual({
+      vehicleId: 'vehicle-99',
+      created: true,
+      lotNumber: '74029845',
+    });
   });
 });

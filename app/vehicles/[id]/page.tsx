@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Car, MapPin, Calendar, DollarSign, Hash, FileText, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Calendar, Car, DollarSign, ExternalLink, FileText, Hash, ImageIcon, MapPin, ShieldCheck } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
-import type { Vehicle, VehicleStatus, Bid, PaginatedResponse } from '@/shared/types';
+import type { Vehicle, VehicleStatus } from '@/shared/types';
 
 const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'muted'> = {
   watching: 'muted',
@@ -36,8 +36,9 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const { showToast } = useToast();
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
-  const { data, loading, error } = useGet<Vehicle>(`/vehicles/${id}`);
-  const { data: bidsData } = useGet<PaginatedResponse<Bid>>(`/bids?search=${id}&limit=50&offset=0`);
+  const [fallbackGalleryImages, setFallbackGalleryImages] = useState<string[]>([]);
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState<string | null>(null);
+  const { data, loading, error, errorInfo } = useGet<Vehicle>(`/vehicles/${id}`);
 
   const formatDate = useMemo(
     () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
@@ -48,7 +49,57 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     if (data) setVehicle(data);
   }, [data]);
 
-  if (!loading && !data && !error) notFound();
+  const persistedGalleryImages = useMemo(
+    () => Array.from(new Set([vehicle?.imageUrl, ...(vehicle?.imageUrls ?? [])].filter((value): value is string => Boolean(value)))),
+    [vehicle?.imageUrl, vehicle?.imageUrls],
+  );
+
+  const galleryImages = useMemo(
+    () => Array.from(new Set([...persistedGalleryImages, ...(persistedGalleryImages.length > 1 ? [] : fallbackGalleryImages)])),
+    [fallbackGalleryImages, persistedGalleryImages],
+  );
+
+  useEffect(() => {
+    if (!vehicle?.sourceUrl || vehicle.platform !== 'copart' || persistedGalleryImages.length > 1) {
+      setFallbackGalleryImages([]);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    fetch(`/api/vehicles/${id}/gallery`, {
+      signal: controller.signal,
+      cache: 'no-store',
+      credentials: 'include',
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Gallery fallback failed with status ${response.status}`);
+        }
+
+        const payload = await response.json() as { images?: string[] };
+        setFallbackGalleryImages(Array.isArray(payload.images) ? payload.images : []);
+      })
+      .catch((fetchError) => {
+        if ((fetchError as Error).name !== 'AbortError') {
+          setFallbackGalleryImages([]);
+        }
+      });
+
+    return () => controller.abort();
+  }, [persistedGalleryImages.length, vehicle?.platform, vehicle?.sourceUrl]);
+
+  useEffect(() => {
+    setSelectedGalleryImage((currentImage) => {
+      if (currentImage && galleryImages.includes(currentImage)) {
+        return currentImage;
+      }
+
+      return galleryImages[0] ?? null;
+    });
+  }, [galleryImages]);
+
+  if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !data) return <AppShell><PageSkeleton cards={4} rows={6} /></AppShell>;
   if (error) {
     showToast({ title: 'Unable to load purchased inventory record', description: error, variant: 'error' });
@@ -57,7 +108,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   if (!vehicle) return null;
 
   const vehicleName = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Lot ${vehicle.lotNumber}`;
-  const bids = bidsData?.data ?? [];
+  const bids = vehicle.bids ?? [];
   const inventoryStatusLabel = vehicle.status === 'won' ? 'purchased' : vehicle.status;
   const invoiceSummary = vehicle.purchase?.invoice ?? null;
   const purchaseRecordedDate = vehicle.purchase?.createdAt
@@ -65,6 +116,9 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     : vehicle.auctionDate
       ? formatDate.format(new Date(vehicle.auctionDate))
       : formatDate.format(new Date(vehicle.createdAt));
+  const activeGalleryImage = selectedGalleryImage ?? galleryImages[0] ?? null;
+  const auctionSourceLabel = vehicle.platform === 'copart' ? 'Copart lot page' : 'Auction lot page';
+  const sellerHighlights = vehicle.sellerHighlights ?? [];
 
   return (
     <AppShell>
@@ -104,9 +158,116 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           </Card>
         </div>
 
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+          <Card className="overflow-hidden p-0">
+            {activeGalleryImage ? (
+              <div className="space-y-4 p-4 sm:p-5">
+                <div className="overflow-hidden rounded-xl border border-border bg-background">
+                  <img src={activeGalleryImage} alt={vehicle.saleTitle ?? vehicleName} className="h-72 w-full object-cover sm:h-96" />
+                </div>
+                {galleryImages.length > 1 ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-sm text-textSecondary">
+                      <p>All lot photos</p>
+                      <p>{galleryImages.length} images</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+                      {galleryImages.map((imageUrl, index) => {
+                        const isSelected = imageUrl === activeGalleryImage;
+
+                        return (
+                          <button
+                            key={imageUrl}
+                            type="button"
+                            onClick={() => setSelectedGalleryImage(imageUrl)}
+                            className={`overflow-hidden rounded-lg border bg-background text-left transition ${isSelected ? 'border-gold ring-1 ring-gold/50' : 'border-border hover:border-gold/60'}`}
+                          >
+                            <img src={imageUrl} alt={`${vehicleName} preview ${index + 1}`} className="h-24 w-full object-cover" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="flex h-full min-h-72 flex-col items-center justify-center gap-3 bg-background p-6 text-center text-textSecondary sm:min-h-96">
+                <ImageIcon size={28} />
+                <div>
+                  <p className="text-sm font-medium text-textPrimary">No lot photos saved yet</p>
+                  <p className="text-sm text-textSecondary">The inventory record exists, but this lot does not have an imported photo gallery.</p>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card className="space-y-4 p-4 sm:p-5">
+            <div>
+              <h2 className="text-base font-semibold">Lot Snapshot</h2>
+              <p className="text-sm text-textSecondary">Primary lot metadata captured from the auction source.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-sm text-textSecondary">Lot Number</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.lotNumber}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Auction Account</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.auctionAccount?.platform?.toUpperCase() ?? vehicle.platform.toUpperCase()} · {vehicle.auctionAccount?.id ?? vehicle.auctionAccountId ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Sale Title</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.saleTitle ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Seller</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.sellerName ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Record Created</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{formatDate.format(new Date(vehicle.createdAt))}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Last Synced</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.updatedAt ? formatDate.format(new Date(vehicle.updatedAt)) : '—'}</p>
+              </div>
+            </div>
+            {vehicle.sourceUrl ? (
+              <a
+                href={vehicle.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 text-sm font-medium text-gold hover:underline"
+              >
+                <ExternalLink size={15} />
+                Open {auctionSourceLabel}
+              </a>
+            ) : null}
+            {sellerHighlights.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm text-textSecondary">Seller Highlights</p>
+                <div className="flex flex-wrap gap-2">
+                  {sellerHighlights.map((highlight) => (
+                    <span key={highlight} className="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-textPrimary">
+                      {highlight}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </Card>
+        </div>
+
         <Card className="p-4 sm:p-5">
           <h2 className="mb-4 text-base font-semibold">Vehicle Profile</h2>
           <div className="grid gap-4 md:grid-cols-3">
+            <div className="flex items-start gap-3">
+              <Hash size={16} className="mt-0.5 text-textSecondary" />
+              <div>
+                <p className="text-sm text-textSecondary">Lot #</p>
+                <p className="text-sm font-medium text-textPrimary">{vehicle.lotNumber}</p>
+              </div>
+            </div>
             <div className="flex items-start gap-3">
               <Car size={16} className="mt-0.5 text-textSecondary" />
               <div>
@@ -241,12 +402,28 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             <h2 className="mb-4 text-base font-semibold">Inventory Assignment</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="text-sm text-textSecondary">Inventory Record ID</p>
-                <p className="mt-1 break-all text-sm font-medium text-textPrimary">{vehicle.id}</p>
+                <p className="text-sm text-textSecondary">Dealer</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.dealer?.name ?? '—'}</p>
+                <p className="text-xs text-textSecondary">{vehicle.dealerId}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Dealer ID</p>
-                <p className="mt-1 break-all text-sm font-medium text-textPrimary">{vehicle.dealerId}</p>
+                <p className="text-sm text-textSecondary">Broker</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.broker?.user.name ?? '—'}</p>
+                <p className="text-xs text-textSecondary">{vehicle.broker?.brokerCode ? `Code ${vehicle.broker.brokerCode}` : vehicle.brokerId}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Customer</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.customer?.user.name ?? '—'}</p>
+                <p className="text-xs text-textSecondary">{vehicle.customer?.customerCode ? `Code ${vehicle.customer.customerCode}` : vehicle.customerId}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Auction Account</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.auctionAccount?.platform?.toUpperCase() ?? vehicle.platform.toUpperCase()}</p>
+                <p className="text-xs text-textSecondary">{vehicle.auctionAccount?.id ?? vehicle.auctionAccountId ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Inventory Record ID</p>
+                <p className="mt-1 break-all text-sm font-medium text-textPrimary">{vehicle.id}</p>
               </div>
               <div>
                 <p className="text-sm text-textSecondary">Broker ID</p>
@@ -289,7 +466,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">
                 <thead>
                   <tr>
-                    {['Amount', 'Status', 'Broker ID', 'Customer ID', 'Date'].map((h) => (
+                    {['Amount', 'Status', 'Broker', 'Recorded', 'Bid ID'].map((h) => (
                       <th key={h} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{h}</th>
                     ))}
                   </tr>
@@ -301,9 +478,9 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                       <td className="border-b border-border px-3 py-3">
                         <StatusBadge label={bid.status} tone={bid.status === 'won' ? 'success' : bid.status === 'lost' || bid.status === 'outbid' ? 'danger' : bid.status === 'submitted' ? 'highlight' : bid.status === 'cancelled' ? 'warning' : 'muted'} />
                       </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">{bid.brokerId}</td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">{bid.customerId}</td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">{bid.broker?.user.name ?? '—'}</td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">{formatDate.format(new Date(bid.createdAt))}</td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">{bid.id}</td>
                     </tr>
                   ))}
                 </tbody>

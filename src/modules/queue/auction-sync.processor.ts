@@ -1,5 +1,5 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
-import { Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
@@ -56,7 +56,7 @@ export class AuctionSyncProcessor extends WorkerHost {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
 
-      if (this.isMissingAuctionAccountError(error)) {
+      if (this.isMissingAuctionAccountError(error) || this.isSyncAlreadyRunningError(error)) {
         this.logger.warn(`Sync job ${job.id} dropped: ${message}`);
 
         this.liveBiddingGateway.emitJobProgress(dealerId, {
@@ -88,7 +88,7 @@ export class AuctionSyncProcessor extends WorkerHost {
       return; // Still has retries left
     }
 
-    if (this.isMissingAuctionAccountError(error)) {
+    if (this.isMissingAuctionAccountError(error) || this.isSyncAlreadyRunningError(error)) {
       this.logger.warn(`DLQ: Dropping stale sync job ${job.id} because auction account ${job.data.accountId} no longer exists`);
       return;
     }
@@ -120,5 +120,9 @@ export class AuctionSyncProcessor extends WorkerHost {
 
   private isMissingAuctionAccountError(error: unknown) {
     return (error instanceof NotFoundException || error instanceof Error) && error.message === 'Auction account not found';
+  }
+
+  private isSyncAlreadyRunningError(error: unknown) {
+    return (error instanceof ConflictException || error instanceof Error) && error.message === 'Auction account sync already in progress';
   }
 }

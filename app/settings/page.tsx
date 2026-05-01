@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
-import { delete as deleteRequest, post } from '@/lib/api';
+import { delete as deleteRequest, get, patch as patchRequest, post } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import { getTotalPages, PaginatedResponse } from '@/lib/pagination';
 import type { AppRole } from '@/shared/types';
@@ -83,6 +83,7 @@ type AuctionAccount = {
   dealerId: string;
   platform: AuctionPlatform;
   email: string;
+  isDefault: boolean;
   status: string;
   lastRunStatus: string | null;
   lastExtractedValue: string | null;
@@ -139,6 +140,7 @@ export default function SettingsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [defaultingId, setDefaultingId] = useState<string | null>(null);
   const [accountsPage, setAccountsPage] = useState(1);
   const [accountsPageSize, setAccountsPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [accountsTotal, setAccountsTotal] = useState(0);
@@ -276,6 +278,12 @@ export default function SettingsPage() {
 
   const selectedDealer = visibleDealers.find((dealer) => dealer.id === selectedDealerId) ?? null;
 
+  const refreshAccounts = async () => {
+    const refreshed = await get<PaginatedResponse<AuctionAccount>>(accountsUrl);
+    setAccounts(refreshed.data ?? []);
+    setAccountsTotal(refreshed.total);
+  };
+
   const onCreateAccount = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
@@ -303,8 +311,7 @@ export default function SettingsPage() {
 
     try {
       await deleteRequest<{ message: string }>(`/auction-accounts/${accountId}`);
-      setAccounts((prev) => prev.filter((account) => account.id !== accountId));
-      setAccountsTotal((prev) => prev - 1);
+      await refreshAccounts();
       setRunResults((prev) => {
         const next = { ...prev };
         delete next[accountId];
@@ -316,6 +323,25 @@ export default function SettingsPage() {
       showToast({ title: 'Delete failed', description: message, variant: 'error' });
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const onSetDefaultAccount = async (accountId: string) => {
+    setDefaultingId(accountId);
+
+    try {
+      await patchRequest<AuctionAccount, { isDefault: boolean }>(`/auction-accounts/${accountId}`, { isDefault: true });
+      await refreshAccounts();
+      showToast({
+        title: 'Default auction account updated',
+        description: 'Vehicle sync and related auction data will use this account by default.',
+        variant: 'success',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to update the default auction account.';
+      showToast({ title: 'Default change failed', description: message, variant: 'error' });
+    } finally {
+      setDefaultingId(null);
     }
   };
 
@@ -569,8 +595,8 @@ export default function SettingsPage() {
               <h2 className="text-base font-semibold">Stored accounts</h2>
               <p className="mt-1 text-sm text-textSecondary">
                 {currentUser?.role === 'dealer'
-                  ? 'Run the Copart automation against a saved account and reuse the session for 24 hours across your dealership workflows.'
-                  : 'Run the Copart automation against a saved account and reuse the session for 24 hours.'}
+                  ? 'Run the Copart automation against a saved account and reuse the session for 24 hours across your dealership workflows. The default account is used for sync and auction data when a specific account is not selected.'
+                  : 'Run the Copart automation against a saved account and reuse the session for 24 hours. The default account is used for sync and auction data when a specific account is not selected.'}
               </p>
             </div>
           </div>
@@ -601,7 +627,12 @@ export default function SettingsPage() {
                     const syncSummary = displayDetails?.syncSummary;
                     return (
                       <tr key={account.id} className="transition-colors hover:bg-background/70">
-                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{account.platform.toUpperCase()}</td>
+                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                          <div className="flex items-center gap-2">
+                            <span>{account.platform.toUpperCase()}</span>
+                            {account.isDefault ? <StatusBadge label="Default" tone="highlight" /> : null}
+                          </div>
+                        </td>
                         <td className="border-b border-border px-3 py-3 text-textSecondary">{account.email}</td>
                         <td className="border-b border-border px-3 py-3">
                           <StatusBadge label={displayStatus.replace('-', ' ')} tone={getRunTone(displayStatus)} />
@@ -622,6 +653,14 @@ export default function SettingsPage() {
                         </td>
                         <td className="border-b border-border px-3 py-3">
                           <div className="flex gap-2">
+                            <Button
+                              variant={account.isDefault ? 'outline' : 'ghost'}
+                              onClick={() => onSetDefaultAccount(account.id)}
+                              disabled={account.isDefault || defaultingId === account.id || deletingId === account.id || runningId === account.id}
+                            >
+                              {defaultingId === account.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                              {account.isDefault ? 'Default' : 'Set default'}
+                            </Button>
                             <Button variant="outline" onClick={() => onRunCopartCheck(account.id)} disabled={runningId === account.id || account.platform !== 'copart'}>
                               {runningId === account.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
                               {runningId === account.id ? 'Running...' : 'Run Copart check'}

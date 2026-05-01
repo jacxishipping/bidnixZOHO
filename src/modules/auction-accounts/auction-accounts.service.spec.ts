@@ -8,31 +8,128 @@ import { AuctionAccountsService } from './auction-accounts.service';
 
 describe('AuctionAccountsService', () => {
   let prisma: {
-    dealer: { findMany: jest.Mock };
+    $transaction: jest.Mock;
+    dealer: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock };
     customer: { findUnique: jest.Mock };
     broker: { findUnique: jest.Mock };
-    auctionAccount: { findFirst: jest.Mock; findUnique: jest.Mock };
-    auctionAccountAccessGrant: { findFirst: jest.Mock };
-    vehicle: { findMany: jest.Mock };
+    auctionAccount: { findFirst: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock };
+    auctionAccountAccessGrant: { findFirst: jest.Mock; deleteMany: jest.Mock };
+    vehicle: { findMany: jest.Mock; deleteMany: jest.Mock };
+    bid: { findMany: jest.Mock };
+    invoice: { findMany: jest.Mock; deleteMany: jest.Mock };
+    activityEvent: { deleteMany: jest.Mock };
+    vehicleAssignment: { deleteMany: jest.Mock };
   };
   let config: { auctionCredentialsEncryptionKey: string };
+  let redisCache: { get: jest.Mock; set: jest.Mock; del: jest.Mock; ping: jest.Mock };
   let service: AuctionAccountsService;
 
   beforeEach(() => {
     prisma = {
-      dealer: { findMany: jest.fn() },
+      $transaction: jest.fn(),
+      dealer: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
       customer: { findUnique: jest.fn() },
       broker: { findUnique: jest.fn() },
-      auctionAccount: { findFirst: jest.fn(), findUnique: jest.fn() },
-      auctionAccountAccessGrant: { findFirst: jest.fn() },
-      vehicle: { findMany: jest.fn() },
+      auctionAccount: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+      auctionAccountAccessGrant: { findFirst: jest.fn(), deleteMany: jest.fn() },
+      vehicle: { findMany: jest.fn(), deleteMany: jest.fn() },
+      bid: { findMany: jest.fn() },
+      invoice: { findMany: jest.fn(), deleteMany: jest.fn() },
+      activityEvent: { deleteMany: jest.fn() },
+      vehicleAssignment: { deleteMany: jest.fn() },
     };
+
+    prisma.$transaction.mockImplementation(async (callback: (tx: typeof prisma) => unknown) => callback(prisma));
 
     config = {
       auctionCredentialsEncryptionKey: '12345678901234567890123456789012',
     };
 
-    service = new AuctionAccountsService(prisma as unknown as PrismaService, config as unknown as AppConfigService, { get: jest.fn(), set: jest.fn(), del: jest.fn(), ping: jest.fn() } as any);
+    redisCache = { get: jest.fn(), set: jest.fn(), del: jest.fn(), ping: jest.fn() };
+
+    service = new AuctionAccountsService(prisma as unknown as PrismaService, config as unknown as AppConfigService, redisCache as any);
+  });
+
+  it('marks the first linked account as the dealer default', async () => {
+    prisma.dealer.findUnique.mockResolvedValue({ id: 'dealer-1', defaultAuctionAccountId: null });
+    prisma.auctionAccount.create.mockResolvedValue({
+      id: 'account-1',
+      dealerId: 'dealer-1',
+      platform: 'copart',
+      email: (service as any).encrypt('default@example.com'),
+      password: (service as any).encrypt('password123'),
+      status: 'active',
+      sessionPayload: null,
+      lastRunStatus: null,
+      lastExtractedValue: null,
+      lastRunDetails: null,
+      lastSessionExpiresAt: null,
+      lastRunAt: null,
+      createdAt: new Date('2026-05-01T10:00:00Z'),
+      updatedAt: new Date('2026-05-01T10:00:00Z'),
+      deletedAt: null,
+    });
+
+    const result = await service.create({
+      dealerId: 'dealer-1',
+      platform: 'copart',
+      email: 'default@example.com',
+      password: 'password123',
+      status: 'active',
+    });
+
+    expect(prisma.dealer.update).toHaveBeenCalledWith({
+      where: { id: 'dealer-1' },
+      data: { defaultAuctionAccountId: 'account-1' },
+    });
+    expect(result.isDefault).toBe(true);
+  });
+
+  it('prefers the dealer default account when resolving the live feed', async () => {
+    prisma.dealer.findMany
+      .mockResolvedValueOnce([{ id: 'dealer-1' }])
+      .mockResolvedValueOnce([{ defaultAuctionAccountId: 'account-default' }]);
+    prisma.auctionAccount.findFirst.mockResolvedValue({
+      id: 'account-default',
+      dealerId: 'dealer-1',
+      email: (service as any).encrypt('copart@example.com'),
+      lastRunStatus: 'ok',
+      lastRunAt: new Date('2026-04-14T10:00:00Z'),
+      lastExtractedValue: null,
+      lastRunDetails: {
+        loginMode: 'cached',
+        checkedAt: '2026-04-14T10:00:00Z',
+        pageSnapshots: [
+          {
+            key: 'todays-auctions',
+            label: 'Today',
+            url: 'https://copart.example/live',
+            headers: [],
+            rowCount: 1,
+            emptyMessage: null,
+            rows: [
+              {
+                values: {},
+                primaryUrl: 'https://copart.example/lot/1',
+                normalized: {
+                  auctionState: 'live-now',
+                  lotNumber: 'LOT123',
+                  currentBid: 5100,
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    prisma.vehicle.findMany.mockResolvedValue([{ id: 'vehicle-1', lotNumber: 'LOT123', bids: [] }]);
+
+    const result = await service.getCopartLiveFeed({ id: 'dealer-user-1', email: 'dealer@example.com', role: Role.DEALER });
+
+    expect(prisma.auctionAccount.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ['account-default'] } }),
+    }));
+    expect(result.accountId).toBe('account-default');
   });
 
   it('masks customer-restricted live feed fields', async () => {
@@ -50,6 +147,7 @@ describe('AuctionAccountsService', () => {
       })
       .mockResolvedValueOnce({ id: 'customer-1' })
       .mockResolvedValueOnce({ id: 'customer-1' });
+    prisma.dealer.findMany.mockResolvedValueOnce([{ defaultAuctionAccountId: null }]);
     prisma.auctionAccount.findFirst.mockResolvedValue({
       id: 'account-1',
       dealerId: 'dealer-1',
@@ -114,5 +212,56 @@ describe('AuctionAccountsService', () => {
     prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
 
     await expect(service.getAccessibleAutomationAccount('account-1', { id: 'user-1', email: 'c@example.com', role: Role.CUSTOMER })).rejects.toThrow(ForbiddenException);
+  });
+
+  it('removes account-scoped saved data when unlinking an auction account', async () => {
+    prisma.auctionAccount.findUnique.mockResolvedValue({
+      id: 'account-1',
+      dealerId: 'dealer-1',
+      deletedAt: null,
+      dealer: {
+        defaultAuctionAccountId: 'account-1',
+      },
+    });
+    prisma.vehicle.findMany.mockResolvedValue([{ id: 'vehicle-1' }]);
+    prisma.bid.findMany.mockResolvedValue([{ id: 'bid-1' }]);
+    prisma.invoice.findMany
+      .mockResolvedValueOnce([{ id: 'invoice-1' }])
+      .mockResolvedValueOnce([]);
+    prisma.auctionAccount.findFirst.mockResolvedValue({ id: 'account-2' });
+
+    await service.remove('account-1');
+
+    expect(prisma.activityEvent.deleteMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { auctionAccountId: 'account-1' },
+          { vehicleId: { in: ['vehicle-1'] } },
+          { bidId: { in: ['bid-1'] } },
+          { invoiceId: { in: ['invoice-1'] } },
+        ],
+      },
+    });
+    expect(prisma.vehicleAssignment.deleteMany).toHaveBeenCalledWith({ where: { auctionAccountId: 'account-1' } });
+    expect(prisma.invoice.deleteMany).toHaveBeenCalledWith({ where: { auctionAccountId: 'account-1' } });
+    expect(prisma.vehicle.deleteMany).toHaveBeenCalledWith({ where: { auctionAccountId: 'account-1' } });
+    expect(prisma.auctionAccountAccessGrant.deleteMany).toHaveBeenCalledWith({ where: { auctionAccountId: 'account-1' } });
+    expect(prisma.auctionAccount.update).toHaveBeenCalledWith({
+      where: { id: 'account-1' },
+      data: expect.objectContaining({
+        deletedAt: expect.any(Date),
+        sessionPayload: null,
+        lastRunStatus: null,
+        lastExtractedValue: null,
+        lastRunDetails: expect.anything(),
+        lastSessionExpiresAt: null,
+        lastRunAt: null,
+      }),
+    });
+    expect(prisma.dealer.update).toHaveBeenCalledWith({
+      where: { id: 'dealer-1' },
+      data: { defaultAuctionAccountId: 'account-2' },
+    });
+    expect(redisCache.del).toHaveBeenCalledWith('session:copart:account-1');
   });
 });

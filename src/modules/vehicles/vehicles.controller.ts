@@ -7,6 +7,7 @@ import { RbacGuard } from '../../common/guards/rbac.guard';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
+import { ImportCopartLotDto } from './dto/import-copart-lot.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehicleQueryDto } from './dto/vehicle-query.dto';
 import { VehiclesService } from './vehicles.service';
@@ -34,10 +35,22 @@ export class VehiclesController {
     return this.vehiclesService.findAllForUser(req.user.id, query);
   }
 
+  @AccessControl(AccessResource.VEHICLE, 'write')
+  @Post('import/copart-lot')
+  importCopartLot(@Req() req: { user: AuthUser }, @Body() dto: ImportCopartLotDto) {
+    return this.vehiclesService.importCopartLot(dto, req.user);
+  }
+
   @AccessControl(AccessResource.VEHICLE, 'read')
   @Get(':id')
   findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.vehiclesService.findOneDetailed(id, req.user);
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get(':id/gallery')
+  findGallery(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.vehiclesService.findGallery(id, req.user);
   }
 
   @AccessControl(AccessResource.VEHICLE, 'write')

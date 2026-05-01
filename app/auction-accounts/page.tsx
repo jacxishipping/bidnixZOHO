@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useGet } from '@/hooks/useApi';
 import { ApiFallback } from '@/components/shared/api-fallback';
-import { delete as deleteRequest, post } from '@/lib/api';
+import { delete as deleteRequest, patch as patchRequest, post } from '@/lib/api';
 import { getTotalPages } from '@/lib/pagination';
 import { formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/auth-store';
@@ -22,6 +22,7 @@ type AuctionAccount = {
   id: string;
   platform: 'copart' | 'iaai';
   email: string;
+  isDefault: boolean;
   status: string;
   lastRunStatus: string | null;
   lastExtractedValue: string | null;
@@ -101,6 +102,7 @@ export default function AuctionAccountsPage() {
   const [refetchTrigger, setRefetchTrigger] = useState(0);
   const offset = (currentPage - 1) * DEFAULT_PAGE_SIZE;
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [defaultingId, setDefaultingId] = useState<string | null>(null);
 
   const [managingAccount, setManagingAccount] = useState<AuctionAccount | null>(null);
   const [editingAccount, setEditingAccount] = useState<AuctionAccount | null>(null);
@@ -149,6 +151,19 @@ export default function AuctionAccountsPage() {
       setRefetchTrigger(t => t + 1);
     } catch (err: any) {
       alert(`Failed to refresh account: ${err.message || 'Unknown error'}`);
+    }
+  };
+
+  const onSetDefaultAccount = async (id: string) => {
+    setDefaultingId(id);
+
+    try {
+      await patchRequest(`/auction-accounts/${id}`, { isDefault: true });
+      setRefetchTrigger((t) => t + 1);
+    } catch (err: any) {
+      alert(`Failed to set the default account: ${err.message || 'Unknown error'}`);
+    } finally {
+      setDefaultingId(null);
     }
   };
 
@@ -225,6 +240,11 @@ export default function AuctionAccountsPage() {
                           <Badge tone={account.status === 'active' ? 'default' : 'muted'} className="text-xs">
                             {account.status}
                           </Badge>
+                          {account.isDefault && (
+                            <Badge className="border-gold/40 bg-gold/10 text-xs text-gold">
+                              Default
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-sm font-medium text-textPrimary">{accountName || 'Account name pending from Copart dashboard'}</p>
                         <div className="flex items-center gap-2 text-sm text-textSecondary font-mono bg-background px-2 py-1 rounded w-fit border border-border">
@@ -342,14 +362,25 @@ export default function AuctionAccountsPage() {
                       )}
                     </div>
                     {isPrivileged ? (
-                      <Button 
-                        variant="link" 
-                        size="sm" 
-                        className="h-auto p-0 px-2 text-gold hover:text-gold/80 transition-opacity"
-                        onClick={() => setManagingAccount(account)}
-                      >
-                        Manage Access &rarr;
-                      </Button>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          variant={account.isDefault ? 'outline' : 'link'}
+                          size="sm"
+                          className={account.isDefault ? 'h-8 px-3' : 'h-auto p-0 px-2 text-gold hover:text-gold/80 transition-opacity'}
+                          onClick={() => onSetDefaultAccount(account.id)}
+                          disabled={account.isDefault || defaultingId === account.id}
+                        >
+                          {defaultingId === account.id ? 'Saving...' : account.isDefault ? 'Default for sync' : 'Set as default'}
+                        </Button>
+                        <Button 
+                          variant="link" 
+                          size="sm" 
+                          className="h-auto p-0 px-2 text-gold hover:text-gold/80 transition-opacity"
+                          onClick={() => setManagingAccount(account)}
+                        >
+                          Manage Access &rarr;
+                        </Button>
+                      </div>
                     ) : (
                       <span className="text-xs font-medium text-success bg-success/10 px-2 py-0.5 rounded border border-success/30">
                         Access Granted

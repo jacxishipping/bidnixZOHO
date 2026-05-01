@@ -129,6 +129,7 @@ model Dealer {
   id      String @id @default(uuid()) @db.Uuid
   name    String
   ownerId String @db.Uuid
+  defaultAuctionAccountId String? @db.Uuid
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -139,7 +140,8 @@ model Dealer {
   customers Customer[]
   vehicles  Vehicle[]
   purchases Purchase[]
-  auctionAccounts AuctionAccount[]
+  auctionAccounts AuctionAccount[] @relation("DealerAuctionAccounts")
+  defaultAuctionAccount AuctionAccount? @relation("DealerDefaultAuctionAccount", fields: [defaultAuctionAccountId], references: [id], onDelete: SetNull)
   accessGrants AuctionAccountAccessGrant[]
   customerPolicies CustomerAccountPolicy[]
   invoices Invoice[]
@@ -148,6 +150,7 @@ model Dealer {
   vehicleAssignments VehicleAssignment[]
 
   @@index([ownerId])
+  @@index([defaultAuctionAccountId])
   @@index([createdAt])
 }
 
@@ -339,7 +342,8 @@ model AuctionAccount {
   updatedAt DateTime @updatedAt
   deletedAt DateTime?
 
-  dealer Dealer @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  dealer Dealer @relation("DealerAuctionAccounts", fields: [dealerId], references: [id], onDelete: Cascade)
+  defaultForDealers Dealer[] @relation("DealerDefaultAuctionAccount")
   accessGrants AuctionAccountAccessGrant[]
   bids         Bid[]
   vehicles     Vehicle[]

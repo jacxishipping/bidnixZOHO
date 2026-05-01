@@ -215,13 +215,35 @@ export interface Vehicle {
   estimatedValue?: number | null;
   auctionDate?: string | null;
   description?: string | null;
+  sourceUrl?: string | null;
+  imageUrl?: string | null;
+  imageUrls?: string[];
+  sellerName?: string | null;
+  saleTitle?: string | null;
+  sellerHighlights?: string[];
   platform: AuctionPlatform;
   status: VehicleStatus;
   dealerId: string;
   brokerId: string;
   customerId: string;
+  auctionAccountId?: string | null;
   purchase?: VehiclePurchaseDetails | null;
+  dealer?: { id: string; name: string };
+  auctionAccount?: { id: string; platform: AuctionPlatform | string } | null;
+  broker?: { id: string; brokerCode: string; user: { id?: string; name: string } };
+  customer?: { id: string; customerCode: string | null; user: { id?: string; name: string } };
+  bids?: VehicleBidSummary[];
   createdAt: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+}
+
+export interface VehicleBidSummary {
+  id: string;
+  amount: number | string;
+  status: BidStatus;
+  createdAt: string;
+  broker?: { id: string; user: { name: string } } | null;
 }
 
 export interface VehiclePurchaseDetails {

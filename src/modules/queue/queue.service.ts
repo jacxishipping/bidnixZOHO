@@ -105,9 +105,27 @@ export class QueueService {
     source: 'manual' | 'cron';
   }) {
     const dealerId = await this.resolveSyncDealerId(params.actor, params.accountId);
-    const jobId = `sync-${params.accountId}-${Date.now()}`;
+    const jobId = `sync-${params.accountId}`;
 
     await this.ensureQueueAvailable(this.syncQueue, 'Auction sync queue');
+
+    const existingJob = await this.withTimeout(this.syncQueue.getJob(jobId), 'Auction sync queue get');
+
+    if (existingJob) {
+      const existingState = await this.withTimeout(existingJob.getState(), 'Auction sync queue state');
+
+      if (['active', 'waiting', 'delayed', 'prioritized', 'paused', 'waiting-children'].includes(existingState)) {
+        return {
+          jobId: existingJob.id,
+          status: existingState === 'active' ? 'active' : 'queued',
+          message: 'Auction sync already queued or in progress',
+        };
+      }
+
+      if (['completed', 'failed'].includes(existingState)) {
+        await this.withTimeout(existingJob.remove(), 'Auction sync queue remove');
+      }
+    }
 
     const job = await this.withTimeout(this.syncQueue.add(
       'sync-account',

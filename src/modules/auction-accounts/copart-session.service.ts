@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { existsSync } from 'fs';
 import * as bcrypt from 'bcrypt';
 import { BidStatus, Prisma, VehicleStatus } from '@prisma/client';
@@ -9,6 +9,7 @@ import type { CookieParam } from 'puppeteer';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
+import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
@@ -38,7 +39,11 @@ puppeteer.use(StealthPlugin());
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const ERROR_SCREENSHOT_PREFIX = 'error-copart';
 const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
+const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
+const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
+const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won']);
+const COPART_MAX_TABLE_PAGES = 25;
 const FALLBACK_BROWSER_PATHS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
@@ -78,6 +83,17 @@ type CopartPageTarget = {
 type CopartLotDetail = {
   lotNumber: string;
   sourceUrl: string | null;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  vin: string | null;
+  location: string | null;
+  titleCode: string | null;
+  damage: string | null;
+  odometer: string | null;
+  estimatedValue: number | null;
+  auctionDate: string | null;
+  description: string | null;
   imageUrl: string | null;
   imageUrls: string[];
   sellerName: string | null;
@@ -177,6 +193,7 @@ export class CopartSessionService {
   constructor(
     private readonly auctionAccountsService: AuctionAccountsService,
     private readonly configService: AppConfigService,
+    private readonly redisCache: RedisCacheService,
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
     private readonly notificationsService: NotificationsService,
@@ -618,81 +635,119 @@ export class CopartSessionService {
       throw new BadRequestException('Copart automation is only available for Copart accounts');
     }
 
+    const lockAcquired = await this.acquireSyncLock(account.id);
+
+    if (!lockAcquired) {
+      throw new ConflictException('Auction account sync already in progress');
+    }
+
     const maxRetries = 3;
     let lastError: Error | null = null;
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      const startedAt = new Date();
-      let session: AuthenticatedCopartSession | null = null;
+    try {
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        const startedAt = new Date();
+        let session: AuthenticatedCopartSession | null = null;
 
-      try {
-        session = await this.createAuthenticatedSession(account);
+        try {
+          session = await this.createAuthenticatedSession(account);
 
-        const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
-          startedAt,
-          usedCachedSession: session.usedCachedSession,
-          cookieExpiresAt: session.cookieExpiresAt,
-          syncVehiclesAndBids: true,
-        });
-
-        return {
-          accountId: account.id,
-          platform: 'copart',
-          authenticated: true,
-          usedCachedSession: session.usedCachedSession,
-          extractedData: snapshot.extractedData,
-          checkedAt: snapshot.details.checkedAt,
-          currentUrl: snapshot.details.currentUrl,
-          cookieExpiresAt: session.cookieExpiresAt,
-          lastRunStatus: 'success',
-          details: snapshot.details,
-        };
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error));
-
-        if (session?.page) {
-          await this.safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-${Date.now()}.png`);
-        }
-
-        if (attempt < maxRetries) {
-          const backoffMs = attempt * 10000;
-          this.logger.warn(`runForAccount attempt ${attempt}/${maxRetries} failed for ${account.id}: ${lastError.message}. Retrying in ${backoffMs}ms…`);
-
-          // If cached session failed, clear it so the next attempt does a fresh login
-          if (session?.usedCachedSession) {
-            await this.auctionAccountsService.clearSessionState(account.id);
-          }
-
-          await new Promise((resolve) => setTimeout(resolve, backoffMs));
-        } else {
-          const failureDetails: AuctionRunDetails = {
-            platform: 'copart',
-            authenticated: false,
-            usedCachedSession: session?.usedCachedSession ?? false,
-            extractedData: lastError.message,
-            currentUrl: session?.page?.url?.() ?? 'unknown',
-            checkedAt: new Date().toISOString(),
-            cookieExpiresAt: session?.cookieExpiresAt ?? null,
-            loginMode: session?.usedCachedSession ? 'cached' : 'fresh',
-          };
-          await this.auctionAccountsService.updateRunMetadata(account.id, {
-            lastRunStatus: 'failed',
-            lastExtractedValue: lastError.message,
-            lastRunDetails: failureDetails,
-            lastSessionExpiresAt: session?.cookieExpiresAt ? new Date(session.cookieExpiresAt) : null,
-            lastRunAt: startedAt,
+          const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
+            startedAt,
+            usedCachedSession: session.usedCachedSession,
+            cookieExpiresAt: session.cookieExpiresAt,
+            syncVehiclesAndBids: true,
           });
 
-          throw new InternalServerErrorException(lastError.message);
-        }
-      } finally {
-        if (session?.browser) {
-          try { await session.browser.close(); } catch { /* ignore */ }
+          return {
+            accountId: account.id,
+            platform: 'copart',
+            authenticated: true,
+            usedCachedSession: session.usedCachedSession,
+            extractedData: snapshot.extractedData,
+            checkedAt: snapshot.details.checkedAt,
+            currentUrl: snapshot.details.currentUrl,
+            cookieExpiresAt: session.cookieExpiresAt,
+            lastRunStatus: 'success',
+            details: snapshot.details,
+          };
+        } catch (error) {
+          lastError = error instanceof Error ? error : new Error(String(error));
+
+          if (session?.page) {
+            await this.safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-${Date.now()}.png`);
+          }
+
+          if (attempt < maxRetries) {
+            const backoffMs = attempt * 10000;
+            this.logger.warn(`runForAccount attempt ${attempt}/${maxRetries} failed for ${account.id}: ${lastError.message}. Retrying in ${backoffMs}ms…`);
+
+            if (session?.usedCachedSession) {
+              await this.auctionAccountsService.clearSessionState(account.id);
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+          } else {
+            const failureDetails: AuctionRunDetails = {
+              platform: 'copart',
+              authenticated: false,
+              usedCachedSession: session?.usedCachedSession ?? false,
+              extractedData: lastError.message,
+              currentUrl: session?.page?.url?.() ?? 'unknown',
+              checkedAt: new Date().toISOString(),
+              cookieExpiresAt: session?.cookieExpiresAt ?? null,
+              loginMode: session?.usedCachedSession ? 'cached' : 'fresh',
+            };
+            await this.auctionAccountsService.updateRunMetadata(account.id, {
+              lastRunStatus: 'failed',
+              lastExtractedValue: lastError.message,
+              lastRunDetails: failureDetails,
+              lastSessionExpiresAt: session?.cookieExpiresAt ? new Date(session.cookieExpiresAt) : null,
+              lastRunAt: startedAt,
+            });
+
+            throw new InternalServerErrorException(lastError.message);
+          }
+        } finally {
+          if (session?.browser) {
+            try { await session.browser.close(); } catch { /* ignore */ }
+          }
         }
       }
+    } finally {
+      await this.releaseSyncLock(account.id);
     }
 
     throw new InternalServerErrorException(lastError?.message ?? 'Unknown Copart automation error');
+  }
+
+  private syncLockKey(accountId: string): string {
+    return `auction-sync-lock:${accountId}`;
+  }
+
+  private async acquireSyncLock(accountId: string): Promise<boolean> {
+    try {
+      const result = await this.redisCache.getClient().set(
+        this.syncLockKey(accountId),
+        new Date().toISOString(),
+        'EX',
+        COPART_SYNC_LOCK_TTL_SECONDS,
+        'NX',
+      );
+
+      return result === 'OK';
+    } catch (error) {
+      this.logger.warn(`Unable to acquire sync lock for ${accountId}: ${error instanceof Error ? error.message : error}`);
+      return true;
+    }
+  }
+
+  private async releaseSyncLock(accountId: string): Promise<void> {
+    try {
+      await this.redisCache.del(this.syncLockKey(accountId));
+    } catch {
+      return;
+    }
   }
 
   async placeBidForActor(dto: PlaceCopartBidDto, actor: AuthUser): Promise<CopartBidExecutionResult> {
@@ -894,6 +949,211 @@ export class CopartSessionService {
     }
   }
 
+  async fetchLotImageGallery(auctionAccountId: string, lotNumber: string, sourceUrl?: string | null): Promise<string[]> {
+    const detail = await this.fetchLotDetail(auctionAccountId, lotNumber, sourceUrl);
+
+    return this.collectLotDetailGalleryImages(detail);
+  }
+
+  async fetchLotDetail(auctionAccountId: string, lotNumber: string, sourceUrl?: string | null): Promise<CopartLotDetail> {
+    const account = await this.auctionAccountsService.getAutomationAccountById(auctionAccountId);
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Lot gallery extraction is only supported for Copart accounts');
+    }
+
+    const session = await this.createAuthenticatedSession(account);
+    const canonicalLotUrl = this.buildCopartLotUrl(lotNumber);
+    const targetUrl = canonicalLotUrl;
+
+    try {
+      await this.safeGoto(session.page, targetUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
+      await this.waitForCopartGalleryReadiness(session.page, lotNumber);
+
+      let detail = await this.extractCopartLotDetail(session.page, lotNumber);
+      let imageUrls = this.collectLotDetailGalleryImages(detail);
+
+      if (imageUrls.length <= 1) {
+        this.logger.warn(`Copart gallery for lot ${lotNumber} returned ${imageUrls.length} image on the first pass; retrying after stricter readiness wait.`);
+
+        await this.safeGoto(session.page, targetUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
+        await this.waitForCopartGalleryReadiness(session.page, lotNumber, { requireStructuredImages: true });
+        detail = await this.extractCopartLotDetail(session.page, lotNumber);
+        imageUrls = this.collectLotDetailGalleryImages(detail);
+      }
+
+      return {
+        ...detail,
+        sourceUrl: canonicalLotUrl,
+        imageUrl: imageUrls[0] ?? detail.imageUrl ?? null,
+        imageUrls,
+      };
+    } finally {
+      await session.browser.close();
+    }
+  }
+
+  private collectLotDetailGalleryImages(detail: CopartLotDetail) {
+    return detail.imageUrls.length > 0
+      ? this.normalizeCopartGalleryImages(detail.imageUrls)
+      : detail.imageUrl
+        ? this.normalizeCopartGalleryImages([detail.imageUrl])
+        : [];
+  }
+
+  private normalizeCopartGalleryImages(imageUrls: string[]) {
+    const preferredByAssetKey = new Map<string, string>();
+
+    for (const imageUrl of imageUrls) {
+      const assetKey = this.getCopartGalleryAssetKey(imageUrl);
+      const currentImage = preferredByAssetKey.get(assetKey);
+
+      if (!currentImage || this.compareCopartGalleryImagePriority(imageUrl, currentImage) < 0) {
+        preferredByAssetKey.set(assetKey, imageUrl);
+      }
+    }
+
+    return Array.from(preferredByAssetKey.values());
+  }
+
+  private getCopartGalleryAssetKey(imageUrl: string) {
+    try {
+      const url = new URL(imageUrl);
+      const fileName = url.pathname.split('/').pop() ?? imageUrl;
+
+      return fileName.replace(/_(?:v?(?:thb|ful|hrs|big))(?=\.[a-z]+(?:\?|$))/i, '');
+    } catch {
+      return imageUrl.replace(/_(?:v?(?:thb|ful|hrs|big))(?=\.[a-z]+(?:\?|$))/i, '');
+    }
+  }
+
+  private compareCopartGalleryImagePriority(candidate: string, current: string) {
+    const variantRank = (value: string) => {
+      if (/_v(?:thb|ful|hrs|big)(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+        return 5;
+      }
+
+      if (/_ful(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+        return 0;
+      }
+
+      if (/_hrs(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+        return 1;
+      }
+
+      if (/_big(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+        return 2;
+      }
+
+      if (/_thb(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+        return 3;
+      }
+
+      return 4;
+    };
+
+    return variantRank(candidate) - variantRank(current);
+  }
+
+  private async waitForCopartGalleryReadiness(
+    page: any,
+    lotNumber: string,
+    options: { requireStructuredImages?: boolean } = {},
+  ) {
+    await page
+      .waitForFunction(
+        (currentLotNumber: string, requireStructuredImages: boolean) => {
+          const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+          const hasGalleryAssetUrls = (value: string) => {
+            const normalizedValue = value.toLowerCase();
+
+            if (!normalizedValue || normalizedValue.includes('copart-logo') || normalizedValue.includes('cookielaw')) {
+              return false;
+            }
+
+            if (/_v(?:thb|ful|hrs|big)(?=\.[a-z]+(?:\?|$))/i.test(normalizedValue)) {
+              return false;
+            }
+
+            return normalizedValue.includes('copart')
+              && (normalizedValue.includes('/lotimages/') || normalizedValue.includes('/lpp/') || normalizedValue.includes('-lpp/') || normalizedValue.includes('pdoc'))
+              && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue);
+          };
+          const angularRef = (window as any).angular;
+          const candidates = [
+            document.body,
+            document.documentElement,
+            document.querySelector('[ng-app]'),
+            document.querySelector('[data-ng-app]'),
+          ].filter(Boolean);
+          let hasStartupRestService = false;
+
+          for (const candidate of candidates) {
+            const injector = angularRef?.element(candidate).injector?.();
+            if (!injector?.get) {
+              continue;
+            }
+
+            try {
+              const startupRestService = injector.get('startupRestService');
+              if (startupRestService?.getLotImages) {
+                hasStartupRestService = true;
+                if (!requireStructuredImages) {
+                  return true;
+                }
+              }
+
+              const lotDetails = injector.get('lotDetails');
+              if (lotDetails?.lotNumber === currentLotNumber) {
+                if (!requireStructuredImages) {
+                  return true;
+                }
+
+                hasStartupRestService = hasStartupRestService || Boolean(startupRestService?.getLotImages);
+              }
+
+              const structuredImages = Array.isArray(lotDetails?.imageList) ? lotDetails.imageList : [];
+              const structuredImageCount = structuredImages
+                .map((entry: any) => normalize(entry?.fullUrl || entry?.highResUrl || entry?.image360Url))
+                .filter((value: string) => hasGalleryAssetUrls(value)).length;
+
+              if (structuredImageCount > 1) {
+                return true;
+              }
+            } catch {
+              // Ignore injector misses while the page bootstraps.
+            }
+          }
+
+          const imageCandidates = Array.from(document.images)
+            .flatMap((image) => [image.currentSrc, image.getAttribute('src'), image.getAttribute('data-src'), image.getAttribute('data-zoom-image')])
+            .map((value) => normalize(value))
+            .filter((value) => hasGalleryAssetUrls(value));
+          const uniqueImageCount = new Set(imageCandidates).size;
+          const urlLooksReady = /\/lot\/|\/Photos/i.test(location.href);
+          const lotTextPresent = document.body?.innerText?.includes(currentLotNumber);
+
+          if (requireStructuredImages) {
+            return (hasStartupRestService && uniqueImageCount > 1) || uniqueImageCount > 1;
+          }
+
+          return (hasStartupRestService || urlLooksReady) && Boolean(lotTextPresent || uniqueImageCount > 0);
+        },
+        { timeout: 20000 },
+        lotNumber,
+        options.requireStructuredImages ?? false,
+      )
+      .catch(() => undefined);
+
+    await randomDelay(1200, 2200);
+  }
+
   private async createAuthenticatedSession(
     account: AuctionAutomationAccount,
     options: { isVerification?: boolean } = {}
@@ -910,18 +1170,11 @@ export class CopartSessionService {
     const viewportWidth = Math.floor(Math.random() * (1920 - 1366 + 1)) + 1366;
     const viewportHeight = Math.floor(Math.random() * (1080 - 768 + 1)) + 768;
     const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight);
-    const page = await browser.newPage();
-
-    // Authenticate proxy if configured
-    if (this.configService.useProxy && this.configService.proxyUsername && this.configService.proxyPassword) {
-      await page.authenticate({
-        username: this.configService.proxyUsername,
-        password: this.configService.proxyPassword,
-      });
-    }
-
-    await page.setViewport({ width: viewportWidth, height: viewportHeight });
-    await page.setUserAgent(userAgent);
+    const page = await this.createConfiguredPage(browser, {
+      viewportWidth,
+      viewportHeight,
+      userAgent,
+    });
 
     let usedCachedSession = false;
     let cookieExpiresAt: string | null = null;
@@ -1003,6 +1256,439 @@ export class CopartSessionService {
     };
   }
 
+  private async createConfiguredPage(
+    browser: any,
+    options: {
+      viewportWidth?: number;
+      viewportHeight?: number;
+      userAgent?: string;
+    } = {},
+  ) {
+    const page = await browser.newPage();
+
+    if (this.configService.useProxy && this.configService.proxyUsername && this.configService.proxyPassword) {
+      await page.authenticate({
+        username: this.configService.proxyUsername,
+        password: this.configService.proxyPassword,
+      });
+    }
+
+    await page.setViewport({
+      width: options.viewportWidth ?? 1440,
+      height: options.viewportHeight ?? 900,
+    });
+    await page.setUserAgent(options.userAgent ?? (this.configService.scraperUserAgent || DEFAULT_USER_AGENT));
+
+    return page;
+  }
+
+  private async extractCopartLotDetail(page: any, lotNumber: string): Promise<CopartLotDetail> {
+    return page.evaluate(async (currentLotNumber: string) => {
+      const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+      const parseCurrencyValue = (value: string | null) => {
+        if (!value) {
+          return null;
+        }
+
+        const match = value.replace(/,/g, '').match(/\$?\s*([0-9]+(?:\.[0-9]+)?)/);
+
+        return match ? Number(match[1]) : null;
+      };
+      const parseSaleDate = (value: string | null) => {
+        if (!value) {
+          return null;
+        }
+
+        const normalizedValue = value.replace(/\b([A-Za-z]{3})\./g, '$1');
+        const parsed = Date.parse(normalizedValue);
+
+        return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+      };
+      const isLikelyPhotoUrl = (value: string) => {
+        const normalizedValue = value.toLowerCase();
+
+        if (!normalizedValue || normalizedValue.endsWith('.svg')) {
+          return false;
+        }
+
+        if (normalizedValue.includes('/images/lot-details/')) {
+          return false;
+        }
+
+        if (normalizedValue.includes('copart-logo') || normalizedValue.includes('cookielaw')) {
+          return false;
+        }
+
+        if (/_v(?:thb|ful|hrs|big)(?=\.[a-z]+(?:\?|$))/i.test(normalizedValue)) {
+          return false;
+        }
+
+        return normalizedValue.includes('copart')
+          && (
+            normalizedValue.includes('/lotimages/')
+            || normalizedValue.includes('/lpp/')
+            || normalizedValue.includes('-lpp/')
+            || normalizedValue.includes('pdoc')
+          )
+          && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue);
+      };
+
+      const isMeaningfulHighlight = (value: string) => {
+        const normalizedValue = value.toLowerCase();
+
+        if (!value || value.length < 3 || value.length > 80) {
+          return false;
+        }
+
+        if (normalizedValue.includes('{{') || normalizedValue.includes('app.label') || normalizedValue.includes('locale.messages')) {
+          return false;
+        }
+
+        return !['help center', 'watchlist', 'remove'].includes(normalizedValue);
+      };
+
+      const toAbsoluteUrl = (value: string | null) => {
+        if (!value) {
+          return null;
+        }
+
+        try {
+          return new URL(value, location.href).toString();
+        } catch {
+          return value;
+        }
+      };
+
+      const bodyLines = Array.from(new Set(document.body.innerText.split('\n').map((line) => normalize(line)).filter(Boolean)));
+      const metadataLabels = [
+        'VIN',
+        'Lot number',
+        'Lane/Item',
+        'Sale name',
+        'Location',
+        'Title code',
+        'Odometer',
+        'Primary damage',
+        'Secondary damage',
+        'Cylinders',
+        'Color',
+        'Has key',
+        'Engine type',
+        'Transmission',
+        'Vehicle type',
+        'Drivetrain',
+        'Fuel',
+        'Sale date',
+        'Est. Retail value',
+        'Actual cash value',
+        'Notes',
+      ];
+      const isMetadataLabel = (value: string) => {
+        const normalizedValue = value.toLowerCase();
+
+        return metadataLabels.some((label) => {
+          const normalizedLabel = label.toLowerCase();
+          return normalizedValue === normalizedLabel || normalizedValue === `${normalizedLabel}:`;
+        });
+      };
+      const extractLabelValue = (labels: string[], options?: { includeContinuations?: boolean; maxContinuations?: number }) => {
+        const includeContinuations = options?.includeContinuations ?? true;
+        const maxContinuations = options?.maxContinuations ?? 2;
+
+        for (let index = 0; index < bodyLines.length; index += 1) {
+          const line = bodyLines[index];
+          const matchingLabel = labels.find((label) => {
+            const normalizedLabel = label.toLowerCase();
+            const normalizedLine = line.toLowerCase();
+
+            return normalizedLine === normalizedLabel || normalizedLine === `${normalizedLabel}:` || normalizedLine.startsWith(`${normalizedLabel}:`);
+          });
+
+          if (!matchingLabel) {
+            continue;
+          }
+
+          const values: string[] = [];
+          const inlineValue = normalize(line.slice(matchingLabel.length + 1));
+
+          if (inlineValue) {
+            values.push(inlineValue);
+          }
+
+          if (includeContinuations) {
+            for (let nextIndex = index + 1; nextIndex < bodyLines.length && values.length < maxContinuations + (inlineValue ? 1 : 0); nextIndex += 1) {
+              const nextLine = bodyLines[nextIndex];
+
+              if (!nextLine || isMetadataLabel(nextLine)) {
+                break;
+              }
+
+              values.push(nextLine);
+            }
+          }
+
+          return values.length > 0 ? values.join(' ') : null;
+        }
+
+        return null;
+      };
+
+      const collectStructuredImages = async () => {
+        try {
+          const angularRef = (window as any).angular;
+          if (!angularRef?.element) {
+            return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+          }
+
+          const candidates = [
+            document.body,
+            document.documentElement,
+            document.querySelector('[ng-app]'),
+            document.querySelector('[data-ng-app]'),
+          ].filter(Boolean);
+
+          let startupRestService: any = null;
+
+          for (const candidate of candidates) {
+            const injector = angularRef.element(candidate).injector?.();
+            if (injector?.get) {
+              try {
+                startupRestService = injector.get('startupRestService');
+              } catch {
+                startupRestService = null;
+              }
+            }
+
+            if (startupRestService?.getLotImages) {
+              break;
+            }
+          }
+
+          if (!startupRestService?.getLotImages) {
+            return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+          }
+
+          const payload = await new Promise<any>((resolve) => {
+            let settled = false;
+            const finish = (value: any) => {
+              if (settled) {
+                return;
+              }
+
+              settled = true;
+              resolve(value);
+            };
+
+            window.setTimeout(() => finish(null), 8000);
+
+            try {
+              startupRestService.getLotImages(currentLotNumber, (response: any) => finish(response));
+            } catch {
+              finish(null);
+            }
+          });
+
+          const content = payload?.data?.imagesList?.content ?? payload?.data?.data?.imagesList?.content;
+
+          if (!Array.isArray(content)) {
+            return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+          }
+
+          return content.map((entry) => ({
+            imageTypeCode: normalize(entry?.imageTypeCode) || null,
+            fullUrl: toAbsoluteUrl(normalize(entry?.fullUrl)) ?? null,
+            highResUrl: toAbsoluteUrl(normalize(entry?.highResUrl)) ?? null,
+            image360Url: toAbsoluteUrl(normalize(entry?.image360Url)) ?? null,
+          }));
+        } catch {
+          return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+        }
+      };
+
+      const structuredImagesList = await collectStructuredImages();
+      const structuredPrimaryImage =
+        structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.fullUrl)?.fullUrl
+        ?? structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.highResUrl)?.highResUrl
+        ?? structuredImagesList.find((entry) => entry.fullUrl)?.fullUrl
+        ?? structuredImagesList.find((entry) => entry.highResUrl)?.highResUrl
+        ?? structuredImagesList.find((entry) => entry.image360Url)?.image360Url
+        ?? null;
+      const structuredImageUrls = structuredImagesList
+        .map((entry) => entry.fullUrl ?? entry.highResUrl ?? entry.image360Url)
+        .filter((value): value is string => Boolean(value));
+
+      const candidateImages = Array.from(document.querySelectorAll('img'))
+        .flatMap((image) => {
+          const src = image.getAttribute('src');
+          const dataSrc = image.getAttribute('data-src');
+          const dataLazy = image.getAttribute('data-lazy');
+          const dataZoom = image.getAttribute('data-zoom-image');
+          const srcSet = image.getAttribute('srcset');
+          const srcSetEntries = srcSet
+            ? srcSet
+                .split(',')
+                .map((entry) => entry.trim().split(' ')[0])
+                .filter(Boolean)
+            : [];
+
+          return [src, dataSrc, dataLazy, dataZoom, ...srcSetEntries]
+            .map((value) => normalize(value))
+            .filter(Boolean)
+            .map((value) => toAbsoluteUrl(value));
+        })
+        .filter((value): value is string => Boolean(value))
+        .filter((value) => isLikelyPhotoUrl(value));
+
+      const extractUrlMatches = (value: string) => {
+        const decoded = value
+          .replace(/\\u002F/g, '/')
+          .replace(/\\\//g, '/');
+        const matches = decoded.match(/https?:\/\/[^"'\s]+?(?:lotimages|\/lpp\/)[^"'\s]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s]*)?/gi);
+
+        return matches ?? [];
+      };
+
+      const scriptImages = Array.from(document.scripts)
+        .flatMap((script) => extractUrlMatches(script.textContent ?? ''))
+        .map((value) => normalize(value))
+        .filter(Boolean)
+        .map((value) => toAbsoluteUrl(value))
+        .filter((value): value is string => Boolean(value))
+        .filter((value) => isLikelyPhotoUrl(value));
+
+      const metaImages = [
+        document.querySelector('meta[property="og:image"]')?.getAttribute('content'),
+        document.querySelector('meta[name="twitter:image"]')?.getAttribute('content'),
+      ]
+        .map((value) => normalize(value))
+        .filter(Boolean)
+        .map((value) => toAbsoluteUrl(value))
+        .filter((value): value is string => Boolean(value))
+        .filter((value) => isLikelyPhotoUrl(value));
+
+      const backgroundImages = Array.from(document.querySelectorAll('[style*="background-image"]'))
+        .map((node) => node.getAttribute('style') ?? '')
+        .map((style) => style.match(/url\(["']?(.*?)["']?\)/)?.[1] ?? '')
+        .map((value) => normalize(value))
+        .filter(Boolean)
+        .map((value) => toAbsoluteUrl(value))
+        .filter((value): value is string => Boolean(value))
+        .filter((value) => isLikelyPhotoUrl(value));
+
+      const attributeImages = Array.from(document.querySelectorAll('*'))
+        .flatMap((node) => node.getAttributeNames().map((name) => node.getAttribute(name)))
+        .map((value) => normalize(value))
+        .filter(Boolean)
+        .flatMap((value) => value.includes('http') ? [value] : extractUrlMatches(value))
+        .map((value) => normalize(value))
+        .filter(Boolean)
+        .map((value) => toAbsoluteUrl(value))
+        .filter((value): value is string => Boolean(value))
+        .filter((value) => isLikelyPhotoUrl(value));
+
+      const htmlImages = extractUrlMatches(document.documentElement.innerHTML)
+        .map((value) => normalize(value))
+        .filter(Boolean)
+        .map((value) => toAbsoluteUrl(value))
+        .filter((value): value is string => Boolean(value))
+        .filter((value) => isLikelyPhotoUrl(value));
+
+      const imageUrls = Array.from(
+        new Set(
+          structuredImageUrls.length > 0
+            ? structuredImageUrls
+            : [
+                ...candidateImages,
+                ...metaImages,
+                ...backgroundImages,
+                ...scriptImages,
+                ...attributeImages,
+                ...htmlImages,
+              ],
+        ),
+      ).slice(0, 24);
+      const displayTitle = normalize(document.querySelector('h1')?.textContent);
+      const titleCandidates = [
+        displayTitle,
+        normalize(document.querySelector('meta[property="og:title"]')?.getAttribute('content')),
+        normalize(document.title),
+      ].filter(Boolean);
+      const title = titleCandidates.find((value) => !value.startsWith('Online Car Auctions')) ?? null;
+      const sellerIndex = bodyLines.findIndex((line) => /^seller$/i.test(line) || /^seller:/i.test(line));
+      const sellerName = sellerIndex >= 0
+        ? bodyLines.slice(sellerIndex + 1).find((line) => line && !/^seller$/i.test(line) && !/^lot #/i.test(line)) ?? null
+        : null;
+      const titleMatch = (displayTitle || title || '').match(/^(\d{4})\s+([^\s]+)\s*(.*)$/i);
+      const year = titleMatch ? Number(titleMatch[1]) : null;
+      const make = titleMatch ? normalize(titleMatch[2]) || null : null;
+      const model = titleMatch ? normalize(titleMatch[3]) || null : null;
+      const vin = extractLabelValue(['VIN'], { includeContinuations: false, maxContinuations: 0 });
+      const extractedLotNumber = extractLabelValue(['Lot number'], { includeContinuations: false, maxContinuations: 0 })?.replace(/\D/g, '') || currentLotNumber;
+      const saleLocation = extractLabelValue(['Location'], { includeContinuations: false, maxContinuations: 0 });
+      const titleCode = extractLabelValue(['Title code']);
+      const damage = extractLabelValue(['Primary damage'], { includeContinuations: false, maxContinuations: 0 })
+        ?? extractLabelValue(['Damage'], { includeContinuations: false, maxContinuations: 0 });
+      const odometer = extractLabelValue(['Odometer']);
+      const estimatedValueText = extractLabelValue(['Est. Retail value', 'Actual cash value']);
+      const saleDateText = extractLabelValue(['Sale date', 'Sale Date']);
+      const descriptionParts = [
+        saleLocation ? `Location: ${saleLocation}` : null,
+        titleCode ? `Title: ${titleCode}` : null,
+        damage ? `Damage: ${damage}` : null,
+      ].filter((value): value is string => Boolean(value));
+
+      const knownHighlights = [
+        'Run and Drive',
+        'Engine Starts',
+        'Keys Available',
+        'Enhanced Vehicles',
+        'Pure Sale Item',
+        'Buy It Now',
+        'No License Required',
+        'Offsite Sale',
+        'Rental Vehicle',
+        'Fleet/Lease',
+        'Salvage Title',
+        'Clean Title',
+        'Bill of Sale',
+        'Repo',
+      ];
+
+      const selectorHighlights = Array.from(
+        document.querySelectorAll('[class*="highlight"], [class*="badge"], [class*="chip"], [class*="flag"], [data-uname*="highlight"]'),
+      )
+        .map((node) => normalize(node.textContent))
+        .filter((value) => isMeaningfulHighlight(value));
+
+      const keywordHighlights = knownHighlights.filter((highlight) =>
+        bodyLines.some((line) => line.toLowerCase().includes(highlight.toLowerCase())),
+      );
+
+      const sellerHighlights = Array.from(new Set([...selectorHighlights, ...keywordHighlights])).filter((value) => isMeaningfulHighlight(value)).slice(0, 8);
+
+      return {
+        lotNumber: extractedLotNumber,
+        sourceUrl: `https://www.copart.com/lot/${extractedLotNumber}`,
+        year,
+        make,
+        model,
+        vin,
+        location: saleLocation,
+        titleCode,
+        damage,
+        odometer,
+        estimatedValue: parseCurrencyValue(estimatedValueText),
+        auctionDate: parseSaleDate(saleDateText),
+        description: descriptionParts.length > 0 ? descriptionParts.join(' | ') : null,
+        imageUrl: structuredPrimaryImage ?? imageUrls[0] ?? null,
+        imageUrls,
+        sellerName,
+        saleTitle: displayTitle || title,
+        sellerHighlights,
+      };
+    });
+  }
+
   private async collectAndPersistAccountSnapshot(
     account: AuctionAutomationAccount,
     page: any,
@@ -1015,10 +1701,11 @@ export class CopartSessionService {
   ): Promise<CopartSnapshotResult> {
     const extraction = await this.extractDashboardData(page, this.configService.scraperExtractionSelectors);
     const pageSnapshots = this.normalizePageSnapshots(await this.extractPageSnapshots(page, COPART_PAGE_TARGETS));
-    const enrichedPageSnapshots = await this.enrichPageSnapshotsWithLotDetails(page, pageSnapshots);
+    this.logCopartSnapshotMetrics(account.id, pageSnapshots);
     const syncSummary = options.syncVehiclesAndBids
-      ? await this.syncCopartSnapshots(account.dealerId, account.id, enrichedPageSnapshots)
+      ? await this.syncCopartSnapshots(account.dealerId, account.id, pageSnapshots)
       : undefined;
+    const enrichedPageSnapshots = await this.enrichPageSnapshotsWithLotDetails(page, pageSnapshots);
     const extractedData = extraction.summary;
 
     const details: AuctionRunDetails = {
@@ -1053,6 +1740,56 @@ export class CopartSessionService {
       extractedData,
       enrichedPageSnapshots,
     };
+  }
+
+  private logCopartSnapshotMetrics(accountId: string, pageSnapshots: CopartPageSnapshot[]): void {
+    const lotsByPage = new Map<string, Set<string>>();
+    const pageMetrics = pageSnapshots.map((snapshot) => {
+      const uniqueLots = new Set<string>();
+      const duplicateLots = new Set<string>();
+      let missingLotCount = 0;
+
+      for (const row of snapshot.rows) {
+        const lotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+
+        if (!lotNumber) {
+          missingLotCount += 1;
+          continue;
+        }
+
+        if (uniqueLots.has(lotNumber)) {
+          duplicateLots.add(lotNumber);
+          continue;
+        }
+
+        uniqueLots.add(lotNumber);
+      }
+
+      lotsByPage.set(snapshot.key, uniqueLots);
+
+      return {
+        key: snapshot.key,
+        rows: snapshot.rows.length,
+        uniqueLots: uniqueLots.size,
+        missingLots: missingLotCount,
+        duplicateLots: duplicateLots.size,
+        duplicateLotSamples: Array.from(duplicateLots).slice(0, 5),
+      };
+    });
+
+    const myBidsLots = lotsByPage.get('my-bids') ?? new Set<string>();
+    const lotsWonLots = lotsByPage.get('lots-won') ?? new Set<string>();
+    const overlappingLots = Array.from(lotsWonLots).filter((lotNumber) => myBidsLots.has(lotNumber));
+
+    this.logger.log(
+      `Copart snapshot metrics for ${accountId}: ${JSON.stringify({
+        pages: pageMetrics,
+        overlap: {
+          myBidsAndLotsWon: overlappingLots.length,
+          sampleLots: overlappingLots.slice(0, 10),
+        },
+      })}`,
+    );
   }
 
   private async persistBidExecutionAudit(
@@ -1159,6 +1896,7 @@ export class CopartSessionService {
     const useProxy = this.configService.useProxy;
     const proxyServer = this.configService.proxyServer;
     const proxyArgs = useProxy && proxyServer ? [`--proxy-server=${proxyServer}`] : [];
+    let browserlessError: unknown;
 
     if (browserlessUrl) {
       const token = this.configService.browserlessToken;
@@ -1172,14 +1910,27 @@ export class CopartSessionService {
       }
 
       const wsEndpoint = wsUrl.toString();
+      const puppeteerCore = await import('puppeteer-core');
 
-      try {
-        const puppeteerCore = await import('puppeteer-core');
-        const browser = await puppeteerCore.default.connect({ browserWSEndpoint: wsEndpoint });
-        this.logger.log(`Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`);
-        return browser;
-      } catch (error) {
-        this.logger.warn(`Browserless connection failed, falling back to local browser: ${error instanceof Error ? error.message : JSON.stringify(error)}`);
+      for (let attempt = 0; attempt <= BROWSERLESS_RETRY_DELAYS_MS.length; attempt += 1) {
+        try {
+          const browser = await puppeteerCore.default.connect({ browserWSEndpoint: wsEndpoint });
+          this.logger.log(`Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`);
+          return browser;
+        } catch (error) {
+          browserlessError = error;
+          const errorMessage = this.describeBrowserlessError(error);
+
+          if (this.isBrowserlessRateLimitError(error) && attempt < BROWSERLESS_RETRY_DELAYS_MS.length) {
+            const delayMs = BROWSERLESS_RETRY_DELAYS_MS[attempt];
+            this.logger.warn(`Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`);
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            continue;
+          }
+
+          this.logger.warn(`Browserless connection failed, falling back to local browser: ${errorMessage}`);
+          break;
+        }
       }
     }
 
@@ -1192,11 +1943,47 @@ export class CopartSessionService {
       });
     } catch (error) {
       if (error instanceof Error && error.message.includes('Could not find Chrome')) {
+        if (browserlessUrl && browserlessError) {
+          if (this.isBrowserlessRateLimitError(browserlessError)) {
+            throw new InternalServerErrorException(
+              'Browserless is at capacity and no local browser executable is available. Increase Browserless concurrency, wait for current sessions to finish, or set SCRAPER_EXECUTABLE_PATH for local fallback.',
+            );
+          }
+
+          throw new InternalServerErrorException(
+            `Browserless connection failed and no local browser executable was found. ${this.describeBrowserlessError(browserlessError)}`,
+          );
+        }
+
         throw new InternalServerErrorException('No supported browser executable was found. Set BROWSERLESS_URL for remote browser or SCRAPER_EXECUTABLE_PATH for local.');
       }
 
       throw error;
     }
+  }
+
+  private isBrowserlessRateLimitError(error: unknown): boolean {
+    return /429|too many requests/i.test(this.describeBrowserlessError(error));
+  }
+
+  private describeBrowserlessError(error: unknown): string {
+    if (error instanceof Error && error.message.trim()) {
+      return error.message;
+    }
+
+    if (typeof error === 'object' && error !== null) {
+      const candidate = error as { message?: unknown; error?: unknown };
+
+      if (typeof candidate.message === 'string' && candidate.message.trim()) {
+        return candidate.message;
+      }
+
+      if (candidate.error instanceof Error && candidate.error.message.trim()) {
+        return candidate.error.message;
+      }
+    }
+
+    return 'Unknown Browserless connection error';
   }
 
   private resolveBrowserExecutablePath(): string | undefined {
@@ -1371,6 +2158,12 @@ export class CopartSessionService {
         throw error;
       }
     }
+  }
+
+  private isRecoverablePageNavigationError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return /detached frame|frame was detached|target closed|session closed|cannot find context with specified id/i.test(message);
   }
 
   private async safeCaptureScreenshot(page: any, filePath: string) {
@@ -1801,7 +2594,222 @@ export class CopartSessionService {
         }
       }
 
-      const snapshot = await page.evaluate((pageTarget: CopartPageTarget) => {
+      const snapshot = await this.extractPaginatedPageSnapshot(page, target);
+
+      this.logger.log(`Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`);
+      snapshots.push(snapshot);
+    }
+
+    // Merge snapshots with the same key (e.g. todays-auctions from multiple URLs).
+    // Keep the snapshot with the most rows; if both have rows, combine them.
+    const mergedMap = new Map<string, CopartPageSnapshot>();
+    for (const snapshot of snapshots) {
+      const existing = mergedMap.get(snapshot.key);
+      if (!existing) {
+        mergedMap.set(snapshot.key, snapshot);
+      } else if (existing.rows.length === 0 && snapshot.rows.length > 0) {
+        mergedMap.set(snapshot.key, snapshot);
+      } else if (existing.rows.length > 0 && snapshot.rows.length > 0) {
+        const existingLots = new Set(existing.rows.map((r) => JSON.stringify(r.values)));
+        const newRows = snapshot.rows.filter((r) => !existingLots.has(JSON.stringify(r.values)));
+        mergedMap.set(snapshot.key, {
+          ...existing,
+          rows: [...existing.rows, ...newRows],
+          rowCount: existing.rows.length + newRows.length,
+        });
+      }
+    }
+
+    return Array.from(mergedMap.values());
+  }
+
+  private async extractPaginatedPageSnapshot(page: any, target: CopartPageTarget): Promise<CopartPageSnapshot> {
+    let mergedSnapshot: CopartPageSnapshot | null = null;
+    const seenRows = new Set<string>();
+    const mergedRows: CopartPageRow[] = [];
+
+    for (let pageIndex = 0; pageIndex < COPART_MAX_TABLE_PAGES; pageIndex += 1) {
+      const snapshot = await this.extractSinglePageSnapshot(page, target);
+
+      if (mergedSnapshot) {
+        const previousSnapshot = mergedSnapshot;
+        mergedSnapshot = {
+          key: previousSnapshot.key,
+          label: previousSnapshot.label,
+          url: snapshot.url,
+          headers: snapshot.headers.length >= previousSnapshot.headers.length ? snapshot.headers : previousSnapshot.headers,
+          rows: previousSnapshot.rows,
+          rowCount: Math.max(previousSnapshot.rowCount, snapshot.rowCount),
+          emptyMessage: mergedRows.length > 0 || snapshot.rows.length > 0
+            ? null
+            : (previousSnapshot.emptyMessage ?? snapshot.emptyMessage),
+        };
+      } else {
+        mergedSnapshot = snapshot;
+      }
+
+      for (const row of snapshot.rows) {
+        const fingerprint = JSON.stringify([row.values, row.primaryUrl ?? null, row.viewListUrl ?? null, row.imageUrl ?? null]);
+        if (seenRows.has(fingerprint)) {
+          continue;
+        }
+
+        seenRows.add(fingerprint);
+        mergedRows.push(row);
+      }
+
+      const baseSnapshot: CopartPageSnapshot = mergedSnapshot ?? snapshot;
+      const collectedSnapshot: CopartPageSnapshot = {
+        ...baseSnapshot,
+        rows: mergedRows,
+        rowCount: Math.max(baseSnapshot.rowCount, mergedRows.length),
+        emptyMessage: mergedRows.length > 0 ? null : baseSnapshot.emptyMessage,
+      };
+
+      if (!this.shouldContinueCopartPagination(target.key, snapshot, mergedRows.length)) {
+        return collectedSnapshot;
+      }
+
+      const advanced = await this.advanceCopartPagination(page, snapshot);
+      if (!advanced) {
+        this.logger.warn(
+          `Stopped Copart pagination early for "${target.key}" after collecting ${mergedRows.length} of ${snapshot.rowCount} rows.`,
+        );
+        return collectedSnapshot;
+      }
+
+      await randomDelay(1200, 2200);
+    }
+
+    this.logger.warn(`Reached Copart pagination safety cap for "${target.key}" at ${COPART_MAX_TABLE_PAGES} pages.`);
+
+    return mergedSnapshot
+      ? {
+          ...mergedSnapshot,
+          rows: mergedRows,
+          rowCount: Math.max(mergedSnapshot.rowCount, mergedRows.length),
+          emptyMessage: mergedRows.length > 0 ? null : mergedSnapshot.emptyMessage,
+        }
+      : {
+          key: target.key,
+          label: target.label,
+          url: target.url,
+          headers: [],
+          rows: [],
+          rowCount: 0,
+          emptyMessage: null,
+        };
+  }
+
+  private shouldContinueCopartPagination(targetKey: string, snapshot: CopartPageSnapshot, collectedRowCount: number): boolean {
+    return COPART_PAGINATED_PAGE_KEYS.has(targetKey)
+      && snapshot.rows.length > 0
+      && snapshot.rowCount > collectedRowCount;
+  }
+
+  private async advanceCopartPagination(page: any, snapshot: CopartPageSnapshot): Promise<boolean> {
+    const result = await page.evaluate((currentSnapshot: CopartPageSnapshot) => {
+      const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+      const signature = currentSnapshot.rows
+        .slice(0, 3)
+        .map((row) => JSON.stringify(row.values))
+        .join('|');
+      const bodyText = normalize(document.body.innerText);
+      const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
+      const currentStart = showingMatch?.[1] ?? null;
+
+      const isVisible = (element: Element) => {
+        const htmlElement = element as HTMLElement;
+        const style = window.getComputedStyle(htmlElement);
+        return style.display !== 'none' && style.visibility !== 'hidden' && htmlElement.offsetParent !== null;
+      };
+
+      const isDisabled = (element: Element) => {
+        const htmlElement = element as HTMLElement;
+        const className = normalize(htmlElement.className).toLowerCase();
+        return htmlElement.hasAttribute('disabled')
+          || htmlElement.getAttribute('aria-disabled') === 'true'
+          || className.includes('disabled');
+      };
+
+      const candidates = Array.from(document.querySelectorAll('button, a, [role="button"], li'))
+        .filter((element) => isVisible(element))
+        .map((element) => {
+          const htmlElement = element as HTMLElement;
+          const haystack = [
+            htmlElement.innerText,
+            htmlElement.textContent,
+            htmlElement.getAttribute('aria-label'),
+            htmlElement.getAttribute('title'),
+            htmlElement.getAttribute('rel'),
+            htmlElement.className,
+            htmlElement.id,
+            htmlElement.getAttribute('data-dt-idx'),
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+
+          return {
+            element,
+            haystack,
+          };
+        })
+        .filter(({ haystack }) => haystack.includes('next') || haystack.includes('paginate_button next') || haystack.includes('pagination-next'));
+
+      const candidate = candidates.find(({ element }) => !isDisabled(element));
+      if (!candidate) {
+        return { clicked: false, currentStart, signature };
+      }
+
+      const clickable = candidate.element.matches('button, a, [role="button"]')
+        ? candidate.element as HTMLElement
+        : candidate.element.querySelector('button, a, [role="button"]') as HTMLElement | null;
+
+      if (!clickable || isDisabled(clickable)) {
+        return { clicked: false, currentStart, signature };
+      }
+
+      clickable.click();
+      return { clicked: true, currentStart, signature };
+    }, snapshot);
+
+    if (!result.clicked) {
+      return false;
+    }
+
+    try {
+      await page.waitForFunction(
+        (previousStart: string | null, previousSignature: string) => {
+          const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+          const bodyText = normalize(document.body.innerText);
+          const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
+          const currentStart = showingMatch?.[1] ?? null;
+
+          if (previousStart && currentStart && previousStart !== currentStart) {
+            return true;
+          }
+
+          const currentSignature = Array.from(document.querySelectorAll('table tr'))
+            .filter((row) => row.querySelectorAll('td').length > 0)
+            .slice(0, 3)
+            .map((row) => normalize(row.textContent))
+            .join('|');
+
+          return Boolean(currentSignature && currentSignature !== previousSignature);
+        },
+        { timeout: 15000 },
+        result.currentStart,
+        result.signature,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async extractSinglePageSnapshot(page: any, target: CopartPageTarget): Promise<CopartPageSnapshot> {
+    return page.evaluate((pageTarget: CopartPageTarget) => {
         const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
 
         const tableCandidates = Array.from(document.querySelectorAll('table')).map((table) => {
@@ -2025,32 +3033,6 @@ export class CopartSessionService {
           emptyMessage,
         };
       }, target);
-
-      this.logger.log(`Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`);
-      snapshots.push(snapshot);
-    }
-
-    // Merge snapshots with the same key (e.g. todays-auctions from multiple URLs).
-    // Keep the snapshot with the most rows; if both have rows, combine them.
-    const mergedMap = new Map<string, CopartPageSnapshot>();
-    for (const snapshot of snapshots) {
-      const existing = mergedMap.get(snapshot.key);
-      if (!existing) {
-        mergedMap.set(snapshot.key, snapshot);
-      } else if (existing.rows.length === 0 && snapshot.rows.length > 0) {
-        mergedMap.set(snapshot.key, snapshot);
-      } else if (existing.rows.length > 0 && snapshot.rows.length > 0) {
-        const existingLots = new Set(existing.rows.map((r) => JSON.stringify(r.values)));
-        const newRows = snapshot.rows.filter((r) => !existingLots.has(JSON.stringify(r.values)));
-        mergedMap.set(snapshot.key, {
-          ...existing,
-          rows: [...existing.rows, ...newRows],
-          rowCount: existing.rows.length + newRows.length,
-        });
-      }
-    }
-
-    return Array.from(mergedMap.values());
   }
 
   private normalizePageSnapshots(pageSnapshots: CopartPageSnapshot[]): CopartPageSnapshot[] {
@@ -2082,281 +3064,35 @@ export class CopartSessionService {
     );
 
     const detailsByLotNumber = new Map<string, CopartLotDetail>();
+    let detailPage = page;
 
     for (const target of lotTargets) {
-      try {
-        await this.safeGoto(page, target.sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await randomDelay(1200, 2200);
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          await this.safeGoto(detailPage, target.sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          await randomDelay(1200, 2200);
 
-        const detail = await page.evaluate(async (lotNumber: string) => {
-          const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
-          const isLikelyPhotoUrl = (value: string) => {
-            const normalizedValue = value.toLowerCase();
+          const detail = await this.extractCopartLotDetail(detailPage, target.lotNumber);
 
-            if (!normalizedValue || normalizedValue.endsWith('.svg')) {
-              return false;
-            }
+          detailsByLotNumber.set(target.lotNumber, detail);
+          break;
+        } catch (error) {
+          if (attempt < 2 && this.isRecoverablePageNavigationError(error)) {
+            const viewport = typeof detailPage?.viewport === 'function' ? detailPage.viewport() : null;
 
-            if (normalizedValue.includes('/images/lot-details/')) {
-              return false;
-            }
+            this.logger.warn(
+              `Recovering Copart lot-detail page after navigation failure for ${target.sourceUrl}: ${error instanceof Error ? error.message : error}`,
+            );
 
-            return normalizedValue.includes('copart')
-              && (normalizedValue.includes('/lpp/') || normalizedValue.includes('/lotimages/') || /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue));
-          };
+            detailPage = await this.createConfiguredPage(detailPage.browser(), {
+              viewportWidth: viewport?.width,
+              viewportHeight: viewport?.height,
+            });
+            continue;
+          }
 
-          const isMeaningfulHighlight = (value: string) => {
-            const normalizedValue = value.toLowerCase();
-
-            if (!value || value.length < 3 || value.length > 80) {
-              return false;
-            }
-
-            if (normalizedValue.includes('{{') || normalizedValue.includes('app.label') || normalizedValue.includes('locale.messages')) {
-              return false;
-            }
-
-            return !['help center', 'watchlist', 'remove'].includes(normalizedValue);
-          };
-
-          const toAbsoluteUrl = (value: string | null) => {
-            if (!value) {
-              return null;
-            }
-
-            try {
-              return new URL(value, location.href).toString();
-            } catch {
-              return value;
-            }
-          };
-
-          const collectStructuredImages = async () => {
-            try {
-              const angularRef = (window as any).angular;
-              if (!angularRef?.element) {
-                return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
-              }
-
-              const candidates = [
-                document.body,
-                document.documentElement,
-                document.querySelector('[ng-app]'),
-                document.querySelector('[data-ng-app]'),
-              ].filter(Boolean);
-
-              let startupRestService: any = null;
-
-              for (const candidate of candidates) {
-                const injector = angularRef.element(candidate).injector?.();
-                if (injector?.get) {
-                  try {
-                    startupRestService = injector.get('startupRestService');
-                  } catch {
-                    startupRestService = null;
-                  }
-                }
-
-                if (startupRestService?.getLotImages) {
-                  break;
-                }
-              }
-
-              if (!startupRestService?.getLotImages) {
-                return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
-              }
-
-              const payload = await new Promise<any>((resolve) => {
-                let settled = false;
-                const finish = (value: any) => {
-                  if (settled) {
-                    return;
-                  }
-
-                  settled = true;
-                  resolve(value);
-                };
-
-                window.setTimeout(() => finish(null), 8000);
-
-                try {
-                  startupRestService.getLotImages(lotNumber, (response: any) => finish(response));
-                } catch {
-                  finish(null);
-                }
-              });
-
-              const content = payload?.data?.imagesList?.content ?? payload?.data?.data?.imagesList?.content;
-
-              if (!Array.isArray(content)) {
-                return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
-              }
-
-              return content.map((entry) => ({
-                imageTypeCode: normalize(entry?.imageTypeCode) || null,
-                fullUrl: toAbsoluteUrl(normalize(entry?.fullUrl)) ?? null,
-                highResUrl: toAbsoluteUrl(normalize(entry?.highResUrl)) ?? null,
-                image360Url: toAbsoluteUrl(normalize(entry?.image360Url)) ?? null,
-              }));
-            } catch {
-              return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
-            }
-          };
-
-          const structuredImagesList = await collectStructuredImages();
-          const structuredPrimaryImage =
-            structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.fullUrl)?.fullUrl
-            ?? structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.highResUrl)?.highResUrl
-            ?? structuredImagesList.find((entry) => entry.fullUrl)?.fullUrl
-            ?? structuredImagesList.find((entry) => entry.highResUrl)?.highResUrl
-            ?? structuredImagesList.find((entry) => entry.image360Url)?.image360Url
-            ?? null;
-          const structuredImageUrls = structuredImagesList
-            .flatMap((entry) => [entry.fullUrl, entry.highResUrl, entry.image360Url])
-            .filter((value): value is string => Boolean(value));
-
-          const candidateImages = Array.from(document.querySelectorAll('img'))
-            .flatMap((image) => {
-              const src = image.getAttribute('src');
-              const dataSrc = image.getAttribute('data-src');
-              const dataLazy = image.getAttribute('data-lazy');
-              const dataZoom = image.getAttribute('data-zoom-image');
-              const srcSet = image.getAttribute('srcset');
-              const srcSetEntries = srcSet
-                ? srcSet
-                    .split(',')
-                    .map((entry) => entry.trim().split(' ')[0])
-                    .filter(Boolean)
-                : [];
-
-              return [src, dataSrc, dataLazy, dataZoom, ...srcSetEntries]
-                .map((value) => normalize(value))
-                .filter(Boolean)
-                .map((value) => toAbsoluteUrl(value));
-            })
-            .filter((value): value is string => Boolean(value))
-            .filter((value) => isLikelyPhotoUrl(value));
-
-          const extractUrlMatches = (value: string) => {
-            const decoded = value
-              .replace(/\\u002F/g, '/')
-              .replace(/\\\//g, '/');
-            const matches = decoded.match(/https?:\/\/[^"'\s]+?(?:lotimages|\/lpp\/)[^"'\s]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s]*)?/gi);
-
-            return matches ?? [];
-          };
-
-          const scriptImages = Array.from(document.scripts)
-            .flatMap((script) => extractUrlMatches(script.textContent ?? ''))
-            .map((value) => normalize(value))
-            .filter(Boolean)
-            .map((value) => toAbsoluteUrl(value))
-            .filter((value): value is string => Boolean(value))
-            .filter((value) => isLikelyPhotoUrl(value));
-
-          const metaImages = [
-            document.querySelector('meta[property="og:image"]')?.getAttribute('content'),
-            document.querySelector('meta[name="twitter:image"]')?.getAttribute('content'),
-          ]
-            .map((value) => normalize(value))
-            .filter(Boolean)
-            .map((value) => toAbsoluteUrl(value))
-            .filter((value): value is string => Boolean(value))
-            .filter((value) => isLikelyPhotoUrl(value));
-
-          const backgroundImages = Array.from(document.querySelectorAll('[style*="background-image"]'))
-            .map((node) => node.getAttribute('style') ?? '')
-            .map((style) => style.match(/url\(["']?(.*?)["']?\)/)?.[1] ?? '')
-            .map((value) => normalize(value))
-            .filter(Boolean)
-            .map((value) => toAbsoluteUrl(value))
-            .filter((value): value is string => Boolean(value))
-            .filter((value) => isLikelyPhotoUrl(value));
-
-          const attributeImages = Array.from(document.querySelectorAll('*'))
-            .flatMap((node) => node.getAttributeNames().map((name) => node.getAttribute(name)))
-            .map((value) => normalize(value))
-            .filter(Boolean)
-            .flatMap((value) => value.includes('http') ? [value] : extractUrlMatches(value))
-            .map((value) => normalize(value))
-            .filter(Boolean)
-            .map((value) => toAbsoluteUrl(value))
-            .filter((value): value is string => Boolean(value))
-            .filter((value) => isLikelyPhotoUrl(value));
-
-          const htmlImages = extractUrlMatches(document.documentElement.innerHTML)
-            .map((value) => normalize(value))
-            .filter(Boolean)
-            .map((value) => toAbsoluteUrl(value))
-            .filter((value): value is string => Boolean(value))
-            .filter((value) => isLikelyPhotoUrl(value));
-
-          const imageUrls = Array.from(
-            new Set([
-              ...structuredImageUrls,
-              ...candidateImages,
-              ...metaImages,
-              ...backgroundImages,
-              ...scriptImages,
-              ...attributeImages,
-              ...htmlImages,
-            ]),
-          ).slice(0, 24);
-          const titleCandidates = [
-            normalize(document.querySelector('h1')?.textContent),
-            normalize(document.querySelector('meta[property="og:title"]')?.getAttribute('content')),
-            normalize(document.title),
-          ].filter(Boolean);
-          const title = titleCandidates.find((value) => !value.startsWith('Online Car Auctions')) ?? null;
-          const bodyLines = Array.from(new Set(document.body.innerText.split('\n').map((line) => normalize(line)).filter(Boolean)));
-          const sellerIndex = bodyLines.findIndex((line) => /^seller$/i.test(line) || /^seller:/i.test(line));
-          const sellerName = sellerIndex >= 0
-            ? bodyLines.slice(sellerIndex + 1).find((line) => line && !/^seller$/i.test(line) && !/^lot #/i.test(line)) ?? null
-            : null;
-
-          const knownHighlights = [
-            'Run and Drive',
-            'Engine Starts',
-            'Keys Available',
-            'Enhanced Vehicles',
-            'Pure Sale Item',
-            'Buy It Now',
-            'No License Required',
-            'Offsite Sale',
-            'Rental Vehicle',
-            'Fleet/Lease',
-            'Salvage Title',
-            'Clean Title',
-            'Bill of Sale',
-            'Repo',
-          ];
-
-          const selectorHighlights = Array.from(
-            document.querySelectorAll('[class*="highlight"], [class*="badge"], [class*="chip"], [class*="flag"], [data-uname*="highlight"]'),
-          )
-            .map((node) => normalize(node.textContent))
-            .filter((value) => isMeaningfulHighlight(value));
-
-          const keywordHighlights = knownHighlights.filter((highlight) =>
-            bodyLines.some((line) => line.toLowerCase().includes(highlight.toLowerCase())),
-          );
-
-          const sellerHighlights = Array.from(new Set([...selectorHighlights, ...keywordHighlights])).filter((value) => isMeaningfulHighlight(value)).slice(0, 8);
-
-          return {
-            lotNumber,
-            sourceUrl: location.href,
-            imageUrl: structuredPrimaryImage ?? imageUrls[0] ?? null,
-            imageUrls,
-            sellerName,
-            saleTitle: title,
-            sellerHighlights,
-          };
-        }, target.lotNumber);
-
-        detailsByLotNumber.set(target.lotNumber, detail);
-      } catch {
-        continue;
+          break;
+        }
       }
     }
 
@@ -2686,6 +3422,12 @@ export class CopartSessionService {
     let bidsCreated = 0;
     let bidsSkipped = 0;
     let skippedRows = 0;
+    const seenLotsByPage = new Map<string, Set<string>>();
+    const seenPageKeysByLot = new Map<string, Set<string>>();
+    let duplicateRowsWithinPage = 0;
+    let overlappingRowsAcrossPages = 0;
+    const duplicateLotsWithinPage = new Set<string>();
+    const overlappingLotsAcrossPages = new Set<string>();
 
     const syncableRows = pageSnapshots.flatMap((snapshot) =>
       snapshot.rows.map((row) => ({ pageKey: snapshot.key, row })),
@@ -2699,6 +3441,23 @@ export class CopartSessionService {
         skippedRows += 1;
         continue;
       }
+
+      const pageLots = seenLotsByPage.get(entry.pageKey) ?? new Set<string>();
+      if (pageLots.has(lotNumber)) {
+        duplicateRowsWithinPage += 1;
+        duplicateLotsWithinPage.add(lotNumber);
+      } else {
+        pageLots.add(lotNumber);
+        seenLotsByPage.set(entry.pageKey, pageLots);
+      }
+
+      const pageKeysForLot = seenPageKeysByLot.get(lotNumber) ?? new Set<string>();
+      if (!pageKeysForLot.has(entry.pageKey) && pageKeysForLot.size > 0) {
+        overlappingRowsAcrossPages += 1;
+        overlappingLotsAcrossPages.add(lotNumber);
+      }
+      pageKeysForLot.add(entry.pageKey);
+      seenPageKeysByLot.set(lotNumber, pageKeysForLot);
 
       const vehicleStatus = entry.pageKey === 'lots-won' ? VehicleStatus.won : VehicleStatus.bidding;
       const existingVehicle = await this.prisma.vehicle.findFirst({
@@ -2834,6 +3593,21 @@ export class CopartSessionService {
       });
       bidsCreated += 1;
     }
+
+    this.logger.log(
+      `Copart sync persistence summary for ${auctionAccountId}: ${JSON.stringify({
+        rows: syncableRows.length,
+        skippedRows,
+        duplicateRowsWithinPage,
+        duplicateLotsWithinPage: Array.from(duplicateLotsWithinPage).slice(0, 10),
+        overlappingRowsAcrossPages,
+        overlappingLotsAcrossPages: Array.from(overlappingLotsAcrossPages).slice(0, 10),
+        vehiclesCreated,
+        vehiclesUpdated,
+        bidsCreated,
+        bidsSkipped,
+      })}`,
+    );
 
     return {
       synced: true,

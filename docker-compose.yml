@@ -42,8 +42,8 @@ services:
     restart: unless-stopped
     environment:
       - TOKEN=${BROWSERLESS_TOKEN:-jxbidding-scraper}
-      - CONCURRENT=1
-      - QUEUED=3
+      - CONCURRENT=2
+      - QUEUED=10
       - TIMEOUT=180000
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/json/version?token=${BROWSERLESS_TOKEN:-jxbidding-scraper}"]
@@ -64,7 +64,7 @@ services:
     restart: unless-stopped
     environment:
       - PORT=4000
-      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-auction_management}?schema=public}
+      - DATABASE_URL=${DOCKER_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-auction_management}?schema=public}
       - JWT_SECRET=${JWT_SECRET:-development-jwt-secret-please-change-1234567890}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-1d}
       - AUCTION_CREDENTIALS_ENCRYPTION_KEY=${AUCTION_CREDENTIALS_ENCRYPTION_KEY:-development-encryption-key-change-me-1234567890}
