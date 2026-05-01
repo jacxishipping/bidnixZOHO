@@ -31,11 +31,13 @@ describe('web route manifest', () => {
 
     expect(customerRoutes.map((route) => route.path)).toEqual([
       '/customer-desk',
+      '/vehicle-search',
       '/profile',
       '/notifications',
       '/my-bids',
       '/my-purchases',
       '/my-vehicles',
+      '/vehicle-gallery',
     ]);
 
     for (const route of customerRoutes) {

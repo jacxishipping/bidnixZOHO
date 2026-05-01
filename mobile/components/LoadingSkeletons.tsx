@@ -21,43 +21,13 @@ export function ScreenListSkeleton({ variant, count = 4 }: { variant: ListVarian
 
 export function DashboardSkeleton() {
   return (
-    <View style={styles.dashboard}>
-      <View style={styles.heroCard}>
-        <AnimatedSkeleton style={styles.heroEyebrow} />
-        <AnimatedSkeleton style={styles.heroHeadline} />
-        <AnimatedSkeleton style={styles.heroMeta} />
-        <View style={styles.heroRow}>
-          <AnimatedSkeleton style={styles.heroPill} />
-          <AnimatedSkeleton style={styles.heroPill} />
-          <AnimatedSkeleton style={styles.heroPill} />
-        </View>
-        <AnimatedSkeleton style={styles.marketStrip} />
-      </View>
-
-      <View style={styles.statsGrid}>
-        {Array.from({ length: 6 }).map((_, index) => (
-          <View key={`stat-${index}`} style={styles.statCard}>
-            <AnimatedSkeleton style={styles.statLabel} />
-            <AnimatedSkeleton style={styles.statValue} />
-          </View>
-        ))}
-      </View>
-
-      <View style={styles.section}>
-        <AnimatedSkeleton style={styles.sectionTitle} />
-        <View style={styles.quickActions}>
-          {Array.from({ length: 4 }).map((_, index) => (
-            <AnimatedSkeleton key={`action-${index}`} style={styles.quickAction} />
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <AnimatedSkeleton style={styles.sectionTitle} />
-        {Array.from({ length: 3 }).map((_, index) => (
-          <AnimatedSkeleton key={`attention-${index}`} style={styles.inlineCard} />
-        ))}
-      </View>
+    <View style={styles.tileGrid}>
+      {Array.from({ length: 6 }).map((_, index) => (
+        <AnimatedSkeleton
+          key={`tile-${index}`}
+          style={[styles.tileCard, index === 5 && styles.tileCardCenter]}
+        />
+      ))}
     </View>
   );
 }
@@ -284,5 +254,20 @@ const styles = StyleSheet.create({
     width: 112,
     height: 24,
     borderRadius: 8,
+  },
+  tileGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'space-between',
+  },
+  tileCard: {
+    width: '47.5%',
+    height: 132,
+    borderRadius: 20,
+  },
+  tileCardCenter: {
+    alignSelf: 'center',
   },
 });

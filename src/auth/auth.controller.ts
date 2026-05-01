@@ -150,6 +150,13 @@ export class AuthController {
     await this.authService.revokeAllSessions(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Post('verify-logout-code')
+  async verifyLogoutCode(@Body() body: { code: string }, @Req() req: { user: AuthUser }): Promise<{ valid: boolean }> {
+    const valid = await this.authService.verifyLogoutCode(req.user.id, body.code ?? '');
+    return { valid };
+  }
+
   @Post('verify-email')
   verifyEmail(@Body() dto: VerifyEmailDto): Promise<AuthStatusDto> {
     return this.authService.verifyEmail(dto.token);

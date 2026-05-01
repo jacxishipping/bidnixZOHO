@@ -10,6 +10,7 @@ import { useGet, useMutation } from '@/hooks/useApi';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
 import { destinationLabelForAlert, navigateFromAlert } from '@/lib/alert-navigation';
+import { useAuthStore } from '@/store/auth-store';
 
 type AlertItem = {
   id: string;
@@ -24,9 +25,18 @@ type AlertItem = {
   } | null;
 };
 
+type ActivityEvent = {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  createdAt: string;
+};
+
 type AlertSection = {
   title: string;
-  data: AlertItem[];
+  data: (AlertItem | ActivityEvent)[];
+  kind: 'alert' | 'activity';
 };
 
 function alertTone(type: string) {
@@ -55,20 +65,26 @@ function relativeTime(iso: string) {
 export default function AlertsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const userRole = useAuthStore((state) => state.user?.role);
   const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } = useGet<AlertItem>('/notifications', { pageSize: 50 });
+  const { data: activityData, refresh: refreshActivity } = useGet<ActivityEvent>('/activity', { pageSize: 20 });
   const markRead = useMutation<AlertItem, void>('patch', '/notifications');
   const markAllRead = useMutation<{ updated: number }, void>('patch', '/notifications');
   const [pendingAlertId, setPendingAlertId] = useState<string | null>(null);
+  const [showUnreadOnly, setShowUnreadOnly] = useState(false);
 
   const unreadCount = useMemo(() => (data?.data ?? []).filter((item) => !item.readAt).length, [data]);
   const sections = useMemo<AlertSection[]>(() => {
-    const unread = (data?.data ?? []).filter((item) => !item.readAt);
-    const earlier = (data?.data ?? []).filter((item) => item.readAt);
+    const allAlerts = data?.data ?? [];
+    const unread = allAlerts.filter((item) => !item.readAt);
+    const earlier = showUnreadOnly ? [] : allAlerts.filter((item) => item.readAt);
+    const activity = showUnreadOnly ? [] : (activityData?.data ?? []);
     return [
-      ...(unread.length ? [{ title: 'Unread', data: unread }] : []),
-      ...(earlier.length ? [{ title: 'Earlier', data: earlier }] : []),
+      ...(unread.length ? [{ title: 'Unread', data: unread, kind: 'alert' as const }] : []),
+      ...(earlier.length ? [{ title: 'Earlier', data: earlier, kind: 'alert' as const }] : []),
+      ...(activity.length ? [{ title: 'Recent Activity', data: activity, kind: 'activity' as const }] : []),
     ];
-  }, [data]);
+  }, [data, activityData, showUnreadOnly]);
 
   const refreshLabel = useMemo(() => {
     if (refreshing) {
@@ -76,16 +92,16 @@ export default function AlertsScreen() {
     }
 
     if (!lastUpdatedAt) {
-      return 'Live broker activity';
+      return userRole === 'customer' ? 'My alerts & activity' : 'Live broker activity';
     }
 
     return `Updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }, [lastUpdatedAt, refreshing]);
+  }, [lastUpdatedAt, refreshing, userRole]);
 
   useEffect(() => {
-    const timer = setInterval(refresh, 30000);
+    const timer = setInterval(() => { void refresh(); void refreshActivity(); }, 30000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, refreshActivity]);
 
   const openAlert = useCallback(
     async (item: AlertItem) => {
@@ -106,8 +122,8 @@ export default function AlertsScreen() {
 
   const handleMarkAllRead = useCallback(async () => {
     await markAllRead.mutate(undefined as never, 'read-all');
-    await refresh();
-  }, [markAllRead, refresh]);
+    await Promise.all([refresh(), refreshActivity()]);
+  }, [markAllRead, refresh, refreshActivity]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -115,7 +131,7 @@ export default function AlertsScreen() {
         backLabel="Home"
         onBackPress={() => router.back()}
         title="Alerts"
-        subtitle="Live lane alerts for bid moves, sale results, and post-sale changes."
+        subtitle={userRole === 'customer' ? 'Bid updates, sale results, and your account activity.' : 'Live lane alerts for bid moves, sale results, and post-sale changes.'}
         statusText={refreshLabel}
         aside={
           <TouchableOpacity style={[styles.markAllButton, (markAllRead.loading || unreadCount === 0) && styles.markAllButtonDisabled]} onPress={() => void handleMarkAllRead()} disabled={markAllRead.loading || unreadCount === 0}>
@@ -130,14 +146,24 @@ export default function AlertsScreen() {
             <Text style={styles.summaryEyebrow}>Unread</Text>
             <Text style={styles.summaryValue}>{unreadCount}</Text>
           </View>
-          <Text style={styles.summaryMeta}>{refreshLabel}</Text>
+          <View style={styles.summaryRight}>
+            <Text style={styles.summaryMeta}>{refreshLabel}</Text>
+            <TouchableOpacity
+              style={[styles.filterToggle, showUnreadOnly && styles.filterToggleActive]}
+              onPress={() => setShowUnreadOnly((prev) => !prev)}
+            >
+              <Text style={[styles.filterToggleText, showUnreadOnly && styles.filterToggleTextActive]}>
+                Unread only
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
       {initialLoading ? (
         <ScreenLoadingState label="Loading alerts…" />
       ) : error ? (
-        <EmptyState icon="notifications-outline" message="Failed to load alerts." subtitle="Check the backend connection, then pull to retry." />
+        <EmptyState icon="notifications-outline" message="Failed to load alerts." subtitle="Check the backend connection, then pull to retry." onRetry={refresh} />
       ) : (
         <SectionList
           sections={sections}
@@ -145,28 +171,48 @@ export default function AlertsScreen() {
           renderSectionHeader={({ section }) => (
             <Text style={styles.sectionHeader}>{section.title}</Text>
           )}
-          renderItem={({ item }) => {
-            const tone = alertTone(item.type);
+          renderItem={({ item, index, section }) => {
+            if ((section as AlertSection).kind === 'activity') {
+              const event = item as ActivityEvent;
+              const isLastInSection = index === section.data.length - 1;
+              return (
+                <View style={styles.timelineItem}>
+                  <View style={styles.timelineColumn}>
+                    <View style={styles.timelineDot} />
+                    {!isLastInSection ? <View style={styles.timelineLine} /> : null}
+                  </View>
+                  <View style={styles.activityContent}>
+                    <Text style={styles.activityType}>{event.type.replace(/_/g, ' ')}</Text>
+                    <Text style={styles.alertTitle}>{event.title}</Text>
+                    {event.body ? <Text style={styles.alertBody}>{event.body}</Text> : null}
+                    <Text style={styles.alertMeta}>{relativeTime(event.createdAt)}</Text>
+                  </View>
+                </View>
+              );
+            }
+
+            const alertItem = item as AlertItem;
+            const tone = alertTone(alertItem.type);
 
             return (
-            <TouchableOpacity style={[styles.alertCard, !item.readAt && styles.alertCardUnread]} onPress={() => void openAlert(item)}>
+            <TouchableOpacity style={[styles.alertCard, !alertItem.readAt && styles.alertCardUnread]} onPress={() => void openAlert(alertItem)}>
               <View style={[styles.alertIconWrap, { backgroundColor: tone.bg }]}>
                 <Ionicons name={tone.icon} size={16} color={tone.color} />
               </View>
               <View style={styles.alertCopy}>
-                <Text style={[styles.alertType, { color: tone.color }]}>{formatTypeLabel(item.type)}</Text>
-                <Text style={styles.alertTitle}>{item.title}</Text>
-                <Text style={styles.alertBody}>{item.body}</Text>
-                <Text style={styles.alertMeta}>{relativeTime(item.createdAt)}</Text>
-                <Text style={styles.alertActionLabel}>{destinationLabelForAlert(item.type, item.data)}</Text>
+                <Text style={[styles.alertType, { color: tone.color }]}>{formatTypeLabel(alertItem.type)}</Text>
+                <Text style={styles.alertTitle}>{alertItem.title}</Text>
+                <Text style={styles.alertBody}>{alertItem.body}</Text>
+                <Text style={styles.alertMeta}>{relativeTime(alertItem.createdAt)}</Text>
+                <Text style={styles.alertActionLabel}>{destinationLabelForAlert(alertItem.type, alertItem.data)}</Text>
               </View>
-              {pendingAlertId === item.id ? <MiniSpinner /> : !item.readAt ? <View style={styles.unreadDot} /> : <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />}
+              {pendingAlertId === alertItem.id ? <MiniSpinner /> : !alertItem.readAt ? <View style={styles.unreadDot} /> : <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />}
             </TouchableOpacity>
             );
           }}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
-          ListEmptyComponent={<EmptyState icon="notifications-off-outline" message="No lane alerts yet." subtitle="New bid moves and sale updates will land here." />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); void refreshActivity(); }} tintColor={Colors.highlightSoft} />}
+          ListEmptyComponent={<EmptyState icon="notifications-off-outline" message="No lane alerts yet." subtitle="New bid moves and sale updates will land here." onRetry={refresh} />}
         />
       )}
     </View>
@@ -214,4 +260,60 @@ const styles = StyleSheet.create({
   alertMeta: { color: Colors.textMuted, fontSize: 11 },
   alertActionLabel: { color: Colors.highlightSoft, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.highlightSoft, marginTop: 6 },
+  summaryRight: {
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  filterToggle: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  filterToggleActive: {
+    backgroundColor: Colors.highlightSoftLight,
+    borderColor: 'rgba(212,160,23,0.3)',
+  },
+  filterToggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textMuted,
+    letterSpacing: 0.3,
+  },
+  filterToggleTextActive: {
+    color: Colors.highlightSoft,
+  },
+  timelineItem: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  timelineColumn: {
+    width: 16,
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  timelineDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.textMuted,
+    borderWidth: 2,
+    borderColor: Colors.border,
+  },
+  timelineLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: Colors.border,
+    marginTop: 4,
+    minHeight: 24,
+  },
+  activityContent: {
+    flex: 1,
+    paddingBottom: 18,
+    gap: 4,
+  },
+  activityType: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, color: Colors.textMuted },
 });

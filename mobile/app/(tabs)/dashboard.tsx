@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   RefreshControl,
@@ -19,7 +20,6 @@ import { DashboardSkeleton } from '@/components/LoadingSkeletons';
 import ProgressiveImage from '@/components/ProgressiveImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
-
 type DashboardSummary = {
   totalBids: number;
   wonBids: number;
@@ -193,12 +193,18 @@ export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const logout = useAuthStore((state) => state.logout);
+  const verifyLogoutCode = useAuthStore((state) => state.verifyLogoutCode);
   const user = useAuthStore((state) => state.user);
+  const isCustomer = user?.role === 'customer';
   const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
   const dashboardCopy = useMemo(() => getDashboardCopy(user?.role), [user?.role]);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'recommended'>('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
+  const [logoutCodeVisible, setLogoutCodeVisible] = useState(false);
+  const [logoutCodeInput, setLogoutCodeInput] = useState('');
+  const [logoutCodeError, setLogoutCodeError] = useState('');
+  const [logoutCodeLoading, setLogoutCodeLoading] = useState(false);
 
   const { data: bidsData, error: bidsError, refreshing: bidsRefreshing, initialLoading: bidsInitialLoading, refresh: refreshBids, lastUpdatedAt: bidsUpdatedAt } = useGet<RecentBid>('/bids', {
     pageSize: 100,
@@ -281,45 +287,84 @@ export default function DashboardScreen() {
   );
 
   const dashboardTiles = useMemo(
-    () => [
-      { key: 'auctions', label: dashboardCopy.inventoryTile, icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-      ...(canAccessLiveCopart ? [{ key: 'live-bidding', label: 'Live Auctions', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
-      { key: 'finder', label: dashboardCopy.inventorySearchTile, icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-      { key: 'quick-picks', label: dashboardCopy.recentInventoryTile, icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-      ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
-      { key: 'saved-searches', label: dashboardCopy.savedSearchesTile, icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-      { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
-      { key: 'alerts', label: 'Alerts', icon: 'notifications-outline' as const, onPress: () => router.push('/(tabs)/alerts'), badge: unreadAlerts > 0 ? unreadAlerts : undefined },
-      { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
-      { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=unpaid'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
-      { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=funds') },
-      { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=history') },
-      ...(user?.role === 'broker' || user?.role === 'dealer'
-        ? [{ key: 'customers', label: user.role === 'broker' ? 'Manage Customers' : 'Customers', icon: 'people-outline' as const, onPress: () => router.push('/(tabs)/customers') }]
-        : []),
-      { key: 'account', label: user?.role === 'customer' ? 'Profile' : 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') },
-      { key: 'auction-accounts', label: 'Auction Accounts', icon: 'create-outline' as const, onPress: () => router.push('/(tabs)/accounts') },
-      {
-        key: 'help',
-        label: 'Help',
-        icon: 'help-outline' as const,
-        onPress: () => {
-          if (dashboardError) {
-            Alert.alert(`${dashboardCopy.helpTitle} status`, dashboardError);
-            return;
-          }
-
-          Alert.alert(dashboardCopy.helpTitle, refreshLabel);
+    () => {
+      if (isCustomer) {
+        return [
+          { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
+          { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
+          { key: 'my-vehicles', label: 'My Vehicles', icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+          { key: 'invoices', label: 'Invoices', icon: 'receipt-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
+          { key: 'alerts', label: 'Alerts', icon: 'notifications-outline' as const, onPress: () => router.push('/(tabs)/alerts'), badge: unreadAlerts > 0 ? unreadAlerts : undefined },
+          { key: 'profile', label: 'Profile', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') },
+        ];
+      }
+      return [
+        { key: 'auctions', label: dashboardCopy.inventoryTile, icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+        ...(canAccessLiveCopart ? [{ key: 'live-bidding', label: 'Live Auctions', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
+        { key: 'finder', label: dashboardCopy.inventorySearchTile, icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+        { key: 'quick-picks', label: dashboardCopy.recentInventoryTile, icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+        ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
+        { key: 'saved-searches', label: dashboardCopy.savedSearchesTile, icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
+        { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
+        { key: 'alerts', label: 'Alerts', icon: 'notifications-outline' as const, onPress: () => router.push('/(tabs)/alerts'), badge: unreadAlerts > 0 ? unreadAlerts : undefined },
+        { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
+        { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=unpaid'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
+        { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=funds') },
+        { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=history') },
+        ...(user?.role === 'broker' || user?.role === 'dealer'
+          ? [{ key: 'customers', label: user.role === 'broker' ? 'Manage Customers' : 'Customers', icon: 'people-outline' as const, onPress: () => router.push('/(tabs)/customers') }]
+          : []),
+        { key: 'account', label: user?.role === 'customer' ? 'Profile' : 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') },
+        { key: 'auction-accounts', label: 'Auction Accounts', icon: 'create-outline' as const, onPress: () => router.push('/(tabs)/accounts') },
+        {
+          key: 'help',
+          label: 'Help',
+          icon: 'help-outline' as const,
+          onPress: () => {
+            if (dashboardError) {
+              Alert.alert(`${dashboardCopy.helpTitle} status`, dashboardError);
+              return;
+            }
+            Alert.alert(dashboardCopy.helpTitle, refreshLabel);
+          },
         },
-      },
-    ],
-    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases, unreadAlerts, user?.role],
+      ];
+    },
+    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, isCustomer, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases, unreadAlerts, user?.role],
   );
 
   const handleLogout = useCallback(async () => {
+    if (user?.requiresLogoutCode) {
+      setLogoutCodeInput('');
+      setLogoutCodeError('');
+      setLogoutCodeVisible(true);
+      return;
+    }
     await logout();
     router.replace('/(auth)/login');
-  }, [logout, router]);
+  }, [logout, router, user?.requiresLogoutCode]);
+
+  const submitLogoutCode = useCallback(async () => {
+    const code = logoutCodeInput.trim();
+    if (!code) {
+      setLogoutCodeError('Please enter your logout code.');
+      return;
+    }
+    setLogoutCodeLoading(true);
+    setLogoutCodeError('');
+    try {
+      const valid = await verifyLogoutCode(code);
+      if (!valid) {
+        setLogoutCodeError('Incorrect logout code. Contact your broker.');
+        return;
+      }
+      setLogoutCodeVisible(false);
+      await logout();
+      router.replace('/(auth)/login');
+    } finally {
+      setLogoutCodeLoading(false);
+    }
+  }, [logoutCodeInput, logout, router, verifyLogoutCode]);
 
   const drawerSections = useMemo(
     () => [
@@ -386,14 +431,46 @@ export default function DashboardScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.brandBlueLight} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.highlightSoft} />}
       showsVerticalScrollIndicator={false}
     >
+      {/* Logout code modal */}
+      <Modal visible={logoutCodeVisible} transparent animationType="fade" onRequestClose={() => setLogoutCodeVisible(false)}>
+        <View style={styles.logoutCodeOverlay}>
+          <View style={styles.logoutCodePanel}>
+            <Text style={styles.logoutCodeTitle}>Logout Code Required</Text>
+            <Text style={styles.logoutCodeSubtitle}>Your account requires a security code before signing out. Check with your broker if you don't have the code.</Text>
+            <TextInput
+              style={styles.logoutCodeInput}
+              value={logoutCodeInput}
+              onChangeText={setLogoutCodeInput}
+              placeholder="Enter logout code"
+              placeholderTextColor={Colors.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+            />
+            {logoutCodeError ? <Text style={styles.logoutCodeError}>{logoutCodeError}</Text> : null}
+            <View style={styles.logoutCodeActions}>
+              <TouchableOpacity style={styles.logoutCodeCancel} onPress={() => setLogoutCodeVisible(false)}>
+                <Text style={styles.logoutCodeCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.logoutCodeConfirm, (logoutCodeLoading || !logoutCodeInput.trim()) && styles.logoutCodeConfirmDisabled]} onPress={submitLogoutCode} disabled={logoutCodeLoading || !logoutCodeInput.trim()}>
+                {logoutCodeLoading ? (
+                  <ActivityIndicator size="small" color={Colors.textInverse} />
+                ) : (
+                  <Text style={styles.logoutCodeConfirmText}>Sign Out</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
         <View style={styles.drawerOverlay}>
           <TouchableOpacity style={styles.drawerBackdrop} activeOpacity={1} onPress={() => setMenuVisible(false)} />
-          <View style={styles.drawerPanel}>
-            <View style={styles.drawerTopRow}>
+          <View style={styles.drawerPanel}>            <View style={styles.drawerTopRow}>
               <View style={styles.drawerSelectPill}><Text style={styles.drawerSelectText}>USA</Text><Ionicons name="chevron-down" size={16} color={Colors.white} /></View>
               <View style={styles.drawerSelectPill}><Text style={styles.drawerSelectText}>English</Text><Ionicons name="chevron-down" size={16} color={Colors.white} /></View>
               <TouchableOpacity style={styles.drawerCloseButton} onPress={() => setMenuVisible(false)}>
@@ -463,7 +540,7 @@ export default function DashboardScreen() {
               label={tile.label}
               onPress={tile.onPress}
               badge={tile.badge}
-              centered={index === dashboardTiles.length - 1}
+              centered={index === dashboardTiles.length - 1 && dashboardTiles.length % 2 !== 0}
             />
           ))}
         </View>
@@ -1058,6 +1135,87 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.highlightSoft,
     fontWeight: '700',
+  },
+  logoutCodeOverlay: {
+    flex: 1,
+    backgroundColor: Colors.overlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  logoutCodePanel: {
+    width: '100%',
+    backgroundColor: Colors.card,
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 14,
+    shadowColor: Colors.shadowDark,
+    shadowOpacity: 1,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
+  },
+  logoutCodeTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  logoutCodeSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  logoutCodeInput: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.inputBg,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  logoutCodeError: {
+    fontSize: 13,
+    color: Colors.danger,
+    fontWeight: '500',
+  },
+  logoutCodeActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  logoutCodeCancel: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceRaised,
+  },
+  logoutCodeCancelText: {
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  logoutCodeConfirm: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.danger,
+  },
+  logoutCodeConfirmDisabled: {
+    opacity: 0.6,
+  },
+  logoutCodeConfirmText: {
+    color: Colors.textInverse,
+    fontWeight: '700',
+    fontSize: 15,
   },
 });
 

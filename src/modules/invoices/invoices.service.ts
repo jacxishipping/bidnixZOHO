@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Invoice, Prisma } from '@prisma/client';
+import { Invoice, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -9,6 +9,17 @@ import { ActivityService } from '../activity/activity.service';
 
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { InvoiceQueryDto } from './dto/invoice-query.dto';
+import { UpdateInvoiceDto } from './dto/update-invoice.dto';
+
+// Valid status transitions: key = current, value = allowed next statuses
+const INVOICE_STATUS_TRANSITIONS: Record<InvoiceStatus, InvoiceStatus[]> = {
+  draft: [InvoiceStatus.issued, InvoiceStatus.cancelled],
+  issued: [InvoiceStatus.partially_paid, InvoiceStatus.paid, InvoiceStatus.overdue, InvoiceStatus.cancelled],
+  partially_paid: [InvoiceStatus.paid, InvoiceStatus.overdue, InvoiceStatus.cancelled],
+  paid: [],
+  overdue: [InvoiceStatus.paid, InvoiceStatus.partially_paid, InvoiceStatus.cancelled],
+  cancelled: [],
+};
 
 export type InvoiceListItem = Invoice & {
   auctionAccount: { id: string; platform: string } | null;
@@ -322,5 +333,74 @@ export class InvoicesService {
       subtotal: null,
       fees: null,
     } as InvoiceListItem;
+  }
+
+  async update(id: string, dto: UpdateInvoiceDto, actorUserId?: string): Promise<InvoiceListItem> {
+    const existing = await this.prisma.invoice.findUnique({ where: { id } });
+
+    if (!existing) {
+      throw new NotFoundException('Invoice not found');
+    }
+
+    if (dto.status && dto.status !== existing.status) {
+      const allowed = INVOICE_STATUS_TRANSITIONS[existing.status] ?? [];
+
+      if (!allowed.includes(dto.status)) {
+        throw new BadRequestException(
+          `Invoice cannot transition from '${existing.status}' to '${dto.status}'. Allowed: ${allowed.join(', ') || 'none'}.`,
+        );
+      }
+    }
+
+    const issuedAt = dto.issuedAt ? new Date(dto.issuedAt)
+      : dto.status === InvoiceStatus.issued && !existing.issuedAt ? new Date()
+      : undefined;
+
+    const paidAt = dto.paidAt ? new Date(dto.paidAt)
+      : dto.status === InvoiceStatus.paid && !existing.paidAt ? new Date()
+      : undefined;
+
+    const invoice = await this.prisma.invoice.update({
+      where: { id },
+      data: {
+        status: dto.status,
+        subtotal: dto.subtotal === undefined ? undefined : new Prisma.Decimal(dto.subtotal),
+        fees: dto.fees === undefined ? undefined : new Prisma.Decimal(dto.fees),
+        total: dto.total === undefined ? undefined : new Prisma.Decimal(dto.total),
+        dueAt: dto.dueAt ? new Date(dto.dueAt) : undefined,
+        issuedAt,
+        paidAt,
+        externalInvoiceNo: dto.externalInvoiceNo,
+        metadata: dto.metadata === undefined ? undefined : (dto.metadata as Prisma.InputJsonValue),
+      },
+      include: {
+        auctionAccount: { select: { id: true, platform: true } },
+        broker: { select: { id: true, user: { select: { name: true } } } },
+        customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+        purchase: { select: { id: true, vehicleId: true } },
+        vehicle: { select: { id: true, lotNumber: true, auctionAccountId: true } },
+      },
+    });
+
+    if (dto.status && dto.status !== existing.status) {
+      await this.activityService.record({
+        dealerId: invoice.dealerId,
+        actorUserId,
+        brokerId: invoice.brokerId,
+        customerId: invoice.customerId,
+        vehicleId: invoice.vehicleId ?? undefined,
+        invoiceId: invoice.id,
+        auctionAccountId: invoice.auctionAccountId ?? undefined,
+        type: 'invoice_created',
+        title: 'Invoice status changed',
+        body: `Invoice moved from '${existing.status}' to '${invoice.status}'.`,
+        metadata: {
+          previousStatus: existing.status,
+          nextStatus: invoice.status,
+        },
+      });
+    }
+
+    return invoice;
   }
 }

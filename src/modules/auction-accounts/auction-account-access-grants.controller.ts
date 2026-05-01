@@ -43,4 +43,31 @@ export class AuctionAccountAccessGrantsController {
   ) {
     return this.accessGrantsService.update(id, dto, req.user.id);
   }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
+  @Post(':id/revoke')
+  revoke(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.accessGrantsService.revoke(id, req.user.id);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
+  @Post(':id/suspend')
+  suspend(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.accessGrantsService.suspend(id, req.user.id);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
+  @Post(':id/reinstate')
+  reinstate(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.accessGrantsService.reinstate(id, req.user.id);
+  }
 }

@@ -27,6 +27,7 @@ import { PurchasesController } from './purchases/purchases.controller';
 import { PurchasesService } from './purchases/purchases.service';
 import { VehiclesController } from './vehicles/vehicles.controller';
 import { VehiclesService } from './vehicles/vehicles.service';
+import { CopartSessionService } from './auction-accounts/copart-session.service';
 
 type PrismaMock = {
   $queryRaw: jest.Mock;
@@ -121,6 +122,7 @@ describe('Role visibility API sweep', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: NotificationsService, useValue: { createBidStatusAlertForBrokerId: jest.fn() } },
         { provide: LiveBiddingGateway, useValue: { emitBidUpdate: jest.fn(), emitBidStatusChange: jest.fn() } },
+        { provide: CopartSessionService, useValue: { searchPublicInventory: jest.fn() } },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -157,7 +159,9 @@ describe('Role visibility API sweep', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          dealerId: { in: ['dealer-1'] },
+          AND: expect.arrayContaining([
+            expect.objectContaining({ actorUserId: 'dealer-owner-1' }),
+          ]),
         }),
       }),
     );
@@ -272,8 +276,9 @@ describe('Role visibility API sweep', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          dealerId: { in: ['dealer-1'] },
-          brokerId: 'broker-7',
+          AND: expect.arrayContaining([
+            expect.objectContaining({ actorUserId: 'broker-user-7' }),
+          ]),
         }),
       }),
     );

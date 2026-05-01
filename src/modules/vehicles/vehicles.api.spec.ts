@@ -5,7 +5,8 @@ import { Role } from '../../common/enums/role.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/guards/rbac.guard';
 import { PrismaService } from '../../database/prisma.service';
-
+import { ActivityService } from '../activity/activity.service';
+import { CopartSessionService } from '../auction-accounts/copart-session.service';
 import { VehiclesController } from './vehicles.controller';
 import { VehiclesService } from './vehicles.service';
 
@@ -73,6 +74,8 @@ describe('Vehicles API', () => {
       providers: [
         VehiclesService,
         { provide: PrismaService, useValue: prisma },
+        { provide: CopartSessionService, useValue: { searchPublicInventory: jest.fn() } },
+        { provide: ActivityService, useValue: { record: jest.fn() } },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -132,6 +135,7 @@ describe('Vehicles API', () => {
 
   it('returns only broker-owned purchased inventory through GET /vehicles', async () => {
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-7', dealerId: 'dealer-1' });
+    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([]);
     prisma.vehicle.findMany.mockResolvedValue([createVehicleRecord({ id: 'vehicle-7', brokerId: 'broker-7' })]);
     prisma.vehicle.count.mockResolvedValue(1);
 

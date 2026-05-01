@@ -143,23 +143,97 @@ export class BidsService {
       throw new BadRequestException('Vehicle, broker, and customer must belong to the same dealer');
     }
 
+    // Validate access grant for the auction account
+    let resolvedAccessGrantId: string | undefined;
+    if (vehicle.auctionAccountId) {
+      const now = new Date();
+      const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+        where: {
+          auctionAccountId: vehicle.auctionAccountId,
+          status: 'active',
+          AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          ],
+          OR: [
+            { brokerId: broker.id },
+            { brokerId: null, customerId: null },
+          ],
+        },
+        select: { id: true, canPlacePreBids: true, canPlaceLiveBids: true },
+      });
+
+      if (!grant) {
+        throw new BadRequestException('No active access grant exists for this auction account');
+      }
+
+      const bidSource = dto.source ?? BidSource.desk;
+      if (bidSource === BidSource.live_lane && !grant.canPlaceLiveBids) {
+        throw new BadRequestException('The access grant does not permit live bidding on this account');
+      }
+
+      if (bidSource !== BidSource.live_lane && !grant.canPlacePreBids) {
+        throw new BadRequestException('The access grant does not permit pre-bidding on this account');
+      }
+
+      resolvedAccessGrantId = grant.id;
+    }
+
     const customerPolicy = await this.prisma.customerAccountPolicy.findUnique({
       where: { customerId },
       select: {
         maxBidAmount: true,
         allowPreBidding: true,
+        allowLiveBidding: true,
+        maxActiveVehicles: true,
+        maxDailyBids: true,
       },
     });
 
-    if (customerPolicy && !customerPolicy.allowPreBidding) {
+    const bidSource = dto.source ?? BidSource.desk;
+
+    if (customerPolicy && !customerPolicy.allowPreBidding && bidSource !== BidSource.live_lane) {
       throw new BadRequestException('This customer is not allowed to place pre-bids');
+    }
+
+    if (customerPolicy && !customerPolicy.allowLiveBidding && bidSource === BidSource.live_lane) {
+      throw new BadRequestException('This customer is not allowed to place live bids');
     }
 
     if (customerPolicy?.maxBidAmount && Number(dto.amount) > Number(customerPolicy.maxBidAmount)) {
       throw new BadRequestException('Bid exceeds the configured customer bid limit');
     }
 
-    const bidSource = dto.source ?? BidSource.desk;
+    if (customerPolicy?.maxActiveVehicles !== null && customerPolicy?.maxActiveVehicles !== undefined) {
+      const activeVehicles = await this.prisma.bid.findMany({
+        where: {
+          customerId,
+          status: { in: [BidStatus.pending, BidStatus.submitted] },
+        },
+        select: { vehicleId: true },
+        distinct: ['vehicleId'],
+      });
+
+      if (activeVehicles.length >= customerPolicy.maxActiveVehicles) {
+        throw new BadRequestException(`Customer has reached the maximum number of active vehicles (${customerPolicy.maxActiveVehicles})`);
+      }
+    }
+
+    if (customerPolicy?.maxDailyBids !== null && customerPolicy?.maxDailyBids !== undefined) {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+
+      const todayBidCount = await this.prisma.bid.count({
+        where: {
+          customerId,
+          createdAt: { gte: startOfDay },
+        },
+      });
+
+      if (todayBidCount >= customerPolicy.maxDailyBids) {
+        throw new BadRequestException(`Customer has reached the maximum number of bids allowed per day (${customerPolicy.maxDailyBids})`);
+      }
+    }
 
     const bid = await this.prisma.bid.create({
       data: {
@@ -170,6 +244,7 @@ export class BidsService {
         status: dto.status ?? BidStatus.pending,
         source: bidSource,
         auctionAccountId: vehicle.auctionAccountId,
+        accessGrantId: resolvedAccessGrantId,
         enteredByUserId: actor?.id,
         requestedAmount: new Prisma.Decimal(dto.amount),
         approvedAmount: new Prisma.Decimal(dto.amount),

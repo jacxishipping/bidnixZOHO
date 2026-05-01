@@ -86,6 +86,8 @@ export class RbacGuard implements CanActivate {
         return this.checkCustomerPolicyAccess(user, dealerIds, meta.action, request);
       case AccessResource.ACTIVITY:
         return this.checkActivityAccess(user, dealerIds, meta.action, request);
+      case AccessResource.LIVE_LANE:
+        return this.checkLiveLaneAccess(user, dealerIds, meta.action, request);
       default:
         return false;
     }
@@ -727,6 +729,38 @@ export class RbacGuard implements CanActivate {
           throw new ForbiddenException('Customer can only access own payments');
         }
       }
+    }
+
+    return true;
+  }
+
+  private async checkLiveLaneAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+    this.enforceDealerScope(user.role, dealerIds, request, action);
+
+    if (user.role === Role.customer) {
+      const customerId = await this.resolveCustomerProfileId(user.id);
+
+      // Customers need an active grant with canViewLiveBids to access live lanes
+      const now = new Date();
+      const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+        where: {
+          customerId,
+          status: 'active',
+          canViewLiveBids: true,
+          AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          ],
+        },
+        select: { id: true },
+      });
+
+      if (!grant) {
+        throw new ForbiddenException('No active grant with live bidding access');
+      }
+
+      this.mergeRequestQuery(request, { customerId });
+      return true;
     }
 
     return true;

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/colors';
 import ProgressiveImage from './ProgressiveImage';
 
@@ -26,7 +27,8 @@ const statusLeftBorderColor: Record<string, string> = {
 
 export interface BidCardItem {
   id: string;
-  amount: number | string;
+  /** null means the amount is hidden by policy — rendered as a lock icon. */
+  amount: number | string | null;
   vehicleId: string;
   brokerId?: string;
   customerId?: string;
@@ -60,10 +62,11 @@ export const BidCard = ({ bid, onPress }: Props) => {
   const accentColor = statusLeftBorderColor[bid.status] ?? Colors.textMuted;
   const winning = bid.status === 'won' || bid.status === 'submitted';
   const losing = bid.status === 'outbid' || bid.status === 'lost';
+  const amountDisplay = bid.amount == null ? null : usd.format(Number(bid.amount));
 
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, { borderLeftWidth: 3, borderLeftColor: accentColor }]}
       activeOpacity={onPress ? 0.75 : 1}
       onPress={onPress}
     >
@@ -81,7 +84,14 @@ export const BidCard = ({ bid, onPress }: Props) => {
           </View>
           <View style={styles.priceBlock}>
             <Text style={styles.priceLabel}>Current bid</Text>
-            <Text style={styles.amount}>{usd.format(Number(bid.amount))}</Text>
+            {amountDisplay !== null ? (
+              <Text style={styles.amount}>{amountDisplay}</Text>
+            ) : (
+              <View style={styles.maskedAmountRow}>
+                <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />
+                <Text style={styles.maskedAmountText}>Hidden</Text>
+              </View>
+            )}
           </View>
         </View>
         {bid.vehicle?.lotNumber ? (
@@ -228,6 +238,17 @@ const styles = StyleSheet.create({
   time: {
     fontSize: 11,
     color: Colors.textMuted,
+  },
+  maskedAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  maskedAmountText: {
+    fontSize: 13,
+    color: Colors.textMuted,
+    fontWeight: '600',
   },
 });
 

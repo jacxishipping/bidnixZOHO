@@ -23,3 +23,11 @@ export const getDefaultMobileRouteForRole = (role: string | undefined): Href => 
 
   return MOBILE_DEFAULT_ROUTE_BY_ROLE[role];
 };
+
+export const isCustomerRole = (role: string | undefined): boolean => role === 'customer';
+
+export const canManageCustomers = (role: string | undefined): boolean =>
+  role === 'broker' || role === 'dealer';
+
+export const canManageWatchlist = (role: string | undefined): boolean =>
+  isMobileAllowedRole(role);

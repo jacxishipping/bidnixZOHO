@@ -15,6 +15,8 @@ export class AuthUserDto {
   createdAt!: Date;
   impersonatedBy!: SupportSessionActorDto | null;
   supportReason!: string | null;
+  /** True when at least one active grant for this customer requires a logout code. */
+  requiresLogoutCode!: boolean;
 }
 
 export class AuthSessionDto {
