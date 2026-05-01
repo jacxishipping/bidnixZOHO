@@ -15,6 +15,29 @@ const RECOMMENDED_ENV_VARS = [
   'BROWSERLESS_URL',
 ] as const;
 
+const PLACEHOLDER_HOSTS = new Set(['example.com', 'www.example.com']);
+
+const validateRequiredUrl = (envName: 'TARGET_LOGIN_URL' | 'DASHBOARD_URL') => {
+  const rawValue = process.env[envName]!;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawValue);
+  } catch {
+    throw new Error(`${envName} must be a valid absolute URL`);
+  }
+
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error(`${envName} must use http or https`);
+  }
+
+  if (PLACEHOLDER_HOSTS.has(parsed.hostname)) {
+    throw new Error(
+      `${envName} is still set to the example.com placeholder. Configure the real Copart URL before starting the backend.`,
+    );
+  }
+};
+
 /**
  * Eagerly validates all required environment variables at startup.
  * Throws a clear, aggregated error message instead of letting
@@ -48,6 +71,9 @@ export function validateEnvironment(): void {
   if (encryptionKey.length < 32) {
     throw new Error('AUCTION_CREDENTIALS_ENCRYPTION_KEY must be at least 32 characters long');
   }
+
+  validateRequiredUrl('TARGET_LOGIN_URL');
+  validateRequiredUrl('DASHBOARD_URL');
 
   logger.log('All required environment variables are present');
 }

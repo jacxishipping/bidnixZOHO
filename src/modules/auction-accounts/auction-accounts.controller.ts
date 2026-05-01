@@ -87,7 +87,7 @@ export class AuctionAccountsController {
     return this.auctionAccountsService.getCopartLiveFeed(req.user);
   }
 
-  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @AccessControl(AccessResource.BID, 'write')
   @Post('copart-live/bids')
   async placeCopartBid(@Body() dto: PlaceCopartBidDto, @Req() req: { user: AuthUser }) {
     await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, req.user);
@@ -107,13 +107,13 @@ export class AuctionAccountsController {
     return this.copartSessionService.getMobileSessionForActor(dto, req.user);
   }
 
-  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @AccessControl(AccessResource.BID, 'write')
   @Post('copart-live/bid-check')
   validateCopartWebviewBid(@Body() dto: ValidateCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
     return this.copartSessionService.validateMobileBidForActor(dto, req.user);
   }
 
-  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @AccessControl(AccessResource.BID, 'write')
   @Post('copart-live/bid-success')
   finalizeCopartWebviewBid(@Body() dto: FinalizeCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
     return this.copartSessionService.finalizeMobileBidForActor(dto, req.user);

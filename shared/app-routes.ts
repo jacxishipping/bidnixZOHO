@@ -35,7 +35,7 @@ export const APP_ROUTES: AppRoute[] = [
   { path: '/dealers', label: 'Dealers', roles: ['admin'], navIcon: 'dealers' },
   { path: '/analytics', label: 'Analytics', roles: ['admin'], navIcon: 'analytics' },
   { path: '/operations', label: 'Operations', roles: ['admin'], navIcon: 'operations' },
-  { path: '/auction-accounts', label: 'Auction Accounts', roles: ['dealer', 'broker'], navIcon: 'auctionAccounts' },
+  { path: '/auction-accounts', label: 'Auction Accounts', roles: ['admin', 'dealer', 'broker'], navIcon: 'auctionAccounts' },
   { path: '/brokers', label: 'Brokers', roles: ['admin', 'dealer'], navIcon: 'customers' },
   { path: '/customers', label: 'Customers', roles: ['dealer', 'broker'], navIcon: 'customers' },
   { path: '/vehicles', label: 'Vehicles', roles: ['admin', 'dealer', 'broker'], navIcon: 'vehicles' },

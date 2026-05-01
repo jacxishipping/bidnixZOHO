@@ -91,9 +91,10 @@ const AccountRowSkeleton = () => (
 
 export default function AuctionAccountsPage() {
   const userRole = useAuthStore(state => state.user?.role);
+  const isAdminView = userRole === 'admin';
   const isDealerView = userRole === 'dealer';
   const isBrokerView = userRole === 'broker';
-  const isPrivileged = isDealerView;
+  const isPrivileged = isAdminView || isDealerView;
 
   const [currentPage, setCurrentPage] = useState(1);
   const [platformFilter, setPlatformFilter] = useState('');
@@ -121,6 +122,8 @@ export default function AuctionAccountsPage() {
   const totalPages = response ? getTotalPages(response.total, DEFAULT_PAGE_SIZE) : 0;
   const pageDescription = isBrokerView
     ? 'Review the Copart and IAAI accounts your dealer has connected for proxy bidding. Stored credentials stay hidden from broker users.'
+    : isAdminView
+    ? 'Review and manage auction accounts across dealerships, including access grants and session refreshes.'
     : 'Connect master Copart and IAAI credentials and manage who can reuse them for proxy bidding.';
 
   const onCopyText = (text: string, id: string) => {
@@ -197,6 +200,8 @@ export default function AuctionAccountsPage() {
               <Card className="p-8 text-center text-textSecondary">
                 {isBrokerView
                   ? 'No connected auction accounts are currently available through your dealer access grants.'
+                  : isAdminView
+                  ? 'No auction accounts are connected yet. Add one and assign it to a dealership to start syncing.'
                   : 'No auction accounts connected. Connect an account to start bidding.'}
               </Card>
             )}

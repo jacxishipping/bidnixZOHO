@@ -50,6 +50,7 @@ RUN apk add --no-cache \
 
 # Copy package files
 COPY package*.json ./
+COPY tsconfig*.json ./
 
 # Copy the built dependency tree, including the Prisma CLI used for schema sync.
 COPY --from=builder /app/node_modules ./node_modules

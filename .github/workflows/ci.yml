@@ -50,8 +50,8 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/test
           JWT_SECRET: ci-test-jwt-secret-that-is-at-least-32-chars
           AUCTION_CREDENTIALS_ENCRYPTION_KEY: ci-test-encryption-key-at-least-32-chars
-          TARGET_LOGIN_URL: https://example.com/login
-          DASHBOARD_URL: https://example.com/dashboard
+          TARGET_LOGIN_URL: https://www.copart.com/login
+          DASHBOARD_URL: https://www.copart.com/dashboard
 
   build:
     name: Build Frontend and Backend

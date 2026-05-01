@@ -68,8 +68,8 @@ services:
       - JWT_SECRET=${JWT_SECRET:-development-jwt-secret-please-change-1234567890}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-1d}
       - AUCTION_CREDENTIALS_ENCRYPTION_KEY=${AUCTION_CREDENTIALS_ENCRYPTION_KEY:-development-encryption-key-change-me-1234567890}
-      - TARGET_LOGIN_URL=${TARGET_LOGIN_URL:-https://example.com/login}
-      - DASHBOARD_URL=${DASHBOARD_URL:-https://example.com/dashboard}
+      - TARGET_LOGIN_URL=${TARGET_LOGIN_URL:-https://www.copart.com/login}
+      - DASHBOARD_URL=${DASHBOARD_URL:-https://www.copart.com/dashboard}
       - REDIS_URL=redis://redis:6379
       - BROWSERLESS_URL=ws://browserless:3000
       - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:-jxbidding-scraper}

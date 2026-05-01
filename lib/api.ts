@@ -12,6 +12,9 @@ type RequestOptions = {
   data?: unknown;
 };
 
+const TRANSIENT_RETRY_DELAYS_MS = [300, 900] as const;
+const TRANSIENT_STATUS_CODES = new Set([500, 502, 503, 504]);
+
 export class ApiError extends Error {
   status: number;
   details: unknown;
@@ -118,6 +121,21 @@ const buildHeaders = (data?: unknown): HeadersInit => {
   };
 };
 
+const wait = (delayMs: number) => new Promise((resolve) => setTimeout(resolve, delayMs));
+
+const isRetryableMethod = (method: HttpMethod) => method === 'GET';
+
+const isTransientNetworkError = (error: unknown) => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return /failed to fetch|fetch failed|networkerror|load failed|econnreset|socket hang up/i.test(error.message);
+};
+
+const getTransientBackendMessage = () =>
+  'The backend is temporarily unavailable, likely because it is restarting. Please wait a moment and try again.';
+
 const parseResponse = async (response: Response): Promise<unknown> => {
   if (response.status === 204) {
     return null;
@@ -190,13 +208,49 @@ const tryRefreshToken = async (): Promise<boolean> => {
   }
 };
 
+const executeRequest = async (url: string, method: HttpMethod, data?: unknown) => {
+  const requestUrl = buildUrl(url);
+
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await fetch(requestUrl, {
+        method,
+        headers: buildHeaders(data),
+        credentials: 'include',
+        ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+      });
+
+      if (
+        isRetryableMethod(method)
+        && TRANSIENT_STATUS_CODES.has(response.status)
+        && attempt < TRANSIENT_RETRY_DELAYS_MS.length
+      ) {
+        await wait(TRANSIENT_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+
+      return response;
+    } catch (error) {
+      if (
+        isRetryableMethod(method)
+        && isTransientNetworkError(error)
+        && attempt < TRANSIENT_RETRY_DELAYS_MS.length
+      ) {
+        await wait(TRANSIENT_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+
+      if (isTransientNetworkError(error)) {
+        throw new ApiError(getTransientBackendMessage(), 0, error);
+      }
+
+      throw error;
+    }
+  }
+};
+
 const request = async <T>(url: string, { method, data }: RequestOptions): Promise<T> => {
-  const response = await fetch(buildUrl(url), {
-    method,
-    headers: buildHeaders(data),
-    credentials: 'include',
-    ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
-  });
+  const response = await executeRequest(url, method, data);
 
   const payload = await parseResponse(response);
 
@@ -210,12 +264,7 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
 
     if (refreshed) {
       // Retry the original request with the new token.
-      const retryResponse = await fetch(buildUrl(url), {
-        method,
-        headers: buildHeaders(data),
-        credentials: 'include',
-        ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
-      });
+      const retryResponse = await executeRequest(url, method, data);
 
       const retryPayload = await parseResponse(retryResponse);
 
@@ -233,7 +282,10 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
   }
 
   if (!response.ok) {
-    throw new ApiError(getErrorMessage(payload, response.status), response.status, payload);
+    const message = TRANSIENT_STATUS_CODES.has(response.status)
+      ? getTransientBackendMessage()
+      : getErrorMessage(payload, response.status);
+    throw new ApiError(message, response.status, payload);
   }
 
   return payload as T;

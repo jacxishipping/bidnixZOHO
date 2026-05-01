@@ -46,13 +46,8 @@ export class RbacGuard implements CanActivate {
         if (meta.resource === AccessResource.CUSTOMER) {
           throw new ForbiddenException('Admins cannot create customers directly. Brokers create customer accounts.');
         }
-        // Admin cannot place bids or manage auction accounts — only dealers and brokers can
-        if (
-          meta.resource === AccessResource.AUCTION_ACCOUNT ||
-          meta.resource === AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT ||
-          meta.resource === AccessResource.BID
-        ) {
-          throw new ForbiddenException('Admins cannot manage auction accounts or place bids. Only dealers and brokers can.');
+        if (meta.resource === AccessResource.BID) {
+          throw new ForbiddenException('Admins cannot place bids. Only dealers and brokers can.');
         }
       }
       return true;
