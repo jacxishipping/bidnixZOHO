@@ -9,7 +9,7 @@ import { VehiclesService } from './vehicles.service';
 
 @Module({
   imports: [AuctionAccountsModule],
-  controllers: [VehiclesController, PublicVehiclesController, LotWatchlistController],
+  controllers: [LotWatchlistController, VehiclesController, PublicVehiclesController],
   providers: [VehiclesService],
   exports: [VehiclesService],
 })
