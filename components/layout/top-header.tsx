@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Bell, Menu, Search, UserCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -56,7 +56,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
 
   const showDropdown = dropdownOpen && searchQuery.trim().length > 0;
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!showDropdown) return;
 
     if (e.key === 'ArrowDown') {

@@ -48,7 +48,7 @@ export function PageSkeleton({ cards = 2, rows = 5, variant = 'default' }: PageS
         </div>
         <div className={`grid gap-4 ${cards > 1 ? 'sm:grid-cols-2 xl:grid-cols-3' : ''}`}>
           {Array.from({ length: cards }).map((_, index) => (
-            <SkeletonCard key={index} height="h-40" />
+            <div key={index}><SkeletonCard height="h-40" /></div>
           ))}
         </div>
       </section>

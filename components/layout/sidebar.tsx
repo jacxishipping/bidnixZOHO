@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { ComponentType } from 'react';
+import { Fragment, type ComponentType } from 'react';
 import { usePathname } from 'next/navigation';
 import { Activity, BarChart3, Bell, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Heart, Key, LayoutDashboard, Radio, Settings, ShieldCheck, Store, UserRound, Users, X } from 'lucide-react';
 import { getSidebarRoutesForRole, NAV_GROUP_LABELS, type AppRoute, type AppRouteIcon, type NavGroup } from '@/lib/app-routes';
@@ -97,13 +97,17 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
             <>
               <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-textSecondary">Quick Access</div>
               {priorityItems.map((route) => (
-                <NavItem key={route.path} route={route} pathname={pathname} collapsed={false} onLinkClick={onLinkClick} />
+                <Fragment key={route.path}>
+                  <NavItem route={route} pathname={pathname} collapsed={false} onLinkClick={onLinkClick} />
+                </Fragment>
               ))}
               {otherItems.length > 0 ? <div className="my-2 border-t border-border" /> : null}
             </>
           ) : null}
           {otherItems.map((route) => (
-            <NavItem key={route.path} route={route} pathname={pathname} collapsed={false} onLinkClick={onLinkClick} />
+            <Fragment key={route.path}>
+              <NavItem route={route} pathname={pathname} collapsed={false} onLinkClick={onLinkClick} />
+            </Fragment>
           ))}
         </nav>
       </>
@@ -156,7 +160,9 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
               <div className="my-1 border-t border-white/10" />
             )}
             {routes.map((route) => (
-              <NavItem key={route.path} route={route} pathname={pathname} collapsed={collapsed} onLinkClick={onLinkClick} />
+              <Fragment key={route.path}>
+                <NavItem route={route} pathname={pathname} collapsed={collapsed} onLinkClick={onLinkClick} />
+              </Fragment>
             ))}
           </div>
         ))}

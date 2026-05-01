@@ -26,19 +26,19 @@ type ToastContextValue = {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-const iconByVariant: Record<ToastVariant, typeof CheckCircle2> = {
+const iconByVariant = {
   success: CheckCircle2,
   error: TriangleAlert,
   info: Info,
   pending: Loader2,
-};
+} satisfies Record<ToastVariant, typeof CheckCircle2>;
 
-const toneByVariant: Record<ToastVariant, string> = {
+const toneByVariant = {
   success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   error: 'border-red-200 bg-red-50 text-red-800',
   info: 'border-blue-200 bg-blue-50 text-blue-800',
   pending: 'border-indigo-200 bg-indigo-50 text-indigo-800',
-};
+} satisfies Record<ToastVariant, string>;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
 
       <div className="pointer-events-none fixed right-4 top-4 z-[100] flex w-full max-w-sm flex-col gap-3">
-        {toasts.map((toast) => {
+        {toasts.map((toast: ToastItem) => {
           const Icon = iconByVariant[toast.variant];
 
           return (
