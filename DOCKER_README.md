@@ -20,6 +20,7 @@ cp .env.docker.example .env.docker
 ```
 
 Edit `.env.docker` if you need non-default credentials, API URLs, bind hosts, or secrets.
+For production or droplet deploys, set `APP_BASE_URL` and `CORS_ORIGINS` to the public site origin before the first rollout.
 
 ### 2. Build and start the stack
 
@@ -68,6 +69,8 @@ Why `3100`:
 - The backend container connects to the Compose PostgreSQL service by default using `postgresql://postgres:postgres@postgres:5432/auction_management?schema=public`.
 - If you need the backend container to use an external database, set `DOCKER_DATABASE_URL` in `.env.docker`. This avoids accidentally leaking a host-side `DATABASE_URL` like `localhost:5432` into the container.
 - The droplet deploy script runs `npx prisma migrate deploy` inside the backend container on every rollout, so any pending Prisma migrations are applied to the database referenced by `DOCKER_DATABASE_URL` before health verification.
+- The droplet deploy script validates `.env.docker`, rejects development placeholder secrets, and runs `scripts/production-smoke-check.sh` before considering a rollout successful.
+- Backend readiness is exposed at `/api/health/ready`; liveness is exposed at `/api/health/live`.
 - The current Docker-validated Copart flow runs with `SCRAPER_USE_PROXY=false`, so Browserless connects directly without an upstream proxy.
 - If your host repo already contains a `.env`, prefer `docker compose --env-file .env.docker ...` so Docker uses the Docker-specific values instead of host-local ones.
 - The compose file binds frontend, backend, and Browserless to `127.0.0.1` by default. Set `FRONTEND_BIND_HOST`, `BACKEND_BIND_HOST`, or `BROWSERLESS_BIND_HOST` to `0.0.0.0` only if you explicitly need external access.
@@ -81,7 +84,7 @@ Recommended setup:
 1. Run `scripts/server-setup.sh` once on the droplet.
 2. Edit `.env.docker` on the droplet before the first deploy.
 3. For Nginx-backed deployments, set `NEXT_PUBLIC_API_URL=/api` in `.env.docker` before building so the frontend targets the reverse-proxied backend.
-4. Set `CORS_ORIGINS` to your public site origin, not `localhost`.
+4. Set `APP_BASE_URL` and `CORS_ORIGINS` to your public site origin, not `localhost`.
 5. Add GitHub Actions secrets `DO_HOST`, `DO_USERNAME`, and `DO_SSH_PRIVATE_KEY` so `.github/workflows/deploy.yml` can SSH into the droplet and sync the checked-out source tree.
 6. Keep `DO_PASSWORD` only as a temporary fallback while rotating the workflow to key-based auth.
 7. If you are using an external Postgres instance, set `DOCKER_DATABASE_URL` on the droplet before deploying. The rollout will apply Prisma migrations to that database automatically.
@@ -92,6 +95,7 @@ Useful deploy commands on the droplet:
 docker compose --env-file .env.docker config >/dev/null
 docker compose --env-file .env.docker up -d --build
 docker compose --env-file .env.docker logs -f backend frontend
+bash scripts/production-smoke-check.sh
 ```
 
 ## Required Environment Variables

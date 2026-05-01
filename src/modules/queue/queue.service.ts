@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { Job, Queue } from 'bullmq';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../database/prisma.service';
@@ -12,6 +12,21 @@ import {
 
 const QUEUE_OPERATION_TIMEOUT_MS = 3000;
 
+export type QueueKind = 'bid' | 'sync';
+
+export type QueueJobSummary = {
+  queue: QueueKind;
+  jobId: string;
+  name: string;
+  status: string;
+  attemptsMade: number;
+  attemptsConfigured: number;
+  failedReason: string | null;
+  processedOn: number | null;
+  finishedOn: number | null;
+  data: CopartBidJobData | AuctionSyncJobData;
+};
+
 @Injectable()
 export class QueueService {
   private readonly logger = new Logger(QueueService.name);
@@ -21,6 +36,27 @@ export class QueueService {
     @InjectQueue(QUEUE_NAMES.AUCTION_SYNC) private readonly syncQueue: Queue<AuctionSyncJobData>,
     private readonly prisma: PrismaService,
   ) {}
+
+  private resolveQueue(kind: QueueKind) {
+    return kind === 'bid' ? this.bidQueue : this.syncQueue;
+  }
+
+  private async toJobSummary(kind: QueueKind, job: Job<CopartBidJobData | AuctionSyncJobData>): Promise<QueueJobSummary> {
+    const state = await this.withTimeout(job.getState(), `${kind} queue state`);
+
+    return {
+      queue: kind,
+      jobId: String(job.id),
+      name: job.name,
+      status: state,
+      attemptsMade: job.attemptsMade,
+      attemptsConfigured: job.opts.attempts ?? 1,
+      failedReason: job.failedReason ?? null,
+      processedOn: job.processedOn ?? null,
+      finishedOn: job.finishedOn ?? null,
+      data: job.data,
+    };
+  }
 
   private async withTimeout<T>(promise: Promise<T>, label: string, timeoutMs = QUEUE_OPERATION_TIMEOUT_MS): Promise<T> {
     return Promise.race([
@@ -187,5 +223,46 @@ export class QueueService {
       processedOn: job.processedOn,
       finishedOn: job.finishedOn,
     };
+  }
+
+  async listFailedJobs(options: { type?: QueueKind; limit: number }): Promise<QueueJobSummary[]> {
+    const kinds: QueueKind[] = options.type ? [options.type] : ['sync', 'bid'];
+    const jobs: QueueJobSummary[][] = await Promise.all(
+      kinds.map(async (kind) => {
+        const queue = this.resolveQueue(kind);
+        await this.ensureQueueAvailable(queue, `${kind} queue`);
+        const failedJobs = await this.withTimeout(
+          queue.getJobs(['failed'], 0, Math.max(options.limit - 1, 0), true) as Promise<Array<Job<CopartBidJobData | AuctionSyncJobData>>>,
+          `${kind} queue failed jobs`,
+        );
+
+        return Promise.all(failedJobs.map((job) => this.toJobSummary(kind, job)));
+      }),
+    );
+
+    return jobs
+      .flat()
+      .sort((left, right) => (right.finishedOn ?? right.processedOn ?? 0) - (left.finishedOn ?? left.processedOn ?? 0))
+      .slice(0, options.limit);
+  }
+
+  async retrySyncJob(jobId: string) {
+    await this.ensureQueueAvailable(this.syncQueue, 'Auction sync queue');
+
+    const job = await this.withTimeout(this.syncQueue.getJob(jobId), 'Auction sync queue get');
+
+    if (!job) {
+      throw new NotFoundException('Sync job not found');
+    }
+
+    const state = await this.withTimeout(job.getState(), 'Auction sync queue state');
+
+    if (state !== 'failed') {
+      throw new BadRequestException('Only failed sync jobs can be retried');
+    }
+
+    await this.withTimeout(job.retry(), 'Auction sync queue retry');
+
+    return this.getSyncJobStatus(jobId);
   }
 }

@@ -1,0 +1,1 @@
+ALTER TYPE "ActivityEventType" ADD VALUE 'session_revoked';

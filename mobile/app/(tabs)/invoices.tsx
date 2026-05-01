@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/EmptyState';
@@ -60,9 +60,16 @@ function formatStatus(value: string) {
 export default function InvoicesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const [paymentTab, setPaymentTab] = useState<'unpaid' | 'history' | 'funds'>('unpaid');
   const invoicesFeed = useGet<InvoiceRecord>('/invoices/my', { pageSize: PAGE_SIZE });
   const paymentsFeed = useGet<PaymentRecord>('/payments/my', { pageSize: PAGE_SIZE });
+
+  useEffect(() => {
+    if (params.tab === 'unpaid' || params.tab === 'history' || params.tab === 'funds') {
+      setPaymentTab(params.tab);
+    }
+  }, [params.tab]);
 
   const unpaidInvoices = useMemo(
     () => (invoicesFeed.data?.data ?? []).filter((invoice) => !['paid', 'cancelled'].includes(invoice.status)),
@@ -167,8 +174,8 @@ export default function InvoicesScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}> 
       <MobileHeader
         eyebrow="Post-sale"
-        title="Invoices"
-        subtitle="Review invoices, confirm payments, and monitor available funds."
+        title="Purchases"
+        subtitle="Track unpaid invoices, payment history, and available funds from one mobile ledger."
         statusText={refreshLabel}
       />
 

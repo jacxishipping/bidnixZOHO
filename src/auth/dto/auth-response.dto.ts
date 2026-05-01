@@ -1,5 +1,11 @@
 import { Role } from '../../common/enums/role.enum';
 
+export class SupportSessionActorDto {
+  id!: string;
+  name!: string;
+  email!: string;
+}
+
 export class AuthUserDto {
   id!: string;
   name!: string;
@@ -7,6 +13,8 @@ export class AuthUserDto {
   role!: Role;
   emailVerifiedAt!: Date | null;
   createdAt!: Date;
+  impersonatedBy!: SupportSessionActorDto | null;
+  supportReason!: string | null;
 }
 
 export class AuthSessionDto {
@@ -17,6 +25,8 @@ export class AuthSessionDto {
   lastUsedAt!: Date;
   ipAddress!: string | null;
   userAgent!: string | null;
+  impersonatedByUserId!: string | null;
+  supportReason!: string | null;
 }
 
 export class AuthResponseDto {

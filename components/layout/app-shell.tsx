@@ -1,12 +1,25 @@
- 'use client';
+'use client';
 
 import { ReactNode, useCallback, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { LifeBuoy, ShieldAlert } from 'lucide-react';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopHeader } from '@/components/layout/top-header';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast-provider';
+import { post, SESSION_ID_STORAGE_KEY } from '@/lib/api';
+import { getDefaultRouteForRole } from '@/lib/role-access';
+import { useAuthStore } from '@/store/auth-store';
+import type { AuthResponse } from '@/shared/types';
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const { showToast } = useToast();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
 
   const closeMobileSidebar = useCallback(() => {
     setMobileSidebarOpen(false);
@@ -16,6 +29,30 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const stopImpersonation = useCallback(async () => {
+    setStoppingImpersonation(true);
+
+    try {
+      const response = await post<AuthResponse, Record<string, never>>('/auth/stop-impersonation', {});
+      localStorage.setItem(SESSION_ID_STORAGE_KEY, response.session.id);
+      setUser(response.user);
+      showToast({
+        title: 'Returned to admin session',
+        description: `Support impersonation ended for ${user?.email ?? 'the current user'}.`,
+        variant: 'success',
+      });
+      router.replace(getDefaultRouteForRole(response.user.role));
+    } catch (error) {
+      showToast({
+        title: 'Unable to stop impersonation',
+        description: error instanceof Error ? error.message : 'Support session could not be ended.',
+        variant: 'error',
+      });
+    } finally {
+      setStoppingImpersonation(false);
+    }
+  }, [router, setUser, showToast, user?.email]);
+
   return (
     <div className="min-h-screen bg-background text-textPrimary md:flex">
       <Sidebar mobileOpen={mobileSidebarOpen} onMobileClose={closeMobileSidebar} />
@@ -23,6 +60,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         <TopHeader
           onMenuClick={() => setMobileSidebarOpen((current) => !current)}
         />
+        {user?.impersonatedBy ? (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 md:px-6">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="rounded-full bg-amber-100 p-2 text-amber-700">
+                  <ShieldAlert className="h-4 w-4" />
+                </div>
+                <div className="space-y-1 text-sm">
+                  <p className="font-semibold">Support impersonation active</p>
+                  <p>
+                    Acting as <span className="font-medium">{user.email}</span> on behalf of <span className="font-medium">{user.impersonatedBy.email}</span>.
+                  </p>
+                  {user.supportReason ? <p className="text-xs text-amber-800">Reason: {user.supportReason}</p> : null}
+                </div>
+              </div>
+              <Button type="button" variant="outline" className="gap-2 self-start" onClick={() => void stopImpersonation()} disabled={stoppingImpersonation}>
+                <LifeBuoy className="h-4 w-4" />
+                {stoppingImpersonation ? 'Restoring admin…' : 'Return to admin'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <main className="flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>

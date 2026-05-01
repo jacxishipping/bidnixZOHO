@@ -83,7 +83,7 @@ spec:
               memory: 1Gi
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/ready
               port: 4000
             initialDelaySeconds: 10
             periodSeconds: 10
@@ -91,7 +91,7 @@ spec:
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/live
               port: 4000
             initialDelaySeconds: 15
             periodSeconds: 30

@@ -1,9 +1,19 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { Response } from 'express';
 
 import { RedisCacheService } from './common/redis/redis-cache.service';
 import { AppConfigService } from './config/app-config.service';
 
+type DependencyStatus = 'ok' | 'error' | 'not_configured';
+
+type DependencyHealth = {
+  status: DependencyStatus;
+  latencyMs?: number;
+};
+
 @Controller('health')
+@SkipThrottle()
 export class HealthController {
   constructor(
     private readonly redisCache: RedisCacheService,
@@ -11,14 +21,41 @@ export class HealthController {
   ) {}
 
   @Get()
-  async check() {
+  async check(@Res({ passthrough: true }) response: Response) {
+    return this.respondWithReadiness(response);
+  }
+
+  @Get('live')
+  live() {
+    return {
+      status: 'ok',
+      service: 'backend',
+      environment: this.config.nodeEnv,
+      release: this.getReleaseMetadata(),
+      runtime: this.getRuntimeMetadata(),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Get('ready')
+  async ready(@Res({ passthrough: true }) response: Response) {
+    return this.respondWithReadiness(response);
+  }
+
+  private async respondWithReadiness(response: Response) {
     const redis = await this.checkRedis();
     const browserless = await this.checkBrowserless();
 
-    const isHealthy = redis.status === 'ok' && browserless.status !== 'error';
+    const isReady = redis.status === 'ok' && browserless.status !== 'error';
+
+    response.status(isReady ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
 
     return {
-      status: isHealthy ? 'ok' : 'degraded',
+      status: isReady ? 'ok' : 'degraded',
+      service: 'backend',
+      environment: this.config.nodeEnv,
+      release: this.getReleaseMetadata(),
+      runtime: this.getRuntimeMetadata(),
       timestamp: new Date().toISOString(),
       dependencies: {
         redis,
@@ -27,7 +64,33 @@ export class HealthController {
     };
   }
 
-  private async checkRedis(): Promise<{ status: string; latencyMs?: number }> {
+  private getReleaseMetadata() {
+    return {
+      version: this.config.appRelease,
+      gitSha: this.config.appGitSha ?? null,
+      buildTimestamp: this.config.appBuildTimestamp ?? null,
+    };
+  }
+
+  private getRuntimeMetadata() {
+    const memoryUsage = process.memoryUsage();
+
+    return {
+      pid: process.pid,
+      uptimeSeconds: Math.round(process.uptime()),
+      memoryMb: {
+        rss: this.toMegabytes(memoryUsage.rss),
+        heapUsed: this.toMegabytes(memoryUsage.heapUsed),
+        heapTotal: this.toMegabytes(memoryUsage.heapTotal),
+      },
+    };
+  }
+
+  private toMegabytes(value: number) {
+    return Number((value / 1024 / 1024).toFixed(1));
+  }
+
+  private async checkRedis(): Promise<DependencyHealth> {
     const start = Date.now();
     const ok = await this.redisCache.ping();
     const latencyMs = Date.now() - start;
@@ -37,7 +100,7 @@ export class HealthController {
       : { status: 'error' };
   }
 
-  private async checkBrowserless(): Promise<{ status: string; latencyMs?: number }> {
+  private async checkBrowserless(): Promise<DependencyHealth> {
     const wsUrl = this.config.browserlessUrl;
     const token = this.config.browserlessToken;
 

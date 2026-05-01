@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ActivityEventType, User } from '@prisma/client';
+import { ActivityEventType, Prisma, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 
@@ -17,12 +17,29 @@ import { AuthResponseDto, AuthSessionDto, AuthUserDto } from './dto/auth-respons
 import { AuthStatusDto } from './dto/auth-status.dto';
 import { LoginDto } from './dto/login.dto';
 import { ACCESS_CODE_RATE_LIMITS, LoginRateLimitService } from './login-rate-limit.service';
-import { RefreshTokenService, type SessionMetadata } from './refresh-token.service';
+import { RefreshTokenService, type RevokedSessionInfo, type SessionMetadata } from './refresh-token.service';
 import { RegisterDto } from './dto/register.dto';
 import { ACCESS_TOKEN_INVALID_AFTER_TTL_SECONDS, getAccessTokenInvalidAfterKey } from './session-invalidation';
 
 const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
+const PASSWORD_RESET_EXPIRY_HOURS = 2;
+const LOGIN_FAILURE_BURST_WINDOW_HOURS = 24;
+const LOGIN_FAILURE_BURST_LIMIT = 6;
 const normalizeAccessCode = (value: string) => value.trim();
+
+export type LoginFailureBurst = {
+  identifier: string;
+  method: 'email' | 'access_code' | 'unknown';
+  attemptCount: number;
+  lastAttemptAt: Date;
+  recentIpAddresses: string[];
+};
+
+export type LoginFailureBurstSummary = {
+  windowHours: number;
+  totalFailedAttempts: number;
+  bursts: LoginFailureBurst[];
+};
 
 @Injectable()
 export class AuthService {
@@ -141,14 +158,18 @@ export class AuthService {
     return this.buildAuthResponse(user, metadata);
   }
 
-  async me(userId: string): Promise<AuthUserDto> {
-    const user = await this.usersService.findById(userId);
+  async meForContext(userContext: Pick<AuthUser, 'id' | 'impersonatedByUserId' | 'supportReason'>): Promise<AuthUserDto> {
+    const user = await this.usersService.findById(userContext.id);
 
     if (!user) {
       throw new UnauthorizedException('User not found');
     }
 
-    return this.toAuthUserDto(user);
+    return this.toAuthUserDto(user, userContext.impersonatedByUserId ?? null, userContext.supportReason ?? null);
+  }
+
+  async me(userOrId: AuthUser | string): Promise<AuthUserDto> {
+    return this.meForContext(typeof userOrId === 'string' ? { id: userOrId } : userOrId);
   }
 
   async refresh(rawRefreshToken: string, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
@@ -168,37 +189,125 @@ export class AuthService {
       id: user.id,
       email: user.email,
       role: user.role as Role,
+      sessionId: result.session.id,
+      impersonatedByUserId: result.session.impersonatedByUserId ?? null,
+      supportReason: result.session.supportReason ?? null,
     };
 
     const accessToken = await this.jwtService.signAsync({
       sub: payload.id,
       email: payload.email,
       role: payload.role,
+      sessionId: payload.sessionId,
+      impersonatedByUserId: payload.impersonatedByUserId,
+      supportReason: payload.supportReason,
     });
 
     return {
       accessToken,
       refreshToken: result.newToken,
       session: result.session,
-      user: this.toAuthUserDto(user),
+      user: await this.toAuthUserDto(user, result.session.impersonatedByUserId ?? null, result.session.supportReason ?? null),
     };
   }
 
   async revokeRefreshToken(rawRefreshToken: string): Promise<void> {
-    await this.refreshTokenService.revokeToken(rawRefreshToken);
+    const revokedSession = await this.refreshTokenService.revokeToken(rawRefreshToken);
+
+    if (revokedSession) {
+      await this.logSessionRevocationEvent(revokedSession, 'current_session', 'Session signed out');
+    }
   }
 
   async listSessions(userId: string): Promise<AuthSessionDto[]> {
     return this.refreshTokenService.listSessionsForUser(userId);
   }
 
+  async listUserSessionsForAdmin(userId: string): Promise<AuthSessionDto[]> {
+    const user = await this.usersService.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    return this.refreshTokenService.listSessionsForUser(userId);
+  }
+
   async revokeSession(userId: string, sessionId: string): Promise<void> {
-    await this.refreshTokenService.revokeSessionForUser(userId, sessionId);
+    const revokedSession = await this.refreshTokenService.revokeSessionForUser(userId, sessionId);
+    await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Session revoked');
+  }
+
+  async revokeUserSessionAsAdmin(userId: string, sessionId: string): Promise<void> {
+    const revokedSession = await this.refreshTokenService.revokeSessionForUser(userId, sessionId);
+    await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Admin revoked session');
   }
 
   async revokeAllSessions(userId: string): Promise<void> {
     await this.markAccessTokensInvalid(userId);
-    await this.refreshTokenService.revokeAllForUser(userId);
+    const revokedSessions = await this.refreshTokenService.revokeAllForUser(userId);
+    await this.logBulkSessionRevocationEvent(userId, revokedSessions, 'all_sessions', 'All sessions revoked');
+  }
+
+  async impersonate(actor: AuthUser, targetUserId: string, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
+    const targetUser = await this.usersService.findById(targetUserId);
+
+    if (!targetUser) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if ((targetUser.role as Role) === Role.ADMIN) {
+      throw new ForbiddenException('Admin accounts cannot be impersonated');
+    }
+
+    const response = await this.buildAuthResponse(targetUser, {
+      ...metadata,
+      impersonatedByUserId: actor.id,
+    });
+
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: ActivityEventType.impersonation_started,
+      title: `Support impersonation started for ${targetUser.name}`,
+      body: `Admin support session opened for ${targetUser.email}.`,
+      metadata: {
+        impersonatedUserId: targetUser.id,
+        impersonatedUserEmail: targetUser.email,
+        impersonatedUserRole: targetUser.role,
+        supportReason: metadata.supportReason ?? null,
+      },
+    });
+
+    return response;
+  }
+
+  async stopImpersonation(actor: AuthUser, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
+    if (!actor.impersonatedByUserId) {
+      throw new BadRequestException('No active impersonation session found');
+    }
+
+    const impersonator = await this.usersService.findById(actor.impersonatedByUserId);
+
+    if (!impersonator || (impersonator.role as Role) !== Role.ADMIN) {
+      throw new UnauthorizedException('Original admin session is unavailable');
+    }
+
+    const response = await this.buildAuthResponse(impersonator, metadata);
+
+    await this.activityService.record({
+      actorUserId: impersonator.id,
+      type: ActivityEventType.impersonation_stopped,
+      title: `Support impersonation ended for ${actor.email}`,
+      body: `Returned to the admin session from ${actor.email}.`,
+      metadata: {
+        impersonatedUserId: actor.id,
+        impersonatedUserEmail: actor.email,
+        impersonatedUserRole: actor.role,
+        supportReason: actor.supportReason ?? null,
+      },
+    });
+
+    return response;
   }
 
   async verifyEmail(rawToken: string): Promise<AuthStatusDto> {
@@ -239,6 +348,169 @@ export class AuthService {
     await this.issueEmailVerificationForUser(user.id, true);
 
     return { message: 'If that account exists and still needs verification, a new verification email has been sent.' };
+  }
+
+  async requestPasswordReset(email: string): Promise<AuthStatusDto> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const responseMessage = 'If that account exists, password reset instructions have been sent.';
+    const user = await this.usersService.findByEmail(normalizedEmail);
+
+    if (!user || (user.role as Role) === Role.BROKER) {
+      return { message: responseMessage };
+    }
+
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = this.hashVerificationToken(rawToken);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_EXPIRY_HOURS * 60 * 60 * 1000);
+
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      }),
+      this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        },
+      }),
+    ]);
+
+    const resetUrl = `${this.configService.appBaseUrl.replace(/\/$/, '')}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+    await this.emailService.send(
+      user.email,
+      'Reset your JX Bidding password',
+      `<h2>Reset your password</h2><p>Hello ${user.name},</p><p>Use the link below to choose a new password for your account.</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires in ${PASSWORD_RESET_EXPIRY_HOURS} hours. If you did not request this, you can ignore this email.</p>`,
+    );
+
+    return { message: responseMessage };
+  }
+
+  async resetPassword(rawToken: string, newPassword: string): Promise<AuthStatusDto> {
+    const tokenHash = this.hashVerificationToken(rawToken);
+    const token = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (!token || token.consumedAt || token.expiresAt <= new Date()) {
+      throw new BadRequestException('The password reset link is invalid or has expired.');
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    const revokedSessions = await this.prisma.refreshToken.findMany({
+      where: { userId: token.userId, revokedAt: null },
+      select: {
+        id: true,
+        userId: true,
+        ipAddress: true,
+        userAgent: true,
+      },
+    });
+
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.update({
+        where: { tokenHash },
+        data: { consumedAt: new Date() },
+      }),
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: token.userId, consumedAt: null, tokenHash: { not: tokenHash } },
+        data: { consumedAt: new Date() },
+      }),
+      this.prisma.user.update({
+        where: { id: token.userId },
+        data: { password: hashedPassword },
+      }),
+      this.prisma.refreshToken.updateMany({
+        where: { userId: token.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+
+    await this.markAccessTokensInvalid(token.userId);
+    await this.logBulkSessionRevocationEvent(
+      token.userId,
+      revokedSessions,
+      'password_reset',
+      'Sessions revoked after password reset',
+    );
+
+    return { message: 'Password updated. Sign in with your new password.' };
+  }
+
+  async listLoginFailureBursts(
+    windowHours = LOGIN_FAILURE_BURST_WINDOW_HOURS,
+    limit = LOGIN_FAILURE_BURST_LIMIT,
+  ): Promise<LoginFailureBurstSummary> {
+    const since = new Date(Date.now() - windowHours * 60 * 60 * 1000);
+    const events = await this.prisma.activityEvent.findMany({
+      where: {
+        type: ActivityEventType.login_failed,
+        createdAt: { gte: since },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 250,
+      select: {
+        createdAt: true,
+        metadata: true,
+      },
+    });
+
+    const grouped = new Map<string, LoginFailureBurst>();
+
+    for (const event of events) {
+      const metadata = this.asJsonRecord(event.metadata);
+      const identifier = typeof metadata?.identifier === 'string' && metadata.identifier.trim()
+        ? metadata.identifier.trim()
+        : 'Unknown';
+      const method = metadata?.method === 'access_code' || metadata?.method === 'email'
+        ? metadata.method
+        : 'unknown';
+      const ipAddress = typeof metadata?.clientIp === 'string' && metadata.clientIp.trim()
+        ? metadata.clientIp.trim()
+        : 'unknown';
+      const key = `${method}:${identifier}`;
+
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          identifier,
+          method,
+          attemptCount: 0,
+          lastAttemptAt: event.createdAt,
+          recentIpAddresses: [],
+        });
+      }
+
+      const current = grouped.get(key)!;
+      current.attemptCount += 1;
+
+      if (event.createdAt > current.lastAttemptAt) {
+        current.lastAttemptAt = event.createdAt;
+      }
+
+      if (ipAddress !== 'unknown' && !current.recentIpAddresses.includes(ipAddress)) {
+        current.recentIpAddresses.push(ipAddress);
+        current.recentIpAddresses = current.recentIpAddresses.slice(0, 3);
+      }
+    }
+
+    const bursts = Array.from(grouped.values())
+      .sort((left, right) => {
+        if (right.attemptCount !== left.attemptCount) {
+          return right.attemptCount - left.attemptCount;
+        }
+
+        return right.lastAttemptAt.getTime() - left.lastAttemptAt.getTime();
+      })
+      .slice(0, limit);
+
+    return {
+      windowHours,
+      totalFailedAttempts: events.length,
+      bursts,
+    };
   }
 
   async issueEmailVerificationForUser(userId: string, force = false): Promise<void> {
@@ -294,26 +566,81 @@ export class AuthService {
     }
   }
 
+  private async logSessionRevocationEvent(
+    session: RevokedSessionInfo,
+    reason: 'all_sessions' | 'current_session' | 'password_reset' | 'single_session',
+    title: string,
+  ): Promise<void> {
+    try {
+      await this.activityService.record({
+        actorUserId: session.userId,
+        type: ActivityEventType.session_revoked,
+        title,
+        body: session.ipAddress
+          ? `Session ${session.id.slice(0, 8)} from IP ${session.ipAddress} was revoked.`
+          : `Session ${session.id.slice(0, 8)} was revoked.`,
+        metadata: {
+          reason,
+          revokedCount: 1,
+          sessionId: session.id,
+          sessionIp: session.ipAddress,
+          sessionUserAgent: session.userAgent,
+        },
+      });
+    } catch {
+      // Don't let audit logging failures break auth flows.
+    }
+  }
+
+  private async logBulkSessionRevocationEvent(
+    userId: string,
+    sessions: RevokedSessionInfo[],
+    reason: 'all_sessions' | 'password_reset',
+    title: string,
+  ): Promise<void> {
+    try {
+      await this.activityService.record({
+        actorUserId: userId,
+        type: ActivityEventType.session_revoked,
+        title,
+        body: `${sessions.length} active session${sessions.length === 1 ? '' : 's'} ${sessions.length === 1 ? 'was' : 'were'} revoked.`,
+        metadata: {
+          reason,
+          revokedCount: sessions.length,
+          sessionIds: sessions.map((session) => session.id),
+          recentIps: Array.from(new Set(sessions.map((session) => session.ipAddress).filter((value): value is string => Boolean(value)))).slice(0, 5),
+        },
+      });
+    } catch {
+      // Don't let audit logging failures break auth flows.
+    }
+  }
+
   private async buildAuthResponse(user: User, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
+    const session = await this.refreshTokenService.createToken(user.id, metadata);
     const payload: AuthUser = {
       id: user.id,
       email: user.email,
       role: user.role as Role,
+      sessionId: session.session.id,
+      impersonatedByUserId: session.session.impersonatedByUserId ?? null,
+      supportReason: session.session.supportReason ?? null,
     };
 
     const accessToken = await this.jwtService.signAsync({
       sub: payload.id,
       email: payload.email,
       role: payload.role,
+      sessionId: payload.sessionId,
+      impersonatedByUserId: payload.impersonatedByUserId,
+      supportReason: payload.supportReason,
     });
-
-    const session = await this.refreshTokenService.createToken(user.id, metadata);
 
     return {
       accessToken,
       refreshToken: session.rawToken,
       session: session.session,
-      user: this.toAuthUserDto(user),
+      user: await this.toAuthUserDto(user, session.session.impersonatedByUserId ?? null, session.session.supportReason ?? null),
     };
   }
 
@@ -325,7 +652,9 @@ export class AuthService {
     );
   }
 
-  private toAuthUserDto(user: User): AuthUserDto {
+  private async toAuthUserDto(user: User, impersonatedByUserId: string | null, supportReason: string | null): Promise<AuthUserDto> {
+    const impersonatedBy = impersonatedByUserId ? await this.usersService.findById(impersonatedByUserId) : null;
+
     return {
       id: user.id,
       name: user.name,
@@ -333,11 +662,27 @@ export class AuthService {
       role: user.role as Role,
       emailVerifiedAt: user.emailVerifiedAt,
       createdAt: user.createdAt,
+      impersonatedBy: impersonatedBy
+        ? {
+            id: impersonatedBy.id,
+            name: impersonatedBy.name,
+            email: impersonatedBy.email,
+          }
+        : null,
+      supportReason,
     };
   }
 
   private hashVerificationToken(rawToken: string): string {
     return createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  private asJsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return null;
+    }
+
+    return value as Record<string, unknown>;
   }
 
   private getAccessCodeRateLimitKeys(clientIp: string, accessCode: string): string[] {

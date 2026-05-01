@@ -13,7 +13,10 @@ export interface UserListItem {
   name: string;
   email: string;
   role: User['role'];
+  emailVerifiedAt: Date | null;
   createdAt: Date;
+  activeSessionCount: number;
+  lastSessionAt: Date | null;
 }
 
 @Injectable()
@@ -22,11 +25,20 @@ export class UsersService {
 
   async findAll(query: UserQueryDto = {}): Promise<PaginatedResponse<UserListItem>> {
     const { limit, offset } = normalizePagination(query);
+    const search = query.search?.trim();
     const where = {
       ...(query.role ? { role: query.role } : {}),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' as const } },
+              { email: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
     };
 
-    const [data, total] = await Promise.all([
+    const [data, total, sessions] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: {
@@ -34,6 +46,7 @@ export class UsersService {
           name: true,
           email: true,
           role: true,
+          emailVerifiedAt: true,
           createdAt: true,
         },
         orderBy: [
@@ -44,10 +57,32 @@ export class UsersService {
         take: limit,
       }),
       this.prisma.user.count({ where }),
+      this.prisma.refreshToken.findMany({
+        where: {
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: {
+          userId: true,
+          lastUsedAt: true,
+        },
+      }),
     ]);
 
+    const sessionSummary = sessions.reduce<Map<string, { activeSessionCount: number; lastSessionAt: Date | null }>>((summary, session) => {
+      const current = summary.get(session.userId) ?? { activeSessionCount: 0, lastSessionAt: null };
+      current.activeSessionCount += 1;
+      current.lastSessionAt = !current.lastSessionAt || current.lastSessionAt < session.lastUsedAt ? session.lastUsedAt : current.lastSessionAt;
+      summary.set(session.userId, current);
+      return summary;
+    }, new Map());
+
     return {
-      data,
+      data: data.map((user) => ({
+        ...user,
+        activeSessionCount: sessionSummary.get(user.id)?.activeSessionCount ?? 0,
+        lastSessionAt: sessionSummary.get(user.id)?.lastSessionAt ?? null,
+      })),
       total,
       limit,
       offset,

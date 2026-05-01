@@ -6,6 +6,7 @@ import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { CopartSessionService } from '../auction-accounts/copart-session.service';
+import { ActivityService } from '../activity/activity.service';
 
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { ImportCopartLotDto } from './dto/import-copart-lot.dto';
@@ -58,6 +59,7 @@ export class VehiclesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly copartSessionService: CopartSessionService,
+    private readonly activityService: ActivityService,
   ) {}
 
   async searchPublicCopartInventory(query: string, limit?: number) {
@@ -116,6 +118,16 @@ export class VehiclesService {
 
     const platform = dto.platform ?? AuctionPlatform.copart;
     const lotNumber = this.normalizeLotNumber(platform, dto.lotNumber);
+    const existing = await this.prisma.lotWatchlistItem.findUnique({
+      where: {
+        userId_platform_lotNumber: {
+          userId: actor.id,
+          platform,
+          lotNumber,
+        },
+      },
+      select: { id: true },
+    });
     const imageUrls = this.normalizeStringArray([dto.imageUrl, ...(dto.imageUrls ?? [])]);
     const sellerHighlights = this.normalizeStringArray(dto.sellerHighlights ?? []);
     const auctionDate = dto.auctionDate ? new Date(dto.auctionDate) : null;
@@ -187,6 +199,20 @@ export class VehiclesService {
       },
     });
 
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: 'watchlist_added',
+      title: existing ? 'Lot watchlist updated' : 'Lot watchlist item added',
+      body: `${existing ? 'Updated' : 'Added'} ${platform.toUpperCase()} lot ${lotNumber} in the personal watchlist.`,
+      metadata: {
+        action: existing ? 'updated' : 'created',
+        lotNumber,
+        platform,
+        saleTitle: dto.saleTitle?.trim() || null,
+        sourceUrl,
+      },
+    });
+
     return {
       ...item,
       isOwnItem: true,
@@ -198,14 +224,39 @@ export class VehiclesService {
 
     const platform = this.parseWatchlistPlatform(platformInput);
     const lotNumber = this.normalizeLotNumber(platform, lotInput);
+    const existing = await this.prisma.lotWatchlistItem.findUnique({
+      where: {
+        userId_platform_lotNumber: {
+          userId: actor.id,
+          platform,
+          lotNumber,
+        },
+      },
+      select: { id: true, sourceUrl: true },
+    });
 
-    await this.prisma.lotWatchlistItem.deleteMany({
+    const result = await this.prisma.lotWatchlistItem.deleteMany({
       where: {
         userId: actor.id,
         platform,
         lotNumber,
       },
     });
+
+    if (result.count > 0) {
+      await this.activityService.record({
+        actorUserId: actor.id,
+        type: 'watchlist_removed',
+        title: 'Lot watchlist item removed',
+        body: `Removed ${platform.toUpperCase()} lot ${lotNumber} from the personal watchlist.`,
+        metadata: {
+          action: 'removed',
+          lotNumber,
+          platform,
+          sourceUrl: existing?.sourceUrl ?? null,
+        },
+      });
+    }
 
     return { removed: true };
   }

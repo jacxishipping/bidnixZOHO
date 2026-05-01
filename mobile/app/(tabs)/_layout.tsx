@@ -133,6 +133,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="watchlist"
+        options={{
+          title: 'Watchlist',
+          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="star" focused={focused} />,
+        }}
+      />
+      <Tabs.Screen
         name="bids"
         options={{
           title: 'Bids',
@@ -142,15 +149,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="invoices"
         options={{
-          title: user?.role === 'customer' ? 'Purchases' : 'Won',
+          title: 'Purchases',
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="receipt" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
-          title: user?.role === 'customer' ? 'Profile' : 'Account',
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="person" focused={focused} />,
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -161,12 +167,6 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="customers"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="watchlist"
         options={{
           href: null,
         }}

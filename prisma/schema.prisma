@@ -99,6 +99,9 @@ enum ActivityEventType {
   customer_deleted
   login_success
   login_failed
+  session_revoked
+  impersonation_started
+  impersonation_stopped
 }
 
 model User {
@@ -119,6 +122,7 @@ model User {
   notifications   NotificationEvent[]
   refreshTokens   RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens PasswordResetToken[]
   customerDeviceSessions CustomerDeviceSession[]
   lotWatchlistItems LotWatchlistItem[]
 
@@ -647,6 +651,8 @@ model RefreshToken {
   revokedAt DateTime?
   ipAddress String?
   userAgent String?
+  impersonatedByUserId String? @db.Uuid
+  supportReason String?
   lastUsedAt DateTime @default(now())
   createdAt DateTime @default(now())
 
@@ -658,6 +664,21 @@ model RefreshToken {
 }
 
 model EmailVerificationToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([consumedAt])
+}
+
+model PasswordResetToken {
   id         String   @id @default(uuid()) @db.Uuid
   userId     String   @db.Uuid
   tokenHash  String   @unique

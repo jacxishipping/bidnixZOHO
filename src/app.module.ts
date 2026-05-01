@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { AuthModule } from './auth/auth.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { AdminOperationsModule } from './modules/admin-operations/admin-operations.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { AuctionAccountsModule } from './modules/auction-accounts/auction-accounts.module';
 import { BidsModule } from './modules/bids/bids.module';
@@ -65,6 +66,7 @@ import { HealthController } from './health.controller';
     RedisCacheModule,
     DatabaseModule,
     ActivityModule,
+    AdminOperationsModule,
     UsersModule,
     AccessResolutionModule,
     DealersModule,

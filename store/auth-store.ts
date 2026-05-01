@@ -21,6 +21,12 @@ type AuthUser = {
   role: AppRole;
   emailVerifiedAt: string | null;
   createdAt: string;
+  impersonatedBy: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
+  supportReason: string | null;
 };
 
 type LoginPayload = {

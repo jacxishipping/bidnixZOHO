@@ -20,12 +20,24 @@ type ActivityEvent = {
   title: string;
   body: string | null;
   createdAt: string;
-  metadata: any;
+  metadata: Record<string, unknown> | null;
+  actor: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  } | null;
+  references: Array<{
+    id: string;
+    kind: string;
+    label: string;
+  }>;
 };
 
 const DEFAULT_PAGE_SIZE = 15;
 
 const getActivityIcon = (type: string) => {
+  if (type.includes('login') || type.includes('session')) return <ShieldAlert size={18} className="text-rose-500" />;
   if (type.includes('bid')) return <Gavel size={18} className="text-blue-500" />;
   if (type.includes('purchase')) return <CarFront size={18} className="text-emerald-500" />;
   if (type.includes('invoice')) return <FileText size={18} className="text-indigo-500" />;
@@ -33,6 +45,32 @@ const getActivityIcon = (type: string) => {
   if (type.includes('watchlist')) return <Eye size={18} className="text-amber-500" />;
   if (type.includes('policy') || type.includes('access')) return <ShieldAlert size={18} className="text-rose-500" />;
   return <Search size={18} className="text-slate-400" />;
+};
+
+const formatActivityType = (type: string) => type.replace(/_/g, ' ');
+
+const formatMetadataValue = (value: unknown) => {
+  if (Array.isArray(value)) {
+    return value.join(', ');
+  }
+
+  if (value && typeof value === 'object') {
+    return JSON.stringify(value);
+  }
+
+  return String(value);
+};
+
+const getVisibleMetadataEntries = (event: ActivityEvent) => {
+  if (!event.metadata || typeof event.metadata !== 'object') {
+    return [];
+  }
+
+  const hiddenKeys = event.type.startsWith('watchlist_')
+    ? new Set(['lotNumber', 'platform', 'saleTitle'])
+    : new Set<string>();
+
+  return Object.entries(event.metadata).filter(([key]) => !hiddenKeys.has(key));
 };
 
 const ActivitySkeleton = () => (
@@ -102,12 +140,26 @@ export default function ActivityPage() {
                         {formatDistanceToNow(new Date(event.createdAt), { addSuffix: true })}
                       </span>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-textSecondary">
+                      <Badge tone="muted">{formatActivityType(event.type)}</Badge>
+                      <Badge tone="muted">{event.actor ? `${event.actor.name} (${event.actor.role})` : 'System'}</Badge>
+                      {event.actor?.email ? <span>{event.actor.email}</span> : null}
+                    </div>
                     {event.body && <p className="text-sm text-textSecondary">{event.body}</p>}
-                    {event.metadata && typeof event.metadata === 'object' && Object.keys(event.metadata).length > 0 && (
+                    {event.references.length > 0 && (
+                      <div className="flex gap-2 flex-wrap pt-1">
+                        {event.references.slice(0, 4).map((reference) => (
+                          <span key={`${event.id}-${reference.kind}-${reference.id}`} className="text-[10px] font-mono text-textSecondary bg-background border border-border/50 px-1.5 py-0.5 rounded">
+                            <span className="opacity-60 mr-1">{reference.kind}:</span>{reference.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {getVisibleMetadataEntries(event).length > 0 && (
                       <div className="flex gap-2 flex-wrap pt-1 border-t border-border mt-3">
-                        {Object.entries(event.metadata).slice(0, 3).map(([key, val]) => (
+                        {getVisibleMetadataEntries(event).slice(0, 4).map(([key, val]) => (
                           <span key={key} className="text-[10px] font-mono text-textSecondary bg-background border border-border/50 px-1.5 py-0.5 rounded">
-                            <span className="opacity-60 mr-1">{key}:</span>{String(val)}
+                            <span className="opacity-60 mr-1">{key}:</span>{formatMetadataValue(val)}
                           </span>
                         ))}
                       </div>

@@ -289,10 +289,11 @@ export default function DashboardScreen() {
       ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
       { key: 'saved-searches', label: dashboardCopy.savedSearchesTile, icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
       { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
+      { key: 'alerts', label: 'Alerts', icon: 'notifications-outline' as const, onPress: () => router.push('/(tabs)/alerts'), badge: unreadAlerts > 0 ? unreadAlerts : undefined },
       { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
-      { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
-      { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
-      { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices') },
+      { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=unpaid'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
+      { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=funds') },
+      { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=history') },
       ...(user?.role === 'broker' || user?.role === 'dealer'
         ? [{ key: 'customers', label: user.role === 'broker' ? 'Manage Customers' : 'Customers', icon: 'people-outline' as const, onPress: () => router.push('/(tabs)/customers') }]
         : []),
@@ -312,7 +313,7 @@ export default function DashboardScreen() {
         },
       },
     ],
-    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases, user?.role],
+    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases, unreadAlerts, user?.role],
   );
 
   const handleLogout = useCallback(async () => {
@@ -338,6 +339,7 @@ export default function DashboardScreen() {
           { label: dashboardCopy.drawerInventorySearch, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
           { label: dashboardCopy.drawerRecentInventory, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
           { label: 'Watchlist', onPress: () => { setMenuVisible(false); router.push('/(tabs)/watchlist'); } },
+          { label: 'Alerts', onPress: () => { setMenuVisible(false); router.push('/(tabs)/alerts'); } },
           { label: dashboardCopy.drawerSavedSearches, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
         ],
       },
@@ -352,9 +354,9 @@ export default function DashboardScreen() {
       {
         title: 'Payments',
         items: [
-          { label: 'Payments Due', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
-          { label: 'History', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
-          { label: 'Deposits & Funds', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
+          { label: 'Payments Due', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices?tab=unpaid'); } },
+          { label: 'History', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices?tab=history'); } },
+          { label: 'Deposits & Funds', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices?tab=funds'); } },
         ],
       },
       ...(user?.role === 'broker' || user?.role === 'dealer'

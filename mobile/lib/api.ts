@@ -130,7 +130,7 @@ const getHostCandidates = () => {
   const linkingHost = getHostFromUri(Constants.linkingUri);
 
   return [expoHost, manifestHost, manifest2Host, linkingHost].filter(
-    (value): value is string => Boolean(value) && !isExpoTunnelHost(value),
+    (value): value is string => typeof value === 'string' && value.length > 0 && !isExpoTunnelHost(value),
   );
 };
 
@@ -305,7 +305,7 @@ const shouldTryNextBaseUrl = (res: Response) => {
 
 let refreshPromise: Promise<boolean> | null = null;
 
-const tryRefreshToken = async (): Promise<boolean> => {
+export const refreshSession = async (): Promise<boolean> => {
   const refreshToken = await getRefreshToken();
   if (!refreshToken) return false;
 
@@ -368,7 +368,7 @@ const request = async <T>(path: string, method: string, data?: unknown): Promise
 
   if (res.status === 401 && path !== '/auth/refresh' && path !== '/auth/login') {
     if (!refreshPromise) {
-      refreshPromise = tryRefreshToken().finally(() => { refreshPromise = null; });
+      refreshPromise = refreshSession().finally(() => { refreshPromise = null; });
     }
 
     const refreshed = await refreshPromise;

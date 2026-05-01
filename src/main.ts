@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { config as loadDotenv } from 'dotenv';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { json, urlencoded } from 'express';
 
@@ -14,6 +14,8 @@ async function bootstrap() {
   validateEnvironment();
 
   const app = await NestFactory.create(AppModule);
+  const bootstrapLogger = new Logger('Bootstrap');
+  const httpLogger = new Logger('Http');
 
   const configService = app.get(AppConfigService);
 
@@ -31,6 +33,7 @@ async function bootstrap() {
   const http = app.getHttpAdapter().getInstance();
   http.disable('x-powered-by');
   app.use((req, res, next) => {
+    const startedAt = process.hrtime.bigint();
     const incomingRequestId = req.header('x-request-id')?.trim();
     const requestId = incomingRequestId || randomUUID();
 
@@ -38,6 +41,33 @@ async function bootstrap() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
+
+    res.on('finish', () => {
+      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+      const entry = JSON.stringify({
+        event: 'http_request',
+        requestId,
+        method: req.method,
+        path: req.originalUrl ?? req.url,
+        statusCode: res.statusCode,
+        durationMs: Number(durationMs.toFixed(1)),
+        ip: req.ip,
+        userAgent: req.header('user-agent')?.slice(0, 200) ?? null,
+      });
+
+      if (res.statusCode >= 500) {
+        httpLogger.error(entry);
+        return;
+      }
+
+      if (res.statusCode >= 400 || durationMs >= 1000) {
+        httpLogger.warn(entry);
+        return;
+      }
+
+      httpLogger.log(entry);
+    });
+
     next();
   });
 
@@ -52,6 +82,15 @@ async function bootstrap() {
 
   const port = configService.port;
   await app.listen(port, '0.0.0.0');
+
+  bootstrapLogger.log(JSON.stringify({
+    event: 'app_started',
+    port,
+    environment: configService.nodeEnv,
+    release: configService.appRelease,
+    gitSha: configService.appGitSha ?? null,
+    buildTimestamp: configService.appBuildTimestamp ?? null,
+  }));
 }
 
 bootstrap();

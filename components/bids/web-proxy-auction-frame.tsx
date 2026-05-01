@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
+import { AlertTriangle, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 
 interface WebProxyAuctionProps {
   brokerSessionCookies: string;
@@ -8,6 +10,12 @@ interface WebProxyAuctionProps {
   accountEmail?: string | null;
   loginMode?: 'cached' | 'fresh';
   cookieExpiresAt?: string | null;
+  connectionPhase?: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error';
+  latencyMs?: number | null;
+  queuedActionCount?: number;
+  isSessionStale?: boolean;
+  onReconnect?: () => void;
+  onRefreshSession?: () => void;
 }
 
 const formatCookieExpiry = (value?: string | null) => {
@@ -36,6 +44,12 @@ export function WebProxyAuctionFrame({
   accountEmail,
   loginMode,
   cookieExpiresAt,
+  connectionPhase = 'connected',
+  latencyMs = null,
+  queuedActionCount = 0,
+  isSessionStale = false,
+  onReconnect,
+  onRefreshSession,
 }: WebProxyAuctionProps) {
   const [loadedProxyUrl, setLoadedProxyUrl] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -56,6 +70,14 @@ export function WebProxyAuctionFrame({
   const loginModeLabel = loginMode === 'fresh' ? 'Fresh login' : loginMode === 'cached' ? 'Cached session' : 'Session active';
   const loginModeTone = loginMode === 'fresh' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
   const cookieExpiryLabel = formatCookieExpiry(cookieExpiresAt);
+  const isConnected = connectionPhase === 'connected';
+  const connectionLabel = isConnected
+    ? 'Realtime connected'
+    : connectionPhase === 'reconnecting'
+      ? 'Realtime reconnecting'
+      : connectionPhase === 'connecting'
+        ? 'Realtime connecting'
+        : 'Realtime offline';
 
   return (
     <Card className="relative w-full h-[800px] overflow-hidden border-border flex flex-col shadow-none">
@@ -89,16 +111,40 @@ export function WebProxyAuctionFrame({
           <span className="rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-textSecondary">
             {cookieExpiryLabel}
           </span>
+          {isSessionStale ? (
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+              Session needs attention
+            </span>
+          ) : null}
         </div>
       </div>
 
       <div className="bg-[#121212] border-b border-border flex items-center px-4 py-2 text-xs font-mono text-textSecondary justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-success"></span>Connected</span>
+          <span className="flex items-center gap-1.5">
+            {isConnected ? <Wifi className="h-3.5 w-3.5 text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 text-amber-300" />}
+            {connectionLabel}
+          </span>
+          {latencyMs != null ? <span>{latencyMs}ms</span> : null}
+          {queuedActionCount > 0 ? <span>{queuedActionCount} queued</span> : null}
+          {isSessionStale ? (
+            <span className="flex items-center gap-1.5 text-amber-300"><AlertTriangle className="h-3.5 w-3.5" />Session stale</span>
+          ) : null}
           <span className="opacity-40">|</span>
           <span className="truncate max-w-[200px] text-gold">{targetUrl}</span>
         </div>
-        <div className="opacity-50">proxy active</div>
+        <div className="flex items-center gap-2">
+          {onReconnect ? (
+            <Button type="button" variant="outline" size="sm" onClick={onReconnect}>
+              Reconnect
+            </Button>
+          ) : null}
+          {onRefreshSession ? (
+            <Button type="button" size="sm" onClick={onRefreshSession} className="gap-1.5">
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh session
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="flex-1 bg-card relative">

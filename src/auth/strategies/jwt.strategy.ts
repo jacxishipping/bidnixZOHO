@@ -13,6 +13,9 @@ interface JwtPayload {
   sub: string;
   email: string;
   role: Role;
+  sessionId?: string;
+  impersonatedByUserId?: string | null;
+  supportReason?: string | null;
   iat?: number;
 }
 
@@ -45,6 +48,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       id: payload.sub,
       email: payload.email,
       role: payload.role,
+      sessionId: payload.sessionId,
+      impersonatedByUserId: payload.impersonatedByUserId ?? null,
+      supportReason: payload.supportReason ?? null,
     };
   }
 }

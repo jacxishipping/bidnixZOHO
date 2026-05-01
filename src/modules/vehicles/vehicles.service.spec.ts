@@ -4,6 +4,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import { Role } from '../../common/enums/role.enum';
 import { PrismaService } from '../../database/prisma.service';
 import { CopartSessionService } from '../auction-accounts/copart-session.service';
+import { ActivityService } from '../activity/activity.service';
 
 import { VehiclesService } from './vehicles.service';
 
@@ -19,6 +20,7 @@ describe('VehiclesService', () => {
   };
   let service: VehiclesService;
   let copartSessionService: { fetchLotImageGallery: jest.Mock; fetchLotDetail: jest.Mock };
+  let activityService: { record: jest.Mock };
 
   beforeEach(() => {
     prisma = {
@@ -36,9 +38,14 @@ describe('VehiclesService', () => {
       fetchLotDetail: jest.fn(),
     };
 
+    activityService = {
+      record: jest.fn(),
+    };
+
     service = new VehiclesService(
       prisma as unknown as PrismaService,
       copartSessionService as unknown as CopartSessionService,
+      activityService as unknown as ActivityService,
     );
   });
 

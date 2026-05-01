@@ -85,8 +85,8 @@ export class AuctionAccountAccessGrantsService {
       customerId: grant.customerId,
       auctionAccountId: grant.auctionAccountId,
       type: 'access_grant_created',
-      title: 'Auction account access granted',
-      body: `Access grant created for ${grant.brokerId ? 'broker' : 'customer'} assignment.`,
+      title: 'Auction account connection created',
+      body: `Connected ${grant.brokerId ? 'broker' : 'customer'} access to the auction account.`,
       metadata: {
         grantId: grant.id,
         status: grant.status,
@@ -169,8 +169,8 @@ export class AuctionAccountAccessGrantsService {
       customerId: grant.customerId,
       auctionAccountId: grant.auctionAccountId,
       type: 'access_grant_updated',
-      title: 'Auction account access updated',
-      body: `Access grant ${grant.id} was updated.`,
+      title: 'Auction account connection updated',
+      body: `Updated the ${grant.brokerId ? 'broker' : 'customer'} connection for the auction account.`,
       metadata: {
         previousStatus: existing.status,
         nextStatus: grant.status,

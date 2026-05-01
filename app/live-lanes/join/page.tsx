@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/components/ui/toast-provider';
 import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
+import { useLiveBidding } from '@/hooks/useLiveBidding';
 import { ApiError, post } from '@/lib/api';
 
 type CopartWebviewSession = {
@@ -58,6 +61,7 @@ function getAuctionUrls(targetUrl: string) {
 export default function JoinAuctionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { showToast } = useToast();
   const [session, setSession] = useState<CopartWebviewSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,33 +73,71 @@ export default function JoinAuctionPage() {
 
   const title = useMemo(() => (lotNumber ? `Join Lot #${lotNumber}` : 'Join Auction'), [lotNumber]);
 
-  useEffect(() => {
-    const establishSession = async () => {
-      if (!accountId || !auctionUrls) {
-        setError('Missing auction account or Copart target URL.');
-        setLoading(false);
-        return;
-      }
+  const establishSession = useCallback(async () => {
+    if (!accountId || !auctionUrls) {
+      setError('Missing auction account or Copart target URL.');
+      setLoading(false);
+      return;
+    }
 
-      setLoading(true);
-      setError(null);
+    setLoading(true);
+    setError(null);
 
-      try {
-        const nextSession = await post<CopartWebviewSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
-          '/auction-accounts/copart-live/webview-session',
-          lotNumber ? { accountId, targetUrl: auctionUrls.frameUrl, lotNumber } : { accountId, targetUrl: auctionUrls.frameUrl },
-        );
+    try {
+      const nextSession = await post<CopartWebviewSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
+        '/auction-accounts/copart-live/webview-session',
+        lotNumber ? { accountId, targetUrl: auctionUrls.frameUrl, lotNumber } : { accountId, targetUrl: auctionUrls.frameUrl },
+      );
 
-        setSession(nextSession);
-      } catch (requestError) {
-        setError(requestError instanceof ApiError ? requestError.message : 'Unable to open the Copart join session.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void establishSession();
+      setSession(nextSession);
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError.message : 'Unable to open the Copart join session.');
+      throw requestError;
+    } finally {
+      setLoading(false);
+    }
   }, [accountId, auctionUrls, lotNumber]);
+
+  const liveConnection = useLiveBidding(
+    session?.vehicleId ? { type: 'vehicle', id: session.vehicleId } : { type: 'dealer', id: session?.dealerId },
+    session?.vehicleId ? 'bidUpdate' : 'auctionSyncComplete',
+    () => undefined,
+  );
+
+  const sessionExpiryState = useMemo(() => {
+    if (!session?.cookieExpiresAt) {
+      return { expired: false, expiringSoon: false };
+    }
+
+    const expiresAt = new Date(session.cookieExpiresAt).getTime();
+
+    if (Number.isNaN(expiresAt)) {
+      return { expired: false, expiringSoon: false };
+    }
+
+    const msUntilExpiry = expiresAt - Date.now();
+
+    return {
+      expired: msUntilExpiry <= 0,
+      expiringSoon: msUntilExpiry > 0 && msUntilExpiry <= 5 * 60 * 1000,
+    };
+  }, [session?.cookieExpiresAt]);
+
+  const refreshAuctionSession = useCallback(async () => {
+    const result = await liveConnection.queueAction('refresh live auction session', establishSession);
+
+    if (result.status === 'queued') {
+      showToast({
+        title: 'Reconnect queued',
+        description: 'The auction session refresh will resume automatically when the live connection returns.',
+        variant: 'info',
+      });
+    }
+  }, [establishSession, liveConnection, showToast]);
+
+  useEffect(() => {
+    void establishSession();
+  }, [establishSession]);
 
   return (
     <AppShell>
@@ -126,6 +168,44 @@ export default function JoinAuctionPage() {
           </Card>
         ) : null}
 
+        {session ? (
+          <Card className="p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={liveConnection.isConnected ? 'default' : liveConnection.phase === 'reconnecting' || liveConnection.phase === 'connecting' ? 'warning' : 'muted'}>
+                    {liveConnection.phase === 'connected'
+                      ? 'Realtime connected'
+                      : liveConnection.phase === 'reconnecting'
+                        ? 'Realtime reconnecting'
+                        : liveConnection.phase === 'connecting'
+                          ? 'Realtime connecting'
+                          : 'Realtime offline'}
+                  </Badge>
+                  {liveConnection.latencyMs != null ? <Badge tone="muted">{liveConnection.latencyMs}ms latency</Badge> : null}
+                  {liveConnection.queuedActionCount > 0 ? <Badge tone="warning">{liveConnection.queuedActionCount} queued</Badge> : null}
+                  {sessionExpiryState.expired ? <Badge tone="warning">Session expired</Badge> : null}
+                  {!sessionExpiryState.expired && sessionExpiryState.expiringSoon ? <Badge tone="warning">Session expiring soon</Badge> : null}
+                </div>
+                <p className="text-sm text-textSecondary">
+                  {liveConnection.lastMessageAt
+                    ? `Last realtime signal ${new Date(liveConnection.lastMessageAt).toLocaleTimeString()}`
+                    : 'Waiting for live heartbeat before trusting bid updates.'}
+                </p>
+                {liveConnection.lastError ? <p className="text-sm text-amber-300">{liveConnection.lastError}</p> : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={liveConnection.reconnect}>
+                  Reconnect realtime
+                </Button>
+                <Button variant="outline" onClick={() => void refreshAuctionSession()}>
+                  Refresh session
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+
         {!loading && session ? (
           <WebProxyAuctionFrame
             brokerSessionCookies={session.cookieHeader}
@@ -133,6 +213,12 @@ export default function JoinAuctionPage() {
             upstreamReferer={auctionUrls?.upstreamReferer ?? targetUrl}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
+            connectionPhase={liveConnection.phase}
+            latencyMs={liveConnection.latencyMs}
+            queuedActionCount={liveConnection.queuedActionCount}
+            isSessionStale={sessionExpiryState.expired || sessionExpiryState.expiringSoon || liveConnection.isStale}
+            onReconnect={liveConnection.reconnect}
+            onRefreshSession={() => void refreshAuctionSession()}
           />
         ) : null}
       </section>

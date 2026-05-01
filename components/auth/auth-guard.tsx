@@ -11,7 +11,7 @@ type AuthGuardProps = {
 };
 
 const LOGIN_ROUTE = '/login';
-const PUBLIC_ROUTES = new Set(['/login', '/verify-email', '/vehicle-search']);
+const PUBLIC_ROUTES = new Set(['/login', '/reset-password', '/verify-email', '/vehicle-search']);
 
 const isPublicRoute = (pathname: string) => pathname === '/vehicle-search' || pathname.startsWith('/vehicle-search/');
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -10,16 +10,58 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getDefaultMobileRouteForRole } from '@/lib/role-access';
+import { ApiError } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 
 type LoginMode = 'account' | 'access-code';
 
+const getLoginErrorMessage = (error: unknown, mode: LoginMode) => {
+  if (error instanceof ApiError) {
+    if (error.status === 0) {
+      return 'Unable to reach the backend. Check your network or API host settings and try again.';
+    }
+
+    if (error.status === 401) {
+      if (mode === 'access-code') {
+        return 'Invalid access code. Check the 8-digit code and try again.';
+      }
+
+      if (error.message.includes('8-digit broker code')) {
+        return 'This account signs in with an 8-digit access code, not a password.';
+      }
+
+      return 'Invalid email or password.';
+    }
+
+    if (error.status === 403 && error.message.includes('Verify your email')) {
+      return 'Verify your email before signing in.';
+    }
+
+    if (error.status === 429) {
+      return 'Too many sign-in attempts. Wait a minute and try again.';
+    }
+
+    if (error.status >= 500) {
+      return 'The sign-in service is temporarily unavailable. Try again in a moment.';
+    }
+
+    return error.message;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return 'Unable to sign in right now. Please try again.';
+};
+
 export default function LoginScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ email?: string; message?: string }>();
   const login = useAuthStore((s) => s.login);
 
   const [mode, setMode] = useState<LoginMode>('account');
@@ -28,10 +70,21 @@ export default function LoginScreen() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
 
-  const digits = Array.from({ length: 8 }, (_, index) => code[index] ?? '');
+  useEffect(() => {
+    if (typeof params.email === 'string') {
+      setEmail(params.email);
+    }
+
+    if (typeof params.message === 'string') {
+      setInfoMessage(params.message);
+    }
+  }, [params.email, params.message]);
+
   const normalizedCode = code.replace(/\D/g, '').slice(0, 8);
   const normalizedEmail = email.trim();
+  const passwordHasEdgeWhitespace = useMemo(() => password.length > 0 && password.trim() !== password, [password]);
   const canSubmit = mode === 'access-code'
     ? normalizedCode.length === 8
     : normalizedEmail.length > 0 && password.length > 0;
@@ -55,6 +108,7 @@ export default function LoginScreen() {
     }
 
     setError('');
+    setInfoMessage('');
     setLoading(true);
     try {
       const user = await login(
@@ -68,8 +122,8 @@ export default function LoginScreen() {
       }
 
       router.replace(getDefaultMobileRouteForRole(user.role));
-    } catch (err: any) {
-      setError(err?.message ?? 'Invalid credentials');
+    } catch (err) {
+      setError(getLoginErrorMessage(err, mode));
     } finally {
       setLoading(false);
     }
@@ -105,6 +159,7 @@ export default function LoginScreen() {
               onPress={() => {
                 setMode('account');
                 setError('');
+                setInfoMessage('');
               }}
               activeOpacity={0.82}
             >
@@ -115,6 +170,7 @@ export default function LoginScreen() {
               onPress={() => {
                 setMode('access-code');
                 setError('');
+                setInfoMessage('');
               }}
               activeOpacity={0.82}
             >
@@ -136,6 +192,7 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => { void handleLogin(); }}
               />
+              <Text style={styles.helperText}>Use the same 8-digit code you use in the web app.</Text>
             </View>
           ) : (
             <View style={styles.field}>
@@ -151,6 +208,7 @@ export default function LoginScreen() {
                 autoCorrect={false}
                 returnKeyType="next"
               />
+              <Text style={styles.helperText}>Email is trimmed automatically before sign-in.</Text>
               <TextInput
                 style={styles.accountInputCompact}
                 value={password}
@@ -163,8 +221,30 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => { void handleLogin(); }}
               />
+              {passwordHasEdgeWhitespace ? <Text style={styles.warningText}>Your password includes leading or trailing spaces.</Text> : null}
+              <TouchableOpacity
+                style={styles.inlineLinkWrap}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setError('');
+                  setInfoMessage('');
+                  router.push({
+                    pathname: './reset-password',
+                    params: normalizedEmail ? { email: normalizedEmail } : undefined,
+                  });
+                }}
+              >
+                <Text style={styles.inlineLink}>Forgot password?</Text>
+              </TouchableOpacity>
             </View>
           )}
+
+          {infoMessage ? (
+            <View style={styles.infoCard}>
+              <Ionicons name="checkmark-circle-outline" size={16} color={Colors.success} />
+              <Text style={styles.infoText}>{infoMessage}</Text>
+            </View>
+          ) : null}
 
           {error ? (
             <View style={styles.errorCard}>
@@ -283,6 +363,24 @@ const styles = StyleSheet.create({
   field: {
     gap: 12,
   },
+  helperText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: -2,
+  },
+  warningText: {
+    fontSize: 12,
+    color: Colors.goldDark,
+    marginTop: -4,
+  },
+  inlineLinkWrap: {
+    alignSelf: 'flex-end',
+  },
+  inlineLink: {
+    fontSize: 12,
+    color: Colors.highlightSoft,
+    fontWeight: '700',
+  },
   input: {
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
@@ -315,6 +413,24 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 16,
     color: Colors.textPrimary,
+  },
+  infoCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: Colors.successLight,
+    borderWidth: 1,
+    borderColor: Colors.success,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    fontWeight: '500',
+    lineHeight: 18,
   },
   errorCard: {
     flexDirection: 'row',

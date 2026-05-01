@@ -63,11 +63,16 @@ services:
     container_name: jxbidding_backend
     restart: unless-stopped
     environment:
+      - NODE_ENV=${NODE_ENV:-production}
       - PORT=4000
       - DATABASE_URL=${DOCKER_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-auction_management}?schema=public}
       - JWT_SECRET=${JWT_SECRET:-development-jwt-secret-please-change-1234567890}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-1d}
       - AUCTION_CREDENTIALS_ENCRYPTION_KEY=${AUCTION_CREDENTIALS_ENCRYPTION_KEY:-development-encryption-key-change-me-1234567890}
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:3000}
+      - APP_RELEASE=${APP_RELEASE:-unknown}
+      - APP_GIT_SHA=${APP_GIT_SHA:-}
+      - APP_BUILD_TIMESTAMP=${APP_BUILD_TIMESTAMP:-}
       - TARGET_LOGIN_URL=${TARGET_LOGIN_URL:-https://www.copart.com/login}
       - DASHBOARD_URL=${DASHBOARD_URL:-https://www.copart.com/dashboard}
       - REDIS_URL=redis://redis:6379
@@ -99,7 +104,7 @@ services:
       browserless:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/api/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:4000/api/health/ready"]
       interval: 30s
       timeout: 10s
       start_period: 30s
@@ -113,12 +118,15 @@ services:
       dockerfile: Dockerfile.frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+        NEXT_PUBLIC_LIVE_BIDDING_URL: ${NEXT_PUBLIC_LIVE_BIDDING_URL:-}
         INTERNAL_API_URL: ${INTERNAL_API_URL:-http://backend:4000/api}
     image: ${FRONTEND_IMAGE:-jxbidding-frontend:latest}
     container_name: jxbidding_frontend
     restart: unless-stopped
     environment:
+      - NODE_ENV=${NODE_ENV:-production}
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-/api}
+      - NEXT_PUBLIC_LIVE_BIDDING_URL=${NEXT_PUBLIC_LIVE_BIDDING_URL:-}
       - INTERNAL_API_URL=${INTERNAL_API_URL:-http://backend:4000/api}
     ports:
       - "${FRONTEND_BIND_HOST:-127.0.0.1}:3000:3000"

@@ -73,6 +73,14 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     client.leave(`dealer:${dealerId}`);
   }
 
+  @SubscribeMessage('heartbeat')
+  handleHeartbeat(@MessageBody() payload?: { clientSentAt?: number }) {
+    return {
+      clientSentAt: payload?.clientSentAt ?? Date.now(),
+      serverTime: Date.now(),
+    };
+  }
+
   // ── Emitters ───────────────────────────────────────────────────────
 
   emitBidUpdate(vehicleId: string, payload: BidUpdatePayload) {

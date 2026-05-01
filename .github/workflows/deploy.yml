@@ -6,9 +6,29 @@ on:
   workflow_dispatch:
 
 jobs:
+  predeploy-gate:
+    name: Predeploy Critical Path Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run critical path tests
+        run: npm run test:critical-paths
+
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: predeploy-gate
     env:
       DO_HOST: ${{ secrets.DO_HOST }}
       DO_USERNAME: ${{ secrets.DO_USERNAME }}
@@ -107,6 +127,9 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/jxbidding
+            export APP_RELEASE="deploy-${{ github.run_number }}"
+            export APP_GIT_SHA="${{ github.sha }}"
+            export APP_BUILD_TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
             bash ./scripts/deploy-on-droplet.sh
 
       - name: Deploy to DigitalOcean
@@ -119,4 +142,7 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/jxbidding
+            export APP_RELEASE="deploy-${{ github.run_number }}"
+            export APP_GIT_SHA="${{ github.sha }}"
+            export APP_BUILD_TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
             bash ./scripts/deploy-on-droplet.sh

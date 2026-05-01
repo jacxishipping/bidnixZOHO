@@ -10,8 +10,32 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
-const getLoginErrorMessage = (error: unknown, apiBaseUrl: string | null) => {
+const getLoginErrorMessage = (error: unknown, apiBaseUrl: string | null, mode: 'account' | 'broker') => {
   if (error instanceof ApiError) {
+    if (error.status === 401) {
+      if (mode === 'broker') {
+        return 'Invalid access code. Check the 8-digit code and try again.';
+      }
+
+      if (error.message.includes('8-digit broker code')) {
+        return 'This account must sign in with an 8-digit access code.';
+      }
+
+      return 'Invalid email or password.';
+    }
+
+    if (error.status === 403 && error.message.includes('Verify your email')) {
+      return 'Verify your email before signing in.';
+    }
+
+    if (error.status === 429) {
+      return 'Too many sign-in attempts. Wait a minute and try again.';
+    }
+
+    if (error.status >= 500) {
+      return 'The sign-in service is temporarily unavailable. Try again in a moment.';
+    }
+
     return error.message;
   }
 
@@ -27,7 +51,7 @@ const getLoginErrorMessage = (error: unknown, apiBaseUrl: string | null) => {
     return error.message;
   }
 
-  return 'Unable to login. Please try again.';
+  return 'Unable to sign in right now. Please try again.';
 };
 
 export default function LoginPage() {
@@ -85,7 +109,7 @@ export default function LoginPage() {
       }
       router.replace(getDefaultRouteForRole(useAuthStore.getState().user?.role));
     } catch (err) {
-      setError(getLoginErrorMessage(err, apiBaseUrl));
+      setError(getLoginErrorMessage(err, apiBaseUrl, mode));
     } finally {
       setLoading(false);
     }
@@ -109,7 +133,7 @@ export default function LoginPage() {
       const response = await post<{ message: string }, { email: string }>('/auth/resend-verification', { email: normalizedEmail });
       setVerificationMessage(response.message);
     } catch (resendError) {
-      setError(getLoginErrorMessage(resendError, apiBaseUrl));
+      setError(getLoginErrorMessage(resendError, apiBaseUrl, mode));
     } finally {
       setResending(false);
     }
@@ -130,10 +154,26 @@ export default function LoginPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-2 rounded-lg bg-card p-1">
-          <Button type="button" variant={mode === 'account' ? 'primary' : 'outline'} onClick={() => setMode('account')}>
+          <Button
+            type="button"
+            variant={mode === 'account' ? 'primary' : 'outline'}
+            onClick={() => {
+              setMode('account');
+              setError(null);
+              setVerificationMessage(null);
+            }}
+          >
             Email Login
           </Button>
-          <Button type="button" variant={mode === 'broker' ? 'primary' : 'outline'} onClick={() => setMode('broker')}>
+          <Button
+            type="button"
+            variant={mode === 'broker' ? 'primary' : 'outline'}
+            onClick={() => {
+              setMode('broker');
+              setError(null);
+              setVerificationMessage(null);
+            }}
+          >
             Broker Code
           </Button>
         </div>
@@ -189,6 +229,14 @@ export default function LoginPage() {
                 {passwordHasEdgeWhitespace ? (
                   <p className="text-xs text-amber-700">Your password includes leading or trailing spaces.</p>
                 ) : null}
+                <div className="flex justify-end">
+                  <Link
+                    href={email.trim() ? `/reset-password?email=${encodeURIComponent(email.trim())}` : '/reset-password'}
+                    className="text-xs font-medium text-gold hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
               </div>
             </>
           )}

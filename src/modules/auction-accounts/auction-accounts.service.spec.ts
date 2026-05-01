@@ -3,6 +3,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { Role } from '../../common/enums/role.enum';
+import { ActivityService } from '../activity/activity.service';
 
 import { AuctionAccountsService } from './auction-accounts.service';
 
@@ -22,6 +23,7 @@ describe('AuctionAccountsService', () => {
   };
   let config: { auctionCredentialsEncryptionKey: string };
   let redisCache: { get: jest.Mock; set: jest.Mock; del: jest.Mock; ping: jest.Mock };
+  let activityService: { record: jest.Mock };
   let service: AuctionAccountsService;
 
   beforeEach(() => {
@@ -46,8 +48,14 @@ describe('AuctionAccountsService', () => {
     };
 
     redisCache = { get: jest.fn(), set: jest.fn(), del: jest.fn(), ping: jest.fn() };
+    activityService = { record: jest.fn() };
 
-    service = new AuctionAccountsService(prisma as unknown as PrismaService, config as unknown as AppConfigService, redisCache as any);
+    service = new AuctionAccountsService(
+      prisma as unknown as PrismaService,
+      config as unknown as AppConfigService,
+      redisCache as any,
+      activityService as unknown as ActivityService,
+    );
   });
 
   it('marks the first linked account as the dealer default', async () => {

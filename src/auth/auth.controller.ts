@@ -12,8 +12,11 @@ import { REFRESH_TOKEN_COOKIE_NAME, clearAuthCookies, getCookieValue, setAuthCoo
 import { AuthService } from './auth.service';
 import { AuthResponseDto, AuthSessionDto, AuthUserDto } from './dto/auth-response.dto';
 import { AuthStatusDto } from './dto/auth-status.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { ImpersonateUserDto } from './dto/impersonate-user.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
@@ -75,7 +78,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@Req() req: { user: AuthUser }): Promise<AuthUserDto> {
-    return this.authService.me(req.user.id);
+    return this.authService.me(req.user);
   }
 
   @Post('refresh')
@@ -116,11 +119,27 @@ export class AuthController {
     return this.authService.listSessions(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard, AdminOnlyGuard)
+  @Get('admin/users/:id/sessions')
+  adminSessions(@Param('id', new ParseUUIDPipe()) id: string): Promise<AuthSessionDto[]> {
+    return this.authService.listUserSessionsForAdmin(id);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Delete('sessions/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   revokeSession(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
     return this.authService.revokeSession(req.user.id, id);
+  }
+
+  @UseGuards(JwtAuthGuard, AdminOnlyGuard)
+  @Delete('admin/users/:userId/sessions/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revokeUserSessionAsAdmin(
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    return this.authService.revokeUserSessionAsAdmin(userId, id);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -141,10 +160,61 @@ export class AuthController {
     return this.authService.resendVerificationEmail(dto.email);
   }
 
+  @Throttle({ short: { ttl: 60000, limit: 3 } })
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto): Promise<AuthStatusDto> {
+    return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Throttle({ short: { ttl: 60000, limit: 5 } })
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<AuthStatusDto> {
+    return this.authService.resetPassword(dto.token, dto.newPassword);
+  }
+
+  @UseGuards(JwtAuthGuard, AdminOnlyGuard)
+  @Get('login-failure-bursts')
+  loginFailureBursts() {
+    return this.authService.listLoginFailureBursts();
+  }
+
   @UseGuards(JwtAuthGuard, AdminOnlyGuard)
   @Get('admin-only')
   adminOnly(@Req() req: { user: AuthUser }) {
     return { message: 'Admin access granted', userId: req.user.id };
+  }
+
+  @UseGuards(JwtAuthGuard, AdminOnlyGuard)
+  @Post('impersonate/:id')
+  async impersonate(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ImpersonateUserDto,
+    @Req() req: { user: AuthUser } & AuthRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const response = await this.authService.impersonate(req.user, id, {
+      clientIp: resolveClientIp(req),
+      userAgent: resolveUserAgent(req),
+      supportReason: dto.reason,
+    });
+
+    setAuthCookies(res, response, this.configService.authCookieSecure);
+    return response;
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('stop-impersonation')
+  async stopImpersonation(
+    @Req() req: { user: AuthUser } & AuthRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const response = await this.authService.stopImpersonation(req.user, {
+      clientIp: resolveClientIp(req),
+      userAgent: resolveUserAgent(req),
+    });
+
+    setAuthCookies(res, response, this.configService.authCookieSecure);
+    return response;
   }
 
   @UseGuards(JwtAuthGuard, DealerOnlyGuard)

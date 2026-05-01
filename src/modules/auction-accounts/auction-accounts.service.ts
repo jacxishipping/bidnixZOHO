@@ -8,6 +8,7 @@ import { PaginatedResponse, normalizePagination } from '../../common/pagination/
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
+import { ActivityService } from '../activity/activity.service';
 
 import { AuctionAccountQueryDto } from './dto/auction-account-query.dto';
 import { CreateAuctionAccountDto } from './dto/create-auction-account.dto';
@@ -227,6 +228,7 @@ export class AuctionAccountsService {
     private readonly prisma: PrismaService,
     private readonly configService: AppConfigService,
     private readonly redisCache: RedisCacheService,
+    private readonly activityService: ActivityService,
   ) {
     const rawKey = this.configService.auctionCredentialsEncryptionKey;
 
@@ -1295,7 +1297,7 @@ export class AuctionAccountsService {
       throw new NotFoundException('Auction account not found');
     }
 
-    return this.prisma.auctionAccountAccessGrant.create({
+    const grant = await this.prisma.auctionAccountAccessGrant.create({
       data: {
         auctionAccountId: accountId,
         dealerId: account.dealerId,
@@ -1313,6 +1315,23 @@ export class AuctionAccountsService {
         requireLogoutCode: dto.requireLogoutCode ?? false,
       },
     });
+
+    await this.activityService.record({
+      dealerId: account.dealerId,
+      actorUserId: actor.id,
+      brokerId: grant.brokerId,
+      customerId: grant.customerId,
+      auctionAccountId: accountId,
+      type: 'access_grant_created',
+      title: 'Auction account connection created',
+      body: `Connected ${grant.customerId ? 'customer' : 'broker'} access to the auction account.`,
+      metadata: {
+        grantId: grant.id,
+        status: grant.status,
+      },
+    });
+
+    return grant;
   }
 
   async removeAccessGrant(accountId: string, grantId: string, actor: AuthUser) {
@@ -1325,6 +1344,22 @@ export class AuctionAccountsService {
       where: { id: grantId },
       data: {
         status: AccessGrantStatus.revoked,
+      },
+    });
+
+    await this.activityService.record({
+      dealerId: grant.dealerId,
+      actorUserId: actor.id,
+      brokerId: grant.brokerId,
+      customerId: grant.customerId,
+      auctionAccountId: grant.auctionAccountId,
+      type: 'access_grant_updated',
+      title: 'Auction account connection revoked',
+      body: `Revoked ${grant.customerId ? 'customer' : 'broker'} access to the auction account.`,
+      metadata: {
+        grantId: grant.id,
+        previousStatus: grant.status,
+        nextStatus: AccessGrantStatus.revoked,
       },
     });
   }

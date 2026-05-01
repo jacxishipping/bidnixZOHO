@@ -22,7 +22,7 @@ export class ActivityController {
 
   @AccessControl(AccessResource.ACTIVITY, 'read')
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.activityService.findOne(id);
+  findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.activityService.findOne(id, req.user);
   }
 }

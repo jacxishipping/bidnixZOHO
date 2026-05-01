@@ -11,6 +11,15 @@ const MAX_TOKENS_PER_USER = 10;
 export type SessionMetadata = {
   clientIp?: string;
   userAgent?: string | null;
+  impersonatedByUserId?: string | null;
+  supportReason?: string | null;
+};
+
+export type RevokedSessionInfo = {
+  id: string;
+  userId: string;
+  ipAddress: string | null;
+  userAgent: string | null;
 };
 
 @Injectable()
@@ -29,6 +38,8 @@ export class RefreshTokenService {
         expiresAt,
         ipAddress: metadata?.clientIp,
         userAgent: metadata?.userAgent?.slice(0, 512) ?? null,
+        impersonatedByUserId: metadata?.impersonatedByUserId ?? null,
+        supportReason: metadata?.supportReason?.slice(0, 240) ?? null,
       },
       select: {
         id: true,
@@ -38,6 +49,8 @@ export class RefreshTokenService {
         lastUsedAt: true,
         ipAddress: true,
         userAgent: true,
+        impersonatedByUserId: true,
+        supportReason: true,
       },
     });
 
@@ -51,6 +64,16 @@ export class RefreshTokenService {
 
     const existing = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
+      select: {
+        id: true,
+        userId: true,
+        revokedAt: true,
+        expiresAt: true,
+        ipAddress: true,
+        userAgent: true,
+        impersonatedByUserId: true,
+        supportReason: true,
+      },
     });
 
     if (!existing || existing.revokedAt || existing.expiresAt <= new Date()) {
@@ -78,6 +101,8 @@ export class RefreshTokenService {
           expiresAt,
           ipAddress: metadata?.clientIp ?? existing.ipAddress,
           userAgent: metadata?.userAgent?.slice(0, 512) ?? existing.userAgent,
+          impersonatedByUserId: metadata?.impersonatedByUserId ?? existing.impersonatedByUserId ?? null,
+          supportReason: metadata?.supportReason?.slice(0, 240) ?? existing.supportReason ?? null,
           lastUsedAt: new Date(),
         },
         select: {
@@ -88,6 +113,8 @@ export class RefreshTokenService {
           lastUsedAt: true,
           ipAddress: true,
           userAgent: true,
+          impersonatedByUserId: true,
+          supportReason: true,
         },
       }),
     ]);
@@ -95,20 +122,55 @@ export class RefreshTokenService {
     return { userId: existing.userId, newToken: newRawToken, session };
   }
 
-  async revokeToken(rawToken: string): Promise<void> {
+  async revokeToken(rawToken: string): Promise<RevokedSessionInfo | null> {
     const tokenHash = this.hashToken(rawToken);
+
+    const existing = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      select: {
+        id: true,
+        userId: true,
+        ipAddress: true,
+        userAgent: true,
+        revokedAt: true,
+        expiresAt: true,
+      },
+    });
+
+    if (!existing || existing.revokedAt || existing.expiresAt <= new Date()) {
+      return null;
+    }
 
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+
+    return {
+      id: existing.id,
+      userId: existing.userId,
+      ipAddress: existing.ipAddress,
+      userAgent: existing.userAgent,
+    };
   }
 
-  async revokeAllForUser(userId: string): Promise<void> {
+  async revokeAllForUser(userId: string): Promise<RevokedSessionInfo[]> {
+    const sessions = await this.prisma.refreshToken.findMany({
+      where: { userId, revokedAt: null },
+      select: {
+        id: true,
+        userId: true,
+        ipAddress: true,
+        userAgent: true,
+      },
+    });
+
     await this.prisma.refreshToken.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+
+    return sessions;
   }
 
   async listSessionsForUser(userId: string): Promise<AuthSessionDto[]> {
@@ -127,12 +189,32 @@ export class RefreshTokenService {
         lastUsedAt: true,
         ipAddress: true,
         userAgent: true,
+        impersonatedByUserId: true,
+        supportReason: true,
       },
     });
   }
 
-  async revokeSessionForUser(userId: string, sessionId: string): Promise<void> {
-    const result = await this.prisma.refreshToken.updateMany({
+  async revokeSessionForUser(userId: string, sessionId: string): Promise<RevokedSessionInfo> {
+    const session = await this.prisma.refreshToken.findFirst({
+      where: {
+        id: sessionId,
+        userId,
+        revokedAt: null,
+      },
+      select: {
+        id: true,
+        userId: true,
+        ipAddress: true,
+        userAgent: true,
+      },
+    });
+
+    if (!session) {
+      throw new NotFoundException('Session not found');
+    }
+
+    await this.prisma.refreshToken.updateMany({
       where: {
         id: sessionId,
         userId,
@@ -141,9 +223,7 @@ export class RefreshTokenService {
       data: { revokedAt: new Date() },
     });
 
-    if (result.count === 0) {
-      throw new NotFoundException('Session not found');
-    }
+    return session;
   }
 
   private hashToken(rawToken: string): string {

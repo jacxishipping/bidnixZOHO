@@ -65,6 +65,22 @@ export class AppConfigService {
     return ensureMinLength('JWT_SECRET', getRequiredEnv('JWT_SECRET'), 32);
   }
 
+  get nodeEnv(): string {
+    return getOptionalEnv('NODE_ENV', 'development') ?? 'development';
+  }
+
+  get appRelease(): string {
+    return getOptionalEnv('APP_RELEASE', getOptionalEnv('APP_GIT_SHA', 'unknown') ?? 'unknown') ?? 'unknown';
+  }
+
+  get appGitSha(): string | undefined {
+    return getOptionalEnv('APP_GIT_SHA')?.trim() || undefined;
+  }
+
+  get appBuildTimestamp(): string | undefined {
+    return getOptionalEnv('APP_BUILD_TIMESTAMP')?.trim() || undefined;
+  }
+
   get jwtExpiresIn(): NonNullable<SignOptions['expiresIn']> {
     return (getOptionalEnv('JWT_EXPIRES_IN', '1d') ?? '1d') as NonNullable<SignOptions['expiresIn']>;
   }

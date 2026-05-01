@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { get, post, saveToken, clearToken, getToken, saveRefreshToken, getRefreshToken, ApiError } from '../lib/api';
+import { get, post, saveToken, clearToken, getToken, saveRefreshToken, getRefreshToken, refreshSession, ApiError } from '../lib/api';
 import { isMobileAllowedRole, type MobileAppRole } from '../lib/role-access';
 
 export type UserRole = 'admin' | MobileAppRole;
@@ -144,8 +144,14 @@ export const useAuthStore = create<AuthState>()((set) => ({
 
   restoreSession: async () => {
     try {
-      const token = await getToken();
+      let token = await getToken();
+      const refreshToken = await getRefreshToken();
       const cachedUser = await getStoredUser();
+
+      if (!token && refreshToken) {
+        const refreshed = await refreshSession();
+        token = refreshed ? await getToken() : null;
+      }
 
       if (!token) {
         await clearStoredUser();

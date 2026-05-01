@@ -17,6 +17,12 @@ export interface AuthUser {
   role: AppRole;
   emailVerifiedAt: string | null;
   createdAt: string;
+  impersonatedBy: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
+  supportReason: string | null;
 }
 
 export interface AuthSession {
@@ -27,6 +33,8 @@ export interface AuthSession {
   lastUsedAt: string;
   ipAddress: string | null;
   userAgent: string | null;
+  impersonatedByUserId: string | null;
+  supportReason: string | null;
 }
 
 export interface NotificationEvent {

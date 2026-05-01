@@ -109,6 +109,35 @@ const buildDashboardAuctionUrl = (row: Pick<LiveLaneRow, 'sourceUrl' | 'yardNumb
   return 'https://www.copart.com/auctionDashboard';
 };
 
+const formatConnectionLabel = (phase: ReturnType<typeof useLiveBidding>['phase']) => {
+  switch (phase) {
+    case 'connected':
+      return 'Connected';
+    case 'connecting':
+      return 'Connecting';
+    case 'reconnecting':
+      return 'Reconnecting';
+    case 'error':
+      return 'Connection error';
+    case 'disconnected':
+      return 'Disconnected';
+    default:
+      return 'Waiting';
+  }
+};
+
+const getConnectionTone = (phase: ReturnType<typeof useLiveBidding>['phase']) => {
+  switch (phase) {
+    case 'connected':
+      return 'default' as const;
+    case 'connecting':
+    case 'reconnecting':
+      return 'warning' as const;
+    default:
+      return 'muted' as const;
+  }
+};
+
 export default function LiveLanesPage() {
   const router = useRouter();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -124,7 +153,7 @@ export default function LiveLanesPage() {
     showToast({ title: 'Live lanes updated', description: 'New auction data received.', variant: 'success' });
   }, [showToast]);
 
-  useLiveBidding(
+  const liveConnection = useLiveBidding(
     { type: 'dealer', id: data?.dealerId },
     'auctionSyncComplete',
     onSyncComplete,
@@ -157,24 +186,37 @@ export default function LiveLanesPage() {
       return;
     }
 
-    setQueueingRefresh(true);
+    const runRefresh = async () => {
+      setQueueingRefresh(true);
 
-    try {
-      await post(`/auction-accounts/${data.accountId}/copart-session`, {});
+      try {
+        await post(`/auction-accounts/${data.accountId}/copart-session`, {});
+        showToast({
+          title: 'Copart refresh complete',
+          description: 'The stored cookies, account name, and today\'s auction lanes were refreshed.',
+          variant: 'success',
+        });
+        setRefreshKey((value) => value + 1);
+      } catch (requestError) {
+        showToast({
+          title: 'Unable to refresh',
+          description: requestError instanceof ApiError ? requestError.message : 'Unknown error',
+          variant: 'error',
+        });
+        throw requestError;
+      } finally {
+        setQueueingRefresh(false);
+      }
+    };
+
+    const result = await liveConnection.queueAction('refresh Copart snapshot', runRefresh);
+
+    if (result.status === 'queued') {
       showToast({
-        title: 'Copart refresh complete',
-        description: 'The stored cookies, account name, and today\'s auction lanes were refreshed.',
-        variant: 'success',
+        title: 'Refresh queued',
+        description: 'The Copart refresh will run as soon as the live connection stabilizes.',
+        variant: 'info',
       });
-      setRefreshKey((value) => value + 1);
-    } catch (requestError) {
-      showToast({
-        title: 'Unable to refresh',
-        description: requestError instanceof ApiError ? requestError.message : 'Unknown error',
-        variant: 'error',
-      });
-    } finally {
-      setQueueingRefresh(false);
     }
   };
 
@@ -182,6 +224,20 @@ export default function LiveLanesPage() {
     if (!data) return [];
     return [...data.liveNowRows, ...data.laterTodayRows, ...secondaryLanes.flatMap((lane) => lane.rows)];
   }, [data, secondaryLanes]);
+
+  const snapshotIsStale = useMemo(() => {
+    if (!data?.checkedAt) {
+      return false;
+    }
+
+    const checkedAt = new Date(data.checkedAt).getTime();
+
+    if (Number.isNaN(checkedAt)) {
+      return false;
+    }
+
+    return Date.now() - checkedAt > 2 * 60 * 1000;
+  }, [data?.checkedAt]);
 
   const renderAuctionTable = (rows: LiveLaneRow[], emptyMessage: string) => (
     <div className="overflow-x-auto">
@@ -260,6 +316,40 @@ export default function LiveLanesPage() {
         {!loading && !error && !data ? (
           <Card className="p-8 text-center text-textSecondary">
             No Copart live-lane data is available yet. Link an auction account first, then refresh the Copart snapshot.
+          </Card>
+        ) : null}
+
+        {data ? (
+          <Card className="p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={getConnectionTone(liveConnection.phase)}>{formatConnectionLabel(liveConnection.phase)}</Badge>
+                  {liveConnection.latencyMs != null ? <Badge tone="muted">{liveConnection.latencyMs}ms latency</Badge> : null}
+                  {liveConnection.isStale ? <Badge tone="warning">Realtime stale</Badge> : null}
+                  {snapshotIsStale ? <Badge tone="warning">Snapshot aging</Badge> : null}
+                  {liveConnection.queuedActionCount > 0 ? <Badge tone="warning">{liveConnection.queuedActionCount} queued</Badge> : null}
+                </div>
+                <p className="text-sm text-textSecondary">
+                  {liveConnection.lastMessageAt
+                    ? `Last realtime signal ${formatTimestamp(liveConnection.lastMessageAt, 'just now')}`
+                    : 'Waiting for the first realtime heartbeat from the live bidding gateway.'}
+                </p>
+                {liveConnection.lastError ? <p className="text-sm text-amber-300">{liveConnection.lastError}</p> : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={liveConnection.reconnect} disabled={liveConnection.phase === 'connecting'}>
+                  Reconnect realtime
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void liveConnection.flushQueuedActions()}
+                  disabled={!liveConnection.isConnected || liveConnection.queuedActionCount === 0}
+                >
+                  Flush queued actions
+                </Button>
+              </div>
+            </div>
           </Card>
         ) : null}
 

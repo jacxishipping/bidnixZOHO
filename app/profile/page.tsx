@@ -59,6 +59,99 @@ const formatDateTime = (value: string) => new Date(value).toLocaleString('en-US'
   minute: '2-digit',
 });
 
+const getSessionBrowserLabel = (userAgent?: string | null) => {
+  const normalized = userAgent?.toLowerCase() ?? '';
+
+  if (!normalized) {
+    return 'Unknown browser';
+  }
+
+  if (normalized.includes('edg/')) {
+    return 'Edge';
+  }
+
+  if (normalized.includes('opr/') || normalized.includes('opera')) {
+    return 'Opera';
+  }
+
+  if (normalized.includes('chrome/') && !normalized.includes('edg/')) {
+    return 'Chrome';
+  }
+
+  if (normalized.includes('firefox/')) {
+    return 'Firefox';
+  }
+
+  if (normalized.includes('safari/') && !normalized.includes('chrome/')) {
+    return 'Safari';
+  }
+
+  return 'Browser';
+};
+
+const getSessionOperatingSystemLabel = (userAgent?: string | null) => {
+  const normalized = userAgent?.toLowerCase() ?? '';
+
+  if (!normalized) {
+    return 'Unknown OS';
+  }
+
+  if (normalized.includes('iphone') || normalized.includes('ipad') || normalized.includes('ios')) {
+    return 'iOS';
+  }
+
+  if (normalized.includes('android')) {
+    return 'Android';
+  }
+
+  if (normalized.includes('mac os x') || normalized.includes('macintosh')) {
+    return 'macOS';
+  }
+
+  if (normalized.includes('windows')) {
+    return 'Windows';
+  }
+
+  if (normalized.includes('linux')) {
+    return 'Linux';
+  }
+
+  return 'Unknown OS';
+};
+
+const getSessionDeviceTypeLabel = (userAgent?: string | null) => {
+  const normalized = userAgent?.toLowerCase() ?? '';
+
+  if (!normalized) {
+    return 'Unknown device';
+  }
+
+  if (normalized.includes('ipad') || normalized.includes('tablet')) {
+    return 'Tablet';
+  }
+
+  if (normalized.includes('mobile') || normalized.includes('iphone') || normalized.includes('android')) {
+    return 'Mobile device';
+  }
+
+  return 'Desktop device';
+};
+
+const getSessionDeviceLabel = (userAgent?: string | null) => {
+  const browser = getSessionBrowserLabel(userAgent);
+  const operatingSystem = getSessionOperatingSystemLabel(userAgent);
+
+  if (browser === 'Unknown browser' && operatingSystem === 'Unknown OS') {
+    return 'Unknown device';
+  }
+
+  if (operatingSystem === 'Unknown OS') {
+    return browser;
+  }
+
+  return `${browser} on ${operatingSystem}`;
+};
+
 const getRoleDescription = (profile: CurrentUserProfile) => {
   if (profile.user.role === 'dealer') {
     const dealerCount = profile.dealerProfile?.ownedDealers.length ?? 0;
@@ -172,6 +265,8 @@ export default function ProfilePage() {
       role: updatedProfile.user.role,
       emailVerifiedAt: updatedProfile.user.emailVerifiedAt,
       createdAt: updatedProfile.user.createdAt,
+      impersonatedBy: null,
+      supportReason: null,
     });
 
     if (payload.newPassword) {
@@ -446,19 +541,21 @@ export default function ProfilePage() {
                     <div className="space-y-3">
                       {sessions.map((session) => {
                         const isCurrentSession = session.id === currentSessionId;
+                        const deviceLabel = getSessionDeviceLabel(session.userAgent);
+                        const deviceTypeLabel = getSessionDeviceTypeLabel(session.userAgent);
 
                         return (
                           <div key={session.id} className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div className="space-y-1 text-sm text-textSecondary">
                                 <p className="font-medium text-textPrimary">
-                                  {isCurrentSession ? 'Current session' : 'Active session'}
+                                  {isCurrentSession ? 'Current session' : deviceLabel}
                                 </p>
+                                <p>{deviceTypeLabel}{session.ipAddress ? ` • IP ${session.ipAddress}` : ''}</p>
                                 <p>Started {formatDateTime(session.createdAt)}</p>
                                 <p>Last used {formatDateTime(session.lastUsedAt)}</p>
                                 <p>Expires {formatDateTime(session.expiresAt)}</p>
-                                {session.ipAddress ? <p>IP {session.ipAddress}</p> : null}
-                                {session.userAgent ? <p className="max-w-xl truncate">{session.userAgent}</p> : null}
+                                {session.userAgent ? <p className="max-w-xl truncate text-xs">User agent: {session.userAgent}</p> : null}
                               </div>
                               <Button
                                 variant="ghost"
@@ -469,7 +566,7 @@ export default function ProfilePage() {
                                 {revokingSessionId === session.id ? 'Revoking...' : isCurrentSession ? 'Sign Out' : 'Revoke'}
                               </Button>
                             </div>
-                            <p className="text-xs text-textSecondary">Session ID: {session.id}</p>
+                            <p className="text-xs text-textSecondary">Session ID: {session.id}{isCurrentSession ? ' • This browser can sign out all other sessions from here.' : ''}</p>
                           </div>
                         );
                       })}

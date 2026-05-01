@@ -55,7 +55,7 @@ const toErrorInfo = (error: unknown): ApiErrorInfo => {
   };
 };
 
-export const useGet = <T>(url: string | null): HookState<T> => {
+export const useGet = <T>(url: string | null, deps: ReadonlyArray<unknown> = []): HookState<T> => {
   const [state, setState] = useState<HookState<T>>(initialState<T>());
 
   useEffect(() => {
@@ -87,7 +87,7 @@ export const useGet = <T>(url: string | null): HookState<T> => {
     return () => {
       isMounted = false;
     };
-  }, [url]);
+  }, [url, ...deps]);
 
   return state;
 };
