@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, type ComponentType } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { usePathname } from 'next/navigation';
-import { Activity, BarChart3, Bell, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Heart, Key, LayoutDashboard, Radio, Settings, ShieldCheck, Store, UserRound, Users, X } from 'lucide-react';
+import { Activity, BarChart3, Bell, CarFront, ChevronDown, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Heart, Key, LayoutDashboard, Radio, Settings, ShieldCheck, Store, UserRound, Users, X } from 'lucide-react';
 import { getSidebarRoutesForRole, NAV_GROUP_LABELS, type AppRoute, type AppRouteIcon, type NavGroup } from '@/lib/app-routes';
 import { useUiStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
@@ -74,6 +74,59 @@ function NavItem({ route, pathname, collapsed, onLinkClick }: { route: AppRoute;
 
 function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBranding = true, mobile = false }: SidebarContentProps) {
   const allItems = getSidebarRoutesForRole(userRole as Parameters<typeof getSidebarRoutesForRole>[0]);
+  const groupOrder: NavGroup[] = ['monitoring', 'transactions', 'users', 'accounts', 'personal', 'admin'];
+  const orderedGroups = useMemo(() => {
+    const grouped = new Map<NavGroup, AppRoute[]>();
+
+    for (const route of allItems) {
+      const group = route.navGroup ?? 'other';
+      if (!grouped.has(group)) grouped.set(group, []);
+      grouped.get(group)!.push(route);
+    }
+
+    const groups: Array<{ key: NavGroup; label: string; routes: AppRoute[] }> = [];
+
+    for (const groupKey of groupOrder) {
+      const routes = grouped.get(groupKey);
+      if (routes?.length) {
+        groups.push({ key: groupKey, label: NAV_GROUP_LABELS[groupKey], routes });
+      }
+    }
+
+    const otherRoutes = grouped.get('other');
+    if (otherRoutes?.length) {
+      groups.push({ key: 'other', label: 'Other', routes: otherRoutes });
+    }
+
+    return groups;
+  }, [allItems]);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (mobile || collapsed) {
+      return;
+    }
+
+    setOpenGroups((current) => {
+      const next = { ...current };
+      let changed = false;
+
+      for (const group of orderedGroups) {
+        if (next[group.key] === undefined) {
+          next[group.key] = true;
+          changed = true;
+        }
+
+        const hasActiveRoute = group.routes.some((route) => (route.path === '/' ? pathname === '/' : pathname.startsWith(route.path)));
+        if (hasActiveRoute && !next[group.key]) {
+          next[group.key] = true;
+          changed = true;
+        }
+      }
+
+      return changed ? next : current;
+    });
+  }, [collapsed, mobile, orderedGroups, pathname]);
 
   if (mobile) {
     // On mobile: priority items first, then divider, then rest
@@ -93,7 +146,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
           </div>
         ) : null}
 
-        <nav className="flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Primary navigation">
+        <nav className="sidebar-scrollbar flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Primary navigation">
           {priorityItems.length > 0 ? (
             <>
               <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-textSecondary">Quick Access</div>
@@ -115,28 +168,6 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
     );
   }
 
-  // Desktop: group by navGroup
-  const groupOrder: NavGroup[] = ['monitoring', 'transactions', 'users', 'accounts', 'personal', 'admin'];
-  const grouped = new Map<NavGroup, AppRoute[]>();
-
-  for (const route of allItems) {
-    const group = route.navGroup ?? 'other';
-    if (!grouped.has(group)) grouped.set(group, []);
-    grouped.get(group)!.push(route);
-  }
-
-  const orderedGroups: Array<{ key: NavGroup; label: string; routes: AppRoute[] }> = [];
-  for (const g of groupOrder) {
-    const routes = grouped.get(g);
-    if (routes?.length) {
-      orderedGroups.push({ key: g, label: NAV_GROUP_LABELS[g], routes });
-    }
-  }
-  const otherRoutes = grouped.get('other');
-  if (otherRoutes?.length) {
-    orderedGroups.push({ key: 'other', label: 'Other', routes: otherRoutes });
-  }
-
   return (
     <>
       {showBranding ? (
@@ -150,21 +181,39 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
         </div>
       ) : null}
 
-      <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-2" aria-label="Primary navigation">
+      <nav className="sidebar-scrollbar flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-2" aria-label="Primary navigation">
         {orderedGroups.map(({ key, label, routes }) => (
-          <div key={key} className="space-y-1">
+          <div key={key} className="space-y-1 rounded-xl border border-white/6 bg-white/[0.02] p-1.5">
             {!collapsed ? (
-              <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-textSecondary">
-                {label}
-              </div>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-[0.24em] text-textSecondary transition-colors hover:bg-white/5 hover:text-white"
+                onClick={() => setOpenGroups((current) => ({ ...current, [key]: !current[key] }))}
+                aria-expanded={openGroups[key] !== false}
+              >
+                <span>{label}</span>
+                <span className="flex items-center gap-2">
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-[9px] tracking-[0.2em] text-white/70">
+                    {routes.length}
+                  </span>
+                  <ChevronDown
+                    size={14}
+                    className={cn('transition-transform duration-200', openGroups[key] === false && '-rotate-90')}
+                  />
+                </span>
+              </button>
             ) : (
               <div className="my-1 border-t border-white/10" />
             )}
-            {routes.map((route) => (
-              <Fragment key={route.path}>
-                <NavItem route={route} pathname={pathname} collapsed={collapsed} onLinkClick={onLinkClick} />
-              </Fragment>
-            ))}
+            {collapsed || openGroups[key] !== false ? (
+              <div className="space-y-1 px-1 pb-1">
+                {routes.map((route) => (
+                  <Fragment key={route.path}>
+                    <NavItem route={route} pathname={pathname} collapsed={collapsed} onLinkClick={onLinkClick} />
+                  </Fragment>
+                ))}
+              </div>
+            ) : null}
           </div>
         ))}
       </nav>

@@ -12,6 +12,9 @@
   --scrollbar-track: 220 21% 94%;
   --scrollbar-thumb: 215 12% 74%;
   --scrollbar-thumb-hover: 215 13% 58%;
+  --sidebar-scrollbar-track: 220 9% 12%;
+  --sidebar-scrollbar-thumb: 46 52% 38%;
+  --sidebar-scrollbar-thumb-hover: 46 72% 50%;
 }
 
 html {
@@ -46,6 +49,30 @@ html {
 
 *::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+.sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--sidebar-scrollbar-thumb)) hsl(var(--sidebar-scrollbar-track));
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 10px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  border-radius: 9999px;
+  background: linear-gradient(180deg, hsl(var(--sidebar-scrollbar-track)), rgba(255, 255, 255, 0.04));
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  border: 2px solid hsl(var(--sidebar-scrollbar-track));
+  border-radius: 9999px;
+  background: linear-gradient(180deg, hsl(var(--sidebar-scrollbar-thumb)), hsl(var(--sidebar-scrollbar-thumb-hover)));
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--sidebar-scrollbar-thumb-hover));
 }
 
 body {
