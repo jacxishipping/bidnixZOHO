@@ -145,8 +145,14 @@ export default function VehiclesPage() {
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-textPrimary">Open a Copart lot directly</p>
-              <p className="text-sm text-textSecondary">Paste `www.copart.com/lot/{'{'}lotnumber{'}'}` or enter the lot number. The app will scrape the lot, create the record if needed, and open the detail page.</p>
+              <p className="text-sm font-semibold text-textPrimary">Open a specific Copart lot</p>
+              <p className="text-sm text-textSecondary">
+                Paste a Copart lot URL or enter a lot number to pull that specific lot into your authenticated workspace. For broad public browsing, use{' '}
+                <Link href="/vehicle-search" className="font-medium text-gold hover:underline">
+                  the public vehicle search
+                </Link>
+                .
+              </p>
             </div>
             <div className="flex w-full flex-col gap-2 sm:flex-row lg:max-w-2xl">
               <Input
@@ -162,7 +168,7 @@ export default function VehiclesPage() {
               />
               <Button className="gap-2 sm:min-w-44" onClick={() => void onImportCopartLot()} disabled={importCopartLot.loading}>
                 <Search size={16} />
-                {importCopartLot.loading ? 'Importing...' : 'Import Copart Lot'}
+                {importCopartLot.loading ? 'Opening...' : 'Open Lot'}
               </Button>
             </div>
           </div>

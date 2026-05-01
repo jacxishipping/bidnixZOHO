@@ -190,4 +190,46 @@ describe('CopartSessionService', () => {
     expect(result.sourceUrl).toBe('https://www.copart.com/lot/74029845');
     expect(close).toHaveBeenCalled();
   });
+
+  it('loads public Copart search results without an authenticated session', async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const page = {
+      waitForSelector: jest.fn().mockResolvedValue(undefined),
+      evaluate: jest.fn().mockResolvedValue({
+        query: 'toyota',
+        searchResultsLabel: '10,000+ Search results for: toyota',
+        results: [
+          {
+            lotNumber: '74029845',
+            title: '2018 TOYOTA CAMRY XSE',
+            sourceUrl: 'https://www.copart.com/lot/74029845/clean-title-2018-toyota-camry-xse-tx-houston',
+            imageUrl: 'https://example.com/lot.jpg',
+            location: 'TX - HOUSTON D / 4309',
+            saleInfo: 'TX - HOUSTON D / 4309 | Item#: 4309 | Auction in 0D 10H 20min',
+            titleType: 'Clean Title ( CT - TX )',
+            damage: 'Front End Damage',
+            odometer: 'Odometer 99522 (ACTUAL)',
+            estimatedRetailValue: 14660,
+            currentBid: 2050,
+          },
+        ],
+      }),
+    };
+
+    jest.spyOn(service as any, 'launchBrowser').mockResolvedValue({ close });
+    jest.spyOn(service as any, 'createConfiguredPage').mockResolvedValue(page);
+    jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
+
+    const result = await service.searchPublicInventory('toyota', 10);
+
+    expect((service as any).safeGoto).toHaveBeenCalledWith(
+      page,
+      'https://www.copart.com/lotSearchResults?free=true&query=toyota',
+      expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+    );
+    expect(page.waitForSelector).toHaveBeenCalledWith('table.p-datatable-table tbody tr, h3', { timeout: 20000 });
+    expect(result.searchResultsLabel).toBe('10,000+ Search results for: toyota');
+    expect(result.results[0]?.lotNumber).toBe('74029845');
+    expect(close).toHaveBeenCalled();
+  });
 });

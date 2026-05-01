@@ -80,7 +80,7 @@ type CopartPageTarget = {
   url: string;
 };
 
-type CopartLotDetail = {
+export type CopartLotDetail = {
   lotNumber: string;
   sourceUrl: string | null;
   year: number | null;
@@ -166,6 +166,26 @@ export type CopartMobileBidValidationResult = {
   message: string;
   maxAllowedAmount: number | null;
   remainingDailyBids: number | null;
+};
+
+export type CopartPublicSearchResult = {
+  lotNumber: string;
+  title: string | null;
+  sourceUrl: string | null;
+  imageUrl: string | null;
+  location: string | null;
+  saleInfo: string | null;
+  titleType: string | null;
+  damage: string | null;
+  odometer: string | null;
+  estimatedRetailValue: number | null;
+  currentBid: number | null;
+};
+
+export type CopartPublicSearchResponse = {
+  query: string;
+  searchResultsLabel: string | null;
+  results: CopartPublicSearchResult[];
 };
 
 const COPART_PAGE_TARGETS: CopartPageTarget[] = [
@@ -264,6 +284,169 @@ export class CopartSessionService {
       return { rows: parsedRows };
     } finally {
       await session.browser.close().catch(() => {});
+    }
+  }
+
+  async searchPublicInventory(query: string, limit = 24): Promise<CopartPublicSearchResponse> {
+    const trimmedQuery = query.trim();
+
+    if (trimmedQuery.length < 2) {
+      throw new BadRequestException('Enter at least 2 characters to search Copart inventory');
+    }
+
+    const safeLimit = Math.min(Math.max(Math.trunc(limit) || 24, 1), 24);
+    const userAgent = this.configService.scraperUserAgent || DEFAULT_USER_AGENT;
+    const executablePath = this.resolveBrowserExecutablePath();
+    const viewportWidth = 1440;
+    const viewportHeight = 900;
+    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight);
+    const page = await this.createConfiguredPage(browser, {
+      viewportWidth,
+      viewportHeight,
+      userAgent,
+    });
+    const targetUrl = this.buildPublicCopartSearchUrl(trimmedQuery);
+
+    try {
+      await this.safeGoto(page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForSelector('table.p-datatable-table tbody tr, h3', { timeout: 20000 }).catch(() => undefined);
+      await randomDelay(1200, 2200);
+
+      return await page.evaluate((searchQuery: string, rowLimit: number) => {
+        const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+        const normalizeLines = (value: string | null | undefined) =>
+          String(value ?? '')
+            .split('\n')
+            .map((line) => normalize(line))
+            .filter(Boolean);
+        const toAbsoluteUrl = (value: string | null) => {
+          if (!value) {
+            return null;
+          }
+
+          try {
+            return new URL(value, location.href).toString();
+          } catch {
+            return value;
+          }
+        };
+        const parseLotNumber = (value: string | null) => value?.match(/(\d{6,})/)?.[1] ?? null;
+        const parseMoney = (value: string | null) => {
+          if (!value) {
+            return null;
+          }
+
+          const match = value.replace(/,/g, '').match(/\$\s*([0-9]+(?:\.[0-9]+)?)/);
+          return match ? Number(match[1]) : null;
+        };
+        const readCellText = (cell: Element | undefined) => normalize((cell as HTMLElement | undefined)?.innerText ?? cell?.textContent ?? '');
+        const readCellLines = (cell: Element | undefined) => normalizeLines((cell as HTMLElement | undefined)?.innerText ?? cell?.textContent ?? '');
+
+        const headingText = Array.from(document.querySelectorAll('h1, h2, h3'))
+          .map((node) => normalize(node.textContent))
+          .find((text) => /search results for:/i.test(text)) ?? null;
+        const table = document.querySelector('table.p-datatable-table')
+          ?? Array.from(document.querySelectorAll('table')).find((candidate) => candidate.querySelectorAll('tbody tr td').length > 0)
+          ?? null;
+        const rows = table
+          ? Array.from(table.querySelectorAll('tbody tr')).filter((row) => row.querySelectorAll('td').length > 0)
+          : [];
+
+        const results = rows.slice(0, rowLimit).map((row) => {
+          const cells = Array.from(row.querySelectorAll('td'));
+          const imageCell = cells[0];
+          const lotInfoCell = cells[1];
+          const vehicleInfoCell = cells[2];
+          const conditionCell = cells[3];
+          const saleInfoCell = cells[4];
+          const bidsCell = cells[5];
+
+          const lotLink = row.querySelector('a[href*="/lot/"]') as HTMLAnchorElement | null;
+          const detailLinks = Array.from(row.querySelectorAll('a[href*="/lot/"]')) as HTMLAnchorElement[];
+          const titleLink = detailLinks.find((link) => /^\d{4}\s+/i.test(normalize(link.textContent))) ?? lotLink;
+          const imageElement = row.querySelector('img') as HTMLImageElement | null;
+
+          const lotInfoLines = readCellLines(lotInfoCell);
+          const vehicleInfoLines = readCellLines(vehicleInfoCell);
+          const conditionLines = readCellLines(conditionCell);
+          const saleInfoLines = readCellLines(saleInfoCell);
+          const bidsText = readCellText(bidsCell);
+          const sourceUrl = toAbsoluteUrl(titleLink?.getAttribute('href') ?? lotLink?.getAttribute('href') ?? null);
+          const lotNumber = parseLotNumber(readCellText(lotInfoCell)) ?? parseLotNumber(sourceUrl);
+          const title = normalize(titleLink?.textContent) || lotInfoLines.find((line) => /^\d{4}\s+/i.test(line)) || null;
+          const titleType = conditionLines.find((line) => /title/i.test(line)) ?? null;
+          const damage = conditionLines.find((line) => /damage/i.test(line)) ?? null;
+          const odometer = vehicleInfoLines.find((line) => /odometer/i.test(line)) ?? null;
+          const estimatedRetailLine = vehicleInfoLines.find((line) => /estimated retail value/i.test(line)) ?? null;
+          const currentBidLine = /current bid/i.test(bidsText) ? bidsText : null;
+
+          return {
+            lotNumber: lotNumber ?? '',
+            title,
+            sourceUrl,
+            imageUrl: toAbsoluteUrl(imageElement?.getAttribute('src') ?? imageElement?.getAttribute('data-src') ?? imageElement?.getAttribute('srcset')?.split(',')[0]?.trim().split(' ')[0] ?? null),
+            location: saleInfoLines[0] ?? null,
+            saleInfo: saleInfoLines.length > 0 ? saleInfoLines.join(' | ') : null,
+            titleType,
+            damage,
+            odometer,
+            estimatedRetailValue: parseMoney(estimatedRetailLine),
+            currentBid: parseMoney(currentBidLine),
+          };
+        }).filter((entry) => entry.lotNumber);
+
+        return {
+          query: searchQuery,
+          searchResultsLabel: headingText,
+          results,
+        };
+      }, trimmedQuery, safeLimit);
+    } finally {
+      await browser.close().catch(() => undefined);
+    }
+  }
+
+  async fetchPublicLotDetail(lotNumber: string): Promise<CopartLotDetail> {
+    const userAgent = this.configService.scraperUserAgent || DEFAULT_USER_AGENT;
+    const executablePath = this.resolveBrowserExecutablePath();
+    const viewportWidth = 1440;
+    const viewportHeight = 900;
+    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight);
+    const page = await this.createConfiguredPage(browser, {
+      viewportWidth,
+      viewportHeight,
+      userAgent,
+    });
+    const targetUrl = this.buildCopartLotUrl(lotNumber);
+
+    try {
+      await this.safeGoto(page, targetUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
+      await this.waitForCopartGalleryReadiness(page, lotNumber);
+
+      let detail = await this.extractCopartLotDetail(page, lotNumber);
+      let imageUrls = this.collectLotDetailGalleryImages(detail);
+
+      if (imageUrls.length <= 1) {
+        await this.safeGoto(page, targetUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
+        await this.waitForCopartGalleryReadiness(page, lotNumber, { requireStructuredImages: true });
+        detail = await this.extractCopartLotDetail(page, lotNumber);
+        imageUrls = this.collectLotDetailGalleryImages(detail);
+      }
+
+      return {
+        ...detail,
+        sourceUrl: targetUrl,
+        imageUrl: imageUrls[0] ?? detail.imageUrl ?? null,
+        imageUrls,
+      };
+    } finally {
+      await browser.close().catch(() => undefined);
     }
   }
 
@@ -723,6 +906,10 @@ export class CopartSessionService {
 
   private syncLockKey(accountId: string): string {
     return `auction-sync-lock:${accountId}`;
+  }
+
+  private buildPublicCopartSearchUrl(query: string): string {
+    return `https://www.copart.com/lotSearchResults?free=true&query=${encodeURIComponent(query)}`;
   }
 
   private async acquireSyncLock(accountId: string): Promise<boolean> {

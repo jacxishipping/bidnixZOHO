@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, getApiBaseUrl, post } from '@/lib/api';
@@ -120,6 +121,12 @@ export default function LoginPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold text-textPrimary">Sign in</h1>
           <p className="text-sm text-textSecondary">Use your account to access the dashboard.</p>
+          <p className="text-sm text-textSecondary">
+            Need to browse public Copart inventory first?{' '}
+            <Link href="/vehicle-search" className="font-medium text-gold hover:underline">
+              Open the public vehicle search
+            </Link>
+          </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 rounded-lg bg-card p-1">

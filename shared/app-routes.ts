@@ -16,7 +16,8 @@ export type AppRouteIcon =
   | 'purchases'
   | 'settings'
   | 'vehicles'
-  | 'liveLanes';
+  | 'liveLanes'
+  | 'watchlist';
 
 export type AppRoute = {
   path: string;
@@ -30,6 +31,8 @@ export const APP_ROUTES: AppRoute[] = [
   { path: '/', label: 'Overview', roles: ['admin', 'dealer'], navIcon: 'dashboard', defaultForRoles: ['admin', 'dealer'] },
   { path: '/broker-dashboard', label: 'Broker Dashboard', roles: ['broker'], navIcon: 'dashboard', defaultForRoles: ['broker'] },
   { path: '/customer-desk', label: 'My Desk', roles: ['customer'], navIcon: 'dashboard', defaultForRoles: ['customer'] },
+  { path: '/vehicle-search', label: 'Vehicle Search', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'vehicles' },
+  { path: '/watchlist', label: 'Watchlist', roles: ['admin', 'dealer', 'broker'], navIcon: 'watchlist' },
   { path: '/profile', label: 'Profile', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'profile' },
   { path: '/notifications', label: 'Notifications', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'notifications' },
   { path: '/dealers', label: 'Dealers', roles: ['admin'], navIcon: 'dealers' },

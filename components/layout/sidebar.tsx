@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ComponentType } from 'react';
 import { usePathname } from 'next/navigation';
-import { Activity, BarChart3, Bell, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Key, LayoutDashboard, Radio, Settings, ShieldCheck, Store, UserRound, Users, X } from 'lucide-react';
+import { Activity, BarChart3, Bell, CarFront, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Heart, Key, LayoutDashboard, Radio, Settings, ShieldCheck, Store, UserRound, Users, X } from 'lucide-react';
 import { getSidebarRoutesForRole, type AppRouteIcon } from '@/lib/app-routes';
 import { useUiStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
@@ -27,6 +27,7 @@ const iconMap: Record<AppRouteIcon, ComponentType<{ size?: number; className?: s
   purchases: CarFront,
   settings: Settings,
   vehicles: CarFront,
+  watchlist: Heart,
 };
 
 type SidebarProps = {

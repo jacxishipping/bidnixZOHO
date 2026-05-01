@@ -11,7 +11,9 @@ type AuthGuardProps = {
 };
 
 const LOGIN_ROUTE = '/login';
-const PUBLIC_ROUTES = new Set(['/login', '/verify-email']);
+const PUBLIC_ROUTES = new Set(['/login', '/verify-email', '/vehicle-search']);
+
+const isPublicRoute = (pathname: string) => pathname === '/vehicle-search' || pathname.startsWith('/vehicle-search/');
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
@@ -22,7 +24,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     const onAuthExpired = () => {
       useAuthStore.setState({ user: null, token: null, hydrated: true });
 
-      if (!PUBLIC_ROUTES.has(window.location.pathname)) {
+      if (!isPublicRoute(window.location.pathname) && !PUBLIC_ROUTES.has(window.location.pathname)) {
         router.replace(LOGIN_ROUTE);
       }
     };
@@ -48,10 +50,10 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
 
     const isLoginRoute = pathname === LOGIN_ROUTE;
-    const isPublicRoute = PUBLIC_ROUTES.has(pathname);
+    const isCurrentPublicRoute = PUBLIC_ROUTES.has(pathname) || isPublicRoute(pathname);
     const isAuthenticated = Boolean(user && token);
 
-    if (!isAuthenticated && !isPublicRoute) {
+    if (!isAuthenticated && !isCurrentPublicRoute) {
       router.replace(LOGIN_ROUTE);
       return;
     }
@@ -61,7 +63,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
       return;
     }
 
-    if (isAuthenticated && !isLoginRoute && !hasRouteAccess(user?.role, pathname)) {
+    if (isAuthenticated && !isLoginRoute && !isCurrentPublicRoute && !hasRouteAccess(user?.role, pathname)) {
       router.replace(getDefaultRouteForRole(user?.role));
     }
   }, [hydrated, pathname, router, token, user]);
@@ -71,13 +73,13 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }
 
   const isAuthenticated = Boolean(user && token);
-  const isPublicRoute = PUBLIC_ROUTES.has(pathname ?? '');
+  const isCurrentPublicRoute = PUBLIC_ROUTES.has(pathname ?? '') || isPublicRoute(pathname ?? '');
 
-  if (!isAuthenticated && !isPublicRoute) {
+  if (!isAuthenticated && !isCurrentPublicRoute) {
     return <div className="min-h-screen bg-background" />;
   }
 
-  if (isAuthenticated && !isPublicRoute && !hasRouteAccess(user?.role, pathname ?? '')) {
+  if (isAuthenticated && !isCurrentPublicRoute && !hasRouteAccess(user?.role, pathname ?? '')) {
     return <div className="min-h-screen bg-background" />;
   }
 

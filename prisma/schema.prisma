@@ -120,6 +120,7 @@ model User {
   refreshTokens   RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
   customerDeviceSessions CustomerDeviceSession[]
+  lotWatchlistItems LotWatchlistItem[]
 
   @@index([role])
   @@index([createdAt])
@@ -554,6 +555,39 @@ model WatchlistItem {
   @@index([brokerId])
   @@index([customerId])
   @@index([vehicleId])
+  @@index([createdAt])
+}
+
+model LotWatchlistItem {
+  id               String          @id @default(uuid()) @db.Uuid
+  userId           String          @db.Uuid
+  platform         AuctionPlatform
+  lotNumber        String
+  sourceUrl        String?
+  year             Int?
+  make             String?
+  model            String?
+  vin              String?
+  location         String?
+  titleCode        String?
+  damage           String?
+  odometer         String?
+  estimatedValue   Float?
+  auctionDate      DateTime?
+  description      String?
+  imageUrl         String?
+  imageUrls        String[]        @default([])
+  sellerName       String?
+  saleTitle        String?
+  sellerHighlights String[]        @default([])
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform, lotNumber])
+  @@index([userId])
+  @@index([platform, lotNumber])
   @@index([createdAt])
 }
 

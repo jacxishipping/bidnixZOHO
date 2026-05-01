@@ -279,6 +279,41 @@ export interface CreateVehiclePayload {
   customerId: string;
 }
 
+export interface LotWatchlistOwner {
+  id: string;
+  name: string;
+  email: string;
+  role: AppRole;
+}
+
+export interface LotWatchlistItem {
+  id: string;
+  userId: string;
+  platform: AuctionPlatform;
+  lotNumber: string;
+  sourceUrl: string | null;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  vin: string | null;
+  location: string | null;
+  titleCode: string | null;
+  damage: string | null;
+  odometer: string | null;
+  estimatedValue: number | null;
+  auctionDate: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  imageUrls: string[];
+  sellerName: string | null;
+  saleTitle: string | null;
+  sellerHighlights: string[];
+  createdAt: string;
+  updatedAt: string;
+  user: LotWatchlistOwner;
+  isOwnItem: boolean;
+}
+
 // ── Bid ────────────────────────────────────────────────────────
 export interface Bid {
   id: string;

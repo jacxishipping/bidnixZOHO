@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccessGrantStatus, Prisma, Vehicle } from '@prisma/client';
+import { AccessGrantStatus, AuctionPlatform, Prisma, Vehicle } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -9,6 +9,7 @@ import { CopartSessionService } from '../auction-accounts/copart-session.service
 
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { ImportCopartLotDto } from './dto/import-copart-lot.dto';
+import { SaveLotWatchlistItemDto } from './dto/save-lot-watchlist-item.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehicleQueryDto } from './dto/vehicle-query.dto';
 
@@ -50,12 +51,164 @@ type VehicleVisibility = {
   hideUnscheduled?: boolean;
 };
 
+type LotWatchlistScope = 'mine' | 'all';
+
 @Injectable()
 export class VehiclesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly copartSessionService: CopartSessionService,
   ) {}
+
+  async searchPublicCopartInventory(query: string, limit?: number) {
+    return this.copartSessionService.searchPublicInventory(query, limit);
+  }
+
+  async getPublicCopartLotDetail(lotInput: string) {
+    const lotNumber = this.parseCopartLotNumber(lotInput);
+    const sourceUrl = this.buildCopartLotUrl(lotNumber);
+    const liveDetail = await this.copartSessionService.fetchPublicLotDetail(lotNumber);
+
+    return {
+      lotNumber,
+      platform: 'copart' as const,
+      ...this.buildCopartVehicleData(
+        {
+          sourceUrl,
+          imageUrls: [],
+          sellerHighlights: [],
+        },
+        liveDetail,
+      ),
+    };
+  }
+
+  async getLotWatchlist(actor: AuthUser, requestedScope?: string) {
+    this.assertLotWatchlistActor(actor);
+
+    const scope: LotWatchlistScope = actor.role === Role.ADMIN && requestedScope === 'all' ? 'all' : 'mine';
+    const where: Prisma.LotWatchlistItemWhereInput = scope === 'all' ? {} : { userId: actor.id };
+
+    const items = await this.prisma.lotWatchlistItem.findMany({
+      where,
+      orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+      take: scope === 'all' ? 500 : 200,
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    return items.map((item) => ({
+      ...item,
+      isOwnItem: item.userId === actor.id,
+    }));
+  }
+
+  async saveLotWatchlistItem(actor: AuthUser, dto: SaveLotWatchlistItemDto) {
+    this.assertLotWatchlistActor(actor);
+
+    const platform = dto.platform ?? AuctionPlatform.copart;
+    const lotNumber = this.normalizeLotNumber(platform, dto.lotNumber);
+    const imageUrls = this.normalizeStringArray([dto.imageUrl, ...(dto.imageUrls ?? [])]);
+    const sellerHighlights = this.normalizeStringArray(dto.sellerHighlights ?? []);
+    const auctionDate = dto.auctionDate ? new Date(dto.auctionDate) : null;
+
+    if (dto.auctionDate && Number.isNaN(auctionDate?.getTime())) {
+      throw new BadRequestException('Auction date is invalid');
+    }
+
+    const sourceUrl = dto.sourceUrl?.trim() || (platform === AuctionPlatform.copart ? this.buildCopartLotUrl(lotNumber) : null);
+
+    const item = await this.prisma.lotWatchlistItem.upsert({
+      where: {
+        userId_platform_lotNumber: {
+          userId: actor.id,
+          platform,
+          lotNumber,
+        },
+      },
+      update: {
+        sourceUrl,
+        year: dto.year ?? null,
+        make: dto.make?.trim() || null,
+        model: dto.model?.trim() || null,
+        vin: dto.vin?.trim() || null,
+        location: dto.location?.trim() || null,
+        titleCode: dto.titleCode?.trim() || null,
+        damage: dto.damage?.trim() || null,
+        odometer: dto.odometer?.trim() || null,
+        estimatedValue: dto.estimatedValue ?? null,
+        auctionDate,
+        description: dto.description?.trim() || null,
+        imageUrl: imageUrls[0] ?? (dto.imageUrl?.trim() || null),
+        imageUrls,
+        sellerName: dto.sellerName?.trim() || null,
+        saleTitle: dto.saleTitle?.trim() || null,
+        sellerHighlights,
+      },
+      create: {
+        userId: actor.id,
+        platform,
+        lotNumber,
+        sourceUrl,
+        year: dto.year ?? null,
+        make: dto.make?.trim() || null,
+        model: dto.model?.trim() || null,
+        vin: dto.vin?.trim() || null,
+        location: dto.location?.trim() || null,
+        titleCode: dto.titleCode?.trim() || null,
+        damage: dto.damage?.trim() || null,
+        odometer: dto.odometer?.trim() || null,
+        estimatedValue: dto.estimatedValue ?? null,
+        auctionDate,
+        description: dto.description?.trim() || null,
+        imageUrl: imageUrls[0] ?? (dto.imageUrl?.trim() || null),
+        imageUrls,
+        sellerName: dto.sellerName?.trim() || null,
+        saleTitle: dto.saleTitle?.trim() || null,
+        sellerHighlights,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    return {
+      ...item,
+      isOwnItem: true,
+    };
+  }
+
+  async removeLotWatchlistItem(actor: AuthUser, lotInput: string, platformInput?: string) {
+    this.assertLotWatchlistActor(actor);
+
+    const platform = this.parseWatchlistPlatform(platformInput);
+    const lotNumber = this.normalizeLotNumber(platform, lotInput);
+
+    await this.prisma.lotWatchlistItem.deleteMany({
+      where: {
+        userId: actor.id,
+        platform,
+        lotNumber,
+      },
+    });
+
+    return { removed: true };
+  }
 
   private buildVehicleDescription(parts: { location?: string | null; titleCode?: string | null; damage?: string | null }) {
     const description = [
@@ -105,6 +258,46 @@ export class VehiclesService {
     }
 
     throw new BadRequestException('Enter a valid Copart lot number or URL');
+  }
+
+  private normalizeLotNumber(platform: AuctionPlatform, input: string) {
+    if (platform === AuctionPlatform.copart) {
+      return this.parseCopartLotNumber(input);
+    }
+
+    const normalized = input.trim();
+
+    if (!normalized) {
+      throw new BadRequestException('Lot number is required');
+    }
+
+    return normalized;
+  }
+
+  private parseWatchlistPlatform(platformInput?: string) {
+    if (!platformInput) {
+      return AuctionPlatform.copart;
+    }
+
+    const normalized = platformInput.trim().toLowerCase();
+
+    if (normalized === AuctionPlatform.copart || normalized === AuctionPlatform.iaai) {
+      return normalized as AuctionPlatform;
+    }
+
+    throw new BadRequestException('Unsupported watchlist platform');
+  }
+
+  private normalizeStringArray(values: Array<string | null | undefined>) {
+    return Array.from(new Set(values.map((value) => value?.trim() ?? '').filter(Boolean)));
+  }
+
+  private assertLotWatchlistActor(actor: AuthUser) {
+    if (actor.role === Role.ADMIN || actor.role === Role.DEALER || actor.role === Role.BROKER) {
+      return;
+    }
+
+    throw new ForbiddenException('Watchlist access is limited to admin, dealer, and broker users');
   }
 
   private buildCopartLotUrl(lotNumber: string) {
