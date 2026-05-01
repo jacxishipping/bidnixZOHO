@@ -241,7 +241,11 @@ export class CopartSessionService {
         url: url,
       }]);
 
-      const rows = snapshot[0]?.rows ?? [];
+      const normalizedSnapshots = this.normalizePageSnapshots(snapshot);
+      const enrichedSnapshots = await this.enrichPageSnapshotsWithLotDetails(session.page, normalizedSnapshots, {
+        onlyWhenMissingImage: true,
+      });
+      const rows = enrichedSnapshots[0]?.rows ?? [];
 
       const parsedRows = rows.map((row) => {
         const lotNumber = (
@@ -281,14 +285,14 @@ export class CopartSessionService {
           odometer: normalizedOdometer || row.values['Odometer'] || null,
           estimatedRetailValue: estRetail,
           currentBid,
-          primaryUrl: row.primaryUrl,
-          sourceUrl: row.primaryUrl,
-          imageUrl: row.imageUrl,
+          primaryUrl: row.primaryUrl ?? (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
+          sourceUrl: row.primaryUrl ?? (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
+          imageUrl: row.imageUrl ?? (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
         };
       }).filter((entry) => Boolean(entry.lotNumber));
 
       return {
-        rowCount: snapshot[0]?.rowCount ?? parsedRows.length,
+        rowCount: enrichedSnapshots[0]?.rowCount ?? parsedRows.length,
         rows: parsedRows,
       };
     } finally {
@@ -3267,19 +3271,28 @@ export class CopartSessionService {
     }));
   }
 
-  private async enrichPageSnapshotsWithLotDetails(page: any, pageSnapshots: CopartPageSnapshot[]): Promise<CopartPageSnapshot[]> {
+  private async enrichPageSnapshotsWithLotDetails(
+    page: any,
+    pageSnapshots: CopartPageSnapshot[],
+    options: { onlyWhenMissingImage?: boolean } = {},
+  ): Promise<CopartPageSnapshot[]> {
     const lotTargets = Array.from(
       new Map(
         pageSnapshots
           .flatMap((snapshot) => snapshot.rows)
           .map((row) => {
             const lotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+            const currentImageUrl = typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : row.imageUrl;
 
-            if (!lotNumber) {
+            if (!lotNumber || (options.onlyWhenMissingImage && currentImageUrl)) {
               return null;
             }
 
-            return [lotNumber, { lotNumber, sourceUrl: this.buildCopartLotUrl(lotNumber) }] as const;
+            const sourceUrl = typeof row.normalized?.sourceUrl === 'string' && row.normalized.sourceUrl
+              ? row.normalized.sourceUrl
+              : this.buildCopartLotUrl(lotNumber);
+
+            return [lotNumber, { lotNumber, sourceUrl }] as const;
           })
           .filter(Boolean) as Array<readonly [string, { lotNumber: string; sourceUrl: string }]>,
       ).values(),
@@ -3446,6 +3459,34 @@ export class CopartSessionService {
         viewListUrl: row.viewListUrl ?? null,
         imageUrl: row.imageUrl ?? null,
         auctionState: this.determineTodaysAuctionState([condition, lane, combinedText].filter(Boolean).join(' | ')),
+      };
+    }
+
+    if (pageKey === 'sale-list') {
+      const lotSource = values['Lot #'] ?? values['Lot'] ?? values['Item #'] ?? row.primaryUrl ?? '';
+      const location = values['Location'] ?? values['Lot Info'] ?? values['Lot'] ?? null;
+      const saleInfo = values['Sale Info'] ?? values['Sale Date'] ?? null;
+
+      return {
+        lotNumber: this.parseLotNumber(lotSource),
+        year: this.parseInteger(values['Year']),
+        make: values['Make'] ?? null,
+        model: values['Model'] ?? null,
+        location,
+        auctionDate: this.parseDate(saleInfo ?? undefined),
+        odometer: values['Odometer'] ?? null,
+        titleCode: values['Title'] ?? values['Title Type'] ?? null,
+        damage: values['Damage'] ?? values['Primary Damage'] ?? values['Condition'] ?? values['Conditions'] ?? null,
+        estimatedValue: this.parseCurrency(values['Est. Retail Value'] ?? values['Retail Value']),
+        currentBid: this.parseCurrency(values['Current Bid']),
+        sourceUrl: row.primaryUrl,
+        imageUrl: row.imageUrl ?? null,
+        description: this.buildVehicleDescription({
+          location,
+          titleCode: values['Title'] ?? values['Title Type'],
+          damage: values['Damage'] ?? values['Primary Damage'] ?? values['Condition'] ?? values['Conditions'],
+          bidStatus: saleInfo ?? undefined,
+        }),
       };
     }
 

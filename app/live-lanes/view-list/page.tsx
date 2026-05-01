@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertCircle, ArrowDownUp, ChevronDown, ChevronUp, ExternalLink, Filter, Search, SlidersHorizontal, X } from 'lucide-react';
+import { AlertCircle, ArrowDownUp, ChevronDown, ChevronUp, ExternalLink, Filter, ImageIcon, Search, SlidersHorizontal, X } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FilterSelect } from '@/components/shared/filter-select';
@@ -395,10 +395,10 @@ export default function ViewListPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1120px] border-separate border-spacing-0 text-left text-sm">
+                  <table className="w-full min-w-[1240px] border-separate border-spacing-0 text-left text-sm">
                     <thead>
                       <tr>
-                        {['Lot', 'Vehicle', 'Location / Sale', 'Condition', 'Title / Odometer', 'Retail', 'Current Bid', 'Actions'].map((header) => (
+                        {['Photo', 'Lot', 'Vehicle', 'Location / Sale', 'Condition', 'Title / Odometer', 'Retail', 'Current Bid', 'Actions'].map((header) => (
                           <th key={header} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">
                             {header}
                           </th>
@@ -408,6 +408,23 @@ export default function ViewListPage() {
                     <tbody>
                       {filteredRows.map((row, index) => (
                         <tr key={`${row.lotNumber}-${index}`} className="transition-colors hover:bg-background/70">
+                          <td className="border-b border-border px-3 py-3 align-top">
+                            {row.imageUrl ? (
+                              <Link href={`/vehicle-search/${row.lotNumber}`} className="block overflow-hidden rounded-lg border border-border bg-card">
+                                <img
+                                  src={row.imageUrl}
+                                  alt={row.vehicleInfo || `Lot ${row.lotNumber}`}
+                                  className="h-16 w-24 object-cover transition-transform duration-200 hover:scale-[1.03]"
+                                  loading="lazy"
+                                />
+                              </Link>
+                            ) : (
+                              <div className="flex h-16 w-24 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-background text-[11px] text-textSecondary">
+                                <ImageIcon size={16} className="mb-1" />
+                                No photo
+                              </div>
+                            )}
+                          </td>
                           <td className="border-b border-border px-3 py-3 text-sm align-top">
                             <div className="font-mono text-xs text-textPrimary">{row.lotNumber}</div>
                             {row.lotInfo && row.lotInfo !== row.lotNumber ? (
