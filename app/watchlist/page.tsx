@@ -22,7 +22,7 @@ import type { LotWatchlistItem } from '@/shared/types';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 export default function WatchlistPage() {
-  const { undoToast } = useToast();
+  const { showToast, undoToast } = useToast();
   const user = useAuthStore((state) => state.user);
   const role = user?.role;
   const isAdmin = role === 'admin';
@@ -104,7 +104,7 @@ export default function WatchlistPage() {
           const exists = current.some((entry) => entry.id === item.id);
           return exists ? current : [item, ...current];
         });
-        undoToast({ title: 'Remove failed', description: message });
+        showToast({ title: 'Remove failed', description: message, variant: 'error' });
       } finally {
         setRemovingId(null);
       }

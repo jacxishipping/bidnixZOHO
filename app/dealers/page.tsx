@@ -359,7 +359,7 @@ export default function DealersPage() {
                               variant="ghost"
                               className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
                               aria-label={`Delete ${dealer.name}`}
-                              onClick={() => handleDelete(dealer.id, dealer.name)}
+                              onClick={() => { handleDelete(dealer.id, dealer.name); }}
                               disabled={deletingId === dealer.id}
                             >
                               <Trash2 size={15} />
