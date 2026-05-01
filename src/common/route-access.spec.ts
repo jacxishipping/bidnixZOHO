@@ -32,6 +32,7 @@ describe('web route manifest', () => {
     expect(customerRoutes.map((route) => route.path)).toEqual([
       '/customer-desk',
       '/vehicle-search',
+      '/watchlist',
       '/profile',
       '/notifications',
       '/my-bids',

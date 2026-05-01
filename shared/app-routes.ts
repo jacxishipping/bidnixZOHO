@@ -33,44 +33,30 @@ export type AppRoute = {
 };
 
 export const APP_ROUTES: AppRoute[] = [
-  // ── Overview / Dashboard ────────────────────────────────────────
-  { path: '/', label: 'Overview', roles: ['admin', 'dealer', 'broker'], navIcon: 'dashboard', defaultForRoles: ['admin', 'dealer', 'broker'], navGroup: 'monitoring' },
+  { path: '/', label: 'Overview', roles: ['admin', 'dealer'], navIcon: 'dashboard', defaultForRoles: ['admin', 'dealer'], navGroup: 'monitoring' },
+  { path: '/broker-dashboard', label: 'Control Center', roles: ['broker'], navIcon: 'dashboard', defaultForRoles: ['broker'], navGroup: 'monitoring' },
   { path: '/customer-desk', label: 'My Desk', roles: ['customer'], navIcon: 'dashboard', defaultForRoles: ['customer'], navGroup: 'monitoring' },
   { path: '/vehicle-search', label: 'Vehicle Search', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'vehicles', navGroup: 'monitoring' },
-  { path: '/live-lanes', label: 'Live Lanes', roles: ['dealer', 'broker'], navIcon: 'liveLanes', navGroup: 'monitoring', mobilePriority: true },
-
-  // ── Auction Accounts ────────────────────────────────────────────
-  { path: '/auction-accounts', label: 'Auction Accounts', roles: ['admin', 'dealer', 'broker'], navIcon: 'auctionAccounts', navGroup: 'accounts' },
-  { path: '/auction-accounts/assignments', label: 'Assignments', roles: ['admin', 'dealer', 'broker'], navIcon: 'customers', navGroup: 'accounts' },
-
-  // ── Users ───────────────────────────────────────────────────────
-  { path: '/customers', label: 'Customers', roles: ['admin', 'dealer', 'broker'], navIcon: 'customers', navGroup: 'users' },
-  { path: '/brokers', label: 'Brokers', roles: ['admin', 'dealer'], navIcon: 'brokers', navGroup: 'users' },
-  { path: '/brokers/access', label: 'Broker Access', roles: ['admin', 'dealer'], navIcon: 'brokers', navGroup: 'users' },
+  { path: '/watchlist', label: 'Watchlist', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'watchlist', navGroup: 'personal', mobilePriority: true },
+  { path: '/profile', label: 'Profile', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'profile', navGroup: 'personal' },
+  { path: '/notifications', label: 'Notifications', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'notifications', navGroup: 'personal', mobilePriority: true },
   { path: '/dealers', label: 'Dealers', roles: ['admin'], navIcon: 'dealers', navGroup: 'users' },
-
-  // ── Transactions ────────────────────────────────────────────────
-  { path: '/bids', label: 'Bids', roles: ['admin', 'dealer', 'broker'], navIcon: 'bids', navGroup: 'transactions', mobilePriority: true },
+  { path: '/analytics', label: 'Analytics', roles: ['admin'], navIcon: 'analytics', navGroup: 'monitoring' },
+  { path: '/diagnostics', label: 'Diagnostics', roles: ['admin'], navIcon: 'operations', navGroup: 'monitoring' },
+  { path: '/operations', label: 'Operations', roles: ['admin'], navIcon: 'operations', navGroup: 'admin' },
+  { path: '/auction-accounts', label: 'Auction Accounts', roles: ['admin', 'dealer', 'broker'], navIcon: 'auctionAccounts', navGroup: 'accounts' },
+  { path: '/auction-accounts/assignments', label: 'Assignments', roles: ['admin', 'dealer', 'broker'], navIcon: 'auctionAccounts', navGroup: 'accounts' },
+  { path: '/brokers', label: 'Brokers', roles: ['admin', 'dealer'], navIcon: 'brokers', navGroup: 'users' },
+  { path: '/brokers/access', label: 'Broker Access', roles: ['admin', 'dealer'], navIcon: 'brokers', navGroup: 'accounts' },
+  { path: '/customers', label: 'Customers', roles: ['admin', 'dealer', 'broker'], navIcon: 'customers', navGroup: 'users' },
   { path: '/vehicles', label: 'Vehicles', roles: ['admin', 'dealer', 'broker'], navIcon: 'vehicles', navGroup: 'transactions', mobilePriority: true },
+  { path: '/bids', label: 'Bids', roles: ['admin', 'dealer', 'broker'], navIcon: 'bids', navGroup: 'transactions', mobilePriority: true },
+  { path: '/live-lanes', label: 'Live Lanes', roles: ['dealer', 'broker'], navIcon: 'liveLanes', navGroup: 'monitoring', mobilePriority: true },
   { path: '/purchases', label: 'Purchases', roles: ['admin', 'dealer'], navIcon: 'purchases', navGroup: 'transactions', mobilePriority: true },
   { path: '/invoices', label: 'Invoices', roles: ['admin', 'dealer', 'broker'], navIcon: 'invoices', navGroup: 'transactions' },
   { path: '/payments', label: 'Payments', roles: ['admin', 'dealer', 'broker'], navIcon: 'payments', navGroup: 'transactions' },
-
-  // ── Monitoring ──────────────────────────────────────────────────
   { path: '/activity', label: 'Activity', roles: ['admin', 'dealer', 'broker'], navIcon: 'activity', navGroup: 'monitoring' },
-  { path: '/analytics', label: 'Analytics', roles: ['admin'], navIcon: 'analytics', navGroup: 'monitoring' },
-  { path: '/diagnostics', label: 'Diagnostics', roles: ['admin'], navIcon: 'operations', navGroup: 'monitoring' },
-
-  // ── Admin ───────────────────────────────────────────────────────
-  { path: '/operations', label: 'Operations', roles: ['admin'], navIcon: 'operations', navGroup: 'admin' },
   { path: '/settings', label: 'Settings', roles: ['admin', 'dealer', 'broker'], navIcon: 'settings', navGroup: 'accounts' },
-
-  // ── Personal ────────────────────────────────────────────────────
-  { path: '/watchlist', label: 'Watchlist', roles: ['admin', 'dealer', 'broker'], navIcon: 'watchlist', navGroup: 'personal', mobilePriority: true },
-  { path: '/profile', label: 'Profile', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'profile', navGroup: 'personal' },
-  { path: '/notifications', label: 'Notifications', roles: ['admin', 'dealer', 'broker', 'customer'], navIcon: 'notifications', navGroup: 'personal', mobilePriority: true },
-
-  // ── Customer-only ───────────────────────────────────────────────
   { path: '/my-bids', label: 'My Bids', roles: ['customer'], navIcon: 'bids', navGroup: 'transactions', mobilePriority: true },
   { path: '/my-purchases', label: 'My Purchases', roles: ['customer'], navIcon: 'invoices', navGroup: 'transactions', mobilePriority: true },
   { path: '/my-vehicles', label: 'My Vehicles', roles: ['customer'], navIcon: 'vehicles', navGroup: 'users' },

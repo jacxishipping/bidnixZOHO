@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Activity, ArrowRight, CarFront, CheckSquare, Gavel, Key, ShieldCheck, Users } from 'lucide-react';
+import { Activity, ArrowRight, CarFront, CheckSquare, FileText, Gavel, Key, ShieldCheck, Users } from 'lucide-react';
 import {
   ResponsiveContainer,
   CartesianGrid,
@@ -328,6 +328,31 @@ export default function HomePage() {
         ) : null}
 
         {/* Quick Actions */}
+        {userRole === 'customer' ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <FileText size={18} className="text-gold" />
+              <h2 className="text-base font-semibold">My Account</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                { label: 'My Bids', description: 'View your active and past bids', href: '/my-bids' },
+                { label: 'My Purchases', description: 'Review purchased vehicles and invoices', href: '/my-purchases' },
+                { label: 'My Watchlist', description: 'Vehicles you are tracking', href: '/watchlist' },
+              ].map((item) => (
+                <Link key={item.label} href={item.href}>
+                  <Card className="cursor-pointer space-y-1 p-4 transition-colors hover:border-gold/50">
+                    <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
+                    <p className="text-xs text-textSecondary">{item.description}</p>
+                    <ArrowRight size={14} className="mt-2 text-gold" />
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+
+        {/* Quick Actions */}
         <Card className="p-4 sm:p-5">
           <h2 className="mb-4 text-base font-semibold">Quick Actions</h2>
           <div className="flex flex-wrap gap-2">
@@ -356,7 +381,8 @@ export default function HomePage() {
               <>
                 <Link href="/vehicle-search"><Button variant="outline" size="sm">Browse Vehicles</Button></Link>
                 <Link href="/watchlist"><Button variant="outline" size="sm">My Watchlist</Button></Link>
-                <Link href="/bids"><Button variant="outline" size="sm">My Bids</Button></Link>
+                <Link href="/my-bids"><Button variant="outline" size="sm">My Bids</Button></Link>
+                <Link href="/my-purchases"><Button variant="outline" size="sm">My Purchases</Button></Link>
               </>
             )}
           </div>
