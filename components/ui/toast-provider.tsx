@@ -31,6 +31,14 @@ const toneByVariant = {
   info: 'border-blue-200 bg-blue-50 text-blue-800',
 };
 
+const createToastId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -39,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
-    const id = crypto.randomUUID();
+    const id = createToastId();
 
     setToasts((prev) => [...prev, { ...toast, id }]);
 
