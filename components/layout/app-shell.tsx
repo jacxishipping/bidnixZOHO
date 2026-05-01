@@ -5,18 +5,29 @@ import { useRouter } from 'next/navigation';
 import { LifeBuoy, ShieldAlert } from 'lucide-react';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopHeader } from '@/components/layout/top-header';
+import { KeyboardShortcutHelp } from '@/components/shared/keyboard-shortcut-help';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast-provider';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { post, SESSION_ID_STORAGE_KEY } from '@/lib/api';
 import { getDefaultRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import type { AuthResponse } from '@/shared/types';
+
+const SHORTCUTS = [
+  { key: 'g d', description: 'Go to Dealers' },
+  { key: 'g b', description: 'Go to Bids' },
+  { key: 'g n', description: 'Go to Notifications' },
+  { key: '/', description: 'Focus search' },
+  { key: '?', description: 'Show keyboard shortcuts' },
+];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
@@ -53,6 +64,37 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [router, setUser, showToast, user?.email]);
 
+  useKeyboardShortcuts([
+    {
+      key: 'g d',
+      description: 'Go to Dealers',
+      handler: () => router.push('/dealers'),
+    },
+    {
+      key: 'g b',
+      description: 'Go to Bids',
+      handler: () => router.push('/bids'),
+    },
+    {
+      key: 'g n',
+      description: 'Go to Notifications',
+      handler: () => router.push('/notifications'),
+    },
+    {
+      key: '/',
+      description: 'Focus search',
+      handler: () => {
+        const input = document.querySelector<HTMLInputElement>('#global-search');
+        input?.focus();
+      },
+    },
+    {
+      key: '?',
+      description: 'Show keyboard shortcuts',
+      handler: () => setShortcutsOpen((prev) => !prev),
+    },
+  ]);
+
   return (
     <div className="min-h-screen bg-background text-textPrimary md:flex">
       <Sidebar mobileOpen={mobileSidebarOpen} onMobileClose={closeMobileSidebar} />
@@ -84,6 +126,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
         <main className="flex-1 p-4 md:p-6">{children}</main>
       </div>
+
+      <KeyboardShortcutHelp
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        shortcuts={SHORTCUTS}
+      />
     </div>
   );
 }

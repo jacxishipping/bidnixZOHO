@@ -10,6 +10,19 @@ const toneMap: Record<StatusTone, string> = {
   highlight: 'border-gold/40 bg-gold/10 text-gold'
 };
 
-export function StatusBadge({ label, tone }: { label: string; tone: StatusTone }) {
-  return <Badge className={toneMap[tone]}>{label}</Badge>;
+type StatusEntry = { label: string; tone: string };
+
+type StatusBadgeProps =
+  | { label: string; tone: StatusTone; status?: never; statusMap?: never }
+  | { status: string; statusMap: Record<string, StatusEntry>; label?: never; tone?: never };
+
+export function StatusBadge(props: StatusBadgeProps) {
+  if (props.statusMap) {
+    const entry = props.statusMap[props.status] ?? { label: props.status, tone: 'muted' };
+    const resolvedTone = entry.tone as StatusTone | undefined;
+    const className = resolvedTone ? toneMap[resolvedTone] : toneMap.muted;
+    return <Badge className={className}>{entry.label}</Badge>;
+  }
+
+  return <Badge className={toneMap[props.tone as StatusTone]}>{props.label}</Badge>;
 }
