@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response as ExpressResponse } from 'express';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -12,6 +13,7 @@ import { AuctionAccountQueryDto } from './dto/auction-account-query.dto';
 import { CreateAuctionAccountDto } from './dto/create-auction-account.dto';
 import { UpdateAuctionAccountDto } from './dto/update-auction-account.dto';
 import { CreateAccessGrantDto } from './dto/create-access-grant.dto';
+import { BrowserlessViewerInteractionDto } from './dto/browserless-viewer-interaction.dto';
 import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
 import { PlaceCopartBidDto } from './dto/place-copart-bid.dto';
@@ -111,6 +113,24 @@ export class AuctionAccountsController {
   @Post('copart-live/browserless-viewer-session')
   getCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
     return this.copartSessionService.getBrowserlessViewerSessionForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get('copart-live/browserless-viewer-frame/:sessionId')
+  async getCopartBrowserlessViewerFrame(
+    @Param('sessionId') sessionId: string,
+    @Res() res: ExpressResponse,
+  ) {
+    await this.copartSessionService['copartLiveBrowserlessViewerService'].streamFrames(sessionId, res);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Post('copart-live/browserless-viewer-interaction/:sessionId')
+  sendCopartBrowserlessViewerInteraction(
+    @Param('sessionId') sessionId: string,
+    @Body() dto: BrowserlessViewerInteractionDto,
+  ) {
+    return this.copartSessionService['copartLiveBrowserlessViewerService'].interact(sessionId, dto);
   }
 
   @AccessControl(AccessResource.BID, 'write')

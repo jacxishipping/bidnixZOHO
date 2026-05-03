@@ -25,6 +25,8 @@ type CopartBrowserlessViewerSession = {
   viewerSessionId: string;
   viewerDevtoolsPath: string;
   viewerWebSocketPath: string;
+  viewerFramePath: string;
+  viewerInteractionPath: string;
   viewerDebuggerVersion: string;
 };
 
@@ -179,6 +181,8 @@ export default function JoinAuctionPage() {
             viewerDevtoolsPath={session.viewerDevtoolsPath}
             viewerDebuggerVersion={session.viewerDebuggerVersion}
             viewerWebSocketPath={session.viewerWebSocketPath}
+            viewerFramePath={session.viewerFramePath}
+            viewerInteractionPath={session.viewerInteractionPath}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
             connectionPhase={liveConnection.phase}

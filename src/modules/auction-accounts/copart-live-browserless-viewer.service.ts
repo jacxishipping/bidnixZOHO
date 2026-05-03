@@ -1,20 +1,52 @@
 import { randomUUID } from 'crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { Response as ExpressResponse } from 'express';
 import type { IncomingMessage } from 'http';
 import type { ServerResponse } from 'http';
 import type { Duplex } from 'stream';
 import * as httpProxy from 'http-proxy';
 
 import { AppConfigService } from '../../config/app-config.service';
+import { BrowserlessViewerInteractionDto, BrowserlessViewerInteractionType } from './dto/browserless-viewer-interaction.dto';
 
 const VIEWER_SESSION_TTL_MS = 15 * 60 * 1000;
 const VIEWER_HTTP_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer/';
 const VIEWER_WS_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-ws/';
+const VIEWER_FRAME_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-frame/';
+const VIEWER_INTERACTION_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-interaction/';
+const VIEWER_STREAM_BOUNDARY = 'frame';
+
+type BrowserlessViewerCdpSession = {
+  send: (method: string, params?: Record<string, unknown>) => Promise<{ targetInfo?: { targetId?: string } }>;
+  on: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
+  off?: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
+  removeListener?: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
+  detach?: () => Promise<void>;
+};
+
+type BrowserlessViewerScreencastFrame = {
+  data?: string;
+  sessionId?: number;
+};
+
+type BrowserlessViewerPage = {
+  createCDPSession: () => Promise<BrowserlessViewerCdpSession>;
+  mouse: {
+    click: (x: number, y: number) => Promise<void>;
+    wheel: (options: { deltaY: number }) => Promise<void>;
+  };
+};
 
 type BrowserlessViewerSession = {
   id: string;
   accountId: string;
   browser: { close: () => Promise<void> | void };
+  page: BrowserlessViewerPage;
+  cdpClient: BrowserlessViewerCdpSession;
+  latestFrame: Buffer | null;
+  screencastActive: boolean;
+  streamSubscribers: Map<string, ExpressResponse>;
+  onScreencastFrame: (payload: BrowserlessViewerScreencastFrame) => void;
   targetId: string;
   debuggerVersion: string;
   expiresAtMs: number;
@@ -23,12 +55,7 @@ type BrowserlessViewerSession = {
 type CreateBrowserlessViewerSessionInput = {
   accountId: string;
   browser: { close: () => Promise<void> | void };
-  page: {
-    createCDPSession: () => Promise<{
-      send: (method: string) => Promise<{ targetInfo?: { targetId?: string } }>;
-      detach?: () => Promise<void>;
-    }>;
-  };
+  page: BrowserlessViewerPage;
   cookieExpiresAt: string | null;
 };
 
@@ -36,6 +63,8 @@ export type BrowserlessViewerSessionResult = {
   viewerSessionId: string;
   viewerDevtoolsPath: string;
   viewerWebSocketPath: string;
+  viewerFramePath: string;
+  viewerInteractionPath: string;
   viewerDebuggerVersion: string;
 };
 
@@ -85,14 +114,26 @@ export class CopartLiveBrowserlessViewerService {
   async createSession(input: CreateBrowserlessViewerSessionInput): Promise<BrowserlessViewerSessionResult> {
     this.cleanupExpiredSessions();
 
-    const targetId = await this.resolveTargetId(input.page);
+    const cdpClient = await input.page.createCDPSession();
+    const targetId = await this.resolveTargetId(cdpClient);
     const debuggerVersion = await this.resolveBrowserlessDebuggerVersion();
     const viewerSessionId = randomUUID();
+    const onScreencastFrame = (payload: BrowserlessViewerScreencastFrame) => {
+      void this.handleScreencastFrame(viewerSessionId, payload);
+    };
+
+    cdpClient.on('Page.screencastFrame', onScreencastFrame);
 
     this.sessions.set(viewerSessionId, {
       id: viewerSessionId,
       accountId: input.accountId,
       browser: input.browser,
+      page: input.page,
+      cdpClient,
+      latestFrame: null,
+      screencastActive: false,
+      streamSubscribers: new Map(),
+      onScreencastFrame,
       targetId,
       debuggerVersion,
       expiresAtMs: this.normalizeSessionExpiry(input.cookieExpiresAt),
@@ -102,8 +143,61 @@ export class CopartLiveBrowserlessViewerService {
       viewerSessionId,
       viewerDevtoolsPath: `${VIEWER_HTTP_PATH_PREFIX}${viewerSessionId}/devtools/inspector.html`,
       viewerWebSocketPath: `${VIEWER_WS_PATH_PREFIX}${viewerSessionId}`,
+      viewerFramePath: `${VIEWER_FRAME_PATH_PREFIX}${viewerSessionId}`,
+      viewerInteractionPath: `${VIEWER_INTERACTION_PATH_PREFIX}${viewerSessionId}`,
       viewerDebuggerVersion: debuggerVersion,
     };
+  }
+
+  async streamFrames(sessionId: string, res: ExpressResponse) {
+    const session = this.requireSession(sessionId);
+    const subscriberId = randomUUID();
+
+    this.prepareStreamResponse(res);
+    session.streamSubscribers.set(subscriberId, res);
+
+    const cleanup = () => {
+      void this.removeStreamSubscriber(sessionId, subscriberId);
+    };
+
+    res.on('close', cleanup);
+    res.on('finish', cleanup);
+
+    if (session.latestFrame) {
+      this.writeFrameChunk(res, session.latestFrame);
+    }
+
+    try {
+      await this.ensureScreencastStarted(session);
+    } catch (error) {
+      await this.removeStreamSubscriber(sessionId, subscriberId);
+
+      if (!res.headersSent) {
+        throw error;
+      }
+
+      res.end();
+    }
+  }
+
+  async interact(sessionId: string, dto: BrowserlessViewerInteractionDto) {
+    const session = this.requireSession(sessionId);
+
+    if (dto.type === BrowserlessViewerInteractionType.CLICK) {
+      if (typeof dto.x !== 'number' || typeof dto.y !== 'number') {
+        throw new BadRequestException('Click interactions require x and y coordinates.');
+      }
+
+      await session.page.mouse.click(dto.x, dto.y);
+      return { ok: true };
+    }
+
+    if (dto.type === BrowserlessViewerInteractionType.SCROLL) {
+      await session.page.mouse.wheel({ deltaY: dto.deltaY ?? 0 });
+      return { ok: true };
+    }
+
+    throw new BadRequestException('Unsupported viewer interaction.');
   }
 
   handleRequest(req: IncomingMessage, res: ServerResponse) {
@@ -198,6 +292,16 @@ export class CopartLiveBrowserlessViewerService {
     return session;
   }
 
+  private requireSession(sessionId: string) {
+    const session = this.getSession(sessionId);
+
+    if (!session) {
+      throw new NotFoundException('Browserless viewer session expired');
+    }
+
+    return session;
+  }
+
   private cleanupExpiredSessions() {
     const now = Date.now();
 
@@ -210,6 +314,23 @@ export class CopartLiveBrowserlessViewerService {
 
   private async disposeSession(sessionId: string, session: BrowserlessViewerSession) {
     this.sessions.delete(sessionId);
+
+    for (const response of session.streamSubscribers.values()) {
+      try {
+        response.end();
+      } catch {
+        // ignore end failures while disposing the session
+      }
+    }
+
+    session.streamSubscribers.clear();
+
+    await this.stopScreencast(session).catch(() => undefined);
+    this.detachScreencastListener(session);
+
+    if (typeof session.cdpClient.detach === 'function') {
+      await session.cdpClient.detach().catch(() => undefined);
+    }
 
     try {
       await session.browser.close();
@@ -277,23 +398,108 @@ export class CopartLiveBrowserlessViewerService {
     return parsed.toString().replace(/\/$/, '');
   }
 
-  private async resolveTargetId(page: CreateBrowserlessViewerSessionInput['page']) {
-    const client = await page.createCDPSession();
+  private async resolveTargetId(client: BrowserlessViewerCdpSession) {
+    const response = await client.send('Target.getTargetInfo');
+    const targetId = response.targetInfo?.targetId?.trim();
 
-    try {
-      const response = await client.send('Target.getTargetInfo');
-      const targetId = response.targetInfo?.targetId?.trim();
+    if (!targetId) {
+      throw new Error('Browserless target id is unavailable for the live viewer session');
+    }
 
-      if (!targetId) {
-        throw new Error('Browserless target id is unavailable for the live viewer session');
-      }
+    return targetId;
+  }
 
-      return targetId;
-    } finally {
-      if (typeof client.detach === 'function') {
-        await client.detach().catch(() => undefined);
+  private async handleScreencastFrame(sessionId: string, payload: BrowserlessViewerScreencastFrame) {
+    const session = this.sessions.get(sessionId);
+
+    if (!session) {
+      return;
+    }
+
+    if (payload.data) {
+      const frame = Buffer.from(payload.data, 'base64');
+      session.latestFrame = frame;
+
+      for (const [subscriberId, response] of session.streamSubscribers.entries()) {
+        try {
+          this.writeFrameChunk(response, frame);
+        } catch {
+          await this.removeStreamSubscriber(sessionId, subscriberId);
+        }
       }
     }
+
+    if (typeof payload.sessionId === 'number') {
+      await session.cdpClient.send('Page.screencastFrameAck', { sessionId: payload.sessionId }).catch(() => undefined);
+    }
+  }
+
+  private async ensureScreencastStarted(session: BrowserlessViewerSession) {
+    if (session.screencastActive) {
+      return;
+    }
+
+    await session.cdpClient.send('Page.enable');
+    await session.cdpClient.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: 70,
+      everyNthFrame: 1,
+    });
+    session.screencastActive = true;
+  }
+
+  private async stopScreencast(session: BrowserlessViewerSession) {
+    if (!session.screencastActive) {
+      return;
+    }
+
+    session.screencastActive = false;
+    await session.cdpClient.send('Page.stopScreencast').catch(() => undefined);
+  }
+
+  private async removeStreamSubscriber(sessionId: string, subscriberId: string) {
+    const session = this.sessions.get(sessionId);
+
+    if (!session) {
+      return;
+    }
+
+    session.streamSubscribers.delete(subscriberId);
+
+    if (session.streamSubscribers.size === 0) {
+      await this.stopScreencast(session);
+    }
+  }
+
+  private detachScreencastListener(session: BrowserlessViewerSession) {
+    if (typeof session.cdpClient.off === 'function') {
+      session.cdpClient.off('Page.screencastFrame', session.onScreencastFrame);
+      return;
+    }
+
+    if (typeof session.cdpClient.removeListener === 'function') {
+      session.cdpClient.removeListener('Page.screencastFrame', session.onScreencastFrame);
+    }
+  }
+
+  private prepareStreamResponse(res: ExpressResponse) {
+    res.status(200);
+    res.setHeader('Cache-Control', 'no-store, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('Content-Type', `multipart/x-mixed-replace; boundary=${VIEWER_STREAM_BOUNDARY}`);
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+  }
+
+  private writeFrameChunk(res: ExpressResponse, frame: Buffer) {
+    res.write(`--${VIEWER_STREAM_BOUNDARY}\r\n`);
+    res.write('Content-Type: image/jpeg\r\n');
+    res.write(`Content-Length: ${frame.length}\r\n\r\n`);
+    res.write(frame);
+    res.write('\r\n');
   }
 
   private async resolveBrowserlessDebuggerVersion() {

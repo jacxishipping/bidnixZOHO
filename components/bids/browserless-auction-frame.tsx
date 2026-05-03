@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,8 @@ interface BrowserlessAuctionFrameProps {
   viewerDevtoolsPath: string;
   viewerDebuggerVersion: string;
   viewerWebSocketPath: string;
+  viewerFramePath: string;
+  viewerInteractionPath: string;
   accountEmail?: string | null;
   loginMode?: 'cached' | 'fresh';
   cookieExpiresAt?: string | null;
@@ -44,6 +46,8 @@ export function BrowserlessAuctionFrame({
   viewerDevtoolsPath,
   viewerDebuggerVersion,
   viewerWebSocketPath,
+  viewerFramePath,
+  viewerInteractionPath,
   accountEmail,
   loginMode,
   cookieExpiresAt,
@@ -55,11 +59,19 @@ export function BrowserlessAuctionFrame({
   onRefreshSession,
 }: BrowserlessAuctionFrameProps) {
   const [viewerOrigin, setViewerOrigin] = useState<string | null>(null);
-  const [loadedViewerUrl, setLoadedViewerUrl] = useState<string | null>(null);
+  const [hasLoadedFrame, setHasLoadedFrame] = useState(false);
+  const [naturalFrameSize, setNaturalFrameSize] = useState<{ width: number; height: number } | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const wheelLockRef = useRef(false);
 
   useEffect(() => {
     setViewerOrigin(window.location.host);
   }, []);
+
+  useEffect(() => {
+    setHasLoadedFrame(false);
+    setNaturalFrameSize(null);
+  }, [viewerFramePath]);
 
   const viewerUrl = useMemo(() => {
     if (!viewerOrigin) {
@@ -70,6 +82,34 @@ export function BrowserlessAuctionFrame({
     const websocketParam = window.location.protocol === 'https:' ? 'wss' : 'ws';
     return `${viewerDevtoolsPath}?${websocketParam}=${websocketTarget}`;
   }, [viewerDebuggerVersion, viewerDevtoolsPath, viewerOrigin, viewerWebSocketPath]);
+
+  const sendInteraction = async (payload: Record<string, number | string>) => {
+    await fetch(viewerInteractionPath, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    }).catch(() => undefined);
+  };
+
+  const mapPointerEvent = (event: React.MouseEvent<HTMLDivElement>) => {
+    const image = imageRef.current;
+
+    if (!image || !naturalFrameSize || !image.clientWidth || !image.clientHeight) {
+      return null;
+    }
+
+    const rect = image.getBoundingClientRect();
+    const scaleX = naturalFrameSize.width / rect.width;
+    const scaleY = naturalFrameSize.height / rect.height;
+
+    return {
+      x: Math.max(0, Math.round((event.clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.round((event.clientY - rect.top) * scaleY)),
+    };
+  };
 
   const loginModeLabel = loginMode === 'fresh' ? 'Fresh login' : loginMode === 'cached' ? 'Cached session' : 'Session active';
   const loginModeTone = loginMode === 'fresh' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
@@ -82,7 +122,7 @@ export function BrowserlessAuctionFrame({
       : connectionPhase === 'connecting'
         ? 'Realtime connecting'
         : 'Realtime offline';
-  const loading = !viewerUrl || loadedViewerUrl !== viewerUrl;
+  const loading = !hasLoadedFrame;
 
   return (
     <Card className="relative w-full h-[800px] overflow-hidden border-border flex flex-col shadow-none">
@@ -92,9 +132,9 @@ export function BrowserlessAuctionFrame({
             <div className="absolute inset-0 border-4 border-gold/30 rounded-full"></div>
             <div className="absolute inset-0 border-4 border-gold rounded-full border-t-transparent animate-spin"></div>
           </div>
-          <h3 className="text-xl font-bold tracking-tight text-textPrimary mb-2">Opening Browserless live viewer</h3>
+          <h3 className="text-xl font-bold tracking-tight text-textPrimary mb-2">Opening Copart live view</h3>
           <p className="text-sm font-medium text-textSecondary text-center max-w-md">
-            Rendering the real Copart browser session through Chromium DevTools instead of the HTML proxy replay path.
+            Rendering the real Copart browser session as a page-only live view while keeping DevTools available as a fallback.
           </p>
         </div>
       ) : null}
@@ -127,14 +167,14 @@ export function BrowserlessAuctionFrame({
           </div>
           <div className="mt-2 text-xs text-textSecondary">
             <p>{accountEmail || 'Authenticated Copart session'} • {cookieExpiryLabel}</p>
-            <p>Use DevTools screencast and live target controls to interact with the remote Browserless tab.</p>
+            <p>Showing the Copart page directly. Open DevTools only when you need debugging controls.</p>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {viewerUrl ? (
             <Button variant="outline" onClick={() => window.open(viewerUrl, '_blank', 'noopener,noreferrer')}>
-              <ExternalLink className="mr-2 h-4 w-4" /> Open in new tab
+              <ExternalLink className="mr-2 h-4 w-4" /> Open DevTools
             </Button>
           ) : null}
           {onReconnect ? (
@@ -150,16 +190,46 @@ export function BrowserlessAuctionFrame({
         </div>
       </div>
 
-      {viewerUrl ? (
-        <iframe
-          key={viewerUrl}
-          title="Copart Browserless Viewer"
-          src={viewerUrl}
-          className="h-full w-full border-0 bg-background"
-          onLoad={() => setLoadedViewerUrl(viewerUrl)}
-          allow="clipboard-read; clipboard-write"
+      <div
+        className="relative h-full w-full overflow-hidden bg-neutral-950"
+        onClick={(event) => {
+          const mapped = mapPointerEvent(event);
+          if (!mapped) {
+            return;
+          }
+
+          void sendInteraction({ type: 'click', ...mapped });
+        }}
+        onWheel={(event) => {
+          event.preventDefault();
+
+          if (wheelLockRef.current) {
+            return;
+          }
+
+          wheelLockRef.current = true;
+          window.setTimeout(() => {
+            wheelLockRef.current = false;
+          }, 150);
+
+          void sendInteraction({ type: 'scroll', deltaY: Math.round(event.deltaY) });
+        }}
+      >
+        <img
+          ref={imageRef}
+          alt="Live Copart view"
+          src={viewerFramePath}
+          className="h-full w-full object-contain"
+          onLoad={(event) => {
+            setHasLoadedFrame(true);
+            setNaturalFrameSize({
+              width: event.currentTarget.naturalWidth,
+              height: event.currentTarget.naturalHeight,
+            });
+          }}
+          draggable={false}
         />
-      ) : null}
+      </div>
     </Card>
   );
 }

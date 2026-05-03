@@ -173,6 +173,8 @@ export type CopartBrowserlessViewerSessionResult = {
   viewerSessionId: string;
   viewerDevtoolsPath: string;
   viewerWebSocketPath: string;
+  viewerFramePath: string;
+  viewerInteractionPath: string;
   viewerDebuggerVersion: string;
 };
 
@@ -626,6 +628,8 @@ export class CopartSessionService {
         viewerSessionId: viewerSession.viewerSessionId,
         viewerDevtoolsPath: viewerSession.viewerDevtoolsPath,
         viewerWebSocketPath: viewerSession.viewerWebSocketPath,
+        viewerFramePath: viewerSession.viewerFramePath,
+        viewerInteractionPath: viewerSession.viewerInteractionPath,
         viewerDebuggerVersion: viewerSession.viewerDebuggerVersion,
       };
     } catch (error) {
