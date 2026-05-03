@@ -162,7 +162,9 @@ export class CopartLiveBrowserlessViewerService {
       return true;
     }
 
-    req.url = `/devtools/page/${session.targetId}`;
+    const upstreamWebSocketPath = new URL(`/devtools/page/${session.targetId}`, 'ws://browserless');
+    upstreamWebSocketPath.searchParams.set('token', this.configService.browserlessToken);
+    req.url = `${upstreamWebSocketPath.pathname}${upstreamWebSocketPath.search}`;
 
     const browserlessWsOrigin = this.resolveBrowserlessWsOrigin();
 
