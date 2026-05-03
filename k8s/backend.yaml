@@ -11,7 +11,7 @@ metadata:
     app: backend
     app.kubernetes.io/part-of: jxbidding
 spec:
-  replicas: 2
+  replicas: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -58,6 +58,11 @@ spec:
                 secretKeyRef:
                   name: jxbidding-secrets
                   key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: REDIS_URL
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -99,6 +104,11 @@ spec:
                 secretKeyRef:
                   name: jxbidding-secrets
                   key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: REDIS_URL
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:

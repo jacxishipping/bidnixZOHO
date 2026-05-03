@@ -13,6 +13,7 @@ APP_BASE_URL="${APP_BASE_URL:-}"
 IMAGE_PULL_SECRET_NAME="${IMAGE_PULL_SECRET_NAME:-jxbidding-registry}"
 ENABLE_TLS="${ENABLE_TLS:-false}"
 TLS_MODE="${TLS_MODE:-self-signed}"
+TLS_REDIRECT="${TLS_REDIRECT:-true}"
 TLS_SECRET_NAME="${TLS_SECRET_NAME:-jxbidding-tls}"
 TLS_CERT_FILE="${TLS_CERT_FILE:-}"
 TLS_KEY_FILE="${TLS_KEY_FILE:-}"
@@ -23,6 +24,9 @@ CERT_MANAGER_EMAIL="${CERT_MANAGER_EMAIL:-}"
 CERT_MANAGER_ISSUER_NAME="${CERT_MANAGER_ISSUER_NAME:-letsencrypt-prod}"
 CERT_MANAGER_MANIFEST_URL="${CERT_MANAGER_MANIFEST_URL:-https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml}"
 CERT_MANAGER_ACME_SERVER="${CERT_MANAGER_ACME_SERVER:-https://acme-v02.api.letsencrypt.org/directory}"
+CERT_MANAGER_SOLVER="${CERT_MANAGER_SOLVER:-http01}"
+CERT_MANAGER_DO_API_TOKEN="${CERT_MANAGER_DO_API_TOKEN:-${DO_API_TOKEN:-}}"
+CERT_MANAGER_DO_SECRET_NAME="${CERT_MANAGER_DO_SECRET_NAME:-cert-manager-digitalocean-dns}"
 INGRESS_NGINX_NAMESPACE="${INGRESS_NGINX_NAMESPACE:-ingress-nginx}"
 INGRESS_NGINX_DEPLOYMENT="${INGRESS_NGINX_DEPLOYMENT:-ingress-nginx-controller}"
 INGRESS_NGINX_REPLICAS="${INGRESS_NGINX_REPLICAS:-2}"
@@ -119,6 +123,7 @@ apply_runtime_config() {
 
   local public_app_url="${APP_BASE_URL:-${NEXT_PUBLIC_WEB_URL:-}}"
   local use_external_database=false
+  local use_external_redis=false
 
   require_env JWT_SECRET
   require_env AUCTION_CREDENTIALS_ENCRYPTION_KEY
@@ -134,6 +139,13 @@ apply_runtime_config() {
     warn "DATABASE_URL not set in $ENV_FILE; using in-cluster PostgreSQL at postgres-svc.jxbidding.svc.cluster.local."
   else
     use_external_database=true
+  fi
+
+  if [[ -z "${REDIS_URL:-}" ]]; then
+    REDIS_URL="redis://redis-svc.jxbidding.svc.cluster.local:6379"
+    warn "REDIS_URL not set in $ENV_FILE; using in-cluster Redis at redis-svc.jxbidding.svc.cluster.local."
+  else
+    use_external_redis=true
   fi
 
   if [[ -z "${JWT_REFRESH_SECRET:-}" ]]; then
@@ -155,7 +167,6 @@ apply_runtime_config() {
     --from-literal=BACKEND_PORT=4000 \
     --from-literal=FRONTEND_PORT=3000 \
     --from-literal=PORT=4000 \
-    --from-literal=REDIS_URL=redis://redis-svc.jxbidding.svc.cluster.local:6379 \
     --from-literal=BROWSERLESS_URL=ws://browserless-svc.jxbidding.svc.cluster.local:3000 \
     --from-literal=BROWSERLESS_TOKEN="${BROWSERLESS_TOKEN:-jxbidding-scraper}" \
     --from-literal=NEXT_PUBLIC_API_URL=/api \
@@ -171,6 +182,7 @@ apply_runtime_config() {
   log "Applying secret from environment..."
   kubectl -n "$NAMESPACE" create secret generic jxbidding-secrets \
     --from-literal=DATABASE_URL="$DATABASE_URL" \
+    --from-literal=REDIS_URL="$REDIS_URL" \
     --from-literal=POSTGRES_DB="$postgres_db" \
     --from-literal=POSTGRES_USER="$postgres_user" \
     --from-literal=POSTGRES_PASSWORD="$postgres_password" \
@@ -184,6 +196,13 @@ apply_runtime_config() {
     USE_EXTERNAL_DATABASE=true
   else
     USE_EXTERNAL_DATABASE=false
+  fi
+
+  if [[ "$use_external_redis" == true ]]; then
+    log "External Redis/Valkey configured; skipping in-cluster redis deployment."
+    USE_EXTERNAL_REDIS=true
+  else
+    USE_EXTERNAL_REDIS=false
   fi
 }
 
@@ -255,6 +274,13 @@ apply_cert_manager_issuer() {
 
   install_cert_manager
 
+  if [[ "$CERT_MANAGER_SOLVER" == "dns01-digitalocean" ]]; then
+    require_env CERT_MANAGER_DO_API_TOKEN
+    kubectl -n cert-manager create secret generic "$CERT_MANAGER_DO_SECRET_NAME" \
+      --from-literal=access-token="$CERT_MANAGER_DO_API_TOKEN" \
+      --dry-run=client -o yaml | kubectl apply -f -
+  fi
+
   if [[ -z "$CERT_MANAGER_EMAIL" ]] && kubectl get clusterissuer "$CERT_MANAGER_ISSUER_NAME" >/dev/null 2>&1; then
     return 0
   fi
@@ -262,7 +288,27 @@ apply_cert_manager_issuer() {
   require_env CERT_MANAGER_EMAIL
 
   log "Applying cert-manager ClusterIssuer ${CERT_MANAGER_ISSUER_NAME}..."
-  kubectl apply -f - <<EOF
+  if [[ "$CERT_MANAGER_SOLVER" == "dns01-digitalocean" ]]; then
+    kubectl apply -f - <<EOF
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ${CERT_MANAGER_ISSUER_NAME}
+spec:
+  acme:
+    email: ${CERT_MANAGER_EMAIL}
+    server: ${CERT_MANAGER_ACME_SERVER}
+    privateKeySecretRef:
+      name: ${CERT_MANAGER_ISSUER_NAME}
+    solvers:
+      - dns01:
+          digitalocean:
+            tokenSecretRef:
+              name: ${CERT_MANAGER_DO_SECRET_NAME}
+              key: access-token
+EOF
+  else
+    kubectl apply -f - <<EOF
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -278,6 +324,7 @@ spec:
           ingress:
             ingressClassName: nginx
 EOF
+  fi
 }
 
 apply_domain_ingress() {
@@ -295,9 +342,15 @@ apply_domain_ingress() {
   fi
 
   if [[ "$ENABLE_TLS" == "true" ]]; then
-    tls_annotations="
+    if [[ "$TLS_REDIRECT" == "true" ]]; then
+      tls_annotations="
     nginx.ingress.kubernetes.io/force-ssl-redirect: \"true\"
     nginx.ingress.kubernetes.io/ssl-redirect: \"true\""
+    else
+      tls_annotations="
+    nginx.ingress.kubernetes.io/force-ssl-redirect: \"false\"
+    nginx.ingress.kubernetes.io/ssl-redirect: \"false\""
+    fi
     tls_block="
   tls:
     - hosts:
@@ -307,6 +360,11 @@ apply_domain_ingress() {
     if [[ "$TLS_MODE" == "cert-manager" ]]; then
       cert_manager_annotations="
     cert-manager.io/cluster-issuer: \"${CERT_MANAGER_ISSUER_NAME}\""
+
+      if [[ "$CERT_MANAGER_SOLVER" == "http01" ]]; then
+        cert_manager_annotations="${cert_manager_annotations}
+    acme.cert-manager.io/http01-edit-in-place: \"true\""
+      fi
     fi
   fi
 
@@ -511,8 +569,13 @@ cmd_deploy() {
     kubectl apply -f k8s/postgres.yaml
   fi
 
-  log "Deploying Redis..."
-  kubectl apply -f k8s/redis.yaml
+  if [[ "${USE_EXTERNAL_REDIS:-false}" != true ]]; then
+    log "Deploying Redis..."
+    kubectl apply -f k8s/redis.yaml
+  else
+    log "Removing in-cluster Redis StatefulSet and Service..."
+    kubectl delete -f k8s/redis.yaml --ignore-not-found
+  fi
 
   log "Deploying Browserless..."
   kubectl apply -f k8s/browserless.yaml
@@ -522,8 +585,10 @@ cmd_deploy() {
     kubectl -n "${NAMESPACE}" rollout status statefulset/postgres --timeout=180s
   fi
 
-  log "Waiting for Redis to be ready..."
-  kubectl -n "${NAMESPACE}" rollout status statefulset/redis --timeout=120s
+  if [[ "${USE_EXTERNAL_REDIS:-false}" != true ]]; then
+    log "Waiting for Redis to be ready..."
+    kubectl -n "${NAMESPACE}" rollout status statefulset/redis --timeout=120s
+  fi
 
   log "Deploying backend..."
   kubectl apply -f k8s/backend.yaml
