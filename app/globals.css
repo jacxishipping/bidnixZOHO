@@ -12,9 +12,9 @@
   --scrollbar-track: 220 21% 94%;
   --scrollbar-thumb: 215 12% 74%;
   --scrollbar-thumb-hover: 215 13% 58%;
-  --sidebar-scrollbar-track: 220 9% 12%;
-  --sidebar-scrollbar-thumb: 46 52% 38%;
-  --sidebar-scrollbar-thumb-hover: 46 72% 50%;
+  --sidebar-scrollbar-track: 220 21% 94%;
+  --sidebar-scrollbar-thumb: 215 12% 74%;
+  --sidebar-scrollbar-thumb-hover: 46 65% 52%;
 }
 
 html {
@@ -62,7 +62,7 @@ html {
 
 .sidebar-scrollbar::-webkit-scrollbar-track {
   border-radius: 9999px;
-  background: linear-gradient(180deg, hsl(var(--sidebar-scrollbar-track)), rgba(255, 255, 255, 0.04));
+  background: linear-gradient(180deg, hsl(var(--sidebar-scrollbar-track)), hsl(var(--background)));
 }
 
 .sidebar-scrollbar::-webkit-scrollbar-thumb {

@@ -56,10 +56,10 @@ function NavItem({ route, pathname, collapsed, onLinkClick }: { route: AppRoute;
       title={collapsed ? route.label : undefined}
       onClick={onLinkClick}
       className={cn(
-        'group relative flex w-full items-center overflow-hidden rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
+        'group relative flex w-full items-center overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
         isActive
           ? 'border border-gold/20 bg-primaryLight text-textPrimary shadow-[0_10px_24px_rgba(212,160,23,0.12)]'
-          : 'text-textSecondary hover:border-border hover:bg-background hover:text-textPrimary',
+          : 'border-transparent bg-transparent text-textSecondary hover:border-border hover:bg-card hover:text-textPrimary',
         collapsed ? 'justify-center' : 'gap-3'
       )}
     >
@@ -71,8 +71,8 @@ function NavItem({ route, pathname, collapsed, onLinkClick }: { route: AppRoute;
         className={cn(
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-all duration-200',
           isActive
-            ? 'border-gold/30 bg-primaryLight text-gold'
-            : 'border-border bg-card text-textSecondary group-hover:border-gold/20 group-hover:bg-card group-hover:text-textPrimary',
+            ? 'border-gold/30 bg-card text-gold'
+            : 'border-border/70 bg-background text-textSecondary group-hover:border-gold/20 group-hover:bg-card group-hover:text-textPrimary',
         )}
       >
         <Icon size={18} className={cn('transition-transform duration-200', isActive && 'scale-110')} />
@@ -161,7 +161,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
           </div>
         ) : null}
 
-        <nav className="sidebar-scrollbar flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Primary navigation">
+        <nav className="sidebar-scrollbar flex-1 space-y-1.5 overflow-y-auto pr-1" aria-label="Primary navigation">
           {priorityItems.length > 0 ? (
             <>
               <div className="mb-2 flex items-center gap-3 px-3">
@@ -206,13 +206,13 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
         </div>
       ) : null}
 
-      <nav className="sidebar-scrollbar flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-2" aria-label="Primary navigation">
+      <nav className="sidebar-scrollbar flex-1 space-y-5 overflow-y-auto overflow-x-hidden pr-2" aria-label="Primary navigation">
         {orderedGroups.map(({ key, label, routes }) => (
-          <div key={key} className={cn('space-y-1', !collapsed && 'pb-1')}>
+          <div key={key} className={cn('space-y-1.5', !collapsed && 'pb-1')}>
             {!collapsed ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-background"
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-card"
                 onClick={() => setOpenGroups((current) => ({ ...current, [key]: !current[key] }))}
                 aria-expanded={openGroups[key] !== false}
               >
@@ -223,7 +223,7 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
                   <span className="h-px flex-1 bg-border" />
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[9px] tracking-[0.2em] text-textSecondary">
+                  <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[9px] tracking-[0.2em] text-textSecondary">
                     {routes.length}
                   </span>
                   <ChevronDown
@@ -233,10 +233,10 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
                 </span>
               </button>
             ) : (
-              <div className="mx-auto my-2 h-px w-8 bg-border" />
+              <div className="mx-auto my-3 h-px w-8 bg-border" />
             )}
             {collapsed || openGroups[key] !== false ? (
-              <div className={cn('space-y-1', !collapsed && 'pl-1')}>
+              <div className={cn('space-y-1.5', !collapsed && 'pl-1')}>
                 {routes.map((route) => (
                   <Fragment key={route.path}>
                     <NavItem route={route} pathname={pathname} collapsed={collapsed} onLinkClick={onLinkClick} />
@@ -269,7 +269,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border bg-card p-4 shadow-[18px_0_60px_rgba(15,23,42,0.16)] transition-transform duration-300 md:hidden',
+          'fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border bg-background p-4 shadow-[18px_0_60px_rgba(15,23,42,0.16)] transition-transform duration-300 md:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         )}
         aria-hidden={!mobileOpen}
@@ -299,7 +299,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
 
       <aside
         className={cn(
-          'sticky top-0 hidden h-screen shrink-0 border-r border-border bg-card p-4 shadow-[12px_0_30px_rgba(15,23,42,0.06)] transition-all duration-300 md:flex md:flex-col',
+          'sticky top-0 hidden h-screen shrink-0 border-r border-border bg-background p-4 shadow-[12px_0_30px_rgba(15,23,42,0.06)] transition-all duration-300 md:flex md:flex-col',
           sidebarCollapsed ? 'w-[92px]' : 'w-[278px]'
         )}
       >
