@@ -51,7 +51,7 @@ export const APP_ROUTES: AppRoute[] = [
   { path: '/customers', label: 'Customers', roles: ['admin', 'dealer', 'broker'], navIcon: 'customers', navGroup: 'users' },
   { path: '/vehicles', label: 'Vehicles', roles: ['admin', 'dealer', 'broker'], navIcon: 'vehicles', navGroup: 'transactions', mobilePriority: true },
   { path: '/bids', label: 'Bids', roles: ['admin', 'dealer', 'broker'], navIcon: 'bids', navGroup: 'transactions', mobilePriority: true },
-  { path: '/live-lanes', label: 'Live Lanes', roles: ['dealer', 'broker'], navIcon: 'liveLanes', navGroup: 'monitoring', mobilePriority: true },
+  { path: '/live-lanes', label: 'Live Lanes', roles: ['admin', 'dealer', 'broker'], navIcon: 'liveLanes', navGroup: 'monitoring', mobilePriority: true },
   { path: '/purchases', label: 'Purchases', roles: ['admin', 'dealer'], navIcon: 'purchases', navGroup: 'transactions', mobilePriority: true },
   { path: '/invoices', label: 'Invoices', roles: ['admin', 'dealer', 'broker'], navIcon: 'invoices', navGroup: 'transactions' },
   { path: '/payments', label: 'Payments', roles: ['admin', 'dealer', 'broker'], navIcon: 'payments', navGroup: 'transactions' },

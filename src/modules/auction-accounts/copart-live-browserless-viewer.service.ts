@@ -47,14 +47,12 @@ export class CopartLiveBrowserlessViewerService {
     changeOrigin: true,
     secure: false,
     xfwd: true,
-    ignorePath: true,
   });
   private readonly wsProxy = httpProxy.createProxyServer({
     changeOrigin: true,
     ws: true,
     secure: false,
     xfwd: true,
-    ignorePath: true,
   });
   private browserlessDebuggerVersionPromise: Promise<string> | null = null;
 
@@ -133,7 +131,12 @@ export class CopartLiveBrowserlessViewerService {
       return true;
     }
 
-    const upstreamPath = `/${pathParts.join('/') || 'devtools/inspector.html'}${requestUrl.search}`;
+    const requestedPath = pathParts.join('/');
+    const normalizedPath = requestedPath.replace(/^\/+|\/+$/g, '');
+    const upstreamViewerPath = !normalizedPath || normalizedPath === 'devtools'
+      ? 'devtools/inspector.html'
+      : normalizedPath;
+    const upstreamPath = `/${upstreamViewerPath}${requestUrl.search}`;
     req.url = upstreamPath;
 
     this.httpProxy.web(req, res, {
