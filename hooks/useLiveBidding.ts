@@ -71,7 +71,9 @@ let refCount = 0;
 function getSocket(): Socket {
   if (!sharedSocket) {
     sharedSocket = io(`${getBackendUrl()}/live-bidding`, {
-      transports: ['websocket', 'polling'],
+      transports: ['websocket'],
+      upgrade: false,
+      rememberUpgrade: true,
       autoConnect: false,
       reconnection: true,
       reconnectionAttempts: Infinity,

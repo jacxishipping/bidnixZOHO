@@ -14,7 +14,10 @@ const VIEWER_HTTP_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-v
 const VIEWER_WS_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-ws/';
 const VIEWER_FRAME_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-frame/';
 const VIEWER_INTERACTION_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-interaction/';
+const VIEWER_STATUS_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-status/';
 const VIEWER_STREAM_BOUNDARY = 'frame';
+const VIEWER_STREAM_MAX_WIDTH = 1280;
+const VIEWER_STREAM_MAX_HEIGHT = 720;
 
 type BrowserlessViewerCdpSession = {
   send: (method: string, params?: Record<string, unknown>) => Promise<{ targetInfo?: { targetId?: string } }>;
@@ -44,8 +47,10 @@ type BrowserlessViewerSession = {
   page: BrowserlessViewerPage;
   cdpClient: BrowserlessViewerCdpSession;
   latestFrame: Buffer | null;
+  latestFrameAtMs: number | null;
   screencastActive: boolean;
   streamSubscribers: Map<string, ExpressResponse>;
+  statusSubscribers: Map<string, ExpressResponse>;
   onScreencastFrame: (payload: BrowserlessViewerScreencastFrame) => void;
   targetId: string;
   debuggerVersion: string;
@@ -65,6 +70,7 @@ export type BrowserlessViewerSessionResult = {
   viewerWebSocketPath: string;
   viewerFramePath: string;
   viewerInteractionPath: string;
+  viewerStatusPath: string;
   viewerDebuggerVersion: string;
 };
 
@@ -131,8 +137,10 @@ export class CopartLiveBrowserlessViewerService {
       page: input.page,
       cdpClient,
       latestFrame: null,
+      latestFrameAtMs: null,
       screencastActive: false,
       streamSubscribers: new Map(),
+      statusSubscribers: new Map(),
       onScreencastFrame,
       targetId,
       debuggerVersion,
@@ -145,8 +153,32 @@ export class CopartLiveBrowserlessViewerService {
       viewerWebSocketPath: `${VIEWER_WS_PATH_PREFIX}${viewerSessionId}`,
       viewerFramePath: `${VIEWER_FRAME_PATH_PREFIX}${viewerSessionId}`,
       viewerInteractionPath: `${VIEWER_INTERACTION_PATH_PREFIX}${viewerSessionId}`,
+      viewerStatusPath: `${VIEWER_STATUS_PATH_PREFIX}${viewerSessionId}`,
       viewerDebuggerVersion: debuggerVersion,
     };
+  }
+
+  streamStatus(sessionId: string, res: ExpressResponse) {
+    const session = this.requireSession(sessionId);
+    const subscriberId = randomUUID();
+
+    this.prepareStatusResponse(res);
+    session.statusSubscribers.set(subscriberId, res);
+
+    const cleanup = () => {
+      const activeSession = this.sessions.get(sessionId);
+
+      if (!activeSession) {
+        return;
+      }
+
+      activeSession.statusSubscribers.delete(subscriberId);
+    };
+
+    res.on('close', cleanup);
+    res.on('finish', cleanup);
+
+    this.writeStatusEvent(res, session.latestFrameAtMs);
   }
 
   async streamFrames(sessionId: string, res: ExpressResponse) {
@@ -323,7 +355,16 @@ export class CopartLiveBrowserlessViewerService {
       }
     }
 
+    for (const response of session.statusSubscribers.values()) {
+      try {
+        response.end();
+      } catch {
+        // ignore end failures while disposing the session
+      }
+    }
+
     session.streamSubscribers.clear();
+    session.statusSubscribers.clear();
 
     await this.stopScreencast(session).catch(() => undefined);
     this.detachScreencastListener(session);
@@ -419,12 +460,21 @@ export class CopartLiveBrowserlessViewerService {
     if (payload.data) {
       const frame = Buffer.from(payload.data, 'base64');
       session.latestFrame = frame;
+      session.latestFrameAtMs = Date.now();
 
       for (const [subscriberId, response] of session.streamSubscribers.entries()) {
         try {
           this.writeFrameChunk(response, frame);
         } catch {
           await this.removeStreamSubscriber(sessionId, subscriberId);
+        }
+      }
+
+      for (const response of session.statusSubscribers.values()) {
+        try {
+          this.writeStatusEvent(response, session.latestFrameAtMs);
+        } catch {
+          response.end();
         }
       }
     }
@@ -444,6 +494,8 @@ export class CopartLiveBrowserlessViewerService {
       format: 'jpeg',
       quality: 70,
       everyNthFrame: 1,
+      maxWidth: VIEWER_STREAM_MAX_WIDTH,
+      maxHeight: VIEWER_STREAM_MAX_HEIGHT,
     });
     session.screencastActive = true;
   }
@@ -494,12 +546,28 @@ export class CopartLiveBrowserlessViewerService {
     }
   }
 
+  private prepareStatusResponse(res: ExpressResponse) {
+    res.status(200);
+    res.setHeader('Cache-Control', 'no-store, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+  }
+
   private writeFrameChunk(res: ExpressResponse, frame: Buffer) {
     res.write(`--${VIEWER_STREAM_BOUNDARY}\r\n`);
     res.write('Content-Type: image/jpeg\r\n');
     res.write(`Content-Length: ${frame.length}\r\n\r\n`);
     res.write(frame);
     res.write('\r\n');
+  }
+
+  private writeStatusEvent(res: ExpressResponse, latestFrameAtMs: number | null) {
+    res.write(`data: ${JSON.stringify({ latestFrameAtMs })}\n\n`);
   }
 
   private async resolveBrowserlessDebuggerVersion() {

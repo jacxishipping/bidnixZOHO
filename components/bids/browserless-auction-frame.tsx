@@ -12,6 +12,7 @@ interface BrowserlessAuctionFrameProps {
   viewerWebSocketPath: string;
   viewerFramePath: string;
   viewerInteractionPath: string;
+  viewerStatusPath: string;
   accountEmail?: string | null;
   loginMode?: 'cached' | 'fresh';
   cookieExpiresAt?: string | null;
@@ -48,6 +49,7 @@ export function BrowserlessAuctionFrame({
   viewerWebSocketPath,
   viewerFramePath,
   viewerInteractionPath,
+  viewerStatusPath,
   accountEmail,
   loginMode,
   cookieExpiresAt,
@@ -61,6 +63,7 @@ export function BrowserlessAuctionFrame({
   const [viewerOrigin, setViewerOrigin] = useState<string | null>(null);
   const [hasLoadedFrame, setHasLoadedFrame] = useState(false);
   const [naturalFrameSize, setNaturalFrameSize] = useState<{ width: number; height: number } | null>(null);
+  const [frameAgeMs, setFrameAgeMs] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const wheelLockRef = useRef(false);
 
@@ -71,7 +74,40 @@ export function BrowserlessAuctionFrame({
   useEffect(() => {
     setHasLoadedFrame(false);
     setNaturalFrameSize(null);
+    setFrameAgeMs(null);
   }, [viewerFramePath]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setFrameAgeMs((current) => (typeof current === 'number' ? current + 250 : current));
+    }, 250);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
+  useEffect(() => {
+    const source = new EventSource(viewerStatusPath, { withCredentials: true });
+
+    source.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data) as { latestFrameAtMs?: number | null };
+        const latestFrameAtMs = typeof payload.latestFrameAtMs === 'number' ? payload.latestFrameAtMs : null;
+        setFrameAgeMs(latestFrameAtMs == null ? null : Math.max(0, Date.now() - latestFrameAtMs));
+      } catch {
+        setFrameAgeMs(null);
+      }
+    };
+
+    source.onerror = () => {
+      setFrameAgeMs(null);
+    };
+
+    return () => {
+      source.close();
+    };
+  }, [viewerStatusPath]);
 
   const viewerUrl = useMemo(() => {
     if (!viewerOrigin) {
@@ -151,7 +187,12 @@ export function BrowserlessAuctionFrame({
             </span>
             {latencyMs != null ? (
               <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-textSecondary">
-                {latencyMs}ms latency
+                Realtime RTT {latencyMs}ms
+              </span>
+            ) : null}
+            {frameAgeMs != null ? (
+              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-textSecondary">
+                Frame age {frameAgeMs}ms
               </span>
             ) : null}
             {queuedActionCount > 0 ? (

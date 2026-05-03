@@ -125,6 +125,15 @@ export class AuctionAccountsController {
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get('copart-live/browserless-viewer-status/:sessionId')
+  getCopartBrowserlessViewerStatus(
+    @Param('sessionId') sessionId: string,
+    @Res() res: ExpressResponse,
+  ) {
+    this.copartSessionService['copartLiveBrowserlessViewerService'].streamStatus(sessionId, res);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-interaction/:sessionId')
   sendCopartBrowserlessViewerInteraction(
     @Param('sessionId') sessionId: string,

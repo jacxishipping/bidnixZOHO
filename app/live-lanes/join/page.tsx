@@ -27,6 +27,7 @@ type CopartBrowserlessViewerSession = {
   viewerWebSocketPath: string;
   viewerFramePath: string;
   viewerInteractionPath: string;
+  viewerStatusPath: string;
   viewerDebuggerVersion: string;
 };
 
@@ -152,7 +153,7 @@ export default function JoinAuctionPage() {
                           ? 'Realtime connecting'
                           : 'Realtime offline'}
                   </Badge>
-                  {liveConnection.latencyMs != null ? <Badge tone="muted">{liveConnection.latencyMs}ms latency</Badge> : null}
+                  {liveConnection.latencyMs != null ? <Badge tone="muted">Realtime RTT {liveConnection.latencyMs}ms</Badge> : null}
                   {liveConnection.queuedActionCount > 0 ? <Badge tone="warning">{liveConnection.queuedActionCount} queued</Badge> : null}
                   {sessionExpiryState.expired ? <Badge tone="warning">Session expired</Badge> : null}
                   {!sessionExpiryState.expired && sessionExpiryState.expiringSoon ? <Badge tone="warning">Session expiring soon</Badge> : null}
@@ -183,6 +184,7 @@ export default function JoinAuctionPage() {
             viewerWebSocketPath={session.viewerWebSocketPath}
             viewerFramePath={session.viewerFramePath}
             viewerInteractionPath={session.viewerInteractionPath}
+            viewerStatusPath={session.viewerStatusPath}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
             connectionPhase={liveConnection.phase}
