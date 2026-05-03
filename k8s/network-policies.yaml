@@ -78,6 +78,27 @@ spec:
         - port: 6379
 
 ---
+# Allow backend → postgres
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-to-postgres
+  namespace: jxbidding
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: backend
+      ports:
+        - port: 5432
+
+---
 # Allow backend → browserless
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

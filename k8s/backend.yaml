@@ -40,6 +40,21 @@ spec:
                 secretKeyRef:
                   name: jxbidding-secrets
                   key: DATABASE_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: JWT_SECRET
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: JWT_REFRESH_SECRET
+            - name: AUCTION_CREDENTIALS_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: AUCTION_CREDENTIALS_ENCRYPTION_KEY
           resources:
             requests:
               cpu: 100m
@@ -74,6 +89,11 @@ spec:
                 secretKeyRef:
                   name: jxbidding-secrets
                   key: JWT_REFRESH_SECRET
+            - name: AUCTION_CREDENTIALS_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: AUCTION_CREDENTIALS_ENCRYPTION_KEY
           resources:
             requests:
               cpu: 200m
