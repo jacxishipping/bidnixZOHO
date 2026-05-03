@@ -25,6 +25,7 @@ spec:
       labels:
         app: backend
     spec:
+      serviceAccountName: jxbidding-backend
       imagePullSecrets:
         - name: jxbidding-registry
       affinity:

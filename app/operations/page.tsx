@@ -84,6 +84,7 @@ const accountTone = (state: AccountHealth['healthState']) => {
 
 const quickLinks = [
   { href: '/analytics', label: 'Open analytics' },
+  { href: '/diagnostics', label: 'Inspect cluster diagnostics' },
   { href: '/activity', label: 'Review activity timeline' },
   { href: '/settings', label: 'Manage users and auction accounts' },
   { href: '/notifications', label: 'Review system alerts' },

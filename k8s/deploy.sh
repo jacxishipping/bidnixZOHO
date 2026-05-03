@@ -274,15 +274,15 @@ apply_cert_manager_issuer() {
 
   install_cert_manager
 
+  if [[ -z "$CERT_MANAGER_EMAIL" ]] && kubectl get clusterissuer "$CERT_MANAGER_ISSUER_NAME" >/dev/null 2>&1; then
+    return 0
+  fi
+
   if [[ "$CERT_MANAGER_SOLVER" == "dns01-digitalocean" ]]; then
     require_env CERT_MANAGER_DO_API_TOKEN
     kubectl -n cert-manager create secret generic "$CERT_MANAGER_DO_SECRET_NAME" \
       --from-literal=access-token="$CERT_MANAGER_DO_API_TOKEN" \
       --dry-run=client -o yaml | kubectl apply -f -
-  fi
-
-  if [[ -z "$CERT_MANAGER_EMAIL" ]] && kubectl get clusterissuer "$CERT_MANAGER_ISSUER_NAME" >/dev/null 2>&1; then
-    return 0
   fi
 
   require_env CERT_MANAGER_EMAIL
@@ -438,6 +438,11 @@ apply_ingress_tls() {
     return 0
   fi
 
+  if [[ "$TLS_MODE" == "cert-manager" ]]; then
+    log "Skipping direct TLS secret generation because cert-manager manages ${TLS_SECRET_NAME}."
+    return 0
+  fi
+
   local tls_host
   local cert_file="$TLS_CERT_FILE"
   local key_file="$TLS_KEY_FILE"
@@ -560,6 +565,9 @@ cmd_deploy() {
 
   log "Applying namespace..."
   kubectl apply -f k8s/namespace.yaml
+
+  log "Applying backend service account and observability RBAC..."
+  kubectl apply -f k8s/backend-rbac.yaml
 
   apply_registry_pull_secret
   apply_runtime_config

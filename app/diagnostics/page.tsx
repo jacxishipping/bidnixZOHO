@@ -49,6 +49,78 @@ type ReadyHealthResponse = LiveHealthResponse & {
   };
 };
 
+type InfrastructureSummary = {
+  nodeCount: number;
+  readyNodes: number;
+  workloadCount: number;
+  healthyWorkloads: number;
+  podCount: number;
+  runningPods: number;
+  totalRestarts: number;
+};
+
+type InfrastructureNode = {
+  name: string;
+  ready: boolean;
+  status: 'Ready' | 'NotReady';
+  roles: string[];
+  kubeletVersion: string | null;
+  operatingSystem: string | null;
+  osImage: string | null;
+  internalIp: string | null;
+  lastTransitionTime: string | null;
+};
+
+type InfrastructureWorkload = {
+  name: string;
+  namespace: string;
+  desiredReplicas: number;
+  readyReplicas: number;
+  availableReplicas: number;
+  updatedReplicas: number;
+  unavailableReplicas: number;
+  strategy: string | null;
+  createdAt: string | null;
+  status: 'healthy' | 'degraded';
+};
+
+type InfrastructurePod = {
+  name: string;
+  namespace: string;
+  phase: string;
+  ready: boolean;
+  readyContainers: number;
+  totalContainers: number;
+  restartCount: number;
+  nodeName: string | null;
+  podIp: string | null;
+  startedAt: string | null;
+  createdAt: string | null;
+  workload: string | null;
+};
+
+type InfrastructureLog = {
+  workload: string;
+  podName: string;
+  containerName: string;
+  tailLines: number;
+  capturedAt: string;
+  lines: string;
+};
+
+type InfrastructureResponse = {
+  available: boolean;
+  source: 'kubernetes-api' | 'unavailable';
+  namespace: string | null;
+  generatedAt: string;
+  message: string | null;
+  summary: InfrastructureSummary;
+  nodes: InfrastructureNode[];
+  workloads: InfrastructureWorkload[];
+  pods: InfrastructurePod[];
+  logs: InfrastructureLog[];
+};
+
 type LoginFailureBurst = {
   identifier: string;
   method: 'email' | 'access_code' | 'unknown';
@@ -94,16 +166,25 @@ const formatDuration = (seconds: number) => {
 
 const toneMap: Record<string, string> = {
   ok: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  healthy: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  ready: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  running: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   degraded: 'border-amber-200 bg-amber-50 text-amber-700',
   error: 'border-red-200 bg-red-50 text-red-700',
+  not_ready: 'border-red-200 bg-red-50 text-red-700',
+  pending: 'border-amber-200 bg-amber-50 text-amber-700',
+  failed: 'border-red-200 bg-red-50 text-red-700',
+  succeeded: 'border-slate-200 bg-slate-100 text-slate-700',
   not_configured: 'border-slate-200 bg-slate-100 text-slate-700',
 };
 
 const AUTO_REFRESH_OPTIONS = [15, 30] as const;
 
 function StatusPill({ status }: { status: string }) {
+  const normalizedStatus = status.toLowerCase().replace(/\s+/g, '_');
+
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${toneMap[status] ?? toneMap.not_configured}`}>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${toneMap[normalizedStatus] ?? toneMap.not_configured}`}>
       {status.replace('_', ' ')}
     </span>
   );
@@ -126,12 +207,14 @@ export default function DiagnosticsPage() {
   const liveUrl = `/health/live?refresh=${refreshToken}`;
   const readyUrl = `/health/ready?refresh=${refreshToken}`;
   const loginFailureUrl = `/auth/login-failure-bursts?refresh=${refreshToken}`;
+  const infrastructureUrl = `/admin-operations/infrastructure?refresh=${refreshToken}`;
   const { data: liveHealth, loading: liveLoading, error: liveError } = useGet<LiveHealthResponse>(liveUrl);
   const { data: readyHealth, loading: readyLoading, error: readyError } = useGet<ReadyHealthResponse>(readyUrl);
   const { data: loginFailureSummary, loading: loginFailureLoading, error: loginFailureError } = useGet<LoginFailureBurstSummary>(loginFailureUrl);
+  const { data: infrastructure, loading: infrastructureLoading, error: infrastructureError } = useGet<InfrastructureResponse>(infrastructureUrl);
 
   const healthError = liveError ?? readyError;
-  const partialErrors = [healthError, loginFailureError].filter((value): value is string => Boolean(value));
+  const partialErrors = [healthError, loginFailureError, infrastructureError].filter((value): value is string => Boolean(value));
   const lastUpdated = useMemo(() => readyHealth?.timestamp ?? liveHealth?.timestamp ?? null, [liveHealth?.timestamp, readyHealth?.timestamp]);
   const isLoading = !liveHealth && !readyHealth && (liveLoading || readyLoading);
 
@@ -179,6 +262,7 @@ export default function DiagnosticsPage() {
     `Last updated: ${formatDateTime(lastUpdated)}`,
     `Redis: ${dependencies?.redis.status ?? 'not_configured'}${dependencies?.redis.latencyMs !== undefined ? ` (${dependencies.redis.latencyMs} ms)` : ''}`,
     `Browserless: ${dependencies?.browserless.status ?? 'not_configured'}${dependencies?.browserless.latencyMs !== undefined ? ` (${dependencies.browserless.latencyMs} ms)` : ''}`,
+    `Kubernetes: ${infrastructure?.available ? `${infrastructure.summary.readyNodes}/${infrastructure.summary.nodeCount} nodes ready, ${infrastructure.summary.healthyWorkloads}/${infrastructure.summary.workloadCount} workloads healthy, ${infrastructure.summary.runningPods}/${infrastructure.summary.podCount} pods running` : infrastructure?.message ?? (infrastructureLoading ? 'Loading infrastructure...' : 'Unavailable')}`,
     `Failed login attempts (${loginFailureSummary?.windowHours ?? 24}h): ${loginFailureSummary?.totalFailedAttempts ?? 'Unavailable'}`,
   ].join('\n');
 
@@ -316,6 +400,158 @@ export default function DiagnosticsPage() {
             <MetricRow label="Heap used" value={runtime ? `${runtime.memoryMb.heapUsed} MB` : 'Unavailable'} />
           </Card>
         </div>
+
+        <Card className="space-y-5 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-textPrimary">Cluster visibility</h2>
+              <p className="text-sm text-textSecondary">Admin-only Kubernetes node, workload, pod, and log data pulled from the in-cluster backend service account.</p>
+            </div>
+            <Server className="text-gold" size={18} />
+          </div>
+
+          {infrastructureLoading && !infrastructure ? <p className="text-sm text-textSecondary">Loading cluster topology and pod health...</p> : null}
+          {!infrastructureLoading && !infrastructureError && infrastructure && !infrastructure.available ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              {infrastructure.message ?? 'Cluster data is not available from this environment.'}
+            </div>
+          ) : null}
+
+          {infrastructure?.available ? (
+            <>
+              <div className="grid gap-4 md:grid-cols-4">
+                <Card className="space-y-2 border border-border/80 p-4 shadow-none">
+                  <p className="text-sm font-medium text-textSecondary">Nodes ready</p>
+                  <p className="text-2xl font-semibold text-textPrimary">{infrastructure.summary.readyNodes}/{infrastructure.summary.nodeCount}</p>
+                  <StatusPill status={infrastructure.summary.readyNodes === infrastructure.summary.nodeCount ? 'healthy' : 'degraded'} />
+                </Card>
+                <Card className="space-y-2 border border-border/80 p-4 shadow-none">
+                  <p className="text-sm font-medium text-textSecondary">Healthy workloads</p>
+                  <p className="text-2xl font-semibold text-textPrimary">{infrastructure.summary.healthyWorkloads}/{infrastructure.summary.workloadCount}</p>
+                  <StatusPill status={infrastructure.summary.healthyWorkloads === infrastructure.summary.workloadCount ? 'healthy' : 'degraded'} />
+                </Card>
+                <Card className="space-y-2 border border-border/80 p-4 shadow-none">
+                  <p className="text-sm font-medium text-textSecondary">Running pods</p>
+                  <p className="text-2xl font-semibold text-textPrimary">{infrastructure.summary.runningPods}/{infrastructure.summary.podCount}</p>
+                  <StatusPill status={infrastructure.summary.runningPods === infrastructure.summary.podCount ? 'healthy' : 'degraded'} />
+                </Card>
+                <Card className="space-y-2 border border-border/80 p-4 shadow-none">
+                  <p className="text-sm font-medium text-textSecondary">Pod restarts</p>
+                  <p className="text-2xl font-semibold text-textPrimary">{infrastructure.summary.totalRestarts}</p>
+                  <p className="text-xs text-textSecondary">Namespace: {infrastructure.namespace ?? 'Unavailable'}</p>
+                </Card>
+              </div>
+
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+                <Card className="space-y-4 border border-border/80 p-4 shadow-none">
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold text-textPrimary">Nodes</h3>
+                    <p className="text-sm text-textSecondary">Readiness, version, and placement context for each cluster node.</p>
+                  </div>
+
+                  <div className="space-y-3">
+                    {infrastructure.nodes.map((node) => (
+                      <div key={node.name} className="rounded-lg border border-border bg-background px-4 py-3">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium text-textPrimary">{node.name}</p>
+                            <p className="text-xs text-textSecondary">Roles: {node.roles.join(', ')}</p>
+                          </div>
+                          <StatusPill status={node.status} />
+                        </div>
+                        <div className="mt-3 grid gap-2 text-sm text-textSecondary sm:grid-cols-2">
+                          <p>Internal IP: <span className="font-medium text-textPrimary">{node.internalIp ?? 'Unavailable'}</span></p>
+                          <p>Kubelet: <span className="font-medium text-textPrimary">{node.kubeletVersion ?? 'Unavailable'}</span></p>
+                          <p>OS: <span className="font-medium text-textPrimary">{node.osImage ?? node.operatingSystem ?? 'Unavailable'}</span></p>
+                          <p>Last change: <span className="font-medium text-textPrimary">{formatDateTime(node.lastTransitionTime)}</span></p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+
+                <Card className="space-y-4 border border-border/80 p-4 shadow-none">
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold text-textPrimary">Workloads</h3>
+                    <p className="text-sm text-textSecondary">Replica health for deployments currently running in the application namespace.</p>
+                  </div>
+
+                  <div className="space-y-3">
+                    {infrastructure.workloads.map((workload) => (
+                      <div key={workload.name} className="rounded-lg border border-border bg-background px-4 py-3">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium text-textPrimary">{workload.name}</p>
+                            <p className="text-xs text-textSecondary">{workload.namespace} • {workload.strategy ?? 'RollingUpdate'}</p>
+                          </div>
+                          <StatusPill status={workload.status} />
+                        </div>
+                        <div className="mt-3 grid gap-2 text-sm text-textSecondary sm:grid-cols-2">
+                          <p>Ready: <span className="font-medium text-textPrimary">{workload.readyReplicas}/{workload.desiredReplicas}</span></p>
+                          <p>Available: <span className="font-medium text-textPrimary">{workload.availableReplicas}</span></p>
+                          <p>Updated: <span className="font-medium text-textPrimary">{workload.updatedReplicas}</span></p>
+                          <p>Unavailable: <span className="font-medium text-textPrimary">{workload.unavailableReplicas}</span></p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </div>
+
+              <Card className="space-y-4 border border-border/80 p-4 shadow-none">
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-textPrimary">Pods</h3>
+                  <p className="text-sm text-textSecondary">Per-pod placement, readiness, and restart detail for the active namespace.</p>
+                </div>
+
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {infrastructure.pods.map((pod) => (
+                    <div key={pod.name} className="rounded-lg border border-border bg-background px-4 py-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <p className="text-sm font-medium text-textPrimary">{pod.name}</p>
+                          <p className="text-xs text-textSecondary">{pod.workload ?? 'workload-unlabeled'} • {pod.nodeName ?? 'node unavailable'}</p>
+                        </div>
+                        <StatusPill status={pod.ready ? 'ready' : pod.phase} />
+                      </div>
+                      <div className="mt-3 grid gap-2 text-sm text-textSecondary sm:grid-cols-2">
+                        <p>Containers: <span className="font-medium text-textPrimary">{pod.readyContainers}/{pod.totalContainers}</span></p>
+                        <p>Restarts: <span className="font-medium text-textPrimary">{pod.restartCount}</span></p>
+                        <p>IP: <span className="font-medium text-textPrimary">{pod.podIp ?? 'Unavailable'}</span></p>
+                        <p>Started: <span className="font-medium text-textPrimary">{formatDateTime(pod.startedAt ?? pod.createdAt)}</span></p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
+              <Card className="space-y-4 border border-border/80 p-4 shadow-none">
+                <div className="space-y-1">
+                  <h3 className="text-base font-semibold text-textPrimary">Recent logs</h3>
+                  <p className="text-sm text-textSecondary">Recent pod log tail from the primary running backend, frontend, and browserless workloads.</p>
+                </div>
+
+                {infrastructure.logs.length === 0 ? <p className="text-sm text-textSecondary">No running workload logs are available yet.</p> : null}
+
+                <div className="grid gap-4 xl:grid-cols-3">
+                  {infrastructure.logs.map((log) => (
+                    <div key={`${log.workload}:${log.podName}:${log.containerName}`} className="rounded-lg border border-border bg-background px-4 py-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-sm font-medium text-textPrimary">{log.workload}</p>
+                          <StatusPill status="running" />
+                        </div>
+                        <p className="text-xs text-textSecondary">{log.podName} • {log.containerName}</p>
+                        <p className="text-xs text-textSecondary">Captured {formatDateTime(log.capturedAt)} • tail {log.tailLines}</p>
+                      </div>
+                      <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-border/80 bg-card px-3 py-3 text-xs leading-5 text-textSecondary">{log.lines || 'No log output returned.'}</pre>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </>
+          ) : null}
+        </Card>
 
         <Card className="space-y-5 p-5">
           <div className="flex items-start justify-between gap-3">
