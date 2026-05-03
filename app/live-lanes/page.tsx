@@ -181,6 +181,20 @@ export default function LiveLanesPage() {
     router.push(`/live-lanes/join?${params.toString()}`);
   };
 
+  const openCopartTestViewer = () => {
+    if (!data?.accountId) {
+      showToast({ title: 'Account missing', description: 'Could not resolve the Copart account ID.', variant: 'error' });
+      return;
+    }
+
+    const params = new URLSearchParams({
+      accountId: data.accountId,
+      targetUrl: 'https://www.copart.com/',
+    });
+
+    router.push(`/live-lanes/join?${params.toString()}`);
+  };
+
   const queueSnapshotRefresh = async () => {
     if (!data?.accountId) {
       return;
@@ -294,6 +308,9 @@ export default function LiveLanesPage() {
           description="Review the stored Copart auction feed, see what is live right now versus later today, and open a dedicated join page only when you need to enter the auction."
           actions={
             <div className="flex items-center gap-3">
+              <Button variant="outline" className="gap-2" onClick={openCopartTestViewer} disabled={!data?.accountId}>
+                <ExternalLink className="h-4 w-4" /> Open Copart test viewer
+              </Button>
               <Button variant="outline" className="gap-2" onClick={() => setRefreshKey((value) => value + 1)}>
                 <RefreshCw className="h-4 w-4" /> Reload feed
               </Button>
@@ -363,6 +380,18 @@ export default function LiveLanesPage() {
                 </p>
               </div>
             </div>
+
+            {allAuctionRows.length === 0 ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-border bg-background px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-textPrimary">No live lanes are available right now.</p>
+                  <p className="text-sm text-textSecondary">Open Copart directly in the Browserless viewer to test the live-lane viewing flow anyway.</p>
+                </div>
+                <Button variant="outline" className="gap-2" onClick={openCopartTestViewer}>
+                  <ExternalLink className="h-4 w-4" /> Open Copart.com
+                </Button>
+              </div>
+            ) : null}
 
             <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
               {([
