@@ -1,0 +1,165 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+
+interface BrowserlessAuctionFrameProps {
+  viewerDevtoolsPath: string;
+  viewerDebuggerVersion: string;
+  viewerWebSocketPath: string;
+  accountEmail?: string | null;
+  loginMode?: 'cached' | 'fresh';
+  cookieExpiresAt?: string | null;
+  connectionPhase?: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error';
+  latencyMs?: number | null;
+  queuedActionCount?: number;
+  isSessionStale?: boolean;
+  onReconnect?: () => void;
+  onRefreshSession?: () => void;
+}
+
+const formatCookieExpiry = (value?: string | null) => {
+  if (!value) {
+    return 'Session expiry unavailable';
+  }
+
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return 'Session expiry unavailable';
+  }
+
+  return `Cookies expire ${parsed.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })}`;
+};
+
+export function BrowserlessAuctionFrame({
+  viewerDevtoolsPath,
+  viewerDebuggerVersion,
+  viewerWebSocketPath,
+  accountEmail,
+  loginMode,
+  cookieExpiresAt,
+  connectionPhase = 'connected',
+  latencyMs = null,
+  queuedActionCount = 0,
+  isSessionStale = false,
+  onReconnect,
+  onRefreshSession,
+}: BrowserlessAuctionFrameProps) {
+  const [viewerOrigin, setViewerOrigin] = useState<string | null>(null);
+  const [loadedViewerUrl, setLoadedViewerUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setViewerOrigin(window.location.host);
+  }, []);
+
+  const viewerUrl = useMemo(() => {
+    if (!viewerOrigin) {
+      return null;
+    }
+
+    const websocketTarget = encodeURIComponent(`${viewerOrigin}${viewerWebSocketPath}`);
+    const websocketParam = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    return `${viewerDevtoolsPath}?${websocketParam}=${websocketTarget}`;
+  }, [viewerDebuggerVersion, viewerDevtoolsPath, viewerOrigin, viewerWebSocketPath]);
+
+  const loginModeLabel = loginMode === 'fresh' ? 'Fresh login' : loginMode === 'cached' ? 'Cached session' : 'Session active';
+  const loginModeTone = loginMode === 'fresh' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  const cookieExpiryLabel = formatCookieExpiry(cookieExpiresAt);
+  const isConnected = connectionPhase === 'connected';
+  const connectionLabel = isConnected
+    ? 'Realtime connected'
+    : connectionPhase === 'reconnecting'
+      ? 'Realtime reconnecting'
+      : connectionPhase === 'connecting'
+        ? 'Realtime connecting'
+        : 'Realtime offline';
+  const loading = !viewerUrl || loadedViewerUrl !== viewerUrl;
+
+  return (
+    <Card className="relative w-full h-[800px] overflow-hidden border-border flex flex-col shadow-none">
+      {loading ? (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-background/95 backdrop-blur">
+          <div className="h-16 w-16 relative mb-6">
+            <div className="absolute inset-0 border-4 border-gold/30 rounded-full"></div>
+            <div className="absolute inset-0 border-4 border-gold rounded-full border-t-transparent animate-spin"></div>
+          </div>
+          <h3 className="text-xl font-bold tracking-tight text-textPrimary mb-2">Opening Browserless live viewer</h3>
+          <p className="text-sm font-medium text-textSecondary text-center max-w-md">
+            Rendering the real Copart browser session through Chromium DevTools instead of the HTML proxy replay path.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="bg-background border-b border-border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] ${loginModeTone}`}>
+              {loginModeLabel}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-textSecondary">
+              {isConnected ? <Wifi className="h-3.5 w-3.5 text-success" /> : <WifiOff className="h-3.5 w-3.5 text-amber-300" />}
+              {connectionLabel}
+            </span>
+            {latencyMs != null ? (
+              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-textSecondary">
+                {latencyMs}ms latency
+              </span>
+            ) : null}
+            {queuedActionCount > 0 ? (
+              <span className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
+                {queuedActionCount} queued
+              </span>
+            ) : null}
+            {isSessionStale ? (
+              <span className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
+                Session refresh recommended
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-2 text-xs text-textSecondary">
+            <p>{accountEmail || 'Authenticated Copart session'} • {cookieExpiryLabel}</p>
+            <p>Use DevTools screencast and live target controls to interact with the remote Browserless tab.</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {viewerUrl ? (
+            <Button variant="outline" onClick={() => window.open(viewerUrl, '_blank', 'noopener,noreferrer')}>
+              <ExternalLink className="mr-2 h-4 w-4" /> Open in new tab
+            </Button>
+          ) : null}
+          {onReconnect ? (
+            <Button variant="outline" onClick={onReconnect}>
+              Reconnect realtime
+            </Button>
+          ) : null}
+          {onRefreshSession ? (
+            <Button variant="outline" onClick={onRefreshSession}>
+              <RefreshCw className="mr-2 h-4 w-4" /> Refresh session
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {viewerUrl ? (
+        <iframe
+          key={viewerUrl}
+          title="Copart Browserless Viewer"
+          src={viewerUrl}
+          className="h-full w-full border-0 bg-background"
+          onLoad={() => setLoadedViewerUrl(viewerUrl)}
+          allow="clipboard-read; clipboard-write"
+        />
+      ) : null}
+    </Card>
+  );
+}

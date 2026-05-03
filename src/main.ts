@@ -2,12 +2,14 @@ import { randomUUID } from 'crypto';
 import { config as loadDotenv } from 'dotenv';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
 import { json, urlencoded } from 'express';
 import type { Server } from 'http';
 
 import { AppModule } from './app.module';
 import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
+import { CopartLiveBrowserlessViewerService } from './modules/auction-accounts/copart-live-browserless-viewer.service';
 import { CopartLiveProxyService } from './modules/auction-accounts/copart-live-proxy.service';
 
 loadDotenv();
@@ -20,6 +22,15 @@ async function bootstrap() {
   const httpLogger = new Logger('Http');
 
   const configService = app.get(AppConfigService);
+  const copartLiveBrowserlessViewerService = app.get(CopartLiveBrowserlessViewerService);
+
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (copartLiveBrowserlessViewerService.handleRequest(req, res)) {
+      return;
+    }
+
+    next();
+  });
 
   app.enableCors({
     origin: configService.corsOrigins,
@@ -89,6 +100,10 @@ async function bootstrap() {
   const copartLiveProxyService = app.get(CopartLiveProxyService);
 
   httpServer.on('upgrade', (req, socket, head) => {
+    if (copartLiveBrowserlessViewerService.handleUpgrade(req, socket, head)) {
+      return;
+    }
+
     copartLiveProxyService.handleUpgrade(req, socket, head);
   });
 

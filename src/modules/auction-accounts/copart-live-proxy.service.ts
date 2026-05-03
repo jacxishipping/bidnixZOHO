@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import type { IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
-import httpProxy from 'http-proxy';
+import * as httpProxy from 'http-proxy';
 
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -32,6 +32,11 @@ type CreateCopartLiveProxySessionInput = {
 function isCopartOrigin(target: URL) {
   const hostname = target.hostname.toLowerCase();
   return hostname === 'copart.com' || hostname === 'www.copart.com' || hostname.endsWith('.copart.com');
+}
+
+function isAllowedProxyOrigin(target: URL) {
+  const hostname = target.hostname.toLowerCase();
+  return isCopartOrigin(target) || hostname === 'cdn.cookielaw.org';
 }
 
 function isEscapedAssetPath(pathname: string) {
@@ -131,11 +136,6 @@ function rewriteTextResponseBody(body: string, sessionId: string, target: URL, u
 function isResponseTextRewritable(contentType: string) {
   return [
     'text/css',
-    'text/javascript',
-    'application/javascript',
-    'application/x-javascript',
-    'text/ecmascript',
-    'application/ecmascript',
     'text/plain',
   ].some((type) => contentType.includes(type));
 }
@@ -658,8 +658,8 @@ export class CopartLiveProxyService {
     const candidate = typeof rawTarget === 'string' && rawTarget.trim().length > 0 ? rawTarget.trim() : fallbackTarget;
     const target = new URL(candidate);
 
-    if (target.protocol !== 'https:' || !isCopartOrigin(target)) {
-      throw new Error('Only https Copart URLs can be proxied');
+    if (target.protocol !== 'https:' || !isAllowedProxyOrigin(target)) {
+      throw new Error('Only approved https upstream URLs can be proxied');
     }
 
     return target.toString();
@@ -774,6 +774,7 @@ export class CopartLiveProxyService {
         || normalizedKey === 'content-security-policy'
         || normalizedKey === 'content-encoding'
         || normalizedKey === 'content-length'
+        || normalizedKey === 'transfer-encoding'
       ) {
         return;
       }

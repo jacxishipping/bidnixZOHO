@@ -13,7 +13,7 @@ type DependencyHealth = {
 };
 
 @Controller('health')
-@SkipThrottle()
+@SkipThrottle({ short: true, medium: true, long: true })
 export class HealthController {
   constructor(
     private readonly redisCache: RedisCacheService,

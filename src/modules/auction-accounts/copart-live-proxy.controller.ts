@@ -4,7 +4,7 @@ import type { Request as ExpressRequest, Response as ExpressResponse } from 'exp
 
 import { CopartLiveProxyService } from './copart-live-proxy.service';
 
-@SkipThrottle()
+@SkipThrottle({ short: true, medium: true, long: true })
 @Controller('auction-accounts/copart-live')
 export class CopartLiveProxyController {
   constructor(private readonly copartLiveProxyService: CopartLiveProxyService) {}

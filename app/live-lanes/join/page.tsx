@@ -9,62 +9,30 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast-provider';
-import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
+import { BrowserlessAuctionFrame } from '@/components/bids/browserless-auction-frame';
 import { useLiveBidding } from '@/hooks/useLiveBidding';
 import { ApiError, post } from '@/lib/api';
 
-type CopartWebviewSession = {
+type CopartBrowserlessViewerSession = {
   accountId: string;
   dealerId: string;
   platform: 'copart';
   targetUrl: string;
-  upstreamReferer: string | null;
-  proxySessionId: string;
   lotNumber: string | null;
   vehicleId: string | null;
   loginMode: 'cached' | 'fresh';
   cookieExpiresAt: string | null;
-  cookieHeader: string;
+  viewerSessionId: string;
+  viewerDevtoolsPath: string;
+  viewerWebSocketPath: string;
+  viewerDebuggerVersion: string;
 };
-
-function getAuctionDetailsValue(targetUrl: string) {
-  try {
-    const parsed = new URL(targetUrl);
-    const directAuctionDetails = parsed.searchParams.get('auctionDetails');
-
-    if (directAuctionDetails) {
-      return directAuctionDetails;
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-}
-
-function getAuctionUrls(targetUrl: string) {
-  const auctionDetails = getAuctionDetailsValue(targetUrl);
-
-  if (targetUrl.includes('/auctionWidget/')) {
-    return {
-      frameUrl: targetUrl,
-      upstreamReferer: auctionDetails
-        ? `https://www.copart.com/auctionDashboard?auctionDetails=${encodeURIComponent(auctionDetails)}`
-        : 'https://www.copart.com/',
-    };
-  }
-
-  return {
-    frameUrl: targetUrl,
-    upstreamReferer: targetUrl,
-  };
-}
 
 export default function JoinAuctionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const [session, setSession] = useState<CopartWebviewSession | null>(null);
+  const [session, setSession] = useState<CopartBrowserlessViewerSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,8 +52,8 @@ export default function JoinAuctionPage() {
     setError(null);
 
     try {
-      const nextSession = await post<CopartWebviewSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
-        '/auction-accounts/copart-live/webview-session',
+      const nextSession = await post<CopartBrowserlessViewerSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
+        '/auction-accounts/copart-live/browserless-viewer-session',
         lotNumber ? { accountId, targetUrl, lotNumber } : { accountId, targetUrl },
       );
 
@@ -144,7 +112,7 @@ export default function JoinAuctionPage() {
       <section className="space-y-6">
         <PageHeader
           title={title}
-          description="Open a dedicated Copart auction session using the cookies saved from the Browserless account link flow."
+          description="Open the authenticated Copart tab in a Browserless-backed remote Chromium viewer instead of the HTML replay proxy."
           actions={
             <Button variant="outline" className="gap-2" onClick={() => router.back()}>
               <ArrowLeft className="h-4 w-4" /> Back to live lanes
@@ -164,7 +132,7 @@ export default function JoinAuctionPage() {
         {loading ? (
           <Card className="p-10 flex items-center justify-center gap-3 text-textSecondary">
             <Loader2 className="h-5 w-5 animate-spin" />
-            Establishing Copart session with saved cookies...
+            Establishing Browserless Copart viewer session...
           </Card>
         ) : null}
 
@@ -207,10 +175,10 @@ export default function JoinAuctionPage() {
         ) : null}
 
         {!loading && session ? (
-          <WebProxyAuctionFrame
-            proxySessionId={session.proxySessionId}
-            targetUrl={session.targetUrl}
-            upstreamReferer={session.upstreamReferer}
+          <BrowserlessAuctionFrame
+            viewerDevtoolsPath={session.viewerDevtoolsPath}
+            viewerDebuggerVersion={session.viewerDebuggerVersion}
+            viewerWebSocketPath={session.viewerWebSocketPath}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
             connectionPhase={liveConnection.phase}

@@ -29,6 +29,7 @@ import {
   CopartSelectorHit,
   CopartSyncSummary,
 } from './auction-accounts.service';
+import { BrowserlessViewerSessionResult, CopartLiveBrowserlessViewerService } from './copart-live-browserless-viewer.service';
 import { CopartLiveProxyService } from './copart-live-proxy.service';
 import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
@@ -160,6 +161,21 @@ export type CopartMobileSessionResult = {
   cookies: CopartMobileSessionCookie[];
 };
 
+export type CopartBrowserlessViewerSessionResult = {
+  accountId: string;
+  dealerId: string;
+  platform: 'copart';
+  targetUrl: string;
+  lotNumber: string | null;
+  vehicleId: string | null;
+  loginMode: 'cached' | 'fresh';
+  cookieExpiresAt: string | null;
+  viewerSessionId: string;
+  viewerDevtoolsPath: string;
+  viewerWebSocketPath: string;
+  viewerDebuggerVersion: string;
+};
+
 export type CopartMobileBidValidationResult = {
   accountId: string;
   vehicleId: string | null;
@@ -220,6 +236,7 @@ export class CopartSessionService {
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
     private readonly notificationsService: NotificationsService,
+    private readonly copartLiveBrowserlessViewerService: CopartLiveBrowserlessViewerService,
     private readonly copartLiveProxyService: CopartLiveProxyService,
   ) {}
 
@@ -562,6 +579,61 @@ export class CopartSessionService {
       };
     } finally {
       await session.browser.close();
+    }
+  }
+
+  async getBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartBrowserlessViewerSessionResult> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Browserless live viewer is only available for Copart accounts today');
+    }
+
+    if (!this.configService.browserlessUrl) {
+      throw new InternalServerErrorException('Browserless live viewer is not configured for this environment');
+    }
+
+    const lotNumber = dto.lotNumber?.trim() || null;
+    const requestedTargetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
+    const session = await this.createAuthenticatedSession(account, { requireBrowserless: true });
+    let viewerSession: BrowserlessViewerSessionResult | null = null;
+
+    try {
+      await this.safeGoto(session.page, requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+
+      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, requestedTargetUrl);
+
+      if (targetUrl !== session.page.url()) {
+        await this.safeGoto(session.page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      }
+
+      viewerSession = await this.copartLiveBrowserlessViewerService.createSession({
+        accountId: account.id,
+        browser: session.browser,
+        page: session.page,
+        cookieExpiresAt: session.cookieExpiresAt,
+      });
+
+      return {
+        accountId: account.id,
+        dealerId: account.dealerId,
+        platform: 'copart',
+        targetUrl,
+        lotNumber,
+        vehicleId: dto.vehicleId ?? null,
+        loginMode: session.usedCachedSession ? 'cached' : 'fresh',
+        cookieExpiresAt: session.cookieExpiresAt,
+        viewerSessionId: viewerSession.viewerSessionId,
+        viewerDevtoolsPath: viewerSession.viewerDevtoolsPath,
+        viewerWebSocketPath: viewerSession.viewerWebSocketPath,
+        viewerDebuggerVersion: viewerSession.viewerDebuggerVersion,
+      };
+    } catch (error) {
+      if (!viewerSession) {
+        await session.browser.close().catch(() => undefined);
+      }
+
+      throw error;
     }
   }
 
@@ -1373,7 +1445,7 @@ export class CopartSessionService {
 
   private async createAuthenticatedSession(
     account: AuctionAutomationAccount,
-    options: { isVerification?: boolean } = {}
+    options: { isVerification?: boolean; requireBrowserless?: boolean } = {}
   ): Promise<AuthenticatedCopartSession> {
     const targetLoginUrl = this.configService.copartLoginUrl;
     const dashboardUrl = this.configService.copartDashboardUrl;
@@ -1386,7 +1458,7 @@ export class CopartSessionService {
 
     const viewportWidth = Math.floor(Math.random() * (1920 - 1366 + 1)) + 1366;
     const viewportHeight = Math.floor(Math.random() * (1080 - 768 + 1)) + 768;
-    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight);
+    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight, { requireBrowserless: options.requireBrowserless });
     const page = await this.createConfiguredPage(browser, {
       viewportWidth,
       viewportHeight,
@@ -1413,6 +1485,7 @@ export class CopartSessionService {
       if (!loggedIn) {
         usedCachedSession = false;
         cookieExpiresAt = null;
+        await this.resetCopartPageState(page);
       }
     }
 
@@ -1497,6 +1570,51 @@ export class CopartSessionService {
     await page.setUserAgent(options.userAgent ?? (this.configService.scraperUserAgent || DEFAULT_USER_AGENT));
 
     return page;
+  }
+
+  private async resetCopartPageState(page: any) {
+    const existingCookies = await page.cookies().catch(() => []);
+
+    if (existingCookies.length > 0) {
+      await page.deleteCookie(...existingCookies).catch(() => undefined);
+    }
+
+    await page
+      .evaluate(async () => {
+        try {
+          window.localStorage?.clear();
+          window.sessionStorage?.clear();
+        } catch {
+          // Ignore storage access failures while resetting Copart state.
+        }
+
+        if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') {
+          return;
+        }
+
+        try {
+          const databases = await indexedDB.databases();
+          await Promise.all(
+            databases
+              .map((entry) => entry.name)
+              .filter((name): name is string => Boolean(name))
+              .map(
+                (name) =>
+                  new Promise<void>((resolve) => {
+                    const request = indexedDB.deleteDatabase(name);
+                    request.onsuccess = () => resolve();
+                    request.onerror = () => resolve();
+                    request.onblocked = () => resolve();
+                  }),
+              ),
+          );
+        } catch {
+          // Ignore IndexedDB cleanup failures while resetting Copart state.
+        }
+      })
+      .catch(() => undefined);
+
+    await page.goto('about:blank', { waitUntil: 'load', timeout: 15000 }).catch(() => undefined);
   }
 
   private async extractCopartLotDetail(page: any, lotNumber: string): Promise<CopartLotDetail> {
@@ -2107,7 +2225,12 @@ export class CopartSessionService {
     }
   }
 
-  private async launchBrowser(executablePath: string | undefined, viewportWidth: number, viewportHeight: number) {
+  private async launchBrowser(
+    executablePath: string | undefined,
+    viewportWidth: number,
+    viewportHeight: number,
+    options: { requireBrowserless?: boolean } = {},
+  ) {
     // Prefer Browserless remote connection if configured
     const browserlessUrl = this.configService.browserlessUrl;
     const useProxy = this.configService.useProxy;
@@ -2149,6 +2272,20 @@ export class CopartSessionService {
           break;
         }
       }
+
+      if (options.requireBrowserless && browserlessError) {
+        if (this.isBrowserlessRateLimitError(browserlessError)) {
+          throw new InternalServerErrorException(
+            'Browserless is at capacity for the live viewer. Wait for a current viewer to finish or increase Browserless concurrency.',
+          );
+        }
+
+        throw new InternalServerErrorException(`Browserless live viewer connection failed. ${this.describeBrowserlessError(browserlessError)}`);
+      }
+    }
+
+    if (options.requireBrowserless) {
+      throw new InternalServerErrorException('Browserless live viewer is unavailable because BROWSERLESS_URL is not configured.');
     }
 
     // Fallback to local Puppeteer
