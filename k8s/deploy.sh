@@ -5,11 +5,27 @@
 # ─────────────────────────────────────────────────────────────
 set -euo pipefail
 
-REGISTRY="${REGISTRY:-registry.digitalocean.com/jxbidding}"
+REGISTRY="${REGISTRY:-registry.digitalocean.com/bidnix}"
 TAG="${TAG:-latest}"
 NAMESPACE="jxbidding"
 ENV_FILE="${ENV_FILE:-.env.docker}"
 APP_BASE_URL="${APP_BASE_URL:-}"
+IMAGE_PULL_SECRET_NAME="${IMAGE_PULL_SECRET_NAME:-jxbidding-registry}"
+ENABLE_TLS="${ENABLE_TLS:-false}"
+TLS_MODE="${TLS_MODE:-self-signed}"
+TLS_SECRET_NAME="${TLS_SECRET_NAME:-jxbidding-tls}"
+TLS_CERT_FILE="${TLS_CERT_FILE:-}"
+TLS_KEY_FILE="${TLS_KEY_FILE:-}"
+TLS_HOST="${TLS_HOST:-}"
+TLS_SELF_SIGNED_DAYS="${TLS_SELF_SIGNED_DAYS:-30}"
+INGRESS_HOST="${INGRESS_HOST:-}"
+CERT_MANAGER_EMAIL="${CERT_MANAGER_EMAIL:-}"
+CERT_MANAGER_ISSUER_NAME="${CERT_MANAGER_ISSUER_NAME:-letsencrypt-prod}"
+CERT_MANAGER_MANIFEST_URL="${CERT_MANAGER_MANIFEST_URL:-https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml}"
+CERT_MANAGER_ACME_SERVER="${CERT_MANAGER_ACME_SERVER:-https://acme-v02.api.letsencrypt.org/directory}"
+INGRESS_NGINX_NAMESPACE="${INGRESS_NGINX_NAMESPACE:-ingress-nginx}"
+INGRESS_NGINX_DEPLOYMENT="${INGRESS_NGINX_DEPLOYMENT:-ingress-nginx-controller}"
+INGRESS_NGINX_REPLICAS="${INGRESS_NGINX_REPLICAS:-2}"
 
 FRONTEND_IMAGE="${REGISTRY}/frontend:${TAG}"
 BACKEND_IMAGE="${REGISTRY}/backend:${TAG}"
@@ -30,16 +46,64 @@ require_command() {
   fi
 }
 
+trim_whitespace() {
+  local value="$1"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "$value"
+}
+
+strip_matching_quotes() {
+  local value="$1"
+  if [[ ${#value} -ge 2 ]]; then
+    if [[ ${value:0:1} == '"' && ${value: -1} == '"' ]]; then
+      value="${value:1:${#value}-2}"
+    elif [[ ${value:0:1} == "'" && ${value: -1} == "'" ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+  fi
+  printf '%s' "$value"
+}
+
 load_env_file() {
   if [[ ! -f "$ENV_FILE" ]]; then
     err "Environment file not found: $ENV_FILE"
     exit 1
   fi
 
-  set -a
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
-  set +a
+  while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+    local line
+    local key
+    local value
+
+    line="$(trim_whitespace "$raw_line")"
+
+    if [[ -z "$line" || ${line:0:1} == "#" ]]; then
+      continue
+    fi
+
+    if [[ "$line" != *=* ]]; then
+      continue
+    fi
+
+    key="${line%%=*}"
+    value="${line#*=}"
+    key="$(trim_whitespace "$key")"
+    value="$(trim_whitespace "$value")"
+    value="$(strip_matching_quotes "$value")"
+
+    if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      warn "Skipping invalid environment key in $ENV_FILE: $key"
+      continue
+    fi
+
+    if [[ -n ${!key+x} ]]; then
+      continue
+    fi
+
+    printf -v "$key" '%s' "$value"
+    export "$key"
+  done < "$ENV_FILE"
 }
 
 require_env() {
@@ -54,6 +118,7 @@ apply_runtime_config() {
   load_env_file
 
   local public_app_url="${APP_BASE_URL:-${NEXT_PUBLIC_WEB_URL:-}}"
+  local use_external_database=false
 
   require_env JWT_SECRET
   require_env AUCTION_CREDENTIALS_ENCRYPTION_KEY
@@ -67,6 +132,8 @@ apply_runtime_config() {
   if [[ -z "${DATABASE_URL:-}" ]]; then
     DATABASE_URL="postgresql://${postgres_user}:${postgres_password}@postgres-svc.jxbidding.svc.cluster.local:5432/${postgres_db}?schema=public"
     warn "DATABASE_URL not set in $ENV_FILE; using in-cluster PostgreSQL at postgres-svc.jxbidding.svc.cluster.local."
+  else
+    use_external_database=true
   fi
 
   if [[ -z "${JWT_REFRESH_SECRET:-}" ]]; then
@@ -78,6 +145,9 @@ apply_runtime_config() {
     warn "APP_BASE_URL is not set; using placeholder value from k8s/configmap.yaml."
     public_app_url="https://REPLACE_WITH_PUBLIC_APP_URL"
   fi
+
+  PUBLIC_APP_URL="$public_app_url"
+  export PUBLIC_APP_URL
 
   log "Applying config map from environment..."
   kubectl -n "$NAMESPACE" create configmap jxbidding-config \
@@ -108,6 +178,306 @@ apply_runtime_config() {
     --from-literal=JWT_REFRESH_SECRET="$JWT_REFRESH_SECRET" \
     --from-literal=AUCTION_CREDENTIALS_ENCRYPTION_KEY="$AUCTION_CREDENTIALS_ENCRYPTION_KEY" \
     --dry-run=client -o yaml | kubectl apply -f -
+
+  if [[ "$use_external_database" == true ]]; then
+    log "External PostgreSQL configured; skipping in-cluster postgres deployment."
+    USE_EXTERNAL_DATABASE=true
+  else
+    USE_EXTERNAL_DATABASE=false
+  fi
+}
+
+apply_registry_pull_secret() {
+  local docker_config_dir="${DOCKER_CONFIG:-$HOME/.docker}"
+  local docker_config_file="${docker_config_dir}/config.json"
+
+  if [[ ! -f "$docker_config_file" ]]; then
+    err "Docker registry config not found at $docker_config_file"
+    exit 1
+  fi
+
+  log "Applying image pull secret from local Docker config..."
+  kubectl -n "$NAMESPACE" create secret generic "$IMAGE_PULL_SECRET_NAME" \
+    --type=kubernetes.io/dockerconfigjson \
+    --from-file=.dockerconfigjson="$docker_config_file" \
+    --dry-run=client -o yaml | kubectl apply -f -
+}
+
+resolve_tls_host() {
+  if [[ -n "$TLS_HOST" ]]; then
+    printf '%s' "$TLS_HOST"
+    return 0
+  fi
+
+  if [[ -n "${PUBLIC_APP_URL:-}" ]]; then
+    printf '%s' "$PUBLIC_APP_URL" | sed -E 's#^[A-Za-z][A-Za-z0-9+.-]*://([^/:]+).*#\1#'
+    return 0
+  fi
+
+  return 1
+}
+
+resolve_ingress_host() {
+  local ingress_host="${INGRESS_HOST:-}"
+
+  if [[ -z "$ingress_host" ]] && [[ -n "${PUBLIC_APP_URL:-}" ]]; then
+    ingress_host="$(printf '%s' "$PUBLIC_APP_URL" | sed -E 's#^[A-Za-z][A-Za-z0-9+.-]*://([^/:]+).*#\1#')"
+  fi
+
+  if [[ -z "$ingress_host" ]]; then
+    return 1
+  fi
+
+  if [[ "$ingress_host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$ingress_host" == *:* ]]; then
+    return 1
+  fi
+
+  printf '%s' "$ingress_host"
+}
+
+install_cert_manager() {
+  if kubectl get crd clusterissuers.cert-manager.io >/dev/null 2>&1; then
+    return 0
+  fi
+
+  log "Installing cert-manager..."
+  kubectl apply -f "$CERT_MANAGER_MANIFEST_URL"
+
+  kubectl -n cert-manager rollout status deployment/cert-manager-webhook --timeout=240s
+  kubectl -n cert-manager rollout status deployment/cert-manager-cainjector --timeout=240s
+  kubectl -n cert-manager rollout status deployment/cert-manager --timeout=240s
+}
+
+apply_cert_manager_issuer() {
+  if [[ "$ENABLE_TLS" != "true" || "$TLS_MODE" != "cert-manager" ]]; then
+    return 0
+  fi
+
+  install_cert_manager
+
+  if [[ -z "$CERT_MANAGER_EMAIL" ]] && kubectl get clusterissuer "$CERT_MANAGER_ISSUER_NAME" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  require_env CERT_MANAGER_EMAIL
+
+  log "Applying cert-manager ClusterIssuer ${CERT_MANAGER_ISSUER_NAME}..."
+  kubectl apply -f - <<EOF
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ${CERT_MANAGER_ISSUER_NAME}
+spec:
+  acme:
+    email: ${CERT_MANAGER_EMAIL}
+    server: ${CERT_MANAGER_ACME_SERVER}
+    privateKeySecretRef:
+      name: ${CERT_MANAGER_ISSUER_NAME}
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+EOF
+}
+
+apply_domain_ingress() {
+  local ingress_host
+  local tls_block=""
+  local tls_annotations=""
+  local cert_manager_annotations=""
+
+  if ! ingress_host="$(resolve_ingress_host)"; then
+    if kubectl -n "$NAMESPACE" get ingress jxbidding-ingress-host >/dev/null 2>&1; then
+      log "Removing host-specific ingress because no domain host is configured..."
+      kubectl -n "$NAMESPACE" delete ingress jxbidding-ingress-host
+    fi
+    return 0
+  fi
+
+  if [[ "$ENABLE_TLS" == "true" ]]; then
+    tls_annotations="
+    nginx.ingress.kubernetes.io/force-ssl-redirect: \"true\"
+    nginx.ingress.kubernetes.io/ssl-redirect: \"true\""
+    tls_block="
+  tls:
+    - hosts:
+        - ${ingress_host}
+      secretName: ${TLS_SECRET_NAME}"
+
+    if [[ "$TLS_MODE" == "cert-manager" ]]; then
+      cert_manager_annotations="
+    cert-manager.io/cluster-issuer: \"${CERT_MANAGER_ISSUER_NAME}\""
+    fi
+  fi
+
+  log "Applying host-specific ingress for ${ingress_host}..."
+  kubectl apply -f - <<EOF
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jxbidding-ingress-host
+  namespace: ${NAMESPACE}
+  annotations:
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"${tls_annotations}${cert_manager_annotations}
+spec:
+  ingressClassName: nginx${tls_block}
+  rules:
+    - host: ${ingress_host}
+      http:
+        paths:
+          - path: /socket.io/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: backend-svc
+                port:
+                  number: 4000
+          - path: /live-bidding/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer-ws/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/proxy-ws/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-svc
+                port:
+                  number: 4000
+          - path: /api/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-svc
+                port:
+                  number: 4000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend-svc
+                port:
+                  number: 3000
+EOF
+}
+
+apply_ingress_tls() {
+  if [[ "$ENABLE_TLS" != "true" ]]; then
+    return 0
+  fi
+
+  local tls_host
+  local cert_file="$TLS_CERT_FILE"
+  local key_file="$TLS_KEY_FILE"
+  local temp_dir=""
+  local san_type="DNS"
+
+  if ! tls_host="$(resolve_tls_host)" || [[ -z "$tls_host" ]]; then
+    err "TLS is enabled, but no TLS host could be resolved. Set TLS_HOST or APP_BASE_URL."
+    exit 1
+  fi
+
+  if [[ -n "$cert_file" || -n "$key_file" ]]; then
+    if [[ -z "$cert_file" || -z "$key_file" ]]; then
+      err "TLS_CERT_FILE and TLS_KEY_FILE must be provided together."
+      exit 1
+    fi
+    if [[ ! -f "$cert_file" || ! -f "$key_file" ]]; then
+      err "TLS certificate files not found: cert=$cert_file key=$key_file"
+      exit 1
+    fi
+    log "Applying TLS secret from provided certificate files..."
+  else
+    require_command openssl
+    temp_dir="$(mktemp -d)"
+    cert_file="$temp_dir/tls.crt"
+    key_file="$temp_dir/tls.key"
+
+    if [[ "$tls_host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      san_type="IP"
+    fi
+
+    log "Generating temporary self-signed TLS certificate for ${tls_host}..."
+    openssl req -x509 -nodes -newkey rsa:2048 \
+      -keyout "$key_file" \
+      -out "$cert_file" \
+      -days "$TLS_SELF_SIGNED_DAYS" \
+      -subj "/CN=${tls_host}" \
+      -addext "subjectAltName = ${san_type}:${tls_host}" >/dev/null 2>&1
+  fi
+
+  kubectl -n "$NAMESPACE" create secret tls "$TLS_SECRET_NAME" \
+    --cert="$cert_file" \
+    --key="$key_file" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  log "Patching ingress for HTTPS with secret ${TLS_SECRET_NAME}..."
+  kubectl -n "$NAMESPACE" patch ingress jxbidding-ingress --type=merge -p "$(cat <<EOF
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/force-ssl-redirect: \"true\"
+    nginx.ingress.kubernetes.io/ssl-redirect: \"true\"
+spec:
+  tls:
+    - secretName: ${TLS_SECRET_NAME}
+EOF
+)"
+
+  if [[ -n "$temp_dir" ]]; then
+    rm -rf "$temp_dir"
+  fi
+}
+
+apply_ingress_controller_ha() {
+  if ! kubectl -n "$INGRESS_NGINX_NAMESPACE" get deployment "$INGRESS_NGINX_DEPLOYMENT" >/dev/null 2>&1; then
+    warn "Ingress controller deployment ${INGRESS_NGINX_NAMESPACE}/${INGRESS_NGINX_DEPLOYMENT} not found; skipping HA patch."
+    return 0
+  fi
+
+  log "Patching ingress controller for multi-node HA..."
+  kubectl -n "$INGRESS_NGINX_NAMESPACE" patch deployment "$INGRESS_NGINX_DEPLOYMENT" --type=merge -p "$(cat <<EOF
+spec:
+  replicas: ${INGRESS_NGINX_REPLICAS}
+  template:
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: controller
+                    app.kubernetes.io/instance: ingress-nginx
+                    app.kubernetes.io/name: ingress-nginx
+                topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: controller
+              app.kubernetes.io/instance: ingress-nginx
+              app.kubernetes.io/name: ingress-nginx
+EOF
+)"
+
+  kubectl -n "$INGRESS_NGINX_NAMESPACE" rollout status deployment/"$INGRESS_NGINX_DEPLOYMENT" --timeout=240s
 }
 
 # ── Build & push Docker images ──────────────────────────────
@@ -133,10 +503,13 @@ cmd_deploy() {
   log "Applying namespace..."
   kubectl apply -f k8s/namespace.yaml
 
+  apply_registry_pull_secret
   apply_runtime_config
 
-  log "Deploying PostgreSQL..."
-  kubectl apply -f k8s/postgres.yaml
+  if [[ "${USE_EXTERNAL_DATABASE:-false}" != true ]]; then
+    log "Deploying PostgreSQL..."
+    kubectl apply -f k8s/postgres.yaml
+  fi
 
   log "Deploying Redis..."
   kubectl apply -f k8s/redis.yaml
@@ -144,8 +517,10 @@ cmd_deploy() {
   log "Deploying Browserless..."
   kubectl apply -f k8s/browserless.yaml
 
-  log "Waiting for PostgreSQL to be ready..."
-  kubectl -n "${NAMESPACE}" rollout status statefulset/postgres --timeout=180s
+  if [[ "${USE_EXTERNAL_DATABASE:-false}" != true ]]; then
+    log "Waiting for PostgreSQL to be ready..."
+    kubectl -n "${NAMESPACE}" rollout status statefulset/postgres --timeout=180s
+  fi
 
   log "Waiting for Redis to be ready..."
   kubectl -n "${NAMESPACE}" rollout status statefulset/redis --timeout=120s
@@ -158,6 +533,11 @@ cmd_deploy() {
 
   log "Applying ingress rules..."
   kubectl apply -f k8s/ingress.yaml
+
+  apply_ingress_tls
+  apply_cert_manager_issuer
+  apply_domain_ingress
+  apply_ingress_controller_ha
 
   log "Applying auto-scaling policies..."
   kubectl apply -f k8s/hpa.yaml

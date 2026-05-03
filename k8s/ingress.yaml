@@ -16,10 +16,6 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
-    # Enable WebSocket upgrade
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      proxy_set_header Upgrade $http_upgrade;
-      proxy_set_header Connection "upgrade";
     # Request size limit (for uploads)
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
     # TLS via cert-manager (uncomment when cert-manager is installed)
@@ -36,7 +32,7 @@ spec:
     - http:
         paths:
           - path: /socket.io/
-            pathType: Prefix
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: backend-svc

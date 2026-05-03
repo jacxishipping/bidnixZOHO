@@ -37,6 +37,21 @@ spec:
                     operator: In
                     values:
                       - pool-scraper
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: browserless
+                topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: browserless
       containers:
         - name: browserless
           image: ghcr.io/browserless/chromium:latest
@@ -63,16 +78,20 @@ spec:
               cpu: "2"
               memory: 2Gi
           readinessProbe:
-            httpGet:
-              path: /json/version
-              port: 3000
+            exec:
+              command:
+                - sh
+                - -c
+                - wget -qO- "http://127.0.0.1:3000/json/version?token=${TOKEN}" >/dev/null
             initialDelaySeconds: 10
             periodSeconds: 15
             timeoutSeconds: 5
           livenessProbe:
-            httpGet:
-              path: /json/version
-              port: 3000
+            exec:
+              command:
+                - sh
+                - -c
+                - wget -qO- "http://127.0.0.1:3000/json/version?token=${TOKEN}" >/dev/null
             initialDelaySeconds: 15
             periodSeconds: 30
             timeoutSeconds: 5

@@ -24,10 +24,28 @@ spec:
       labels:
         app: frontend
     spec:
+      imagePullSecrets:
+        - name: jxbidding-registry
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: frontend
+                topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: frontend
       terminationGracePeriodSeconds: 30
       containers:
         - name: frontend
-          image: registry.digitalocean.com/jxbidding/frontend:latest
+          image: registry.digitalocean.com/bidnix/frontend:latest
           ports:
             - containerPort: 3000
               name: http

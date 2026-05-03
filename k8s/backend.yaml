@@ -25,11 +25,29 @@ spec:
       labels:
         app: backend
     spec:
+      imagePullSecrets:
+        - name: jxbidding-registry
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: backend
+                topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend
       terminationGracePeriodSeconds: 30
       initContainers:
         # Run Prisma migrations before the app starts
         - name: prisma-migrate
-          image: registry.digitalocean.com/jxbidding/backend:latest
+          image: registry.digitalocean.com/bidnix/backend:latest
           command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
           envFrom:
             - configMapRef:
@@ -64,7 +82,7 @@ spec:
               memory: 512Mi
       containers:
         - name: backend
-          image: registry.digitalocean.com/jxbidding/backend:latest
+          image: registry.digitalocean.com/bidnix/backend:latest
           ports:
             - containerPort: 4000
               name: http
@@ -74,6 +92,8 @@ spec:
           env:
             - name: PORT
               value: "4000"
+            - name: SKIP_STARTUP_MIGRATIONS
+              value: "true"
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
