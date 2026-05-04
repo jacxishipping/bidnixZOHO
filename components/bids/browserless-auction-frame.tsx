@@ -94,6 +94,9 @@ export function BrowserlessAuctionFrame({
       try {
         const payload = JSON.parse(event.data) as { latestFrameAtMs?: number | null };
         const latestFrameAtMs = typeof payload.latestFrameAtMs === 'number' ? payload.latestFrameAtMs : null;
+        if (latestFrameAtMs != null) {
+          setHasLoadedFrame(true);
+        }
         setFrameAgeMs(latestFrameAtMs == null ? null : Math.max(0, Date.now() - latestFrameAtMs));
       } catch {
         setFrameAgeMs(null);
