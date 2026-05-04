@@ -20,7 +20,7 @@ const VIEWER_STREAM_MAX_WIDTH = 1280;
 const VIEWER_STREAM_MAX_HEIGHT = 720;
 
 type BrowserlessViewerCdpSession = {
-  send: (method: string, params?: Record<string, unknown>) => Promise<{ targetInfo?: { targetId?: string } }>;
+  send: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
   on: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
   off?: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
   removeListener?: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
@@ -197,6 +197,12 @@ export class CopartLiveBrowserlessViewerService {
 
     if (session.latestFrame) {
       this.writeFrameChunk(res, session.latestFrame);
+    } else {
+      await this.primeInitialFrame(session);
+
+      if (session.latestFrame) {
+        this.writeFrameChunk(res, session.latestFrame);
+      }
     }
 
     try {
@@ -441,13 +447,45 @@ export class CopartLiveBrowserlessViewerService {
 
   private async resolveTargetId(client: BrowserlessViewerCdpSession) {
     const response = await client.send('Target.getTargetInfo');
-    const targetId = response.targetInfo?.targetId?.trim();
+    const targetInfo = response.targetInfo as { targetId?: unknown } | undefined;
+    const targetId = typeof targetInfo?.targetId === 'string' ? targetInfo.targetId.trim() : '';
 
     if (!targetId) {
       throw new Error('Browserless target id is unavailable for the live viewer session');
     }
 
     return targetId;
+  }
+
+  private async primeInitialFrame(session: BrowserlessViewerSession) {
+    if (session.latestFrame) {
+      return;
+    }
+
+    try {
+      const response = await session.cdpClient.send('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: 70,
+      });
+      const base64Frame = typeof response.data === 'string' ? response.data : '';
+
+      if (!base64Frame) {
+        return;
+      }
+
+      session.latestFrame = Buffer.from(base64Frame, 'base64');
+      session.latestFrameAtMs = Date.now();
+
+      for (const statusResponse of session.statusSubscribers.values()) {
+        try {
+          this.writeStatusEvent(statusResponse, session.latestFrameAtMs);
+        } catch {
+          statusResponse.end();
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to capture initial Browserless viewer frame: ${error instanceof Error ? error.message : error}`);
+    }
   }
 
   private async handleScreencastFrame(sessionId: string, payload: BrowserlessViewerScreencastFrame) {
