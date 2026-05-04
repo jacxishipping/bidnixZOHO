@@ -4,10 +4,10 @@ import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'jxbidding_access_token';
 const REFRESH_TOKEN_KEY = 'jxbidding_refresh_token';
-const DROPLET_PUBLIC_ORIGIN = 'http://68.183.100.21';
-const DEFAULT_API_BASE_URL = `${DROPLET_PUBLIC_ORIGIN}/api`;
-const DEFAULT_SOCKET_BASE_URL = DROPLET_PUBLIC_ORIGIN;
-const DEFAULT_WEB_BASE_URL = DROPLET_PUBLIC_ORIGIN;
+const PRODUCTION_PUBLIC_ORIGIN = 'https://bidnix.io';
+const DEFAULT_API_BASE_URL = `${PRODUCTION_PUBLIC_ORIGIN}/api`;
+const DEFAULT_SOCKET_BASE_URL = PRODUCTION_PUBLIC_ORIGIN;
+const DEFAULT_WEB_BASE_URL = PRODUCTION_PUBLIC_ORIGIN;
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
 
