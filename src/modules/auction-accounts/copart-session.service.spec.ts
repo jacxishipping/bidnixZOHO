@@ -26,7 +26,11 @@ describe('CopartSessionService', () => {
     disposeSession: jest.Mock;
     navigateSession: jest.Mock;
   };
-  let copartLiveProxyService: Record<string, never>;
+  let copartLiveProxyService: {
+    createSession: jest.Mock;
+    hasActiveSession: jest.Mock;
+    disposeSession: jest.Mock;
+  };
   let service: CopartSessionService;
 
   beforeEach(() => {
@@ -72,7 +76,11 @@ describe('CopartSessionService', () => {
       navigateSession: jest.fn().mockResolvedValue(undefined),
     };
 
-    copartLiveProxyService = {};
+    copartLiveProxyService = {
+      createSession: jest.fn().mockReturnValue('proxy-1'),
+      hasActiveSession: jest.fn().mockReturnValue(true),
+      disposeSession: jest.fn().mockResolvedValue(undefined),
+    };
 
     service = new CopartSessionService(
       auctionAccountsService as unknown as AuctionAccountsService,
@@ -339,6 +347,79 @@ describe('CopartSessionService', () => {
     expect(copartLiveBrowserlessViewerService.navigateSession).not.toHaveBeenCalled();
     expect(safeGotoSpy).not.toHaveBeenCalled();
     expect(result.viewerSessionId).toBe('viewer-prewarmed');
+  });
+
+  it('reuses a prewarmed mobile session for the same account', async () => {
+    const page = {
+      url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
+      cookies: jest.fn().mockResolvedValue([
+        { name: 'token', value: 'abc', domain: '.copart.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
+      ]),
+    };
+
+    const createAuthenticatedSessionSpy = jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
+      browser: { close: jest.fn().mockResolvedValue(undefined) },
+      page,
+      usedCachedSession: true,
+      cookieExpiresAt: null,
+    });
+    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/auctionDashboard');
+
+    await service.prewarmMobileSessionForActor(
+      { accountId: 'account-1' },
+      { id: 'user-2', email: 'dealer@example.com', role: Role.DEALER },
+    );
+
+    jest.spyOn(service as any, 'ensurePrewarmedMobileSession').mockReturnValue(null);
+
+    const result = await service.getMobileSessionForActor(
+      { accountId: 'account-1' },
+      { id: 'user-2', email: 'dealer@example.com', role: Role.DEALER },
+    );
+
+    expect(createAuthenticatedSessionSpy).toHaveBeenCalledTimes(1);
+    expect(copartLiveProxyService.createSession).toHaveBeenCalledTimes(1);
+    expect(result.proxySessionId).toBe('proxy-1');
+    expect(result.loginMode).toBe('cached');
+  });
+
+  it('retargets a prewarmed mobile session without creating a fresh authenticated session', async () => {
+    const page = {
+      url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
+      cookies: jest.fn().mockResolvedValue([
+        { name: 'token', value: 'abc', domain: '.copart.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
+      ]),
+    };
+
+    copartLiveProxyService.createSession
+      .mockReturnValueOnce('proxy-prewarmed')
+      .mockReturnValueOnce('proxy-retargeted');
+
+    const createAuthenticatedSessionSpy = jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
+      browser: { close: jest.fn().mockResolvedValue(undefined) },
+      page,
+      usedCachedSession: true,
+      cookieExpiresAt: null,
+    });
+    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/auctionDashboard');
+
+    await service.prewarmMobileSessionForActor(
+      { accountId: 'account-1' },
+      { id: 'user-2', email: 'dealer@example.com', role: Role.DEALER },
+    );
+
+    jest.spyOn(service as any, 'ensurePrewarmedMobileSession').mockReturnValue(null);
+
+    const result = await service.getMobileSessionForActor(
+      { accountId: 'account-1', targetUrl: 'https://www.copart.com/lot/123' },
+      { id: 'user-2', email: 'dealer@example.com', role: Role.DEALER },
+    );
+
+    expect(createAuthenticatedSessionSpy).toHaveBeenCalledTimes(1);
+    expect(copartLiveProxyService.createSession).toHaveBeenCalledTimes(2);
+    expect(copartLiveProxyService.disposeSession).toHaveBeenCalledWith('proxy-prewarmed');
+    expect(result.proxySessionId).toBe('proxy-retargeted');
+    expect(result.targetUrl).toBe('https://www.copart.com/lot/123');
   });
 
   it('retargets a claimed prewarmed browserless viewer session before returning it', async () => {

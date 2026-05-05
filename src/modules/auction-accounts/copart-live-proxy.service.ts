@@ -515,6 +515,14 @@ export class CopartLiveProxyService {
     return id;
   }
 
+  hasActiveSession(sessionId: string) {
+    return this.getSession(sessionId) != null;
+  }
+
+  async disposeSession(sessionId: string) {
+    this.sessions.delete(sessionId);
+  }
+
   async proxyHttp(sessionId: string, req: ExpressRequest, res: ExpressResponse) {
     const session = this.getSession(sessionId);
 

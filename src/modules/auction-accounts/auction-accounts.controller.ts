@@ -110,6 +110,12 @@ export class AuctionAccountsController {
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Post('copart-live/webview-session/prewarm')
+  prewarmCopartWebviewSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+    return this.copartSessionService.prewarmMobileSessionForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-session')
   getCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
     return this.copartSessionService.getBrowserlessViewerSessionForActor(dto, req.user);

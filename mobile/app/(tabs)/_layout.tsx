@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useGet } from '@/hooks/useApi';
+import { CopartWebviewSessionKeepWarm } from '@/components/auth/copart-webview-session-keep-warm';
 import { canAccessRealtimeCopartAuctions, isMobileAllowedRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
@@ -62,8 +63,10 @@ export default function TabsLayout() {
   const unreadBadge = unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : undefined;
 
   return (
-    <Tabs
-      screenOptions={{
+    <>
+      <CopartWebviewSessionKeepWarm />
+      <Tabs
+        screenOptions={{
         headerShown: false,
         sceneStyle: {
           backgroundColor: Colors.background,
@@ -183,6 +186,7 @@ export default function TabsLayout() {
           tabBarBadge: unreadBadge,
         }}
       />
-    </Tabs>
+      </Tabs>
+    </>
   );
 }

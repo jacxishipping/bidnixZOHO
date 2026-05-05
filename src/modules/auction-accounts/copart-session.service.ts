@@ -182,8 +182,16 @@ export type CopartBrowserlessViewerSessionResult = {
   viewerDebuggerVersion: string;
 };
 
-export type CopartBrowserlessViewerPrewarmResult = {
+export type CopartSessionPrewarmResult = {
   status: 'warming' | 'ready';
+};
+
+type PrewarmedMobileSessionEntry = {
+  key: string;
+  promise: Promise<CopartMobileSessionResult>;
+  session: CopartMobileSessionResult | null;
+  expiresAtMs: number;
+  claimed: boolean;
 };
 
 type PrewarmedBrowserlessViewerSessionEntry = {
@@ -259,6 +267,7 @@ const randomDelay = (min: number, max: number) =>
 @Injectable()
 export class CopartSessionService {
   private readonly logger = new Logger(CopartSessionService.name);
+  private readonly prewarmedMobileSessions = new Map<string, PrewarmedMobileSessionEntry>();
   private readonly prewarmedBrowserlessViewerSessions = new Map<string, PrewarmedBrowserlessViewerSessionEntry>();
   private readonly continuousBrowserlessViewerSessionLeases = new Map<string, ContinuousBrowserlessViewerSessionLease>();
   private readonly continuousBrowserlessViewerRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -558,63 +567,29 @@ export class CopartSessionService {
   }
 
   async getMobileSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartMobileSessionResult> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+    const request = await this.resolveMobileSessionRequest(dto, actor);
+    const prewarmKey = this.buildMobileSessionPrewarmKey(request.account.id, actor.id);
+    const prewarmedSession = await this.consumePrewarmedMobileSession(prewarmKey, request);
 
-    if (account.platform !== 'copart') {
-      throw new BadRequestException('Secure mobile WebView is only available for Copart accounts today');
+    if (prewarmedSession) {
+      return prewarmedSession;
     }
 
-    const lotNumber = dto.lotNumber?.trim() || null;
-    const requestedTargetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
-    const session = await this.createAuthenticatedSession(account);
+    const session = await this.createMobileSessionForRequest(request);
+    void this.ensurePrewarmedMobileSession(prewarmKey, this.buildDefaultMobileSessionPrewarmRequest(request));
+    return session;
+  }
 
-    try {
-      await this.safeGoto(session.page, requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  async prewarmMobileSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartSessionPrewarmResult> {
+    const request = await this.resolveMobileSessionRequest(dto, actor);
+    const prewarmKey = this.buildMobileSessionPrewarmKey(request.account.id, actor.id);
+    const existingEntry = this.ensurePrewarmedMobileSession(prewarmKey, request);
 
-      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, requestedTargetUrl);
-      const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(requestedTargetUrl, targetUrl);
-
-      const cookies = await session.page.cookies(targetUrl, this.configService.copartDashboardUrl);
-      const cookieHeader = this.buildCookieHeader(cookies);
-
-      if (!cookieHeader) {
-        throw new InternalServerErrorException('Authenticated Copart session is missing cookie state for the mobile auction view');
-      }
-
-      const proxySessionId = this.copartLiveProxyService.createSession({
-        accountId: account.id,
-        targetUrl,
-        upstreamReferer,
-        cookieHeader,
-        cookieExpiresAt: session.cookieExpiresAt,
-      });
-
-      return {
-        accountId: account.id,
-        dealerId: account.dealerId,
-        platform: 'copart',
-        targetUrl,
-        upstreamReferer,
-        proxySessionId,
-        lotNumber,
-        vehicleId: dto.vehicleId ?? null,
-        loginMode: session.usedCachedSession ? 'cached' : 'fresh',
-        cookieExpiresAt: session.cookieExpiresAt,
-        cookieHeader,
-        cookies: cookies.map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
-      };
-    } finally {
-      await session.browser.close();
+    if (existingEntry) {
+      return { status: existingEntry.session ? 'ready' : 'warming' };
     }
+
+    return { status: 'warming' };
   }
 
   async getBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartBrowserlessViewerSessionResult> {
@@ -632,7 +607,7 @@ export class CopartSessionService {
     return session;
   }
 
-  async prewarmBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartBrowserlessViewerPrewarmResult> {
+  async prewarmBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartSessionPrewarmResult> {
     const request = await this.resolveBrowserlessViewerRequest(dto, actor);
     const prewarmKey = this.buildBrowserlessViewerPrewarmKey(request.account.id, actor.id);
     this.activateContinuousBrowserlessViewerSessionLease(prewarmKey, request);
@@ -664,6 +639,77 @@ export class CopartSessionService {
       requestedTargetUrl: this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber),
       vehicleId: dto.vehicleId ?? null,
     };
+  }
+
+  private async resolveMobileSessionRequest(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<ResolvedBrowserlessViewerRequest> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Secure mobile WebView is only available for Copart accounts today');
+    }
+
+    const lotNumber = dto.lotNumber?.trim() || null;
+
+    return {
+      account,
+      lotNumber,
+      requestedTargetUrl: this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber),
+      vehicleId: dto.vehicleId ?? null,
+    };
+  }
+
+  private async createMobileSessionForRequest(request: ResolvedBrowserlessViewerRequest): Promise<CopartMobileSessionResult> {
+    const session = await this.createAuthenticatedSession(request.account);
+
+    try {
+      if (this.normalizeUrlForComparison(session.page.url()) !== this.normalizeUrlForComparison(request.requestedTargetUrl)) {
+        await this.safeGoto(session.page, request.requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      }
+
+      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, request.requestedTargetUrl);
+      const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(request.requestedTargetUrl, targetUrl);
+
+      const cookies = await session.page.cookies(targetUrl, this.configService.copartDashboardUrl);
+      const cookieHeader = this.buildCookieHeader(cookies);
+
+      if (!cookieHeader) {
+        throw new InternalServerErrorException('Authenticated Copart session is missing cookie state for the mobile auction view');
+      }
+
+      const proxySessionId = this.copartLiveProxyService.createSession({
+        accountId: request.account.id,
+        targetUrl,
+        upstreamReferer,
+        cookieHeader,
+        cookieExpiresAt: session.cookieExpiresAt,
+      });
+
+      return {
+        accountId: request.account.id,
+        dealerId: request.account.dealerId,
+        platform: 'copart',
+        targetUrl,
+        upstreamReferer,
+        proxySessionId,
+        lotNumber: request.lotNumber,
+        vehicleId: request.vehicleId,
+        loginMode: session.usedCachedSession ? 'cached' : 'fresh',
+        cookieExpiresAt: session.cookieExpiresAt,
+        cookieHeader,
+        cookies: cookies.map((cookie) => ({
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.domain,
+          path: cookie.path,
+          expires: cookie.expires,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite,
+        })),
+      };
+    } finally {
+      await session.browser.close();
+    }
   }
 
   private async createBrowserlessViewerSessionForRequest(request: ResolvedBrowserlessViewerRequest): Promise<CopartBrowserlessViewerSessionResult> {
@@ -719,6 +765,153 @@ export class CopartSessionService {
 
   private buildBrowserlessViewerPrewarmKey(accountId: string, actorId: string) {
     return `${actorId}:${accountId}`;
+  }
+
+  private buildMobileSessionPrewarmKey(accountId: string, actorId: string) {
+    return `mobile:${actorId}:${accountId}`;
+  }
+
+  private buildDefaultMobileSessionPrewarmRequest(request: ResolvedBrowserlessViewerRequest): ResolvedBrowserlessViewerRequest {
+    return {
+      account: request.account,
+      lotNumber: null,
+      requestedTargetUrl: this.resolveCopartWebviewTargetUrl(),
+      vehicleId: null,
+    };
+  }
+
+  private async consumePrewarmedMobileSession(
+    key: string,
+    request: ResolvedBrowserlessViewerRequest,
+  ): Promise<CopartMobileSessionResult | null> {
+    const entry = this.getPrewarmedMobileSession(key);
+
+    if (!entry) {
+      return null;
+    }
+
+    entry.claimed = true;
+    this.prewarmedMobileSessions.delete(key);
+
+    try {
+      const session = await entry.promise;
+
+      if (!this.copartLiveProxyService.hasActiveSession(session.proxySessionId)) {
+        return null;
+      }
+
+      return await this.preparePrewarmedMobileSessionForRequest(session, request);
+    } catch {
+      return null;
+    } finally {
+      void this.ensurePrewarmedMobileSession(key, this.buildDefaultMobileSessionPrewarmRequest(request));
+    }
+  }
+
+  private getPrewarmedMobileSession(key: string) {
+    this.cleanupPrewarmedMobileSessions();
+    return this.prewarmedMobileSessions.get(key) ?? null;
+  }
+
+  private ensurePrewarmedMobileSession(key: string, request: ResolvedBrowserlessViewerRequest) {
+    const existingEntry = this.getPrewarmedMobileSession(key);
+
+    if (existingEntry) {
+      return existingEntry;
+    }
+
+    const entry: PrewarmedMobileSessionEntry = {
+      key,
+      promise: Promise.resolve({} as CopartMobileSessionResult),
+      session: null,
+      expiresAtMs: Date.now() + BROWSERLESS_PREWARM_TTL_MS,
+      claimed: false,
+    };
+
+    entry.promise = this.createMobileSessionForRequest(request)
+      .then(async (session) => {
+        const activeEntry = this.prewarmedMobileSessions.get(key);
+
+        if (activeEntry === entry) {
+          entry.session = session;
+          entry.expiresAtMs = this.resolveBrowserlessViewerPrewarmExpiry(session.cookieExpiresAt);
+          return session;
+        }
+
+        if (!entry.claimed) {
+          await this.copartLiveProxyService.disposeSession(session.proxySessionId).catch(() => undefined);
+        }
+
+        return session;
+      })
+      .catch((error) => {
+        const activeEntry = this.prewarmedMobileSessions.get(key);
+
+        if (activeEntry === entry) {
+          this.prewarmedMobileSessions.delete(key);
+        }
+
+        this.logger.warn(`Failed to prewarm mobile Copart session for account ${request.account.id}: ${error instanceof Error ? error.message : error}`);
+        throw error;
+      });
+
+    this.prewarmedMobileSessions.set(key, entry);
+    void entry.promise.catch(() => undefined);
+
+    return entry;
+  }
+
+  private async preparePrewarmedMobileSessionForRequest(
+    session: CopartMobileSessionResult,
+    request: ResolvedBrowserlessViewerRequest,
+  ) {
+    const targetUrl = request.requestedTargetUrl;
+    const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(targetUrl, targetUrl);
+
+    if (this.normalizeUrlForComparison(session.targetUrl) === this.normalizeUrlForComparison(targetUrl)) {
+      return {
+        ...session,
+        targetUrl,
+        upstreamReferer,
+        lotNumber: request.lotNumber,
+        vehicleId: request.vehicleId,
+      };
+    }
+
+    const proxySessionId = this.copartLiveProxyService.createSession({
+      accountId: request.account.id,
+      targetUrl,
+      upstreamReferer,
+      cookieHeader: session.cookieHeader,
+      cookieExpiresAt: session.cookieExpiresAt,
+    });
+
+    await this.copartLiveProxyService.disposeSession(session.proxySessionId).catch(() => undefined);
+
+    return {
+      ...session,
+      targetUrl,
+      upstreamReferer,
+      proxySessionId,
+      lotNumber: request.lotNumber,
+      vehicleId: request.vehicleId,
+    };
+  }
+
+  private cleanupPrewarmedMobileSessions() {
+    const now = Date.now();
+
+    for (const [key, entry] of this.prewarmedMobileSessions.entries()) {
+      if (entry.expiresAtMs > now) {
+        continue;
+      }
+
+      this.prewarmedMobileSessions.delete(key);
+
+      if (!entry.claimed && entry.session) {
+        void this.copartLiveProxyService.disposeSession(entry.session.proxySessionId).catch(() => undefined);
+      }
+    }
   }
 
   private buildDefaultBrowserlessViewerKeepWarmRequest(request: ResolvedBrowserlessViewerRequest): ResolvedBrowserlessViewerRequest {
