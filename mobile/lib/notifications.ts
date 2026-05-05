@@ -1,18 +1,55 @@
-import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { post } from './api';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+type ExpoNotificationsModule = typeof import('expo-notifications');
+type NotificationSubscription = { remove: () => void };
+
+let notificationsModulePromise: Promise<ExpoNotificationsModule | null> | null = null;
+let notificationHandlerConfigured = false;
+
+const isExpoGo = () => {
+  const executionEnvironment = (Constants as typeof Constants & { executionEnvironment?: string }).executionEnvironment;
+  const appOwnership = (Constants as typeof Constants & { appOwnership?: string }).appOwnership;
+
+  return executionEnvironment === 'storeClient' || appOwnership === 'expo';
+};
+
+export const notificationsSupported = Platform.OS !== 'web' && !isExpoGo();
+
+const getNotificationsModule = () => {
+  if (!notificationsSupported) {
+    return Promise.resolve(null);
+  }
+
+  if (!notificationsModulePromise) {
+    notificationsModulePromise = import('expo-notifications');
+  }
+
+  return notificationsModulePromise;
+};
+
+export const initializeNotifications = async () => {
+  const Notifications = await getNotificationsModule();
+
+  if (!Notifications || notificationHandlerConfigured) {
+    return;
+  }
+
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+  notificationHandlerConfigured = true;
+};
 
 export const setupNotificationChannel = async () => {
-  if (Platform.OS === 'android') {
+  const Notifications = await getNotificationsModule();
+
+  if (Platform.OS === 'android' && Notifications) {
     await Notifications.setNotificationChannelAsync('bids', {
       name: 'Bid Updates',
       importance: Notifications.AndroidImportance.HIGH,
@@ -32,6 +69,17 @@ export const setupNotificationChannel = async () => {
 };
 
 export const registerForPushNotifications = async (): Promise<string | null> => {
+  if (!notificationsSupported) {
+    return null;
+  }
+
+  const Notifications = await getNotificationsModule();
+
+  if (!Notifications) {
+    return null;
+  }
+
+  await initializeNotifications();
   await setupNotificationChannel();
 
   const { status: existing } = await Notifications.getPermissionsAsync();
@@ -65,8 +113,20 @@ export const savePushTokenToServer = async (token: string): Promise<void> => {
 
 export const addNotificationReceivedListener = (
   handler: (notification: unknown) => void,
-) => Notifications.addNotificationReceivedListener(handler);
+) => getNotificationsModule().then((Notifications) => {
+  if (!Notifications) {
+    return null;
+  }
+
+  return Notifications.addNotificationReceivedListener(handler) as NotificationSubscription;
+});
 
 export const addNotificationResponseListener = (
   handler: (response: unknown) => void,
-) => Notifications.addNotificationResponseReceivedListener(handler);
+) => getNotificationsModule().then((Notifications) => {
+  if (!Notifications) {
+    return null;
+  }
+
+  return Notifications.addNotificationResponseReceivedListener(handler) as NotificationSubscription;
+});

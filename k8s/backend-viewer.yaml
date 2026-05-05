@@ -1,0 +1,111 @@
+# Dedicated viewer backend for Browserless live-lane traffic.
+# Keeps pod-local viewer sessions away from the main backend deployment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-viewer
+  namespace: jxbidding
+  labels:
+    app: backend-viewer
+    app.kubernetes.io/part-of: jxbidding
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: backend-viewer
+  template:
+    metadata:
+      labels:
+        app: backend-viewer
+    spec:
+      serviceAccountName: jxbidding-backend
+      imagePullSecrets:
+        - name: jxbidding-registry
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: backend-viewer
+          image: registry.digitalocean.com/bidnix/backend:latest
+          ports:
+            - containerPort: 4000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: jxbidding-config
+          env:
+            - name: PORT
+              value: "4000"
+            - name: APP_ENTRY
+              value: "viewer"
+            - name: SKIP_STARTUP_MIGRATIONS
+              value: "true"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: JWT_SECRET
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: JWT_REFRESH_SECRET
+            - name: AUCTION_CREDENTIALS_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-secrets
+                  key: AUCTION_CREDENTIALS_ENCRYPTION_KEY
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: 4000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-viewer-svc
+  namespace: jxbidding
+spec:
+  selector:
+    app: backend-viewer
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 900
+  ports:
+    - port: 4000
+      targetPort: 4000
+      name: http
+  type: ClusterIP

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ExternalLink, Radio, RefreshCw, List } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -61,6 +61,8 @@ type CopartLiveFeed = {
   laterTodayRows: LiveLaneRow[];
   lanes: LiveLane[];
 };
+
+const COPART_TEST_VIEWER_URL = 'https://www.copart.com/';
 
 const formatMoney = (value: number | null) => {
   if (value == null) {
@@ -144,6 +146,7 @@ export default function LiveLanesPage() {
   const [queueingRefresh, setQueueingRefresh] = useState(false);
   const [activeTab, setActiveTab] = useState<'live-now' | 'later-today' | 'all'>('live-now');
   const { showToast } = useToast();
+  const prewarmedViewerKeysRef = useRef(new Set<string>());
 
   const { data, loading, error } = useGet<CopartLiveFeed>(`/auction-accounts/copart-live?t=${refreshKey}`);
 
@@ -163,6 +166,53 @@ export default function LiveLanesPage() {
     () => (data?.lanes ?? []).filter((lane) => !['live-right-now', 'later-today', 'my-bids', 'lots-won'].includes(lane.key)),
     [data?.lanes],
   );
+
+  const prewarmViewerSession = useCallback(async (payload?: { targetUrl?: string; lotNumber?: string; vehicleId?: string | null }) => {
+    if (!data?.accountId) {
+      return;
+    }
+
+    const nextTargetUrl = payload?.targetUrl ?? COPART_TEST_VIEWER_URL;
+    const cacheKey = [data.accountId, nextTargetUrl, payload?.lotNumber ?? ''].join('::');
+
+    if (prewarmedViewerKeysRef.current.has(cacheKey)) {
+      return;
+    }
+
+    prewarmedViewerKeysRef.current.add(cacheKey);
+
+    try {
+      await post<{ status: 'warming' | 'ready' }, { accountId: string; targetUrl?: string; lotNumber?: string; vehicleId?: string }>(
+        '/auction-accounts/copart-live/browserless-viewer-session/prewarm',
+        {
+          accountId: data.accountId,
+          targetUrl: nextTargetUrl,
+          ...(payload?.lotNumber ? { lotNumber: payload.lotNumber } : {}),
+          ...(payload?.vehicleId ? { vehicleId: payload.vehicleId } : {}),
+        },
+      );
+    } catch {
+      prewarmedViewerKeysRef.current.delete(cacheKey);
+    }
+  }, [data?.accountId]);
+
+  useEffect(() => {
+    if (!data?.accountId) {
+      return;
+    }
+
+    const preferredRow = data.liveNowRows[0] ?? data.laterTodayRows[0] ?? null;
+
+    void prewarmViewerSession(
+      preferredRow
+        ? {
+            targetUrl: buildDashboardAuctionUrl(preferredRow),
+            lotNumber: preferredRow.lotNumber,
+            vehicleId: preferredRow.vehicleId,
+          }
+        : { targetUrl: COPART_TEST_VIEWER_URL },
+    );
+  }, [data?.accountId, data?.laterTodayRows, data?.liveNowRows, prewarmViewerSession]);
 
   const openJoinAuction = (row: LiveLaneRow) => {
     if (!data?.accountId) {
@@ -189,7 +239,7 @@ export default function LiveLanesPage() {
 
     const params = new URLSearchParams({
       accountId: data.accountId,
-      targetUrl: 'https://www.copart.com/',
+      targetUrl: COPART_TEST_VIEWER_URL,
     });
 
     router.push(`/live-lanes/join?${params.toString()}`);
@@ -282,7 +332,13 @@ export default function LiveLanesPage() {
                 <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{formatMoney(row.currentBid)}</td>
                 <td className="border-b border-border px-3 py-3">
                   <div className="flex items-center gap-2">
-                    <Button size="sm" onClick={() => openJoinAuction(row)} className="gap-1.5">
+                    <Button
+                      size="sm"
+                      onMouseEnter={() => void prewarmViewerSession({ targetUrl: buildDashboardAuctionUrl(row), lotNumber: row.lotNumber, vehicleId: row.vehicleId })}
+                      onFocus={() => void prewarmViewerSession({ targetUrl: buildDashboardAuctionUrl(row), lotNumber: row.lotNumber, vehicleId: row.vehicleId })}
+                      onClick={() => openJoinAuction(row)}
+                      className="gap-1.5"
+                    >
                       <ExternalLink className="h-3.5 w-3.5" /> Join
                     </Button>
                     {row.viewListUrl ? (
@@ -308,7 +364,14 @@ export default function LiveLanesPage() {
           description="Review the stored Copart auction feed, see what is live right now versus later today, and open a dedicated join page only when you need to enter the auction."
           actions={
             <div className="flex items-center gap-3">
-              <Button variant="outline" className="gap-2" onClick={openCopartTestViewer} disabled={!data?.accountId}>
+              <Button
+                variant="outline"
+                className="gap-2"
+                onMouseEnter={() => void prewarmViewerSession({ targetUrl: COPART_TEST_VIEWER_URL })}
+                onFocus={() => void prewarmViewerSession({ targetUrl: COPART_TEST_VIEWER_URL })}
+                onClick={openCopartTestViewer}
+                disabled={!data?.accountId}
+              >
                 <ExternalLink className="h-4 w-4" /> Open Copart test viewer
               </Button>
               <Button variant="outline" className="gap-2" onClick={() => setRefreshKey((value) => value + 1)}>
@@ -387,7 +450,13 @@ export default function LiveLanesPage() {
                   <p className="text-sm font-medium text-textPrimary">No live lanes are available right now.</p>
                   <p className="text-sm text-textSecondary">Open Copart directly in the Browserless viewer to test the live-lane viewing flow anyway.</p>
                 </div>
-                <Button variant="outline" className="gap-2" onClick={openCopartTestViewer}>
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onMouseEnter={() => void prewarmViewerSession({ targetUrl: COPART_TEST_VIEWER_URL })}
+                  onFocus={() => void prewarmViewerSession({ targetUrl: COPART_TEST_VIEWER_URL })}
+                  onClick={openCopartTestViewer}
+                >
                   <ExternalLink className="h-4 w-4" /> Open Copart.com
                 </Button>
               </div>

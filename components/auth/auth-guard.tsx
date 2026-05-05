@@ -3,6 +3,7 @@
 import { ReactNode, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AUTH_EXPIRED_EVENT } from '@/lib/api';
+import { BrowserlessViewerKeepWarm } from '@/components/auth/browserless-viewer-keep-warm';
 import { useAuthStore } from '@/store/auth-store';
 import { getDefaultRouteForRole, hasRouteAccess } from '@/lib/role-access';
 
@@ -83,5 +84,10 @@ export function AuthGuard({ children }: AuthGuardProps) {
     return <div className="min-h-screen bg-background" />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <BrowserlessViewerKeepWarm />
+      {children}
+    </>
+  );
 }

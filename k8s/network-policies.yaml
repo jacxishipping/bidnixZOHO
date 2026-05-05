@@ -57,6 +57,27 @@ spec:
         - port: 4000
 
 ---
+# Allow ingress controller → dedicated viewer backend
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-backend-viewer
+  namespace: jxbidding
+spec:
+  podSelector:
+    matchLabels:
+      app: backend-viewer
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 4000
+
+---
 # Allow backend → redis
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -74,6 +95,9 @@ spec:
         - podSelector:
             matchLabels:
               app: backend
+        - podSelector:
+            matchLabels:
+              app: backend-viewer
       ports:
         - port: 6379
 
@@ -95,6 +119,9 @@ spec:
         - podSelector:
             matchLabels:
               app: backend
+        - podSelector:
+            matchLabels:
+              app: backend-viewer
       ports:
         - port: 5432
 
@@ -116,5 +143,8 @@ spec:
         - podSelector:
             matchLabels:
               app: backend
+        - podSelector:
+            matchLabels:
+              app: backend-viewer
       ports:
         - port: 3000

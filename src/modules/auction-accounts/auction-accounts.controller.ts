@@ -116,6 +116,12 @@ export class AuctionAccountsController {
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Post('copart-live/browserless-viewer-session/prewarm')
+  prewarmCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+    return this.copartSessionService.prewarmBrowserlessViewerSessionForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Get('copart-live/browserless-viewer-frame/:sessionId')
   async getCopartBrowserlessViewerFrame(
     @Param('sessionId') sessionId: string,

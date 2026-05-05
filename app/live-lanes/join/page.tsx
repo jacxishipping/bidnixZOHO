@@ -12,24 +12,9 @@ import { useToast } from '@/components/ui/toast-provider';
 import { BrowserlessAuctionFrame } from '@/components/bids/browserless-auction-frame';
 import { useLiveBidding } from '@/hooks/useLiveBidding';
 import { ApiError, post } from '@/lib/api';
+import { BrowserlessViewerSessionSnapshot, buildBrowserlessViewerPrewarmKey, consumeStoredBrowserlessViewerSession, getPendingBrowserlessViewerPrewarm } from '@/lib/browserless-viewer-prewarm';
 
-type CopartBrowserlessViewerSession = {
-  accountId: string;
-  dealerId: string;
-  platform: 'copart';
-  targetUrl: string;
-  lotNumber: string | null;
-  vehicleId: string | null;
-  loginMode: 'cached' | 'fresh';
-  cookieExpiresAt: string | null;
-  viewerSessionId: string;
-  viewerDevtoolsPath: string;
-  viewerWebSocketPath: string;
-  viewerFramePath: string;
-  viewerInteractionPath: string;
-  viewerStatusPath: string;
-  viewerDebuggerVersion: string;
-};
+type CopartBrowserlessViewerSession = BrowserlessViewerSessionSnapshot;
 
 export default function JoinAuctionPage() {
   const router = useRouter();
@@ -43,6 +28,10 @@ export default function JoinAuctionPage() {
   const targetUrl = searchParams.get('targetUrl');
   const lotNumber = searchParams.get('lotNumber');
   const title = useMemo(() => (lotNumber ? `Join Lot #${lotNumber}` : 'Join Auction'), [lotNumber]);
+  const prewarmKey = useMemo(
+    () => (accountId && targetUrl ? buildBrowserlessViewerPrewarmKey(accountId, targetUrl, lotNumber) : null),
+    [accountId, lotNumber, targetUrl],
+  );
 
   const establishSession = useCallback(async () => {
     if (!accountId || !targetUrl) {
@@ -55,6 +44,26 @@ export default function JoinAuctionPage() {
     setError(null);
 
     try {
+      if (prewarmKey) {
+        const prewarmedSession = consumeStoredBrowserlessViewerSession(prewarmKey);
+
+        if (prewarmedSession) {
+          setSession(prewarmedSession);
+          return;
+        }
+
+        const pendingPrewarm = getPendingBrowserlessViewerPrewarm(prewarmKey);
+
+        if (pendingPrewarm) {
+          const resolvedSession = await pendingPrewarm;
+
+          if (resolvedSession) {
+            setSession(resolvedSession);
+            return;
+          }
+        }
+      }
+
       const nextSession = await post<CopartBrowserlessViewerSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
         '/auction-accounts/copart-live/browserless-viewer-session',
         lotNumber ? { accountId, targetUrl, lotNumber } : { accountId, targetUrl },
@@ -67,7 +76,7 @@ export default function JoinAuctionPage() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, lotNumber, targetUrl]);
+  }, [accountId, lotNumber, prewarmKey, targetUrl]);
 
   const liveConnection = useLiveBidding(
     session?.vehicleId ? { type: 'vehicle', id: session.vehicleId } : { type: 'dealer', id: session?.dealerId },

@@ -47,6 +47,16 @@ else
   echo "Skipping Prisma migrations in container startup; relying on init container."
 fi
 
+if [ "${APP_ENTRY:-backend}" = "viewer" ]; then
+  if [ -f "/app/dist/main-viewer.js" ]; then
+    exec node /app/dist/main-viewer.js
+  fi
+
+  if [ -f "/app/dist/src/main-viewer.js" ]; then
+    exec node /app/dist/src/main-viewer.js
+  fi
+fi
+
 if [ -f "/app/dist/main.js" ]; then
   exec node /app/dist/main.js
 fi

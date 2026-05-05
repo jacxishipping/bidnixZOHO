@@ -39,6 +39,9 @@ import { ValidateCopartWebviewBidDto } from './dto/validate-copart-webview-bid.d
 puppeteer.use(StealthPlugin());
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const BROWSERLESS_PREWARM_TTL_MS = 10 * 60 * 1000;
+const BROWSERLESS_KEEPWARM_LEASE_TTL_MS = 12 * 60 * 1000;
+const BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS = 30 * 1000;
 const ERROR_SCREENSHOT_PREFIX = 'error-copart';
 const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
@@ -179,6 +182,31 @@ export type CopartBrowserlessViewerSessionResult = {
   viewerDebuggerVersion: string;
 };
 
+export type CopartBrowserlessViewerPrewarmResult = {
+  status: 'warming' | 'ready';
+};
+
+type PrewarmedBrowserlessViewerSessionEntry = {
+  key: string;
+  promise: Promise<CopartBrowserlessViewerSessionResult>;
+  session: CopartBrowserlessViewerSessionResult | null;
+  expiresAtMs: number;
+  claimed: boolean;
+};
+
+type ContinuousBrowserlessViewerSessionLease = {
+  key: string;
+  request: ResolvedBrowserlessViewerRequest;
+  leaseExpiresAtMs: number;
+};
+
+type ResolvedBrowserlessViewerRequest = {
+  account: AuctionAutomationAccount;
+  lotNumber: string | null;
+  requestedTargetUrl: string;
+  vehicleId: string | null;
+};
+
 export type CopartMobileBidValidationResult = {
   accountId: string;
   vehicleId: string | null;
@@ -231,6 +259,10 @@ const randomDelay = (min: number, max: number) =>
 @Injectable()
 export class CopartSessionService {
   private readonly logger = new Logger(CopartSessionService.name);
+  private readonly prewarmedBrowserlessViewerSessions = new Map<string, PrewarmedBrowserlessViewerSessionEntry>();
+  private readonly continuousBrowserlessViewerSessionLeases = new Map<string, ContinuousBrowserlessViewerSessionLease>();
+  private readonly continuousBrowserlessViewerRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly continuouslyRefreshingBrowserlessViewerSessions = new Set<string>();
 
   constructor(
     private readonly auctionAccountsService: AuctionAccountsService,
@@ -586,6 +618,34 @@ export class CopartSessionService {
   }
 
   async getBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartBrowserlessViewerSessionResult> {
+    const request = await this.resolveBrowserlessViewerRequest(dto, actor);
+    const prewarmKey = this.buildBrowserlessViewerPrewarmKey(request.account.id, actor.id);
+    this.activateContinuousBrowserlessViewerSessionLease(prewarmKey, this.buildDefaultBrowserlessViewerKeepWarmRequest(request));
+    const prewarmedSession = await this.consumePrewarmedBrowserlessViewerSession(prewarmKey, request);
+
+    if (prewarmedSession) {
+      return prewarmedSession;
+    }
+
+    const session = await this.createBrowserlessViewerSessionForRequest(request);
+    void this.ensureContinuousBrowserlessViewerSession(prewarmKey);
+    return session;
+  }
+
+  async prewarmBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartBrowserlessViewerPrewarmResult> {
+    const request = await this.resolveBrowserlessViewerRequest(dto, actor);
+    const prewarmKey = this.buildBrowserlessViewerPrewarmKey(request.account.id, actor.id);
+    this.activateContinuousBrowserlessViewerSessionLease(prewarmKey, request);
+    const existingEntry = this.ensurePrewarmedBrowserlessViewerSession(prewarmKey, request);
+
+    if (existingEntry) {
+      return { status: existingEntry.session ? 'ready' : 'warming' };
+    }
+
+    return { status: 'warming' };
+  }
+
+  private async resolveBrowserlessViewerRequest(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<ResolvedBrowserlessViewerRequest> {
     const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
 
     if (account.platform !== 'copart') {
@@ -597,33 +657,47 @@ export class CopartSessionService {
     }
 
     const lotNumber = dto.lotNumber?.trim() || null;
-    const requestedTargetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
-    const session = await this.createAuthenticatedSession(account, { requireBrowserless: true });
+
+    return {
+      account,
+      lotNumber,
+      requestedTargetUrl: this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber),
+      vehicleId: dto.vehicleId ?? null,
+    };
+  }
+
+  private async createBrowserlessViewerSessionForRequest(request: ResolvedBrowserlessViewerRequest): Promise<CopartBrowserlessViewerSessionResult> {
+    const session = await this.createAuthenticatedSession(request.account, {
+      requireBrowserless: true,
+      targetUrl: request.requestedTargetUrl,
+    });
     let viewerSession: BrowserlessViewerSessionResult | null = null;
 
     try {
-      await this.safeGoto(session.page, requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      if (this.normalizeUrlForComparison(session.page.url()) !== this.normalizeUrlForComparison(request.requestedTargetUrl)) {
+        await this.safeGoto(session.page, request.requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      }
 
-      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, requestedTargetUrl);
+      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, request.requestedTargetUrl);
 
       if (targetUrl !== session.page.url()) {
         await this.safeGoto(session.page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       }
 
       viewerSession = await this.copartLiveBrowserlessViewerService.createSession({
-        accountId: account.id,
+        accountId: request.account.id,
         browser: session.browser,
         page: session.page,
         cookieExpiresAt: session.cookieExpiresAt,
       });
 
       return {
-        accountId: account.id,
-        dealerId: account.dealerId,
+        accountId: request.account.id,
+        dealerId: request.account.dealerId,
         platform: 'copart',
         targetUrl,
-        lotNumber,
-        vehicleId: dto.vehicleId ?? null,
+        lotNumber: request.lotNumber,
+        vehicleId: request.vehicleId,
         loginMode: session.usedCachedSession ? 'cached' : 'fresh',
         cookieExpiresAt: session.cookieExpiresAt,
         viewerSessionId: viewerSession.viewerSessionId,
@@ -641,6 +715,298 @@ export class CopartSessionService {
 
       throw error;
     }
+  }
+
+  private buildBrowserlessViewerPrewarmKey(accountId: string, actorId: string) {
+    return `${actorId}:${accountId}`;
+  }
+
+  private buildDefaultBrowserlessViewerKeepWarmRequest(request: ResolvedBrowserlessViewerRequest): ResolvedBrowserlessViewerRequest {
+    return {
+      account: request.account,
+      lotNumber: null,
+      requestedTargetUrl: this.resolveCopartWebviewTargetUrl(),
+      vehicleId: null,
+    };
+  }
+
+  private async consumePrewarmedBrowserlessViewerSession(
+    key: string,
+    request: ResolvedBrowserlessViewerRequest,
+  ): Promise<CopartBrowserlessViewerSessionResult | null> {
+    const entry = this.getPrewarmedBrowserlessViewerSession(key);
+
+    if (!entry) {
+      return null;
+    }
+
+    entry.claimed = true;
+    this.prewarmedBrowserlessViewerSessions.delete(key);
+
+    try {
+      const session = await entry.promise;
+
+      if (!this.copartLiveBrowserlessViewerService.hasActiveSession(session.viewerSessionId)) {
+        return null;
+      }
+
+      return this.preparePrewarmedBrowserlessViewerSessionForRequest(session, request);
+    } catch {
+      return null;
+    } finally {
+      void this.ensureContinuousBrowserlessViewerSession(key);
+    }
+  }
+
+  private getPrewarmedBrowserlessViewerSession(key: string) {
+    this.cleanupContinuousBrowserlessViewerSessionLeases();
+    this.cleanupPrewarmedBrowserlessViewerSessions();
+    return this.prewarmedBrowserlessViewerSessions.get(key) ?? null;
+  }
+
+  private ensurePrewarmedBrowserlessViewerSession(key: string, request: ResolvedBrowserlessViewerRequest) {
+    const existingEntry = this.getPrewarmedBrowserlessViewerSession(key);
+
+    if (existingEntry) {
+      return existingEntry;
+    }
+
+    const entry: PrewarmedBrowserlessViewerSessionEntry = {
+      key,
+      promise: Promise.resolve({} as CopartBrowserlessViewerSessionResult),
+      session: null,
+      expiresAtMs: Date.now() + BROWSERLESS_PREWARM_TTL_MS,
+      claimed: false,
+    };
+
+    entry.promise = this.createBrowserlessViewerSessionForRequest(request)
+      .then(async (session) => {
+        const activeEntry = this.prewarmedBrowserlessViewerSessions.get(key);
+
+        if (activeEntry === entry) {
+          entry.session = session;
+          entry.expiresAtMs = this.resolveBrowserlessViewerPrewarmExpiry(session.cookieExpiresAt);
+          this.scheduleContinuousBrowserlessViewerRefresh(key, entry.expiresAtMs);
+          return session;
+        }
+
+        if (!entry.claimed) {
+          await this.copartLiveBrowserlessViewerService.disposeSession(session.viewerSessionId).catch(() => undefined);
+        }
+
+        return session;
+      })
+      .catch((error) => {
+        const activeEntry = this.prewarmedBrowserlessViewerSessions.get(key);
+
+        if (activeEntry === entry) {
+          this.prewarmedBrowserlessViewerSessions.delete(key);
+        }
+
+        this.logger.warn(`Failed to prewarm Browserless viewer session for account ${request.account.id}: ${error instanceof Error ? error.message : error}`);
+        throw error;
+      });
+
+    this.prewarmedBrowserlessViewerSessions.set(key, entry);
+    void entry.promise.catch(() => undefined);
+
+    return entry;
+  }
+
+  private cleanupPrewarmedBrowserlessViewerSessions() {
+    const now = Date.now();
+
+    for (const [key, entry] of this.prewarmedBrowserlessViewerSessions.entries()) {
+      if (entry.expiresAtMs > now) {
+        continue;
+      }
+
+      this.prewarmedBrowserlessViewerSessions.delete(key);
+      this.clearContinuousBrowserlessViewerRefreshTimer(key);
+
+      if (!entry.claimed && entry.session) {
+        void this.copartLiveBrowserlessViewerService.disposeSession(entry.session.viewerSessionId).catch(() => undefined);
+      }
+    }
+  }
+
+  private async preparePrewarmedBrowserlessViewerSessionForRequest(
+    session: CopartBrowserlessViewerSessionResult,
+    request: ResolvedBrowserlessViewerRequest,
+  ) {
+    if (this.normalizeUrlForComparison(session.targetUrl) !== this.normalizeUrlForComparison(request.requestedTargetUrl)) {
+      await this.copartLiveBrowserlessViewerService.navigateSession(session.viewerSessionId, request.requestedTargetUrl);
+    }
+
+    return {
+      ...session,
+      targetUrl: request.requestedTargetUrl,
+      lotNumber: request.lotNumber,
+      vehicleId: request.vehicleId,
+    };
+  }
+
+  private activateContinuousBrowserlessViewerSessionLease(key: string, request: ResolvedBrowserlessViewerRequest) {
+    this.cleanupContinuousBrowserlessViewerSessionLeases();
+    this.continuousBrowserlessViewerSessionLeases.set(key, {
+      key,
+      request,
+      leaseExpiresAtMs: Date.now() + BROWSERLESS_KEEPWARM_LEASE_TTL_MS,
+    });
+  }
+
+  private getContinuousBrowserlessViewerSessionLease(key: string) {
+    this.cleanupContinuousBrowserlessViewerSessionLeases();
+    return this.continuousBrowserlessViewerSessionLeases.get(key) ?? null;
+  }
+
+  private async ensureContinuousBrowserlessViewerSession(key: string) {
+    const lease = this.getContinuousBrowserlessViewerSessionLease(key);
+
+    if (!lease) {
+      return;
+    }
+
+    this.ensurePrewarmedBrowserlessViewerSession(key, lease.request);
+  }
+
+  private scheduleContinuousBrowserlessViewerRefresh(key: string, expiresAtMs: number) {
+    const lease = this.getContinuousBrowserlessViewerSessionLease(key);
+
+    if (!lease) {
+      this.clearContinuousBrowserlessViewerRefreshTimer(key);
+      return;
+    }
+
+    this.clearContinuousBrowserlessViewerRefreshTimer(key);
+
+    const delayMs = Math.max(5_000, expiresAtMs - Date.now() - BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS);
+    const timer = setTimeout(() => {
+      this.continuousBrowserlessViewerRefreshTimers.delete(key);
+      void this.refreshContinuousBrowserlessViewerSession(key);
+    }, delayMs);
+
+    timer.unref?.();
+    this.continuousBrowserlessViewerRefreshTimers.set(key, timer);
+  }
+
+  private clearContinuousBrowserlessViewerRefreshTimer(key: string) {
+    const timer = this.continuousBrowserlessViewerRefreshTimers.get(key);
+
+    if (!timer) {
+      return;
+    }
+
+    clearTimeout(timer);
+    this.continuousBrowserlessViewerRefreshTimers.delete(key);
+  }
+
+  private async refreshContinuousBrowserlessViewerSession(key: string) {
+    if (this.continuouslyRefreshingBrowserlessViewerSessions.has(key)) {
+      return;
+    }
+
+    const lease = this.getContinuousBrowserlessViewerSessionLease(key);
+
+    if (!lease) {
+      return;
+    }
+
+    const currentEntry = this.prewarmedBrowserlessViewerSessions.get(key) ?? null;
+
+    if (!currentEntry || currentEntry.claimed) {
+      this.ensurePrewarmedBrowserlessViewerSession(key, lease.request);
+      return;
+    }
+
+    this.continuouslyRefreshingBrowserlessViewerSessions.add(key);
+
+    try {
+      const nextSession = await this.createBrowserlessViewerSessionForRequest(lease.request);
+      const activeLease = this.getContinuousBrowserlessViewerSessionLease(key);
+      const activeEntry = this.prewarmedBrowserlessViewerSessions.get(key) ?? null;
+
+      if (!activeLease || activeEntry !== currentEntry || currentEntry.claimed) {
+        await this.copartLiveBrowserlessViewerService.disposeSession(nextSession.viewerSessionId).catch(() => undefined);
+        return;
+      }
+
+      const nextEntry: PrewarmedBrowserlessViewerSessionEntry = {
+        key,
+        promise: Promise.resolve(nextSession),
+        session: nextSession,
+        expiresAtMs: this.resolveBrowserlessViewerPrewarmExpiry(nextSession.cookieExpiresAt),
+        claimed: false,
+      };
+
+      this.prewarmedBrowserlessViewerSessions.set(key, nextEntry);
+      this.scheduleContinuousBrowserlessViewerRefresh(key, nextEntry.expiresAtMs);
+
+      if (!currentEntry.claimed) {
+        await this.disposePrewarmedBrowserlessViewerSession(currentEntry);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to refresh Browserless keep-warm session for ${key}: ${error instanceof Error ? error.message : error}`);
+
+      if (currentEntry?.session) {
+        this.scheduleContinuousBrowserlessViewerRefresh(key, currentEntry.expiresAtMs);
+      }
+    } finally {
+      this.continuouslyRefreshingBrowserlessViewerSessions.delete(key);
+    }
+  }
+
+  private async disposePrewarmedBrowserlessViewerSession(entry: PrewarmedBrowserlessViewerSessionEntry) {
+    try {
+      const session = entry.session ?? await entry.promise;
+
+      if (!entry.claimed) {
+        await this.copartLiveBrowserlessViewerService.disposeSession(session.viewerSessionId).catch(() => undefined);
+      }
+    } catch {
+      // ignore rejected warm session cleanup
+    }
+  }
+
+  private cleanupContinuousBrowserlessViewerSessionLeases() {
+    const now = Date.now();
+
+    for (const [key, lease] of this.continuousBrowserlessViewerSessionLeases.entries()) {
+      if (lease.leaseExpiresAtMs > now) {
+        continue;
+      }
+
+      this.continuousBrowserlessViewerSessionLeases.delete(key);
+      this.clearContinuousBrowserlessViewerRefreshTimer(key);
+
+      const prewarmedEntry = this.prewarmedBrowserlessViewerSessions.get(key);
+
+      if (!prewarmedEntry) {
+        continue;
+      }
+
+      this.prewarmedBrowserlessViewerSessions.delete(key);
+
+      if (!prewarmedEntry.claimed) {
+        void this.disposePrewarmedBrowserlessViewerSession(prewarmedEntry);
+      }
+    }
+  }
+
+  private resolveBrowserlessViewerPrewarmExpiry(cookieExpiresAt: string | null) {
+    const fallback = Date.now() + BROWSERLESS_PREWARM_TTL_MS;
+
+    if (!cookieExpiresAt) {
+      return fallback;
+    }
+
+    const parsed = new Date(cookieExpiresAt).getTime();
+
+    if (!Number.isFinite(parsed)) {
+      return fallback;
+    }
+
+    return Math.max(Date.now() + 30_000, Math.min(parsed, fallback));
   }
 
   async validateMobileBidForActor(dto: ValidateCopartWebviewBidDto, actor: AuthUser): Promise<CopartMobileBidValidationResult> {
@@ -1451,7 +1817,7 @@ export class CopartSessionService {
 
   private async createAuthenticatedSession(
     account: AuctionAutomationAccount,
-    options: { isVerification?: boolean; requireBrowserless?: boolean } = {}
+    options: { isVerification?: boolean; requireBrowserless?: boolean; targetUrl?: string } = {}
   ): Promise<AuthenticatedCopartSession> {
     const targetLoginUrl = this.configService.copartLoginUrl;
     const dashboardUrl = this.configService.copartDashboardUrl;
@@ -1473,13 +1839,17 @@ export class CopartSessionService {
 
     let usedCachedSession = false;
     let cookieExpiresAt: string | null = null;
+    const browserlessSession = options.requireBrowserless;
+    const sessionReadyWaitUntil = browserlessSession ? 'domcontentloaded' : 'networkidle2';
+    const cachedSessionValidationUrl = dashboardUrl;
+    const authenticatedLandingUrl = browserlessSession && options.targetUrl ? options.targetUrl : dashboardUrl;
 
     const savedSession = await this.auctionAccountsService.loadSessionState(account.id);
     if (savedSession && savedSession.cookies.length > 0 && !options.isVerification) {
       usedCachedSession = true;
       cookieExpiresAt = savedSession.expiresAt;
       await page.setCookie(...savedSession.cookies);
-      await this.safeGoto(page, dashboardUrl, { waitUntil: 'networkidle2', timeout: 60000 });
+      await this.safeGoto(page, cachedSessionValidationUrl, { waitUntil: sessionReadyWaitUntil, timeout: 60000 });
 
       const loggedIn = await this.hasReachedAuthenticatedState(page, {
         loginUrl: targetLoginUrl,
@@ -1492,6 +1862,8 @@ export class CopartSessionService {
         usedCachedSession = false;
         cookieExpiresAt = null;
         await this.resetCopartPageState(page);
+      } else if (authenticatedLandingUrl !== cachedSessionValidationUrl) {
+        await this.safeGoto(page, authenticatedLandingUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       }
     }
 
@@ -1539,10 +1911,14 @@ export class CopartSessionService {
           sameSite: cookie.sameSite,
         })),
       } satisfies AuctionSessionState);
-      await this.safeGoto(page, dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await this.safeGoto(page, authenticatedLandingUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
     }
 
-    await randomDelay(2500, 4000);
+    if (browserlessSession) {
+      await randomDelay(250, usedCachedSession ? 500 : 900);
+    } else {
+      await randomDelay(2500, 4000);
+    }
 
     return {
       browser,

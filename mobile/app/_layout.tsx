@@ -4,21 +4,12 @@ import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
-import * as Notifications from 'expo-notifications';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
-import { addNotificationResponseListener, registerForPushNotifications, savePushTokenToServer } from '@/lib/notifications';
+import { addNotificationResponseListener, initializeNotifications, registerForPushNotifications, savePushTokenToServer } from '@/lib/notifications';
 import { navigateFromAlert } from '@/lib/alert-navigation';
 
 SplashScreen.preventAutoHideAsync();
-
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
 
 export default function RootLayout() {
   const router = useRouter();
@@ -29,6 +20,10 @@ export default function RootLayout() {
   useEffect(() => {
     restoreSession().finally(() => SplashScreen.hideAsync());
   }, [restoreSession]);
+
+  useEffect(() => {
+    void initializeNotifications();
+  }, []);
 
   useEffect(() => {
     if (!token) {
@@ -51,14 +46,25 @@ export default function RootLayout() {
   }, [token]);
 
   useEffect(() => {
-    const subscription = addNotificationResponseListener((response: any) => {
+    let active = true;
+    let subscription: { remove: () => void } | null = null;
+
+    void addNotificationResponseListener((response: any) => {
       const data = response?.notification?.request?.content?.data ?? {};
       const type = typeof data.type === 'string' ? data.type : null;
       navigateFromAlert(router as never, { type, data });
+    }).then((nextSubscription) => {
+      if (!active) {
+        nextSubscription?.remove();
+        return;
+      }
+
+      subscription = nextSubscription;
     });
 
     return () => {
-      subscription.remove();
+      active = false;
+      subscription?.remove();
     };
   }, [router]);
 

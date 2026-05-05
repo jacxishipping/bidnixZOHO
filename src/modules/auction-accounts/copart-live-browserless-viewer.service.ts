@@ -34,10 +34,12 @@ type BrowserlessViewerScreencastFrame = {
 
 type BrowserlessViewerPage = {
   createCDPSession: () => Promise<BrowserlessViewerCdpSession>;
+  goto: (url: string, options?: { waitUntil?: 'domcontentloaded' | 'load' | 'networkidle0' | 'networkidle2'; timeout?: number }) => Promise<unknown>;
   mouse: {
     click: (x: number, y: number) => Promise<void>;
     wheel: (options: { deltaY: number }) => Promise<void>;
   };
+  url: () => string;
 };
 
 type BrowserlessViewerSession = {
@@ -238,6 +240,42 @@ export class CopartLiveBrowserlessViewerService {
     throw new BadRequestException('Unsupported viewer interaction.');
   }
 
+  hasActiveSession(sessionId: string) {
+    return this.getSession(sessionId) != null;
+  }
+
+  async disposeSession(sessionId: string) {
+    const session = this.sessions.get(sessionId);
+
+    if (!session) {
+      return;
+    }
+
+    await this.disposeSessionInternal(sessionId, session);
+  }
+
+  async navigateSession(sessionId: string, targetUrl: string) {
+    const session = this.requireSession(sessionId);
+
+    if (this.normalizeComparableUrl(session.page.url()) === this.normalizeComparableUrl(targetUrl)) {
+      return;
+    }
+
+    session.latestFrame = null;
+    session.latestFrameAtMs = null;
+
+    for (const statusResponse of session.statusSubscribers.values()) {
+      try {
+        this.writeStatusEvent(statusResponse, null);
+      } catch {
+        statusResponse.end();
+      }
+    }
+
+    await session.page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await this.primeInitialFrame(session);
+  }
+
   handleRequest(req: IncomingMessage, res: ServerResponse) {
     const requestUrl = this.parseIncomingUrl(req);
 
@@ -323,7 +361,7 @@ export class CopartLiveBrowserlessViewerService {
     }
 
     if (session.expiresAtMs <= Date.now()) {
-      void this.disposeSession(sessionId, session);
+      void this.disposeSessionInternal(sessionId, session);
       return null;
     }
 
@@ -345,12 +383,12 @@ export class CopartLiveBrowserlessViewerService {
 
     for (const [sessionId, session] of this.sessions.entries()) {
       if (session.expiresAtMs <= now) {
-        void this.disposeSession(sessionId, session);
+        void this.disposeSessionInternal(sessionId, session);
       }
     }
   }
 
-  private async disposeSession(sessionId: string, session: BrowserlessViewerSession) {
+  private async disposeSessionInternal(sessionId: string, session: BrowserlessViewerSession) {
     this.sessions.delete(sessionId);
 
     for (const response of session.streamSubscribers.values()) {
@@ -400,6 +438,10 @@ export class CopartLiveBrowserlessViewerService {
     }
 
     return Math.max(Date.now() + 60_000, Math.min(parsed, fallback));
+  }
+
+  private normalizeComparableUrl(value: string) {
+    return value.trim().replace(/\/$/, '');
   }
 
   private parseIncomingUrl(req: IncomingMessage) {

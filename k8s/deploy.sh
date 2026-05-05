@@ -378,6 +378,10 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/limit-rps: "30"
     nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/affinity-mode: "persistent"
+    nginx.ingress.kubernetes.io/session-cookie-name: "jxbidding-affinity"
+    nginx.ingress.kubernetes.io/session-cookie-max-age: "900"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
@@ -395,6 +399,48 @@ spec:
                 name: backend-svc
                 port:
                   number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer-session
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-viewer-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer-session/prewarm
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-viewer-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer-frame/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-viewer-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer-status/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-viewer-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer-interaction/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-viewer-svc
+                port:
+                  number: 4000
+          - path: /api/auction-accounts/copart-live/browserless-viewer/
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-viewer-svc
+                port:
+                  number: 4000
           - path: /live-bidding/
             pathType: Prefix
             backend:
@@ -406,7 +452,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: backend-svc
+                name: backend-viewer-svc
                 port:
                   number: 4000
           - path: /api/auction-accounts/copart-live/proxy-ws/
