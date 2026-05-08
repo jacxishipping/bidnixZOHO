@@ -18,6 +18,7 @@ import MobileHeader from '@/components/MobileHeader';
 import EmptyState from '@/components/EmptyState';
 import StatusBadge from '@/components/StatusBadge';
 import { ScreenLoadingState } from '@/components/LoadingState';
+import { buildCopartAuctionDashboardUrl, buildCopartLotUrl, normalizeCopartTargetUrl } from '@/lib/copart-url';
 import { useGetOne, useMutation } from '@/hooks/useApi';
 import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
@@ -324,13 +325,13 @@ export default function LiveBiddingScreen() {
       return;
     }
 
-    const sourceUrl = row.sourceUrl?.trim();
-    const hasCopartSourceUrl = Boolean(sourceUrl && /^https?:\/\/(?:www\.)?copart\.com\//i.test(sourceUrl));
-    const targetUrl = hasCopartSourceUrl
-      ? sourceUrl!
-      : row.yardNumber && row.laneName
-        ? `https://www.copart.com/auctionDashboard?auctionDetails=${row.yardNumber}-${row.laneName}`
-        : `https://www.copart.com/lot/${row.lotNumber}`;
+    const targetUrl = normalizeCopartTargetUrl(
+      row.sourceUrl
+        ?? (row.yardNumber && row.laneName
+          ? buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName)
+          : buildCopartLotUrl(row.lotNumber)),
+      row.lotNumber,
+    );
 
     router.push({
       pathname: '/live-auction',
@@ -345,7 +346,7 @@ export default function LiveBiddingScreen() {
   }, [data?.accountId, router]);
 
   const openViewList = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'viewListUrl'> | null) => {
-    const targetUrl = row?.viewListUrl ?? row?.sourceUrl;
+    const targetUrl = normalizeCopartTargetUrl(row?.viewListUrl ?? row?.sourceUrl, row?.lotNumber);
 
     if (!targetUrl) {
       Alert.alert('Unavailable', 'This Copart lane does not have a view-list link yet.');

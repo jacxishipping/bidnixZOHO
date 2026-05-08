@@ -14,6 +14,7 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 
 import Colors from '@/constants/colors';
 import { ApiError, post } from '@/lib/api';
+import { normalizeCopartTargetUrl } from '@/lib/copart-url';
 import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -450,13 +451,14 @@ export default function LiveAuctionScreen() {
   setControlsVisible(true);
 
     try {
+      const normalizedTargetUrl = normalizeCopartTargetUrl(sourceUrl, lotNumber);
       const response = await post<WebviewSessionResponse, { accountId: string; lotNumber?: string; vehicleId?: string; targetUrl?: string }>(
         '/auction-accounts/copart-live/webview-session',
         {
           accountId,
           ...(lotNumber ? { lotNumber } : {}),
           ...(vehicleId ? { vehicleId } : {}),
-          ...(sourceUrl ? { targetUrl: sourceUrl } : {}),
+          ...(normalizedTargetUrl ? { targetUrl: normalizedTargetUrl } : {}),
         },
       );
 
