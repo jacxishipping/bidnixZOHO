@@ -21,6 +21,43 @@ const INJECTED_JS_SPY = `
     if (window.CopartSpyInjected) return;
     window.CopartSpyInjected = true;
 
+    var meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes';
+
+    // Hide everything except the bidding section
+    var style = document.createElement('style');
+    style.textContent = \`
+      /* Hide ONLY the main site header/footers, not the auction layout */
+      header, #header, .header-wrapper, [data-uname="header"],
+      footer, #footer, .footer-wrapper, [data-uname="footer"],
+      .cookie-consent-banner, #cookie-consent, .cookie-banner,
+      .smart-banner, .app-banner
+      {
+        display: none !important;
+      }
+
+      /* Allow the native mobile view to take full proportions */
+      html, body, #root, #app, .auction-app {
+        width: 100% !important;
+        height: 100% !important;
+        overflow-x: hidden !important;
+      }
+    \`;
+
+    function doInject() {
+      if (document.head) {
+        document.head.appendChild(meta);
+        document.head.appendChild(style);
+      }
+    }
+
+    if (document.head) {
+      doInject();
+    } else {
+      document.addEventListener('DOMContentLoaded', doInject);
+    }
+
     // 1. Cookie Injection Fallback
     // Sometimes RN WebView cookies don't stick immediately, we can force document cookies
     // (Injected dynamically below before this script)

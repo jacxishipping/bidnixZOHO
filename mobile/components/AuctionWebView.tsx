@@ -25,6 +25,43 @@ export default function AuctionWebView({
   // When clicked, it intercepts the event and posts a message back to our React Native layer.
   const injectedJavaScript = `
     (function() {
+      var meta = document.createElement('meta');
+      meta.name = 'viewport';
+      meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes';
+
+      // 0. Hide everything except the bidding section
+      var style = document.createElement('style');
+      style.textContent = \\\`
+        /* Hide ONLY the main site header/footers, not the auction layout */
+        header, #header, .header-wrapper, [data-uname="header"],
+        footer, #footer, .footer-wrapper, [data-uname="footer"],
+        .cookie-consent-banner, #cookie-consent, .cookie-banner,
+        .smart-banner, .app-banner
+        {
+          display: none !important;
+        }
+
+        /* Allow the native mobile view to take full proportions */
+        html, body, #root, #app, .auction-app {
+          width: 100% !important;
+          height: 100% !important;
+          overflow-x: hidden !important;
+        }
+      \\\`;
+
+      function doInject() {
+        if (document.head) {
+          document.head.appendChild(meta);
+          document.head.appendChild(style);
+        }
+      }
+
+      if (document.head) {
+        doInject();
+      } else {
+        document.addEventListener('DOMContentLoaded', doInject);
+      }
+
       // 1. Inject Cookies
       // Setting cookies directly in JS (optional, depending on how they are passed, 
       // sometimes passing headers is safer, but this is an example of injection).

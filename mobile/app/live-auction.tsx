@@ -103,6 +103,42 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
         vehicleId: session.vehicleId,
       })};
 
+      var meta = document.createElement('meta');
+      meta.name = 'viewport';
+      meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes';
+
+      var style = document.createElement('style');
+      style.textContent = \`
+        /* Hide ONLY the main site header/footers, not the auction layout */
+        header, #header, .header-wrapper, [data-uname="header"],
+        footer, #footer, .footer-wrapper, [data-uname="footer"],
+        .cookie-consent-banner, #cookie-consent, .cookie-banner,
+        .smart-banner, .app-banner
+        {
+          display: none !important;
+        }
+
+        /* Allow the native mobile view to take full proportions */
+        html, body, #root, #app, .auction-app {
+          width: 100% !important;
+          height: 100% !important;
+          overflow-x: hidden !important;
+        }
+      \`;
+
+      function doInject() {
+        if (document.head) {
+          document.head.appendChild(meta);
+          document.head.appendChild(style);
+        }
+      }
+
+      if (document.head) {
+        doInject();
+      } else {
+        document.addEventListener('DOMContentLoaded', doInject);
+      }
+
       var ACTIVE_BID_KEY = '__JXBIDDING_ACTIVE_BID__';
       var successPatterns = ${JSON.stringify(successPatterns)};
       var errorPatterns = ${JSON.stringify(errorPatterns)};
@@ -656,7 +692,7 @@ export default function LiveAuctionScreen() {
                   Cookie: session.cookieHeader,
                 },
               }}
-              userAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+              userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1 JXBiddingMobile"
               style={styles.webview}
               onMessage={(event) => void handleMessage(event)}
               onNavigationStateChange={(navState) => setCurrentUrl(navState.url)}
@@ -672,9 +708,9 @@ export default function LiveAuctionScreen() {
               originWhitelist={['*']}
               startInLoadingState
               renderLoading={() => (
-                <View style={styles.centered}>
+                <View style={[styles.centered, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: Colors.black, zIndex: 100 }]}>
                   <ActivityIndicator size="large" color={Colors.highlightSoft} />
-                  <Text style={styles.helperText}>Loading Copart…</Text>
+                  <Text style={[styles.helperText, { color: Colors.textInverse }]}>Loading Copart…</Text>
                 </View>
               )}
             />
