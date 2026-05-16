@@ -67,6 +67,7 @@ export default function LoginScreen() {
   const [mode, setMode] = useState<LoginMode>('account');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -206,21 +207,37 @@ export default function LoginScreen() {
                 inputMode="email"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="email"
                 returnKeyType="next"
               />
               <Text style={styles.helperText}>Email is trimmed automatically before sign-in.</Text>
-              <TextInput
-                style={styles.accountInputCompact}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Password"
-                placeholderTextColor={Colors.textMuted}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="done"
-                onSubmitEditing={() => { void handleLogin(); }}
-              />
+              <View style={styles.passwordContainer}>
+                <TextInput
+                  style={styles.passwordInput}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Password"
+                  placeholderTextColor={Colors.textMuted}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="password"
+                  returnKeyType="done"
+                  onSubmitEditing={() => { void handleLogin(); }}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  style={styles.eyeIcon}
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  accessibilityRole="button"
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={Colors.textSecondary}
+                  />
+                </TouchableOpacity>
+              </View>
               {passwordHasEdgeWhitespace ? <Text style={styles.warningText}>Your password includes leading or trailing spaces.</Text> : null}
               <TouchableOpacity
                 style={styles.inlineLinkWrap}
@@ -404,15 +421,23 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.textPrimary,
   },
-  accountInputCompact: {
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 14,
+  },
+  passwordInput: {
+    flex: 1,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
     color: Colors.textPrimary,
+  },
+  eyeIcon: {
+    paddingHorizontal: 12,
   },
   infoCard: {
     flexDirection: 'row',
