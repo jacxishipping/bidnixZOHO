@@ -9,18 +9,28 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast-provider';
-import { BrowserlessAuctionFrame } from '@/components/bids/browserless-auction-frame';
+import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
 import { useLiveBidding } from '@/hooks/useLiveBidding';
 import { ApiError, post } from '@/lib/api';
-import { BrowserlessViewerSessionSnapshot, buildBrowserlessViewerPrewarmKey, consumeStoredBrowserlessViewerSession, getPendingBrowserlessViewerPrewarm } from '@/lib/browserless-viewer-prewarm';
 
-type CopartBrowserlessViewerSession = BrowserlessViewerSessionSnapshot;
+type CopartWebviewSession = {
+  accountId: string;
+  dealerId: string;
+  platform: 'copart';
+  targetUrl: string;
+  upstreamReferer: string | null;
+  proxySessionId: string;
+  lotNumber: string | null;
+  vehicleId: string | null;
+  loginMode: 'cached' | 'fresh';
+  cookieExpiresAt: string | null;
+};
 
 export default function JoinAuctionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const [session, setSession] = useState<CopartBrowserlessViewerSession | null>(null);
+  const [session, setSession] = useState<CopartWebviewSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,10 +38,6 @@ export default function JoinAuctionPage() {
   const targetUrl = searchParams.get('targetUrl');
   const lotNumber = searchParams.get('lotNumber');
   const title = useMemo(() => (lotNumber ? `Join Lot #${lotNumber}` : 'Join Auction'), [lotNumber]);
-  const prewarmKey = useMemo(
-    () => (accountId && targetUrl ? buildBrowserlessViewerPrewarmKey(accountId, targetUrl, lotNumber) : null),
-    [accountId, lotNumber, targetUrl],
-  );
 
   const establishSession = useCallback(async () => {
     if (!accountId || !targetUrl) {
@@ -44,28 +50,8 @@ export default function JoinAuctionPage() {
     setError(null);
 
     try {
-      if (prewarmKey) {
-        const prewarmedSession = consumeStoredBrowserlessViewerSession(prewarmKey);
-
-        if (prewarmedSession) {
-          setSession(prewarmedSession);
-          return;
-        }
-
-        const pendingPrewarm = getPendingBrowserlessViewerPrewarm(prewarmKey);
-
-        if (pendingPrewarm) {
-          const resolvedSession = await pendingPrewarm;
-
-          if (resolvedSession) {
-            setSession(resolvedSession);
-            return;
-          }
-        }
-      }
-
-      const nextSession = await post<CopartBrowserlessViewerSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
-        '/auction-accounts/copart-live/browserless-viewer-session',
+      const nextSession = await post<CopartWebviewSession, { accountId: string; targetUrl: string; lotNumber?: string }>(
+        '/auction-accounts/copart-live/webview-session',
         lotNumber ? { accountId, targetUrl, lotNumber } : { accountId, targetUrl },
       );
 
@@ -76,7 +62,7 @@ export default function JoinAuctionPage() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, lotNumber, prewarmKey, targetUrl]);
+  }, [accountId, lotNumber, targetUrl]);
 
   const liveConnection = useLiveBidding(
     session?.vehicleId ? { type: 'vehicle', id: session.vehicleId } : { type: 'dealer', id: session?.dealerId },
@@ -124,7 +110,7 @@ export default function JoinAuctionPage() {
       <section className="space-y-6">
         <PageHeader
           title={title}
-          description="Open the authenticated Copart tab in a Browserless-backed remote Chromium viewer instead of the HTML replay proxy."
+          description="Open the authenticated Copart tab via the scripting proxy session."
           actions={
             <Button variant="outline" className="gap-2" onClick={() => router.back()}>
               <ArrowLeft className="h-4 w-4" /> Back to live lanes
@@ -144,7 +130,7 @@ export default function JoinAuctionPage() {
         {loading ? (
           <Card className="p-10 flex items-center justify-center gap-3 text-textSecondary">
             <Loader2 className="h-5 w-5 animate-spin" />
-            Establishing Browserless Copart viewer session...
+            Establishing secure Copart proxy session...
           </Card>
         ) : null}
 
@@ -187,13 +173,10 @@ export default function JoinAuctionPage() {
         ) : null}
 
         {!loading && session ? (
-          <BrowserlessAuctionFrame
-            viewerDevtoolsPath={session.viewerDevtoolsPath}
-            viewerDebuggerVersion={session.viewerDebuggerVersion}
-            viewerWebSocketPath={session.viewerWebSocketPath}
-            viewerFramePath={session.viewerFramePath}
-            viewerInteractionPath={session.viewerInteractionPath}
-            viewerStatusPath={session.viewerStatusPath}
+          <WebProxyAuctionFrame
+            proxySessionId={session.proxySessionId}
+            targetUrl={session.targetUrl}
+            upstreamReferer={session.upstreamReferer}
             loginMode={session.loginMode}
             cookieExpiresAt={session.cookieExpiresAt}
             connectionPhase={liveConnection.phase}
