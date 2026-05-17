@@ -183,7 +183,7 @@ export default function LiveLanesPage() {
 
     try {
       await post<{ status: 'warming' | 'ready' }, { accountId: string; targetUrl?: string; lotNumber?: string; vehicleId?: string }>(
-        '/auction-accounts/copart-live/browserless-viewer-session/prewarm',
+        '/auction-accounts/copart-live/webview-session/prewarm',
         {
           accountId: data.accountId,
           targetUrl: nextTargetUrl,
@@ -448,7 +448,7 @@ export default function LiveLanesPage() {
               <div className="flex flex-col gap-3 rounded-xl border border-border bg-background px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-sm font-medium text-textPrimary">No live lanes are available right now.</p>
-                  <p className="text-sm text-textSecondary">Open Copart directly in the Browserless viewer to test the live-lane viewing flow anyway.</p>
+                  <p className="text-sm text-textSecondary">Open Copart directly in the secure proxy viewer to test the live-lane viewing flow anyway.</p>
                 </div>
                 <Button
                   variant="outline"
