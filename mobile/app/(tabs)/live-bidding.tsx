@@ -697,12 +697,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 20,
+    borderRadius: 8,
     overflow: 'hidden',
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   segmentTabs: {
@@ -722,7 +722,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   segmentTabCountActive: {
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   segmentUnderline: {
     marginTop: 12,
@@ -744,14 +744,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardAlt,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 18,
+    borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   sortBarText: {
     flex: 1,
     fontSize: 13,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   sortBarActions: {
@@ -787,12 +787,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 22,
+    borderRadius: 8,
     overflow: 'hidden',
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   auctionRow: {
@@ -809,7 +809,7 @@ const styles = StyleSheet.create({
   auctionTime: {
     width: 92,
     fontSize: 13,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   auctionRowCenter: {
@@ -820,7 +820,7 @@ const styles = StyleSheet.create({
   },
   auctionHeadline: {
     fontSize: 13,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
     textAlign: 'center',
   },
@@ -837,7 +837,7 @@ const styles = StyleSheet.create({
   },
   auctionRowValue: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   auctionRowStatus: {
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
   rowBidPillText: {
     fontSize: 11,
     color: Colors.highlightSoft,
-    fontWeight: '800',
+    fontWeight: '700',
     textTransform: 'uppercase',
   },
   bottomToolbar: {
@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
   },
   bottomSortButtonText: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   container: {
@@ -904,7 +904,7 @@ const styles = StyleSheet.create({
   headerButton: {
     width: 40,
     height: 40,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.highlightSoftLight,
@@ -921,13 +921,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 18,
+    borderRadius: 8,
     padding: 14,
     gap: 5,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   auditCard: {
@@ -935,13 +935,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 22,
+    borderRadius: 8,
     padding: 18,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   auditHeader: {
@@ -956,15 +956,15 @@ const styles = StyleSheet.create({
   },
   auditEyebrow: {
     fontSize: 10,
-    color: Colors.gold,
+    color: Colors.slate,
     textTransform: 'uppercase',
     letterSpacing: 0.7,
     fontWeight: '700',
   },
   auditTitle: {
     fontSize: 18,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   auditMessage: {
     fontSize: 13,
@@ -996,8 +996,8 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 21,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   counterRow: {
     gap: 8,
@@ -1007,22 +1007,22 @@ const styles = StyleSheet.create({
   counterCard: {
     minWidth: 110,
     backgroundColor: Colors.card,
-    borderRadius: 18,
+    borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 4,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
   counterValue: {
     fontSize: 17,
-    color: Colors.gold,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   counterLabel: {
     fontSize: 11,
@@ -1038,7 +1038,7 @@ const styles = StyleSheet.create({
     minWidth: 140,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 18,
+    borderRadius: 8,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -1060,7 +1060,7 @@ const styles = StyleSheet.create({
   },
   laneTabText: {
     fontSize: 15,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   laneTabTextActive: {
@@ -1077,15 +1077,15 @@ const styles = StyleSheet.create({
   },
   sectionEyebrow: {
     fontSize: 10,
-    color: Colors.gold,
+    color: Colors.slate,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     fontWeight: '700',
   },
   sectionTitle: {
     fontSize: 21,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   sectionAccent: {
     width: 12,
@@ -1094,15 +1094,15 @@ const styles = StyleSheet.create({
   },
   liveNowCard: {
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   liveNowHeader: {
@@ -1117,8 +1117,8 @@ const styles = StyleSheet.create({
   },
   liveNowTitle: {
     fontSize: 20,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   liveNowSubtitle: {
     fontSize: 13,
@@ -1136,7 +1136,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 16,
+    borderRadius: 4,
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
@@ -1146,14 +1146,14 @@ const styles = StyleSheet.create({
   },
   liveNowRowLot: {
     fontSize: 10,
-    color: Colors.gold,
+    color: Colors.slate,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     fontWeight: '700',
   },
   liveNowRowTitle: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   liveNowRowMeta: {
@@ -1162,15 +1162,15 @@ const styles = StyleSheet.create({
   },
   liveCard: {
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   liveCardTopRow: {
@@ -1207,15 +1207,15 @@ const styles = StyleSheet.create({
   },
   lotLabel: {
     fontSize: 11,
-    color: Colors.gold,
+    color: Colors.slate,
     textTransform: 'uppercase',
     letterSpacing: 0.7,
     fontWeight: '700',
   },
   vehicleLabel: {
     fontSize: 17,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   locationLabel: {
     fontSize: 12,
@@ -1250,7 +1250,7 @@ const styles = StyleSheet.create({
   valueCard: {
     flex: 1,
     backgroundColor: Colors.surfaceRaised,
-    borderRadius: 16,
+    borderRadius: 4,
     padding: 11,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -1266,7 +1266,7 @@ const styles = StyleSheet.create({
   valueText: {
     fontSize: 15,
     color: Colors.highlightSoft,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   highlightWrap: {
     flexDirection: 'row',
@@ -1297,7 +1297,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -1313,8 +1313,8 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 14,
-    backgroundColor: Colors.textPrimary,
+    borderRadius: 8,
+    backgroundColor: Colors.gold,
   },
   primaryButtonDisabled: {
     opacity: 0.45,
@@ -1322,7 +1322,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 12,
     color: Colors.textInverse,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   modalOverlay: {
     flex: 1,
@@ -1352,8 +1352,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   modalSubtitle: {
     fontSize: 13,
@@ -1371,7 +1371,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.inputBg,
-    borderRadius: 16,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 14,
@@ -1384,7 +1384,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 20,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
     paddingVertical: 14,
   },
@@ -1392,7 +1392,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.gold,
-    borderRadius: 16,
+    borderRadius: 4,
     paddingVertical: 14,
   },
   modalPrimaryButtonDisabled: {
@@ -1401,7 +1401,7 @@ const styles = StyleSheet.create({
   modalPrimaryButtonText: {
     fontSize: 14,
     color: Colors.background,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   diagnosticsContent: {
     gap: 12,
@@ -1409,7 +1409,7 @@ const styles = StyleSheet.create({
   },
   diagnosticsLead: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     lineHeight: 20,
   },
   diagnosticsMeta: {
@@ -1424,7 +1424,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 16,
+    borderRadius: 4,
     padding: 12,
   },
   diagnosticBullet: {
@@ -1444,7 +1444,7 @@ const styles = StyleSheet.create({
   },
   diagnosticStep: {
     fontSize: 12,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   diagnosticMessage: {

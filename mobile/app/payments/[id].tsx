@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     backgroundColor: Colors.card,
-    borderRadius: 18,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
@@ -152,27 +152,27 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     fontSize: 18,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   card: {
     marginHorizontal: 16,
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 18,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   cardTitle: {
     fontSize: 18,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   detailRow: {
     gap: 4,
@@ -186,12 +186,12 @@ const styles = StyleSheet.create({
   },
   detailValue: {
     fontSize: 15,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   linkButton: {
     marginTop: 6,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.highlightSoft,
     backgroundColor: Colors.highlightSoftLight,
@@ -201,6 +201,6 @@ const styles = StyleSheet.create({
   linkButtonText: {
     color: Colors.highlightSoft,
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

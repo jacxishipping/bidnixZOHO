@@ -183,14 +183,14 @@ export default VehicleCard;
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   imageWrap: {
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   auctionChipTextUrgent: {
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   body: {
     padding: 14,
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
   },
   vehicleName: {
     fontSize: 17,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
@@ -352,8 +352,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: Colors.textPrimary,
-    borderRadius: 14,
+    backgroundColor: Colors.gold,
+    borderRadius: 8,
     paddingVertical: 10,
     marginTop: 2,
   },

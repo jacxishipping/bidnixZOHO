@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   modalMeta: {
     marginTop: 4,
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   compareLotCard: {
     width: 260,
     backgroundColor: Colors.background,
-    borderRadius: 18,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
@@ -186,20 +186,20 @@ const styles = StyleSheet.create({
   },
   compareLotNumber: {
     fontSize: 12,
-    color: Colors.gold,
+    color: Colors.slate,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   compareLotName: {
     fontSize: 17,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   compareLotRemoveButton: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'right',
     fontSize: 12,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   compareHighlightWrap: {
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 11,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: Colors.gold,
   },
   compareLotOpenText: {

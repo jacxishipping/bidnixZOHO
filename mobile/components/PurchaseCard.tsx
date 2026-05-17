@@ -97,26 +97,26 @@ export default PurchaseCard;
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 20,
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: Colors.border,
     flexDirection: 'row',
     gap: 10,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   image: {
-    borderRadius: 14,
+    borderRadius: 8,
   },
   imageWrap: {
     width: 96,
     height: 74,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   content: {
     flex: 1,
@@ -163,13 +163,13 @@ const styles = StyleSheet.create({
   },
   totalValue: {
     fontSize: 17,
-    fontWeight: '800',
-    color: Colors.textPrimary,
+    fontWeight: '700',
+    color: Colors.slate,
   },
   vehicleName: {
     fontSize: 15,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   deliveryChip: {
     alignSelf: 'flex-start',
