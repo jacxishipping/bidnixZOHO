@@ -13,11 +13,12 @@ import { CopartLiveBrowserlessViewerService } from './copart-live-browserless-vi
 import { CopartLiveProxyController } from './copart-live-proxy.controller';
 import { CopartLiveProxyService } from './copart-live-proxy.service';
 import { CopartSessionService } from './copart-session.service';
+import { OxylabsScraperService } from './oxylabs-scraper.service';
 
 @Module({
   imports: [DatabaseModule, NotificationsModule, ActivityModule, forwardRef(() => QueueModule)],
   controllers: [AuctionAccountsController, AuctionAccountAccessGrantsController, CopartLiveProxyController],
-  providers: [AuctionAccountsService, AuctionAccountAccessGrantsService, CopartSessionService, CopartLiveProxyService, CopartLiveBrowserlessViewerService],
-  exports: [AuctionAccountsService, AuctionAccountAccessGrantsService, CopartSessionService, CopartLiveProxyService, CopartLiveBrowserlessViewerService],
+  providers: [AuctionAccountsService, AuctionAccountAccessGrantsService, CopartSessionService, CopartLiveProxyService, CopartLiveBrowserlessViewerService, OxylabsScraperService],
+  exports: [AuctionAccountsService, AuctionAccountAccessGrantsService, CopartSessionService, CopartLiveProxyService, CopartLiveBrowserlessViewerService, OxylabsScraperService],
 })
 export class AuctionAccountsModule {}

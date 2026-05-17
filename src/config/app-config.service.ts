@@ -226,6 +226,15 @@ export class AppConfigService {
     return parseBooleanEnv(getOptionalEnv('SCRAPER_USE_PROXY'), false);
   }
 
+  // ── Oxylabs ──────────────────────────────────────────────────────────
+  get oxylabsUsername(): string | undefined {
+    return getOptionalEnv('OXYLABS_USERNAME')?.trim() || undefined;
+  }
+
+  get oxylabsPassword(): string | undefined {
+    return getOptionalEnv('OXYLABS_PASSWORD')?.trim() || undefined;
+  }
+
   // ── Cron ───────────────────────────────────────────────────────────
   get auctionSyncCron(): string {
     return getOptionalEnv('AUCTION_SYNC_CRON', '*/5 * * * *') ?? '*/5 * * * *';
