@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   placeholderIconWrap: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.highlightSoftLight,

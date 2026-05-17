@@ -1,130 +1,53 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
+  StyleSheet,
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getDefaultMobileRouteForRole } from '@/lib/role-access';
-import { ApiError } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 
-type LoginMode = 'account' | 'access-code';
-
-const getLoginErrorMessage = (error: unknown, mode: LoginMode) => {
-  if (error instanceof ApiError) {
-    if (error.status === 0) {
-      return 'Unable to reach the backend. Check your network or API host settings and try again.';
-    }
-
-    if (error.status === 401) {
-      if (mode === 'access-code') {
-        return 'Invalid access code. Check the 8-digit code and try again.';
-      }
-
-      if (error.message.includes('8-digit broker code')) {
-        return 'This account signs in with an 8-digit access code, not a password.';
-      }
-
-      return 'Invalid email or password.';
-    }
-
-    if (error.status === 403 && error.message.includes('Verify your email')) {
-      return 'Verify your email before signing in.';
-    }
-
-    if (error.status === 429) {
-      return 'Too many sign-in attempts. Wait a minute and try again.';
-    }
-
-    if (error.status >= 500) {
-      return 'The sign-in service is temporarily unavailable. Try again in a moment.';
-    }
-
-    return error.message;
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return 'Unable to sign in right now. Please try again.';
-};
-
 export default function LoginScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ email?: string; message?: string }>();
   const login = useAuthStore((s) => s.login);
 
-  const [mode, setMode] = useState<LoginMode>('account');
+  const [mode, setMode] = useState<'account' | 'access-code'>('account');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
 
-  useEffect(() => {
-    if (typeof params.email === 'string') {
-      setEmail(params.email);
-    }
-
-    if (typeof params.message === 'string') {
-      setInfoMessage(params.message);
-    }
-  }, [params.email, params.message]);
-
-  const normalizedCode = code.replace(/\D/g, '').slice(0, 8);
   const normalizedEmail = email.trim();
-  const passwordHasEdgeWhitespace = useMemo(() => password.length > 0 && password.trim() !== password, [password]);
-  const canSubmit = mode === 'access-code'
-    ? normalizedCode.length === 8
-    : normalizedEmail.length > 0 && password.length > 0;
+  const passwordHasEdgeWhitespace = password !== password.trim();
+
+  const canSubmit = mode === 'account' ? normalizedEmail && password : code.length === 8;
 
   const handleLogin = async () => {
-    if (mode === 'access-code') {
-      if (!/^\d{8}$/.test(normalizedCode)) {
-        setError('Enter a valid 8-digit access code');
-        return;
-      }
-    } else {
-      if (!normalizedEmail) {
-        setError('Enter your dealer email address');
-        return;
-      }
-
-      if (!password) {
-        setError('Enter your password');
-        return;
-      }
-    }
-
+    if (!canSubmit || loading) return;
+    setLoading(true);
     setError('');
     setInfoMessage('');
-    setLoading(true);
+
     try {
-      const user = await login(
-        mode === 'access-code'
-          ? { brokerCode: normalizedCode }
-          : { email: normalizedEmail, password },
-      );
-
-      if (mode === 'account' && normalizedEmail !== email) {
-        setEmail(normalizedEmail);
+      if (mode === 'account') {
+        await login({ email: normalizedEmail, password });
+      } else {
+        await login({ code });
       }
-
-      router.replace(getDefaultMobileRouteForRole(user.role));
-    } catch (err) {
-      setError(getLoginErrorMessage(err, mode));
+      // Store handles navigation via hydration check in layout
+    } catch (err: any) {
+      setError(err?.message || 'Authentication failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -132,10 +55,10 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
           <View style={styles.logoWrap}>
             <Ionicons name="car-sport" size={26} color={Colors.textInverse} />
@@ -307,15 +230,15 @@ const styles = StyleSheet.create({
   logoWrap: {
     width: 54,
     height: 54,
-    borderRadius: 16,
-    backgroundColor: Colors.textPrimary,
+    borderRadius: 4,
+    backgroundColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
   appName: {
     fontSize: 32,
-    fontWeight: '800',
-    color: Colors.textPrimary,
+    fontWeight: '700',
+    color: Colors.gold,
     letterSpacing: -0.7,
   },
   tagline: {
@@ -324,16 +247,16 @@ const styles = StyleSheet.create({
   },
   formCard: {
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 22,
     gap: 18,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   formHeader: {
     gap: 4,
@@ -341,7 +264,7 @@ const styles = StyleSheet.create({
   formTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   formSubtitle: {
     fontSize: 13,
@@ -355,7 +278,7 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
-    borderRadius: 12,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -365,7 +288,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modeChipActive: {
-    borderColor: 'rgba(212,160,23,0.18)',
+    borderColor: Colors.gold,
     backgroundColor: Colors.highlightSoftLight,
   },
   modeChipText: {
@@ -375,7 +298,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   modeChipTextActive: {
-    color: Colors.highlightSoft,
+    color: Colors.gold,
   },
   field: {
     gap: 12,
@@ -387,7 +310,7 @@ const styles = StyleSheet.create({
   },
   warningText: {
     fontSize: 12,
-    color: Colors.goldDark,
+    color: Colors.slateLight,
     marginTop: -4,
   },
   inlineLinkWrap: {
@@ -395,18 +318,18 @@ const styles = StyleSheet.create({
   },
   inlineLink: {
     fontSize: 12,
-    color: Colors.highlightSoft,
+    color: Colors.gold,
     fontWeight: '700',
   },
   input: {
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 14,
+    borderRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 18,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     textAlign: 'center',
     letterSpacing: 6,
     fontWeight: '700',
@@ -415,11 +338,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 14,
+    borderRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   passwordContainer: {
     flexDirection: 'row',
@@ -427,14 +350,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 14,
+    borderRadius: 4,
   },
   passwordInput: {
     flex: 1,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   eyeIcon: {
     paddingHorizontal: 12,
@@ -443,7 +366,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    borderRadius: 14,
+    borderRadius: 4,
     backgroundColor: Colors.successLight,
     borderWidth: 1,
     borderColor: Colors.success,
@@ -453,7 +376,7 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: 13,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '500',
     lineHeight: 18,
   },
@@ -461,7 +384,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: 14,
+    borderRadius: 4,
     backgroundColor: Colors.dangerLight,
     borderWidth: 1,
     borderColor: Colors.danger,
@@ -475,8 +398,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   btn: {
-    backgroundColor: Colors.textPrimary,
-    borderRadius: 14,
+    backgroundColor: Colors.gold,
+    borderRadius: 4,
     paddingVertical: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -492,4 +415,3 @@ const styles = StyleSheet.create({
     color: Colors.textInverse,
   },
 });
-

@@ -4,7 +4,7 @@ export const Colors = {
   card: '#ffffff',
   cardAlt: '#f3f6fa',
   cardPressed: '#edf2f7',
-  surface: '#eef3f8',
+  surface: '#f7f9fc',
   surfaceRaised: '#f8fafc',
 
   // Borders
@@ -19,12 +19,17 @@ export const Colors = {
   primaryLight: 'rgba(212,160,23,0.12)',
   primaryDim: '#9a7610',
 
+  // Slate / Secondary (from Stitch Design System)
+  slate: '#1a202c',
+  slateDark: '#111827',
+  slateLight: '#374151',
+
   // Inputs
   inputBg: '#ffffff',
 
-  // Text
-  textPrimary: '#1d1d1f',
-  textSecondary: '#667085',
+  // Text (Mapped to Slate for high-stakes readability)
+  textPrimary: '#1a202c',
+  textSecondary: '#585e6c',
   textMuted: '#98a2b3',
   textInverse: '#ffffff',
 
@@ -52,10 +57,10 @@ export const Colors = {
   tabBarBackground: 'rgba(255,255,255,0.96)',
   tabBarBorder: '#dbe3ed',
 
-  // Shadows (used in elevation styles)
-  shadowDark: 'rgba(16,24,40,0.12)',
-  shadowMid: 'rgba(16,24,40,0.08)',
-  overlay: 'rgba(15,23,42,0.18)',
+  // Shadows (Mapped exactly to Stitch Level 1)
+  shadowDark: 'rgba(26, 32, 44, 0.05)',
+  shadowMid: 'rgba(26, 32, 44, 0.03)',
+  overlay: 'rgba(15, 23, 42, 0.18)',
 } as const;
 
 export default Colors;

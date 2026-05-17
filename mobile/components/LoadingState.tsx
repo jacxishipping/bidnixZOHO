@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
     paddingTop: 24,
   },
   screenCard: {
-    borderRadius: 24,
+    borderRadius: 12,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -84,16 +84,16 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     alignItems: 'center',
     gap: 12,
-    shadowColor: Colors.shadowDark,
+    shadowColor: Colors.slate,
     shadowOpacity: 0.22,
-    shadowRadius: 14,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 10 },
     elevation: 8,
   },
   screenIconWrap: {
     width: 52,
     height: 52,
-    borderRadius: 18,
+    borderRadius: 8,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   screenLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
     textAlign: 'center',
   },
   inlineWrap: {
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   miniWrap: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

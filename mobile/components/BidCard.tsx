@@ -122,7 +122,7 @@ export default BidCard;
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 20,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     flexDirection: 'row',
@@ -130,16 +130,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 12,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   thumbWrap: {
     width: 100,
     height: 74,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   thumb: {},
   content: {
@@ -177,8 +177,8 @@ const styles = StyleSheet.create({
   },
   amount: {
     fontSize: 16,
-    fontWeight: '800',
-    color: Colors.textPrimary,
+    fontWeight: '700',
+    color: Colors.slate,
   },
   lotRow: {
     flexDirection: 'row',
@@ -189,14 +189,14 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   lotNum: {
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   vehicleName: {
     flex: 1,
     fontSize: 15,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   locationText: {
     fontSize: 12,
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(231,76,60,0.18)',
   },
   statePillText: {
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontSize: 12,
     fontWeight: '700',
     textAlign: 'center',

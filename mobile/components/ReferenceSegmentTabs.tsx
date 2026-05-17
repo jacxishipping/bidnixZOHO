@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardAlt,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 18,
+    borderRadius: 8,
   },
   tab: {
     flex: 1,
@@ -49,16 +49,16 @@ const styles = StyleSheet.create({
     minHeight: 58,
     paddingHorizontal: 10,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   tabActive: {
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
     shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
   label: {
@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   labelActive: {
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   indicator: {

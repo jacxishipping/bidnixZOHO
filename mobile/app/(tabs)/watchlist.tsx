@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 16, marginBottom: 14, gap: 8 },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { color: Colors.highlightSoft, fontSize: 13, fontWeight: '600' },
-  title: { fontSize: 28, fontWeight: '800', color: Colors.textPrimary, letterSpacing: -0.3 },
+  title: { fontSize: 28, fontWeight: '700', color: Colors.slate, letterSpacing: -0.3 },
   subtitle: { fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
   statusText: { fontSize: 12, color: Colors.highlightSoft, fontWeight: '600' },
   loader: { marginTop: 80 },
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
   },
   compareButtonActive: {
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.gold,
     borderColor: Colors.textPrimary,
   },
   compareText: {
@@ -291,15 +291,15 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 14,
     backgroundColor: Colors.card,
-    borderRadius: 18,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   compareTrayCopy: {
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
   },
   compareTrayTitle: {
     fontSize: 18,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   compareTrayMeta: {
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   compareTrayClearButton: {
     paddingHorizontal: 12,
     paddingVertical: 9,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -343,8 +343,8 @@ const styles = StyleSheet.create({
   compareTrayOpenButton: {
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 12,
-    backgroundColor: Colors.textPrimary,
+    borderRadius: 8,
+    backgroundColor: Colors.gold,
   },
   compareTrayOpenButtonDisabled: {
     opacity: 0.45,

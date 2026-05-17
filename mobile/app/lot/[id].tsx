@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     backgroundColor: Colors.card,
-    borderRadius: 18,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
@@ -352,26 +352,26 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     fontSize: 18,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 20,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   cardTitle: {
     fontSize: 18,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   ledgerGrid: {
     gap: 12,
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   },
   ledgerValue: {
     fontSize: 17,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '700',
   },
   ledgerValueAccent: {
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   },
   billingCard: {
     marginTop: 8,
-    borderRadius: 18,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -409,7 +409,7 @@ const styles = StyleSheet.create({
   billingTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   profileGrid: {
     gap: 12,
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   profileValue: {
     fontSize: 14,
     lineHeight: 20,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   notesText: {
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   activityCard: {
-    borderRadius: 16,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -450,10 +450,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  activityAmount: {
+  activityAmount: { color: Colors.gold,
     fontSize: 16,
-    fontWeight: '800',
-    color: Colors.textPrimary,
+    fontWeight: '700',
+    color: Colors.slate,
   },
   activityStatus: {
     fontSize: 12,
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   secondaryButton: {
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
@@ -479,7 +479,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryButtonText: {
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
   statusChipText: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -527,22 +527,22 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: Colors.card,
-    borderRadius: 22,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 22,
     alignItems: 'center',
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   feedbackIconWrap: {
     width: 54,
     height: 54,
-    borderRadius: 18,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.surfaceRaised,
@@ -551,8 +551,8 @@ const styles = StyleSheet.create({
   },
   feedbackTitle: {
     fontSize: 20,
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.slate,
+    fontWeight: '700',
   },
   feedbackText: {
     color: Colors.textSecondary,
@@ -561,8 +561,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   primaryButton: {
-    backgroundColor: Colors.textPrimary,
-    borderRadius: 14,
+    backgroundColor: Colors.gold,
+    borderRadius: 8,
     paddingHorizontal: 18,
     paddingVertical: 14,
     alignItems: 'center',

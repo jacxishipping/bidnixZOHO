@@ -736,16 +736,16 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   card: {
-    borderRadius: 20,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
     padding: 16,
     gap: 14,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   cardHeader: {
@@ -757,7 +757,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   subsection: {
     gap: 10,
@@ -776,11 +776,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   input: {
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.inputBg,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 14,
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
   },
   summaryChip: {
     minWidth: '30%',
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -813,7 +813,7 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: Colors.slate,
     fontWeight: '600',
   },
   toggleGrid: {
@@ -823,7 +823,7 @@ const styles = StyleSheet.create({
   },
   toggleChip: {
     width: '48%',
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -837,7 +837,7 @@ const styles = StyleSheet.create({
   toggleTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   toggleTitleActive: {
     color: Colors.highlightSoft,
@@ -852,8 +852,8 @@ const styles = StyleSheet.create({
     color: Colors.highlightSoft,
   },
   primaryButton: {
-    borderRadius: 14,
-    backgroundColor: Colors.textPrimary,
+    borderRadius: 8,
+    backgroundColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
@@ -861,13 +861,13 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: Colors.textInverse,
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   activityList: {
     gap: 10,
   },
   activityCard: {
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: Colors.slate,
   },
   activityType: {
     fontSize: 10,

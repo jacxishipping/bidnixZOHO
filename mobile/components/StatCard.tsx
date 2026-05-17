@@ -36,15 +36,15 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: Colors.card,
-    borderRadius: 18,
+    borderRadius: 8,
     padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
-    shadowColor: Colors.shadowDark,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: Colors.slate,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   cardAccent: {
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
   },
   value: {
     fontSize: 26,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.5,
   },
 });
