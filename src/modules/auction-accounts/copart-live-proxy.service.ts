@@ -210,10 +210,13 @@ function buildAuctionFocusScript() {
           var HIDE_ATTR = 'data-jxbidding-auction-hidden';
           var BID_PATTERNS = ['bid now', 'place bid', 'pre-bid', 'submit bid', 'join auction', 'current bid', 'max bid', 'your bid', 'increment'];
           var ROOT_HINT_PATTERNS = ['bid', 'auction', 'lane', 'lot', 'panel', 'dialog', 'modal', 'content', 'main'];
+          var TOP_NAV_LABELS = ['dashboard', 'inventory', 'auctions', 'bid status', 'payments', 'locations', 'services', 'help center', 'sell your car'];
+          var FOOTER_LABELS = ['get to know us', 'find a vehicle', 'auctions', 'services', 'support', 'connect with us'];
+          var AUCTION_TOOLBAR_LABELS = ['auction view', 'small', 'large', 'full', 'add auction', 'classic view', 'my activity'];
 
           function hasAuctionContext() {
-            var path = (window.location.pathname || '').toLowerCase();
-            if (path.indexOf('auctiondashboard') >= 0 || path.indexOf('todaysauction') >= 0 || path.indexOf('/lot/') >= 0) {
+            var url = (window.location.href || '').toLowerCase();
+            if (url.indexOf('auctiondashboard') >= 0 || url.indexOf('todaysauction') >= 0 || url.indexOf('/lot/') >= 0 || url.indexOf('auctionwidget') >= 0) {
               return true;
             }
 
@@ -256,6 +259,16 @@ function buildAuctionFocusScript() {
             ].filter(Boolean).join(' ').toLowerCase();
           }
 
+          function normalizeText(value) {
+            return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+          }
+
+          function countTextMatches(text, patterns) {
+            return patterns.reduce(function(total, pattern) {
+              return total + (text.indexOf(pattern) >= 0 ? 1 : 0);
+            }, 0);
+          }
+
           function isVisibleElement(node) {
             if (!(node instanceof HTMLElement)) {
               return false;
@@ -284,6 +297,44 @@ function buildAuctionFocusScript() {
               if (node instanceof HTMLElement) {
                 node.removeAttribute(KEEP_ATTR);
               }
+            });
+          }
+
+          function hideRenderedChromeByText() {
+            if (!document.body) {
+              return;
+            }
+
+            Array.from(document.body.querySelectorAll('div, nav, section, aside, header, footer, table, ul')).forEach(function(node) {
+              if (!(node instanceof HTMLElement) || !isVisibleElement(node) || node.hasAttribute(KEEP_ATTR)) {
+                return;
+              }
+
+              var rect = node.getBoundingClientRect();
+              if (rect.width < Math.min(window.innerWidth * 0.5, 320)) {
+                return;
+              }
+
+              var text = normalizeText(node.innerText);
+              if (!text) {
+                return;
+              }
+
+              var topNavMatches = countTextMatches(text, TOP_NAV_LABELS);
+              var footerMatches = countTextMatches(text, FOOTER_LABELS);
+              var toolbarMatches = countTextMatches(text, AUCTION_TOOLBAR_LABELS);
+              var nearTop = rect.top <= Math.max(window.innerHeight * 0.35, 260);
+              var nearBottom = rect.bottom >= window.innerHeight * 0.65;
+              var isTopNav = nearTop && rect.height <= 180 && topNavMatches >= 4;
+              var isFooter = nearBottom && rect.height >= 80 && footerMatches >= 4;
+              var isAuctionToolbar = nearTop && rect.height <= 120 && toolbarMatches >= 3;
+
+              if (!isTopNav && !isFooter && !isAuctionToolbar) {
+                return;
+              }
+
+              node.setAttribute(HIDE_ATTR, '');
+              node.style.setProperty('display', 'none', 'important');
             });
           }
 
@@ -427,6 +478,8 @@ function buildAuctionFocusScript() {
 
               node.style.setProperty('display', 'none', 'important');
             });
+
+            hideRenderedChromeByText();
 
             var visiblePanels = Array.from(document.querySelectorAll([
               '[data-uname*="bid"]',

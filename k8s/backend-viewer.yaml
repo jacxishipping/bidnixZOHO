@@ -29,7 +29,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: backend-viewer
-          image: registry.digitalocean.com/bidnix/backend:web-proxy-focus-final-1779140200
+          image: registry.digitalocean.com/bidnix/backend:web-proxy-focus-hotfix-1779141541
           ports:
             - containerPort: 4000
               name: http

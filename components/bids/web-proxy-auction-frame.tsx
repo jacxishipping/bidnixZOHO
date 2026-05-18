@@ -146,15 +146,17 @@ export function WebProxyAuctionFrame({
         </div>
       </div>
 
-      <div className="flex-1 bg-card relative">
-        <iframe 
-          ref={iframeRef}
-          src={proxyUrl}
-          className="absolute inset-0 w-full h-full border-0"
-          onLoad={() => setLoadedProxyUrl(proxyUrl)}
-          sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
-          title="Live Auction Proxy"
-        />
+      <div className="flex-1 bg-black relative flex justify-center items-start overflow-hidden pt-4 sm:pt-6 pb-6">
+        <div className="relative w-full h-full max-w-[420px] bg-card rounded-xl overflow-hidden ring-1 ring-border shadow-2xl transition-all duration-300 mx-auto">
+          <iframe 
+            ref={iframeRef}
+            src={proxyUrl}
+            className="absolute inset-0 w-full h-full border-0"
+            onLoad={() => setLoadedProxyUrl(proxyUrl)}
+            sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+            title="Live Auction Proxy"
+          />
+        </div>
       </div>
     </Card>
   );
