@@ -48,7 +48,7 @@ spec:
       initContainers:
         # Run Prisma migrations before the app starts
         - name: prisma-migrate
-          image: registry.digitalocean.com/bidnix/backend:latest
+          image: registry.digitalocean.com/bidnix/backend:web-proxy-focus-final-1779140200
           command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
           envFrom:
             - configMapRef:
@@ -88,7 +88,7 @@ spec:
               memory: 512Mi
       containers:
         - name: backend
-          image: registry.digitalocean.com/bidnix/backend:latest
+          image: registry.digitalocean.com/bidnix/backend:web-proxy-focus-final-1779140200
           ports:
             - containerPort: 4000
               name: http

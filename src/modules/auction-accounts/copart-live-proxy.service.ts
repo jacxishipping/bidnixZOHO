@@ -164,6 +164,323 @@ function buildProxyWebSocketUrlExpression(sessionId: string, targetExpression: s
   `;
 }
 
+function buildAuctionFocusScript() {
+  return `
+        (function() {
+          var HIDDEN_SELECTOR = [
+            'header',
+            '#header',
+            '.header-wrapper',
+            '[data-uname="header"]',
+            'footer',
+            '#footer',
+            '.footer-wrapper',
+            '[data-uname="footer"]',
+            '.cookie-consent-banner',
+            '#cookie-consent',
+            '.cookie-banner',
+            '.smart-banner',
+            '.app-banner',
+            '.global-header',
+            '.global-footer',
+            '.site-header',
+            '.site-footer',
+            '.navbar',
+            '.top-nav',
+            '.subnav',
+            '.main-nav',
+            '.breadcrumb',
+            '.breadcrumbs',
+            '.side-nav',
+            '.sidebar',
+            '.left-rail',
+            '.right-rail',
+            '.sticky-rail',
+            '.page-sidebar',
+            '.page-tools',
+            '.page-toolbar',
+            '.hero',
+            '.marketing-banner',
+            '.promo-banner',
+            '.ad-banner'
+          ].join(', ');
+
+          var ROOT_STYLE_ID = 'jxbidding-auction-focus-style';
+          var KEEP_ATTR = 'data-jxbidding-auction-keep';
+          var HIDE_ATTR = 'data-jxbidding-auction-hidden';
+          var BID_PATTERNS = ['bid now', 'place bid', 'pre-bid', 'submit bid', 'join auction', 'current bid', 'max bid', 'your bid', 'increment'];
+          var ROOT_HINT_PATTERNS = ['bid', 'auction', 'lane', 'lot', 'panel', 'dialog', 'modal', 'content', 'main'];
+
+          function hasAuctionContext() {
+            var path = (window.location.pathname || '').toLowerCase();
+            if (path.indexOf('auctiondashboard') >= 0 || path.indexOf('todaysauction') >= 0 || path.indexOf('/lot/') >= 0) {
+              return true;
+            }
+
+            var text = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+            return text.indexOf('join auction') >= 0 || text.indexOf('bid now') >= 0 || text.indexOf('place bid') >= 0;
+          }
+
+          function ensureStyle() {
+            if (!document.head || document.getElementById(ROOT_STYLE_ID)) {
+              return;
+            }
+
+            var style = document.createElement('style');
+            style.id = ROOT_STYLE_ID;
+            style.textContent = [
+              'html, body { width: 100% !important; min-height: 100% !important; overflow-x: hidden !important; background: #0f1115 !important; }',
+              'body.jxbidding-auction-focus ' + HIDDEN_SELECTOR + ' { display: none !important; }',
+              'body.jxbidding-auction-focus #root, body.jxbidding-auction-focus #app, body.jxbidding-auction-focus main, body.jxbidding-auction-focus [role="main"], body.jxbidding-auction-focus .auction-app, body.jxbidding-auction-focus .auction-dashboard, body.jxbidding-auction-focus .lane-auction, body.jxbidding-auction-focus .lot-details, body.jxbidding-auction-focus .lot-container, body.jxbidding-auction-focus .main-content, body.jxbidding-auction-focus .page-content, body.jxbidding-auction-focus .content-wrapper { width: 100% !important; max-width: none !important; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }',
+              'body.jxbidding-auction-focus [' + HIDE_ATTR + '] { display: none !important; }',
+              'body.jxbidding-auction-focus iframe { min-height: 720px !important; }'
+            ].join('\n');
+            document.head.appendChild(style);
+          }
+
+          function getNodeText(node) {
+            if (!(node instanceof HTMLElement)) {
+              return '';
+            }
+
+            return [
+              node.innerText,
+              node.textContent,
+              node.getAttribute('aria-label'),
+              node.getAttribute('title'),
+              node.getAttribute('data-uname'),
+              node.id,
+              node.className,
+              node.getAttribute('name'),
+              node.getAttribute('placeholder')
+            ].filter(Boolean).join(' ').toLowerCase();
+          }
+
+          function isVisibleElement(node) {
+            if (!(node instanceof HTMLElement)) {
+              return false;
+            }
+
+            var style = window.getComputedStyle(node);
+            if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') === 0) {
+              return false;
+            }
+
+            var rect = node.getBoundingClientRect();
+            return rect.width >= 24 && rect.height >= 16;
+          }
+
+          function clearFocusIsolation() {
+            document.querySelectorAll('[' + HIDE_ATTR + ']').forEach(function(node) {
+              if (!(node instanceof HTMLElement)) {
+                return;
+              }
+
+              node.style.removeProperty('display');
+              node.removeAttribute(HIDE_ATTR);
+            });
+
+            document.querySelectorAll('[' + KEEP_ATTR + ']').forEach(function(node) {
+              if (node instanceof HTMLElement) {
+                node.removeAttribute(KEEP_ATTR);
+              }
+            });
+          }
+
+          function scoreBidCandidate(node) {
+            if (!(node instanceof HTMLElement) || !isVisibleElement(node)) {
+              return -1;
+            }
+
+            var text = getNodeText(node);
+            if (!text) {
+              return -1;
+            }
+
+            var score = 0;
+            BID_PATTERNS.forEach(function(pattern) {
+              if (text.indexOf(pattern) >= 0) {
+                score += 5;
+              }
+            });
+
+            if (node.matches('button, [role="button"], input, textarea')) {
+              score += 2;
+            }
+
+            if (node.querySelector('button, [role="button"], input')) {
+              score += 1;
+            }
+
+            return score;
+          }
+
+          function findFocusRoot() {
+            var candidates = Array.from(document.querySelectorAll('button, [role="button"], input, textarea, [data-uname], [class*="bid"], [id*="bid"], [class*="auction"], [id*="auction"]'));
+            var bestRoot = null;
+            var bestScore = 0;
+
+            candidates.forEach(function(node) {
+              var nodeScore = scoreBidCandidate(node);
+              if (nodeScore <= 0 || !(node instanceof HTMLElement)) {
+                return;
+              }
+
+              var current = node;
+              var depth = 0;
+              while (current && current !== document.body && depth < 7) {
+                var currentText = getNodeText(current);
+                var rect = current.getBoundingClientRect();
+                var currentScore = nodeScore;
+
+                ROOT_HINT_PATTERNS.forEach(function(pattern) {
+                  if (currentText.indexOf(pattern) >= 0) {
+                    currentScore += 2;
+                  }
+                });
+
+                if (rect.width >= 280) {
+                  currentScore += 2;
+                }
+
+                if (rect.height >= 120) {
+                  currentScore += 2;
+                }
+
+                if (rect.width >= window.innerWidth * 0.95) {
+                  currentScore -= 1;
+                }
+
+                if (currentScore > bestScore) {
+                  bestScore = currentScore;
+                  bestRoot = current;
+                }
+
+                current = current.parentElement;
+                depth += 1;
+              }
+            });
+
+            return bestRoot;
+          }
+
+          function expandFocusPath(root) {
+            var current = root;
+
+            while (current && current instanceof HTMLElement) {
+              current.setAttribute(KEEP_ATTR, '');
+              current.style.setProperty('width', '100%', 'important');
+              current.style.setProperty('max-width', 'none', 'important');
+              current.style.setProperty('margin-left', '0', 'important');
+              current.style.setProperty('margin-right', '0', 'important');
+              current.style.setProperty('padding-left', '0', 'important');
+              current.style.setProperty('padding-right', '0', 'important');
+
+              if (current === document.body) {
+                break;
+              }
+
+              var parent = current.parentElement;
+              if (!parent) {
+                break;
+              }
+
+              Array.from(parent.children).forEach(function(sibling) {
+                if (!(sibling instanceof HTMLElement) || sibling === current) {
+                  return;
+                }
+
+                if (sibling.tagName === 'SCRIPT' || sibling.tagName === 'STYLE' || sibling.tagName === 'LINK') {
+                  return;
+                }
+
+                sibling.setAttribute(HIDE_ATTR, '');
+              });
+
+              current = parent;
+            }
+          }
+
+          function normalizeAuctionLayout() {
+            clearFocusIsolation();
+
+            if (!hasAuctionContext()) {
+              document.body && document.body.classList.remove('jxbidding-auction-focus');
+              return;
+            }
+
+            if (!document.body) {
+              return;
+            }
+
+            document.body.classList.add('jxbidding-auction-focus');
+
+            document.querySelectorAll(HIDDEN_SELECTOR).forEach(function(node) {
+              if (!(node instanceof HTMLElement)) {
+                return;
+              }
+
+              var protectedPanel = node.closest('[data-uname*="bid"], [class*="bid"], [id*="bid"], [class*="auction"], [id*="auction"]');
+              if (protectedPanel) {
+                return;
+              }
+
+              node.style.setProperty('display', 'none', 'important');
+            });
+
+            var visiblePanels = Array.from(document.querySelectorAll([
+              '[data-uname*="bid"]',
+              '[class*="bid-panel"]',
+              '[class*="live-auction"]',
+              '[class*="auction-panel"]',
+              '[class*="auction-lane"]',
+              '[id*="bid-panel"]',
+              '[id*="auction-panel"]'
+            ].join(', ')));
+
+            visiblePanels.forEach(function(node) {
+              if (!(node instanceof HTMLElement)) {
+                return;
+              }
+
+              node.style.setProperty('width', '100%', 'important');
+              node.style.setProperty('max-width', 'none', 'important');
+              node.style.setProperty('margin', '0', 'important');
+            });
+
+            var focusRoot = findFocusRoot();
+            if (focusRoot) {
+              expandFocusPath(focusRoot);
+            }
+          }
+
+          ensureStyle();
+          normalizeAuctionLayout();
+
+          document.addEventListener('DOMContentLoaded', function() {
+            ensureStyle();
+            normalizeAuctionLayout();
+          });
+
+          window.addEventListener('load', normalizeAuctionLayout);
+
+          var focusObserver = new MutationObserver(function() {
+            ensureStyle();
+            normalizeAuctionLayout();
+          });
+
+          if (document.documentElement) {
+            focusObserver.observe(document.documentElement, {
+              subtree: true,
+              childList: true,
+              attributes: true,
+              attributeFilter: ['class', 'style']
+            });
+          }
+        })();
+  `;
+}
+
 function rewriteHtmlDocument(html: string, sessionId: string, target: URL, upstreamReferer: string | null) {
   const rewriteAttribute = (attribute: 'src' | 'href' | 'action') => {
     const pattern = new RegExp(`(${attribute}=["'])([^"']+)(["'])`, 'gi');
@@ -469,6 +786,7 @@ function rewriteHtmlDocument(html: string, sessionId: string, target: URL, upstr
 
         rewriteTree(document.documentElement);
       })();
+      ${buildAuctionFocusScript()}
     </script>`,
   );
 }
