@@ -12,6 +12,7 @@ initSentry({
 
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
 import { json, urlencoded } from 'express';
 import type { Server } from 'http';
@@ -69,6 +70,23 @@ async function bootstrap() {
     }),
   );
   app.useGlobalFilters(new SentryExceptionFilter(app.getHttpAdapter()));
+
+  // OpenAPI / Swagger. JSON is consumed by the generated frontend & mobile
+  // TypeScript clients (see shared/api-client/README.md). UI is opt-out via
+  // DISABLE_SWAGGER=true in production.
+  if (process.env.DISABLE_SWAGGER !== 'true') {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('JXBidding API')
+      .setDescription('REST + WebSocket API surface for the JXBidding platform.')
+      .setVersion(configService.appRelease ?? '0.0.0')
+      .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'jwt')
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document, {
+      jsonDocumentUrl: 'api/docs-json',
+      swaggerOptions: { persistAuthorization: true },
+    });
+  }
 
   // Multi-replica Socket.IO fan-out via Redis pub/sub. Connecting before
   // listen() so the gateway picks up the adapter on first upgrade.

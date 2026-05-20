@@ -28,6 +28,8 @@
     "prisma:status": "prisma migrate status",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
+    "api:types": "openapi-typescript http://localhost:4000/api/docs-json -o shared/api-client/types.ts",
+    "api:types:from-file": "openapi-typescript shared/api-client/openapi.json -o shared/api-client/types.ts",
     "backfill:phase1": "ts-node --project tsconfig.backend.json prisma/backfill-phase1.ts"
   },
   "dependencies": {
@@ -75,12 +77,14 @@
     "rxjs": "^7.8.2",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
+    "swagger-ui-express": "^5.0.1",
     "tailwind-merge": "^3.6.0",
     "zustand": "^5.0.13"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.21",
     "@nestjs/schematics": "^11.1.0",
+    "@nestjs/swagger": "^11.4.3",
     "@nestjs/testing": "^11.1.21",
     "@types/bcrypt": "^5.0.2",
     "@types/http-proxy": "^1.17.17",
@@ -97,6 +101,7 @@
     "husky": "^9.1.7",
     "jest": "^30.4.2",
     "lint-staged": "^17.0.5",
+    "openapi-typescript": "^7.13.0",
     "postcss": "^8.5.15",
     "prettier": "^3.8.3",
     "prettier-plugin-tailwindcss": "^0.8.0",
