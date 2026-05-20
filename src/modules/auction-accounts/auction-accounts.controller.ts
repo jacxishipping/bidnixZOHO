@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Logger, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
@@ -23,6 +23,8 @@ import { CopartSessionService } from './copart-session.service';
 @UseGuards(JwtAuthGuard, RbacGuard)
 @Controller('auction-accounts')
 export class AuctionAccountsController {
+  private readonly logger = new Logger(AuctionAccountsController.name);
+
   constructor(
     private readonly auctionAccountsService: AuctionAccountsService,
     private readonly copartSessionService: CopartSessionService,
@@ -33,15 +35,27 @@ export class AuctionAccountsController {
   @Post()
   async create(@Body() dto: CreateAuctionAccountDto, @Req() req: { user: AuthUser }) {
     const account = await this.auctionAccountsService.create(dto);
-    
+
     if (account.platform === 'copart') {
-      try {
-        await this.copartSessionService.verifyAndStoreCookies(account.id, req.user);
-      } catch (error) {
-        // If it fails, remove the account and re-throw the error
-        await this.auctionAccountsService.remove(account.id).catch(() => {});
-        throw error;
-      }
+      // Fire-and-forget Copart credential verification.
+      //
+      // The verifier drives a full headless browser login (30-120s, may face
+      // OTP / captcha / transient network failures). Awaiting it here would
+      // block the POST and, on any flake, force us to cascade-delete the
+      // just-created account and surface a misleading "wrong credentials"
+      // error in the create modal — even though the credentials are fine and
+      // the row was already committed. Instead we let the verifier run in
+      // the background; it writes `lastRunStatus` / `lastRunDetails` on the
+      // account itself, and the UI polls those fields. The user can also hit
+      // the "Check" button at any time to re-trigger verification manually.
+      void this.copartSessionService
+        .verifyAndStoreCookies(account.id, req.user)
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.warn(
+            `Background Copart verification failed for account ${account.id}: ${message}`,
+          );
+        });
     }
 
     return account;
