@@ -1,8 +1,12 @@
-name: Deploy to DigitalOcean
+name: Deploy to DigitalOcean (Droplet, manual only)
 
+# Disabled auto-trigger: superseded by .github/workflows/k8s-deploy.yml.
+# Re-enable by uncommenting the `push` block below if you need the
+# SSH/Docker-Compose droplet flow again. Manual runs via the Actions tab
+# (workflow_dispatch) still work.
 on:
-  push:
-    branches: [main]
+  # push:
+  #   branches: [main]
   workflow_dispatch:
 
 jobs:
