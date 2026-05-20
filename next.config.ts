@@ -67,12 +67,21 @@ const nextConfig: NextConfig = {
 // Sentry build-time wrapper. Source-map upload is enabled only when
 // SENTRY_AUTH_TOKEN + SENTRY_ORG + SENTRY_PROJECT are set in CI; locally
 // the wrapper still tunnels errors through /monitoring to avoid ad-blockers.
-export default withSentryConfig(nextConfig, {
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
-  authToken: process.env.SENTRY_AUTH_TOKEN,
-  silent: !process.env.CI,
-  tunnelRoute: '/monitoring',
-  disableLogger: true,
-  widenClientFileUpload: true,
-});
+// When the Sentry env isn't fully configured (typical for PR builds and
+// local dev), skip the wrapper entirely so the build log isn't polluted
+// with "No auth token provided" warnings.
+const sentryConfigured = Boolean(
+  process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT,
+);
+
+export default sentryConfigured
+  ? withSentryConfig(nextConfig, {
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      silent: !process.env.CI,
+      tunnelRoute: '/monitoring',
+      disableLogger: true,
+      widenClientFileUpload: true,
+    })
+  : nextConfig;
