@@ -45,7 +45,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: frontend
-            image: registry.digitalocean.com/bidnix/frontend:k8s-sync-1779145610
+          image: registry.digitalocean.com/bidnix/frontend:k8s-sync-1779145610
           ports:
             - containerPort: 3000
               name: http

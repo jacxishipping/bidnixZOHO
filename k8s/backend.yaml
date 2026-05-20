@@ -48,7 +48,7 @@ spec:
       initContainers:
         # Run Prisma migrations before the app starts
         - name: prisma-migrate
-            image: registry.digitalocean.com/bidnix/backend:k8s-sync-1779145610
+          image: registry.digitalocean.com/bidnix/backend:k8s-sync-1779145610
           command: ["npx", "prisma", "db", "push", "--accept-data-loss"]
           envFrom:
             - configMapRef:
