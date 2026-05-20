@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Bid, BidSource, BidStatus, Prisma, Role } from '@prisma/client';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -384,6 +384,7 @@ export class BidsService {
         amount: bid.amount,
         status: bid.status,
         createdAt: bid.createdAt,
+        version: bid.version,
         source: bid.source,
         auctionAccountId: bid.auctionAccountId,
         accessGrantId: bid.accessGrantId,
@@ -424,12 +425,27 @@ export class BidsService {
   async updateStatus(id: string, dto: UpdateBidStatusDto): Promise<BidWithHistory> {
     const previous = await this.findOne(id);
 
-    const bid = await this.prisma.bid.update({
-      where: { id },
-      data: {
-        status: dto.status,
-      },
-    });
+    // Optimistic concurrency: if the caller supplied expectedVersion we
+    // gate the UPDATE on it and bump the column. Concurrent writers will
+    // see 0 affected rows and bubble up a 409 they can retry.
+    let bid: Bid;
+    if (dto.expectedVersion !== undefined) {
+      const result = await this.prisma.bid.updateMany({
+        where: { id, version: dto.expectedVersion },
+        data: { status: dto.status, version: { increment: 1 } },
+      });
+      if (result.count === 0) {
+        throw new ConflictException(
+          'Bid was modified by another request. Re-read and retry with the latest version.',
+        );
+      }
+      bid = await this.prisma.bid.findUniqueOrThrow({ where: { id } });
+    } else {
+      bid = await this.prisma.bid.update({
+        where: { id },
+        data: { status: dto.status, version: { increment: 1 } },
+      });
+    }
 
     if (previous.status !== bid.status) {
       const vehicle = await this.prisma.vehicle.findUnique({

@@ -22,6 +22,7 @@ import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
 import { SentryExceptionFilter } from './common/sentry/sentry-exception.filter';
 import { applySecurity } from './common/security/security.middleware';
+import { RedisIoAdapter } from './common/websocket/redis-io.adapter';
 import { CopartLiveBrowserlessViewerService } from './modules/auction-accounts/copart-live-browserless-viewer.service';
 import { CopartLiveProxyService } from './modules/auction-accounts/copart-live-proxy.service';
 
@@ -68,6 +69,12 @@ async function bootstrap() {
     }),
   );
   app.useGlobalFilters(new SentryExceptionFilter(app.getHttpAdapter()));
+
+  // Multi-replica Socket.IO fan-out via Redis pub/sub. Connecting before
+  // listen() so the gateway picks up the adapter on first upgrade.
+  const ioAdapter = new RedisIoAdapter(app);
+  await ioAdapter.connectToRedis();
+  app.useWebSocketAdapter(ioAdapter);
 
   const port = configService.port;
   await app.listen(port, '0.0.0.0');

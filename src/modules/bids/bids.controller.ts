@@ -4,6 +4,7 @@ import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/guards/rbac.guard';
+import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 
 import { BidsService } from './bids.service';
@@ -17,6 +18,7 @@ export class BidsController {
   constructor(private readonly bidsService: BidsService) {}
 
   @AccessControl(AccessResource.BID, 'write')
+  @Idempotent()
   @Post()
   create(@Req() req: { user: AuthUser }, @Body() dto: CreateBidDto) {
     return this.bidsService.create(dto, req.user);
@@ -41,6 +43,7 @@ export class BidsController {
   }
 
   @AccessControl(AccessResource.BID, 'write')
+  @Idempotent()
   @Patch(':id/status')
   updateStatus(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateBidStatusDto) {
     return this.bidsService.updateStatus(id, dto);
