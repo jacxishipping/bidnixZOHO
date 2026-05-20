@@ -19,6 +19,7 @@ import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
 import { SentryExceptionFilter } from './common/sentry/sentry-exception.filter';
+import { applySecurity } from './common/security/security.middleware';
 import { CopartLiveBrowserlessViewerService } from './modules/auction-accounts/copart-live-browserless-viewer.service';
 import { ViewerAppModule } from './viewer-app.module';
 
@@ -52,12 +53,8 @@ async function bootstrap() {
 
   const http = app.getHttpAdapter().getInstance();
   http.disable('x-powered-by');
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    next();
-  });
+  // Viewer proxies third-party HTML/JS — a strict CSP would break it.
+  applySecurity(app, { mode: 'viewer-proxy' });
 
   app.setGlobalPrefix('api');
   app.useGlobalPipes(

@@ -29,10 +29,22 @@ kubeconfig.*
 .kube.yaml
 .kube.yml
 
+# Plaintext Kubernetes Secret manifests (committed sealed only — see k8s/sealed-secrets/)
+k8s/secrets.yaml
+k8s/secrets.*.yaml
+!k8s/sealed-secrets/secrets-sealed.yaml
+!k8s/sealed-secrets/secrets-sealed.example.yaml
+
+# Velero / cloud-storage credential files
+credentials-velero
+credentials-velero.*
+
 # SSH / TLS / certs / keys
 *.pem
 *.key
 *.crt
+# Public half of the Sealed Secrets sealing key — safe to commit, exception below.
+!k8s/sealed-secrets/pub-cert.pem
 *.p12
 *.pfx
 *.jks

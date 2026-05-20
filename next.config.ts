@@ -1,6 +1,49 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs';
 
+const isDev = process.env.NODE_ENV !== 'production';
+
+// Pragmatic CSP: Next App Router emits inline bootstrap scripts/styles, so
+// 'unsafe-inline' is unavoidable without a nonce middleware. Everything else
+// is locked to 'self' plus the few third parties we actually call.
+const cspDirectives: Record<string, string[]> = {
+  'default-src': ["'self'"],
+  'script-src': [
+    "'self'",
+    "'unsafe-inline'",
+    // Next.js dev tooling uses eval; production builds do not.
+    ...(isDev ? ["'unsafe-eval'"] : []),
+    'https://*.sentry.io',
+  ],
+  'style-src': ["'self'", "'unsafe-inline'"],
+  'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+  'font-src': ["'self'", 'data:'],
+  'connect-src': [
+    "'self'",
+    ...(isDev ? ['ws:', 'http:'] : []),
+    'https://*.sentry.io',
+    'https://*.ingest.sentry.io',
+  ],
+  'frame-ancestors': ["'none'"],
+  'base-uri': ["'self'"],
+  'form-action': ["'self'"],
+  'object-src': ["'none'"],
+  'upgrade-insecure-requests': [],
+};
+
+const contentSecurityPolicy = Object.entries(cspDirectives)
+  .map(([key, vals]) => (vals.length ? `${key} ${vals.join(' ')}` : key))
+  .join('; ');
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()' },
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Produces a self-contained .next/standalone server with only the
@@ -8,6 +51,9 @@ const nextConfig: NextConfig = {
   // size dramatically and is the recommended deploy target for Docker.
   // https://nextjs.org/docs/app/api-reference/config/next-config-js/output
   output: 'standalone',
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }];
+  },
   async rewrites() {
     return [
       {

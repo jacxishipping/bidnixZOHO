@@ -21,6 +21,7 @@ import { AppModule } from './app.module';
 import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
 import { SentryExceptionFilter } from './common/sentry/sentry-exception.filter';
+import { applySecurity } from './common/security/security.middleware';
 import { CopartLiveBrowserlessViewerService } from './modules/auction-accounts/copart-live-browserless-viewer.service';
 import { CopartLiveProxyService } from './modules/auction-accounts/copart-live-proxy.service';
 
@@ -54,14 +55,9 @@ async function bootstrap() {
 
   const http = app.getHttpAdapter().getInstance();
   http.disable('x-powered-by');
-  // Lightweight security headers; pino-http (wired via LoggerModule) handles
-  // structured request/response logging including the X-Request-Id we set.
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    next();
-  });
+  // Helmet sets the full battery of security headers (CSP, HSTS, COOP,
+  // nosniff, frameguard, etc.). pino-http already handles request logging.
+  applySecurity(app, { mode: 'api' });
 
   app.setGlobalPrefix('api');
   app.useGlobalPipes(

@@ -51,22 +51,13 @@ import { HealthController } from './health.controller';
       path: '/metrics',
       defaultMetrics: { enabled: true },
     }),
+    // Sliding-window rate limits: short burst window protects expensive
+    // endpoints; long window catches sustained abuse. Tune per route with
+    // @Throttle() when individual endpoints need stricter / looser limits.
     ThrottlerModule.forRoot([
-      {
-        name: 'short',
-        ttl: 1000,
-        limit: 3,
-      },
-      {
-        name: 'medium',
-        ttl: 10000,
-        limit: 20,
-      },
-      {
-        name: 'long',
-        ttl: 60000,
-        limit: 100,
-      },
+      { name: 'short', ttl: 1000, limit: 10 },
+      { name: 'medium', ttl: 10_000, limit: 60 },
+      { name: 'long', ttl: 60_000, limit: 600 },
     ]),
     BullModule.forRootAsync({
       imports: [AppConfigModule],
