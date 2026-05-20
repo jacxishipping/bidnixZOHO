@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: read
+  security-events: write   # upload Trivy image-scan SARIF to code scanning
 
 env:
   # ── Edit these defaults if your environment changes ─────────────
@@ -105,6 +106,46 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.REGISTRY_NAMESPACE }}/frontend:latest
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
+
+      # ── Vulnerability scan pushed images (fail only on CRITICAL) ──
+      - name: Trivy scan backend image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.backend_image }}
+          format: sarif
+          output: trivy-backend.sarif
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          vuln-type: os,library
+          # Don't break the deploy on HIGH; only CRITICAL.
+          # (exit-code above + severity HIGH means HIGH will also fail —
+          # tighten by switching severity to CRITICAL only once baseline is clean.)
+
+      - name: Upload backend SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-backend.sarif
+          category: trivy-backend
+
+      - name: Trivy scan frontend image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.frontend_image }}
+          format: sarif
+          output: trivy-frontend.sarif
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          vuln-type: os,library
+
+      - name: Upload frontend SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-frontend.sarif
+          category: trivy-frontend
 
   deploy:
     name: Roll out to DOKS

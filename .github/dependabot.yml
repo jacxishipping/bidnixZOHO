@@ -1,0 +1,67 @@
+version: 2
+updates:
+  # ── App: Next.js + NestJS monorepo ──────────────────────────────
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    versioning-strategy: increase
+    labels: ["dependencies", "npm"]
+    groups:
+      types:
+        patterns: ["@types/*"]
+      eslint:
+        patterns: ["eslint*", "@typescript-eslint/*"]
+      nest:
+        patterns: ["@nestjs/*", "nest-*"]
+      next:
+        patterns: ["next", "next-*", "react", "react-dom", "@next/*"]
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+      jest:
+        patterns: ["jest", "@jest/*", "ts-jest", "babel-jest"]
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+
+  # ── Mobile (Expo) ───────────────────────────────────────────────
+  - package-ecosystem: npm
+    directory: "/mobile"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    labels: ["dependencies", "npm", "mobile"]
+    groups:
+      expo:
+        patterns: ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "@react-native*/*"]
+
+  # ── GitHub Actions ──────────────────────────────────────────────
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    labels: ["dependencies", "github-actions"]
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # ── Docker base images ──────────────────────────────────────────
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    labels: ["dependencies", "docker"]
