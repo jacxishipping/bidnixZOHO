@@ -78,7 +78,7 @@
     "@types/node": "^25.9.1",
     "@types/nodemailer": "^8.0.0",
     "@types/passport-jwt": "^4.0.1",
-    "@types/react": "^19.1.2",
+    "@types/react": "^19.2.15",
     "@types/react-dom": "^19.1.2",
     "autoprefixer": "^10.4.21",
     "concurrently": "^9.2.0",
