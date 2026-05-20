@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "postinstall": "prisma generate",
+    "prepare": "husky",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "dev": "next dev --webpack",
     "dev:all": "concurrently \"npm run dev\" \"npm run backend:dev\"",
     "build": "next build",
@@ -81,13 +84,26 @@
     "concurrently": "^9.2.0",
     "eslint": "^9.25.1",
     "eslint-config-next": "latest",
+    "husky": "^9.1.7",
     "jest": "^30.3.0",
+    "lint-staged": "^17.0.5",
     "postcss": "^8.5.3",
+    "prettier": "^3.8.3",
+    "prettier-plugin-tailwindcss": "^0.8.0",
     "prisma": "^6.5.0",
     "puppeteer": "^24.7.1",
     "tailwindcss": "^3.4.17",
     "ts-jest": "^29.4.9",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,cjs,mjs}": [
+      "prettier --write",
+      "eslint --fix"
+    ],
+    "*.{json,md,yml,yaml,css,scss}": [
+      "prettier --write"
+    ]
   }
 }

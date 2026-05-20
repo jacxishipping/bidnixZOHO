@@ -1,4 +1,4 @@
-# Frontend Dockerfile - Next.js
+# Frontend Dockerfile - Next.js (standalone output)
 FROM node:22-alpine AS builder
 
 WORKDIR /app
@@ -31,29 +31,31 @@ COPY shared ./shared
 COPY store ./store
 COPY ui ./ui
 
-# Build Next.js app
+# Build Next.js app (produces .next/standalone + .next/static via
+# `output: 'standalone'` in next.config.ts).
 RUN npm run build
 
-# Reuse the built dependency tree without rerunning postinstall in production.
-RUN npm prune --omit=dev
-
-# Production stage
-FROM node:22-alpine
+# ─── Production stage ────────────────────────────────────────────
+# Standalone output ships its own minimal node_modules, so we don't
+# copy the full builder node_modules — image is dramatically smaller.
+FROM node:22-alpine AS runner
 
 WORKDIR /app
+
+ENV NODE_ENV=production
 
 # Install dumb-init for proper signal handling
 RUN apk add --no-cache dumb-init
 
-# Copy package files
-COPY package*.json ./
+# Run as a non-root user (Next.js standalone supports this out of the box)
+RUN addgroup -g 1001 -S nodejs \
+ && adduser -S -u 1001 -G nodejs nextjs
 
-# Copy production dependencies prepared in the builder stage.
-COPY --from=builder /app/node_modules ./node_modules
-
-# Copy built application
-COPY --from=builder /app/.next ./.next
-COPY next.config.ts ./
+# Copy the standalone server (includes its own node_modules), static
+# assets, and the next.config.ts the server reads at runtime.
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
 
 ARG NEXT_PUBLIC_API_URL=/api
 ARG NEXT_PUBLIC_LIVE_BIDDING_URL=
@@ -62,6 +64,9 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_LIVE_BIDDING_URL=$NEXT_PUBLIC_LIVE_BIDDING_URL
 ENV INTERNAL_API_URL=$INTERNAL_API_URL
 ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+
+USER nextjs
 
 EXPOSE 3000
 
@@ -69,4 +74,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD wget --quiet --tries=1 --spider http://localhost:3000 || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["npm", "start"]
+# Standalone build emits server.js at the image root.
+CMD ["node", "server.js"]
