@@ -152,13 +152,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: build-and-push
-    # Gate prod rollout behind the 'production' GitHub Environment.
-    # Configure required reviewers in:
-    #   Repo → Settings → Environments → production → Required reviewers.
-    # The job will pause for approval before running.
-    environment:
-      name: production
-      url: https://bidnix.io
+    # NOTE: Manual approval gate disabled (Free plan / private repo does not
+    # support required reviewers on Environments). Re-enable by restoring:
+    #   environment:
+    #     name: production
+    #     url: https://bidnix.io
+    # once on a paid GitHub plan, or rely on branch protection on `main`.
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
