@@ -96,7 +96,7 @@
     "@types/react-dom": "^19.1.2",
     "autoprefixer": "^10.5.0",
     "concurrently": "^9.2.0",
-    "eslint": "^10.4.0",
+    "eslint": "^9.36.0",
     "eslint-config-next": "latest",
     "husky": "^9.1.7",
     "jest": "^30.4.2",
@@ -111,6 +111,9 @@
     "ts-jest": "^29.4.10",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
+  },
+  "overrides": {
+    "eslint-plugin-react": "^7.37.5"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,cjs,mjs}": [

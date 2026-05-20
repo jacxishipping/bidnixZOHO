@@ -59,7 +59,11 @@ jobs:
           TRIVY_SKIP_DB_UPDATE: "false"
 
       - name: Upload Trivy SARIF
+        # Code Scanning isn't available on free / private repos without GHAS,
+        # so the SARIF upload returns 403. The scan itself already ran; we
+        # don't want a missing entitlement to fail the build.
         if: always()
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs.sarif
@@ -87,7 +91,10 @@ jobs:
           no-fail: true
 
       - name: Upload Hadolint SARIF
+        # See note on the Trivy upload above — same 403 on repos without
+        # Code Scanning. Hadolint findings still appear in the job log.
         if: always()
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: hadolint-${{ matrix.dockerfile }}.sarif
