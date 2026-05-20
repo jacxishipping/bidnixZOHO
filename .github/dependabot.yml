@@ -26,34 +26,9 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
     ignore:
-      - dependency-name: "node"
-        update-types: ["version-update:semver-major"]
-      # Big breaking-change majors — bump manually when we're ready.
-      - dependency-name: "tailwindcss"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "zustand"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "next"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@nestjs/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "prisma"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@prisma/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "puppeteer"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "puppeteer-core"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "eslint"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@typescript-eslint/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "typescript"
+      # Catch-all: never auto-open major version bumps. We review them
+      # manually so the PR queue stays predictable and CI stays green.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
   # ── Mobile (Expo) ───────────────────────────────────────────────
@@ -79,23 +54,9 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
     ignore:
-      - dependency-name: "expo"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "expo-*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@expo/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-native"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-native-*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@react-navigation/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "eslint-config-expo"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "zustand"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
+      # Catch-all: never auto-open major bumps for mobile either —
+      # Expo SDK + react-native majors must be coordinated by hand.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
   # ── GitHub Actions ──────────────────────────────────────────────
