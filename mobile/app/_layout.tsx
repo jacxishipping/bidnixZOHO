@@ -8,8 +8,12 @@ import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 import { addNotificationResponseListener, initializeNotifications, registerForPushNotifications, savePushTokenToServer } from '@/lib/notifications';
 import { navigateFromAlert } from '@/lib/alert-navigation';
+import { initMobileSentry } from '@/lib/sentry';
 
 SplashScreen.preventAutoHideAsync();
+// Fire-and-forget; no-op until @sentry/react-native is installed and
+// EXPO_PUBLIC_SENTRY_DSN is set.
+void initMobileSentry();
 
 export default function RootLayout() {
   const router = useRouter();

@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { withSentryConfig } from '@sentry/nextjs';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -17,4 +18,15 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sentry build-time wrapper. Source-map upload is enabled only when
+// SENTRY_AUTH_TOKEN + SENTRY_ORG + SENTRY_PROJECT are set in CI; locally
+// the wrapper still tunnels errors through /monitoring to avoid ad-blockers.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  tunnelRoute: '/monitoring',
+  disableLogger: true,
+  widenClientFileUpload: true,
+});

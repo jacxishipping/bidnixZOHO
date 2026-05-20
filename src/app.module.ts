@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+import { PrometheusModule } from '@willsoto/nestjs-prometheus';
 
+import { buildLoggerOptions } from './common/logging/logger.config';
 import { AuthModule } from './auth/auth.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AdminOperationsModule } from './modules/admin-operations/admin-operations.module';
@@ -34,6 +37,20 @@ import { HealthController } from './health.controller';
 @Module({
   imports: [
     AppConfigModule,
+    LoggerModule.forRootAsync({
+      imports: [AppConfigModule],
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) =>
+        buildLoggerOptions({
+          level: config.logLevel,
+          nodeEnv: config.nodeEnv,
+          release: config.appRelease,
+        }),
+    }),
+    PrometheusModule.register({
+      path: '/metrics',
+      defaultMetrics: { enabled: true },
+    }),
     ThrottlerModule.forRoot([
       {
         name: 'short',

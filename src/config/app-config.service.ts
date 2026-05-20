@@ -81,6 +81,28 @@ export class AppConfigService {
     return getOptionalEnv('APP_BUILD_TIMESTAMP')?.trim() || undefined;
   }
 
+  get sentryDsn(): string | undefined {
+    return getOptionalEnv('SENTRY_DSN')?.trim() || undefined;
+  }
+
+  get sentryEnvironment(): string {
+    return getOptionalEnv('SENTRY_ENVIRONMENT', this.nodeEnv) ?? this.nodeEnv;
+  }
+
+  get sentryTracesSampleRate(): number {
+    const raw = getOptionalEnv('SENTRY_TRACES_SAMPLE_RATE');
+    if (!raw) return this.nodeEnv === 'production' ? 0.1 : 1.0;
+    const parsed = Number.parseFloat(raw);
+    if (Number.isNaN(parsed) || parsed < 0 || parsed > 1) {
+      return 0.1;
+    }
+    return parsed;
+  }
+
+  get logLevel(): string {
+    return getOptionalEnv('LOG_LEVEL', this.nodeEnv === 'production' ? 'info' : 'debug') ?? 'info';
+  }
+
   get jwtExpiresIn(): NonNullable<SignOptions['expiresIn']> {
     return (getOptionalEnv('JWT_EXPIRES_IN', '1d') ?? '1d') as NonNullable<SignOptions['expiresIn']>;
   }
