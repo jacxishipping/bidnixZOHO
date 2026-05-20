@@ -4,5 +4,16 @@
 
 .env
 .env.local
+.env.*
+!.env.example
 expo-env.d.ts
 # @end expo-cli
+
+# ── Secrets / local-only files ──────────────────────────────────
+.expo/
+*.kubeconfig
+*.pem
+*.key
+*.p12
+add-firewall.ps1
+tsconfig.json.*

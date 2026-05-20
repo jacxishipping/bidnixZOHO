@@ -13,3 +13,63 @@ dist
 session-cookies.json
 storage/auction-sessions/
 error-copart-*.png
+
+# ── Secrets / credentials ───────────────────────────────────────
+# Any .env variant in any subdirectory
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.docker.example
+
+# Kubeconfigs / cluster credentials
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+.kube/
+.kube.yaml
+.kube.yml
+
+# SSH / TLS / certs / keys
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+*.asc
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+
+# Cloud provider tokens / credentials
+.do/
+.doctl/
+.aws/
+.gcp/
+gcp-*.json
+service-account*.json
+
+# Local helper scripts that touch system state
+add-firewall.ps1
+mobile/add-firewall.ps1
+
+# Coverage / build artifacts / scraper dumps
+coverage/
+.tmp/
+.cache/
+*.log
+*.pid
+*.seed
+*.pid.lock
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.idea/
+
+# VSCode/editor swap files seen in this repo
+tsconfig.json.*
