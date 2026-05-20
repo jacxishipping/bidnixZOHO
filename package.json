@@ -82,7 +82,7 @@
     "@types/react-dom": "^19.1.2",
     "autoprefixer": "^10.4.21",
     "concurrently": "^9.2.0",
-    "eslint": "^9.25.1",
+    "eslint": "^10.4.0",
     "eslint-config-next": "latest",
     "husky": "^9.1.7",
     "jest": "^30.3.0",
