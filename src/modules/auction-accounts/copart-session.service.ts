@@ -4316,6 +4316,13 @@ export class CopartSessionService {
       || normalized.includes('preview')
       || normalized.includes('later')
       || normalized.includes('bid now')
+      || normalized.includes('schedule')
+      || normalized.includes('scheduled')
+      || normalized.includes('today')
+      || normalized.includes('am')
+      || normalized.includes('pm')
+      || /\b\d{1,2}:\d{2}\b/.test(normalized)
+      || /\b(?:est|cst|mst|pst|edt|cdt|mdt|pdt|gmt|utc)\b/.test(normalized)
     ) {
       return 'later-today';
     }
