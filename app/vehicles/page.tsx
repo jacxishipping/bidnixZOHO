@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Download, Eye, Search } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { exportToCsv } from '@/lib/export-csv';
@@ -47,7 +47,9 @@ export default function VehiclesPage() {
   const [serverTotal, setServerTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const importCopartLot = usePost<ImportCopartLotResponse, { lotInput: string }>('/vehicles/import/copart-lot');
+  const importCopartLot = usePost<ImportCopartLotResponse, { lotInput: string }>(
+    '/vehicles/import/copart-lot',
+  );
 
   const offset = (currentPage - 1) * pageSize;
   const params = new URLSearchParams({
@@ -65,7 +67,9 @@ export default function VehiclesPage() {
     params.set('search', debouncedSearch.trim());
   }
 
-  const { data, loading, error } = useGet<PaginatedResponse<Vehicle>>(`/vehicles?${params.toString()}`);  
+  const { data, loading, error } = useGet<PaginatedResponse<Vehicle>>(
+    `/vehicles?${params.toString()}`,
+  );
 
   useEffect(() => {
     if (error) {
@@ -82,9 +86,18 @@ export default function VehiclesPage() {
 
   const totalPages = getTotalPages(serverTotal, pageSize);
 
-  const visibleEstimatedValue = vehicles.reduce((sum, vehicle) => sum + (vehicle.estimatedValue ?? 0), 0);
-  const visibleCopartCount = vehicles.filter((vehicle) => vehicle.platform === 'copart').length;
-  const visibleIaaiCount = vehicles.filter((vehicle) => vehicle.platform === 'iaai').length;
+  const visibleEstimatedValue = useMemo(
+    () => vehicles.reduce((sum, vehicle) => sum + (vehicle.estimatedValue ?? 0), 0),
+    [vehicles],
+  );
+  const visibleCopartCount = useMemo(
+    () => vehicles.filter((vehicle) => vehicle.platform === 'copart').length,
+    [vehicles],
+  );
+  const visibleIaaiCount = useMemo(
+    () => vehicles.filter((vehicle) => vehicle.platform === 'iaai').length,
+    [vehicles],
+  );
 
   const onExport = () => {
     exportToCsv('purchased-inventory', vehicles, [
@@ -102,14 +115,22 @@ export default function VehiclesPage() {
       { key: 'customerId', label: 'Customer ID' },
       { key: 'createdAt', label: 'Created' },
     ]);
-    showToast({ title: 'Export complete', description: `${vehicles.length} purchased vehicle(s) exported.`, variant: 'success' });
+    showToast({
+      title: 'Export complete',
+      description: `${vehicles.length} purchased vehicle(s) exported.`,
+      variant: 'success',
+    });
   };
 
   const onImportCopartLot = async () => {
     const lotInput = importLotInput.trim();
 
     if (!lotInput) {
-      showToast({ title: 'Enter a Copart lot', description: 'Paste a Copart lot URL or type the lot number.', variant: 'error' });
+      showToast({
+        title: 'Enter a Copart lot',
+        description: 'Paste a Copart lot URL or type the lot number.',
+        variant: 'error',
+      });
       return;
     }
 
@@ -135,7 +156,12 @@ export default function VehiclesPage() {
           title="Purchased Inventory"
           description="Recorded auction wins only. Dealers see purchases for their broker network, brokers see only their own purchases, and admins see the full purchased book."
           actions={
-            <Button variant="outline" className="gap-2" onClick={onExport} disabled={vehicles.length === 0}>
+            <Button
+              variant="outline"
+              className="gap-2"
+              onClick={onExport}
+              disabled={vehicles.length === 0}
+            >
               <Download size={16} />
               Export Visible
             </Button>
@@ -147,7 +173,8 @@ export default function VehiclesPage() {
             <div className="space-y-1">
               <p className="text-sm font-semibold text-textPrimary">Open a specific Copart lot</p>
               <p className="text-sm text-textSecondary">
-                Paste a Copart lot URL or enter a lot number to pull that specific lot into your authenticated workspace. For broad public browsing, use{' '}
+                Paste a Copart lot URL or enter a lot number to pull that specific lot into your
+                authenticated workspace. For broad public browsing, use{' '}
                 <Link href="/vehicle-search" className="font-medium text-gold hover:underline">
                   the public vehicle search
                 </Link>
@@ -166,7 +193,11 @@ export default function VehiclesPage() {
                   }
                 }}
               />
-              <Button className="gap-2 sm:min-w-44" onClick={() => void onImportCopartLot()} disabled={importCopartLot.loading}>
+              <Button
+                className="gap-2 sm:min-w-44"
+                onClick={() => void onImportCopartLot()}
+                disabled={importCopartLot.loading}
+              >
                 <Search size={16} />
                 {importCopartLot.loading ? 'Opening...' : 'Open Lot'}
               </Button>
@@ -176,31 +207,66 @@ export default function VehiclesPage() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="space-y-2 p-4 sm:p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Purchased Lots</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+              Purchased Lots
+            </p>
             <p className="text-3xl font-semibold text-textPrimary">{serverTotal}</p>
-            <p className="text-sm text-textSecondary">Role-scoped inventory after search and platform filters.</p>
+            <p className="text-sm text-textSecondary">
+              Role-scoped inventory after search and platform filters.
+            </p>
           </Card>
 
           <Card className="space-y-2 p-4 sm:p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Visible Value</p>
-            <p className="text-3xl font-semibold text-textPrimary">${visibleEstimatedValue.toLocaleString()}</p>
-            <p className="text-sm text-textSecondary">Estimated value for the currently visible page of purchased vehicles.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+              Visible Value
+            </p>
+            <p className="text-3xl font-semibold text-textPrimary">
+              ${visibleEstimatedValue.toLocaleString()}
+            </p>
+            <p className="text-sm text-textSecondary">
+              Estimated value for the currently visible page of purchased vehicles.
+            </p>
           </Card>
 
           <Card className="space-y-2 p-4 sm:p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">Platform Mix</p>
-            <p className="text-3xl font-semibold text-textPrimary">{visibleCopartCount + visibleIaaiCount}</p>
-            <p className="text-sm text-textSecondary">COPART {visibleCopartCount} · IAAI {visibleIaaiCount}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+              Platform Mix
+            </p>
+            <p className="text-3xl font-semibold text-textPrimary">
+              {visibleCopartCount + visibleIaaiCount}
+            </p>
+            <p className="text-sm text-textSecondary">
+              COPART {visibleCopartCount} · IAAI {visibleIaaiCount}
+            </p>
           </Card>
         </div>
 
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <Input placeholder="Search purchased lots, VINs, makes, models, dealers, brokers, or customers" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }} className="w-full md:max-w-xl" />
+            <Input
+              placeholder="Search purchased lots, VINs, makes, models, dealers, brokers, or customers"
+              value={searchQuery}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full md:max-w-xl"
+            />
             <div className="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_auto] md:w-auto">
-              <FilterSelect label="Filter by platform" value={platformFilter} onChange={(event) => { setPlatformFilter(event.target.value as 'all' | AuctionPlatform); setCurrentPage(1); }}>
+              <FilterSelect
+                label="Filter by platform"
+                value={platformFilter}
+                onChange={(event) => {
+                  setPlatformFilter(event.target.value as 'all' | AuctionPlatform);
+                  setCurrentPage(1);
+                }}
+              >
                 <option value="all">All platforms</option>
-                {platformOptions.map((platform) => <option key={platform} value={platform}>{platform.toUpperCase()}</option>)}
+                {platformOptions.map((platform) => (
+                  <option key={platform} value={platform}>
+                    {platform.toUpperCase()}
+                  </option>
+                ))}
               </FilterSelect>
               <div className="inline-flex h-10 items-center rounded-lg border border-border bg-background px-3 text-sm font-medium text-textSecondary">
                 Purchased only
@@ -209,32 +275,81 @@ export default function VehiclesPage() {
           </div>
 
           <div className="rounded-lg border border-border bg-card p-3 text-sm text-textSecondary">
-            This screen is locked to purchased inventory. Watching, bidding, and lost lots are intentionally excluded from this list.
+            This screen is locked to purchased inventory. Watching, bidding, and lost lots are
+            intentionally excluded from this list.
           </div>
 
           {loading ? <PageSkeleton cards={1} rows={6} /> : null}
-          {error && !loading ? <ApiFallback title="Unable to load purchased inventory" message={error} /> : null}
+          {error && !loading ? (
+            <ApiFallback title="Unable to load purchased inventory" message={error} />
+          ) : null}
 
           {!loading && !error ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left text-sm">
                 <caption className="sr-only">Purchased inventory table</caption>
-                <thead><tr>{['Lot #', 'Vehicle', 'Platform', 'Purchase status', 'Location', 'Est. value', 'Actions'].map((column) => <th key={column} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{column}</th>)}</tr></thead>
+                <thead>
+                  <tr>
+                    {[
+                      'Lot #',
+                      'Vehicle',
+                      'Platform',
+                      'Purchase status',
+                      'Location',
+                      'Est. value',
+                      'Actions',
+                    ].map((column) => (
+                      <th
+                        key={column}
+                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                      >
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
                 <tbody>
                   {vehicles.map((vehicle) => (
                     <tr key={vehicle.id} className="transition-colors hover:bg-background/70">
                       <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                        <Link href={`/vehicles/${vehicle.id}`} className="text-gold hover:underline">{vehicle.lotNumber}</Link>
+                        <Link
+                          href={`/vehicles/${vehicle.id}`}
+                          className="text-gold hover:underline"
+                        >
+                          {vehicle.lotNumber}
+                        </Link>
                       </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">{[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || '—'}</td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">{vehicle.platform.toUpperCase()}</td>
-                      <td className="border-b border-border px-3 py-3"><StatusBadge label={vehicle.status === 'won' ? 'purchased' : vehicle.status} tone={vehicle.status === 'won' ? 'success' : statusToneMap[vehicle.status]} /></td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">{vehicle.location ?? '—'}</td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">{vehicle.estimatedValue != null ? `$${vehicle.estimatedValue.toLocaleString()}` : '—'}</td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') ||
+                          '—'}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {vehicle.platform.toUpperCase()}
+                      </td>
                       <td className="border-b border-border px-3 py-3">
-                        <div className="flex items-center gap-1 justify-end">
+                        <StatusBadge
+                          label={vehicle.status === 'won' ? 'purchased' : vehicle.status}
+                          tone={
+                            vehicle.status === 'won' ? 'success' : statusToneMap[vehicle.status]
+                          }
+                        />
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {vehicle.location ?? '—'}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {vehicle.estimatedValue != null
+                          ? `$${vehicle.estimatedValue.toLocaleString()}`
+                          : '—'}
+                      </td>
+                      <td className="border-b border-border px-3 py-3">
+                        <div className="flex items-center justify-end gap-1">
                           <Link href={`/vehicles/${vehicle.id}`}>
-                            <Button variant="ghost" className="h-8 w-8 p-0" aria-label={`View lot ${vehicle.lotNumber}`}>
+                            <Button
+                              variant="ghost"
+                              className="h-8 w-8 p-0"
+                              aria-label={`View lot ${vehicle.lotNumber}`}
+                            >
                               <Eye size={15} />
                             </Button>
                           </Link>
@@ -247,11 +362,16 @@ export default function VehiclesPage() {
             </div>
           ) : null}
 
-          {!loading && !error && vehicles.length === 0 ? <p className="text-sm text-textSecondary">No purchased vehicles match your current filters.</p> : null}
+          {!loading && !error && vehicles.length === 0 ? (
+            <p className="text-sm text-textSecondary">
+              No purchased vehicles match your current filters.
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-textSecondary">
-              Showing {offset + (vehicles.length ? 1 : 0)}-{offset + vehicles.length} of {serverTotal}
+              Showing {offset + (vehicles.length ? 1 : 0)}-{offset + vehicles.length} of{' '}
+              {serverTotal}
             </p>
             <div className="flex items-center gap-2">
               <FilterSelect
@@ -264,7 +384,9 @@ export default function VehiclesPage() {
                 className="w-28"
               >
                 {[5, 10, 20, 50].map((size) => (
-                  <option key={size} value={size}>{size}</option>
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
                 ))}
               </FilterSelect>
               <Button
