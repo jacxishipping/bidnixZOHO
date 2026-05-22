@@ -8,16 +8,17 @@ name: PR preview deploy
 # Required repo secrets:
 #   DIGITALOCEAN_ACCESS_TOKEN
 # Required repo vars (optional, with defaults):
-#   DO_CLUSTER_NAME            (default: jxbidding-cluster)
+#   DO_CLUSTER_ID              (default: aa48f1b4-902b-422f-b493-d1edbbd7278c)
+#   DO_CLUSTER_NAME            (fallback for compatibility)
 #   PREVIEW_DOMAIN             (default: preview.bidnix.io)
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "mobile/**"
-      - "argocd/**"
+      - '**/*.md'
+      - 'docs/**'
+      - 'mobile/**'
+      - 'argocd/**'
 
 concurrency:
   # One preview rollout at a time per PR; later pushes cancel in-flight builds.
@@ -31,7 +32,7 @@ permissions:
 env:
   REGISTRY: registry.digitalocean.com
   REGISTRY_NAMESPACE: bidnix
-  CLUSTER_NAME: ${{ vars.DO_CLUSTER_NAME || 'jxbidding-cluster' }}
+  CLUSTER_ID: ${{ vars.DO_CLUSTER_ID || vars.DO_CLUSTER_NAME || 'aa48f1b4-902b-422f-b493-d1edbbd7278c' }}
   PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN || 'preview.bidnix.io' }}
 
 jobs:
@@ -43,7 +44,7 @@ jobs:
       - uses: digitalocean/action-doctl@v2
         with:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
-      - run: doctl kubernetes cluster kubeconfig save "${CLUSTER_NAME}" --expiry-seconds 1200
+      - run: doctl kubernetes cluster kubeconfig save "${CLUSTER_ID}" --expiry-seconds 1200
       - name: Delete preview namespace
         env:
           NS: jxbidding-pr-${{ github.event.pull_request.number }}
@@ -102,7 +103,7 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
-      - run: doctl kubernetes cluster kubeconfig save "${CLUSTER_NAME}" --expiry-seconds 1200
+      - run: doctl kubernetes cluster kubeconfig save "${CLUSTER_ID}" --expiry-seconds 1200
 
       - name: Render preview manifests
         env:
