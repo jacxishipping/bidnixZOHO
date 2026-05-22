@@ -43,13 +43,13 @@ flowchart LR
     Mobile -.events.-> Sentry
 ```
 
-| Component   | Image                                               | Port | Notes                                        |
-| ----------- | --------------------------------------------------- | ---- | -------------------------------------------- |
-| frontend    | `registry.digitalocean.com/bidnix/frontend`         | 3000 | Next.js standalone output                    |
-| backend     | `registry.digitalocean.com/bidnix/backend`          | 4000 | NestJS + Socket.IO Redis adapter             |
-| browserless | `ghcr.io/browserless/chromium`                      | 3000 | Used by scraping / live-feed                 |
-| postgres    | `postgres:16-alpine`                                | 5432 | PVC, backed up nightly by Velero → DO Spaces |
-| redis       | `redis:7-alpine`                                    | 6379 | BullMQ + WebSocket pub/sub + idem cache      |
+| Component   | Image                                       | Port | Notes                                        |
+| ----------- | ------------------------------------------- | ---- | -------------------------------------------- |
+| frontend    | `registry.digitalocean.com/bidnix/frontend` | 3000 | Next.js standalone output                    |
+| backend     | `registry.digitalocean.com/bidnix/backend`  | 4000 | NestJS + Socket.IO Redis adapter             |
+| browserless | `ghcr.io/browserless/chromium`              | 3000 | Used by scraping / live-feed                 |
+| postgres    | `postgres:16-alpine`                        | 5432 | PVC, backed up nightly by Velero → DO Spaces |
+| redis       | `redis:7-alpine`                            | 6379 | BullMQ + WebSocket pub/sub + idem cache      |
 
 ## 2. Standard deploy
 
@@ -57,7 +57,7 @@ Push to `main` → `.github/workflows/k8s-deploy.yml`:
 
 1. Build & push `frontend` / `backend` images tagged `<sha7>-<run#>`.
 2. Trivy scans both images; fails on HIGH/CRITICAL.
-3. `doctl kubernetes cluster kubeconfig save jxbidding-cluster`.
+3. `doctl kubernetes cluster kubeconfig save aa48f1b4-902b-422f-b493-d1edbbd7278c`.
 4. `kubectl set image deploy/backend backend=…` (and `prisma-migrate=…` if
    the init container is present).
 5. `kubectl set image deploy/frontend frontend=…`.
@@ -94,7 +94,7 @@ forward again — `migrate deploy` is forward-only.
    Fix the migration or roll back as in §3.
 3. If the main container is the one crashing, `kubectl logs <pod>`. Most
    common cause is missing/renamed env var — check `kubectl get cm
-   jxbidding-config -o yaml` and the sealed secret.
+jxbidding-config -o yaml` and the sealed secret.
 
 ### 4.2 5xx spike, healthy pods
 

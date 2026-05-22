@@ -27,7 +27,7 @@ env:
   # ── Edit these defaults if your environment changes ─────────────
   REGISTRY: registry.digitalocean.com
   REGISTRY_NAMESPACE: bidnix
-  CLUSTER_NAME: ${{ vars.DO_CLUSTER_NAME || 'jxbidding-cluster' }}
+  CLUSTER_ID: ${{ vars.DO_CLUSTER_ID || vars.DO_CLUSTER_NAME || 'aa48f1b4-902b-422f-b493-d1edbbd7278c' }}
   K8S_NAMESPACE: jxbidding
   FRONTEND_DEPLOYMENT: frontend
   BACKEND_DEPLOYMENT: backend
@@ -170,7 +170,7 @@ jobs:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
 
       - name: Save kubeconfig
-        run: doctl kubernetes cluster kubeconfig save "${CLUSTER_NAME}" --expiry-seconds 1200
+        run: doctl kubernetes cluster kubeconfig save "${CLUSTER_ID}" --expiry-seconds 1200
 
       - name: Verify cluster connectivity
         run: |
