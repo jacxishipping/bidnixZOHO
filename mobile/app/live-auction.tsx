@@ -6,6 +6,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,6 +18,7 @@ import { ApiError, post } from '@/lib/api';
 import { normalizeCopartTargetUrl } from '@/lib/copart-url';
 import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
+import { useLiveBidding } from '@/hooks/useLiveBidding';
 
 type WebviewCookie = {
   name: string;
@@ -65,30 +67,54 @@ type BidSuccessResponse = {
 type WebviewMessage =
   | { type: 'ready'; url: string }
   | { type: 'bidMissingAmount' }
-  | { type: 'bidOutcome'; id: string; lotNumber: string; vehicleId: string | null; amount: number; status: 'success' | 'error'; currentUrl: string; message: string }
-  | { type: 'bidIntercept'; id: string; lotNumber: string; vehicleId: string | null; amount: number; currentUrl: string };
+  | {
+      type: 'bidOutcome';
+      id: string;
+      lotNumber: string;
+      vehicleId: string | null;
+      amount: number;
+      status: 'success' | 'error';
+      currentUrl: string;
+      message: string;
+    }
+  | {
+      type: 'bidIntercept';
+      id: string;
+      lotNumber: string;
+      vehicleId: string | null;
+      amount: number;
+      currentUrl: string;
+    };
 
-const toSingle = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+const toSingle = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value[0] : value;
 
 const escapeForInjectedString = (value: string) =>
-  value
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, "\\'")
-    .replace(/`/g, '\\`')
-    .replace(/\$/g, '\\\$');
+  value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/`/g, '\\`').replace(/\$/g, '\\\$');
 
 const buildInjectedScript = (session: WebviewSessionResponse) => {
-  const successPatterns = ['your bid has been placed', 'bid placed', 'pre-bid submitted', 'you are winning'];
-  const errorPatterns = ['invalid bid', 'minimum bid', 'enter a valid', 'unable to place bid', 'not eligible', 'error'];
-  const cookiePayload = session.cookies
-    .map((cookie) => ({
-      name: cookie.name,
-      value: cookie.value,
-      domain: cookie.domain,
-      path: cookie.path,
-      secure: cookie.secure,
-      sameSite: cookie.sameSite,
-    }));
+  const successPatterns = [
+    'your bid has been placed',
+    'bid placed',
+    'pre-bid submitted',
+    'you are winning',
+  ];
+  const errorPatterns = [
+    'invalid bid',
+    'minimum bid',
+    'enter a valid',
+    'unable to place bid',
+    'not eligible',
+    'error',
+  ];
+  const cookiePayload = session.cookies.map((cookie) => ({
+    name: cookie.name,
+    value: cookie.value,
+    domain: cookie.domain,
+    path: cookie.path,
+    secure: cookie.secure,
+    sameSite: cookie.sameSite,
+  }));
 
   return `
     (function() {
@@ -103,10 +129,6 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
         vehicleId: session.vehicleId,
       })};
 
-      var meta = document.createElement('meta');
-      meta.name = 'viewport';
-      meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes';
-
       var style = document.createElement('style');
       style.textContent = \`
         /* Hide ONLY the main site header/footers, not the auction layout */
@@ -118,20 +140,41 @@ const buildInjectedScript = (session: WebviewSessionResponse) => {
           display: none !important;
         }
 
-        /* Allow the native mobile view to take full proportions */
-        html, body, #root, #app, .auction-app {
-          width: 100% !important;
-          height: 100% !important;
-          overflow-x: hidden !important;
+        /* Hide Copart's default bidding panel since we are using a custom Native UI */
+        .bidding-area, .bidding-panel, .bid-actions, [class*="biddingArea"], #widget-bid-panel, .biddingWidget
+        {
+          display: none !important;
+        }
+
+        /* Prevent desktop scaling overflow */
+        body {
+          -webkit-text-size-adjust: 100%;
         }
       \`;
 
       function doInject() {
-        if (document.head) {
-          document.head.appendChild(meta);
+        if (!document.head) return;
+        
+        var viewport = document.querySelector('meta[name=viewport]');
+        if (!viewport) {
+          viewport = document.createElement('meta');
+          viewport.name = 'viewport';
+          document.head.appendChild(viewport);
+        }
+        viewport.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+
+        if (!document.getElementById('jxbidding-injected-styles')) {
+          style.id = 'jxbidding-injected-styles';
           document.head.appendChild(style);
         }
       }
+
+      doInject();
+      document.addEventListener('DOMContentLoaded', doInject);
+      
+      // Attempt to ensure viewport sticks around in SPAs
+      setTimeout(doInject, 1000);
+      setTimeout(doInject, 3000);
 
       if (document.head) {
         doInject();
@@ -451,6 +494,12 @@ export default function LiveAuctionScreen() {
     vehicleId?: string | string[];
     sourceUrl?: string | string[];
     mode?: string | string[];
+    label?: string | string[];
+    imageUrl?: string | string[];
+    estimatedValue?: string | string[];
+    currentBid?: string | string[];
+    titleCode?: string | string[];
+    damage?: string | string[];
   }>();
   const webViewRef = useRef<WebView>(null);
 
@@ -461,6 +510,14 @@ export default function LiveAuctionScreen() {
   const mode = toSingle(params.mode);
   const isViewList = mode === 'view-list';
 
+  // New params for display
+  const label = toSingle(params.label) || 'Unknown Vehicle';
+  const imageUrl = toSingle(params.imageUrl);
+  const estimatedValue = toSingle(params.estimatedValue);
+  const currentBid = toSingle(params.currentBid);
+  const titleCode = toSingle(params.titleCode) || 'Unknown';
+  const damage = toSingle(params.damage) || 'Unknown';
+
   const [session, setSession] = useState<WebviewSessionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -468,6 +525,18 @@ export default function LiveAuctionScreen() {
   const [approvingBid, setApprovingBid] = useState(false);
   const [syncingBid, setSyncingBid] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+
+  // Real-time pure native bid state
+  const [liveBidAmount, setLiveBidAmount] = useState<number | null>(null);
+
+  const { isConnected, isOnline, phase } = useLiveBidding<{ amount: number }>(
+    { type: 'vehicle', id: vehicleId },
+    'bidUpdate',
+    (payload) => {
+      setLiveBidAmount(payload.amount);
+    },
+  );
+
   const handledBidOutcomesRef = useRef<Set<string>>(new Set());
   const controlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -484,24 +553,27 @@ export default function LiveAuctionScreen() {
 
     setLoading(true);
     setError(null);
-  setControlsVisible(true);
+    setControlsVisible(true);
 
     try {
       const normalizedTargetUrl = normalizeCopartTargetUrl(sourceUrl, lotNumber);
-      const response = await post<WebviewSessionResponse, { accountId: string; lotNumber?: string; vehicleId?: string; targetUrl?: string }>(
-        '/auction-accounts/copart-live/webview-session',
-        {
-          accountId,
-          ...(lotNumber ? { lotNumber } : {}),
-          ...(vehicleId ? { vehicleId } : {}),
-          ...(normalizedTargetUrl ? { targetUrl: normalizedTargetUrl } : {}),
-        },
-      );
+      const response = await post<
+        WebviewSessionResponse,
+        { accountId: string; lotNumber?: string; vehicleId?: string; targetUrl?: string }
+      >('/auction-accounts/copart-live/webview-session', {
+        accountId,
+        ...(lotNumber ? { lotNumber } : {}),
+        ...(vehicleId ? { vehicleId } : {}),
+        ...(normalizedTargetUrl ? { targetUrl: normalizedTargetUrl } : {}),
+      });
 
       setSession(response);
       setCurrentUrl(response.targetUrl);
     } catch (sessionError) {
-      const message = sessionError instanceof ApiError ? sessionError.message : 'Could not prepare the secure auction session.';
+      const message =
+        sessionError instanceof ApiError
+          ? sessionError.message
+          : 'Could not prepare the secure auction session.';
       setError(message);
     } finally {
       setLoading(false);
@@ -512,12 +584,15 @@ export default function LiveAuctionScreen() {
     void loadSession();
   }, [loadSession]);
 
-  useEffect(() => () => {
-    if (controlsHideTimerRef.current) {
-      clearTimeout(controlsHideTimerRef.current);
-      controlsHideTimerRef.current = null;
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      if (controlsHideTimerRef.current) {
+        clearTimeout(controlsHideTimerRef.current);
+        controlsHideTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   const showControlsTemporarily = useCallback((durationMs = 2600) => {
     setControlsVisible(true);
@@ -532,117 +607,167 @@ export default function LiveAuctionScreen() {
     }, durationMs);
   }, []);
 
+  const submitNativeBid = useCallback(
+    async (amount: number) => {
+      if (!accountId || !vehicleId || !lotNumber) {
+        Alert.alert('Error', 'Missing auction context');
+        return;
+      }
+
+      setApprovingBid(true);
+      try {
+        // Direct API call to backend to place bid in the background automation
+        await post('/auction-accounts/copart-live/bids', {
+          accountId,
+          vehicleId,
+          lotNumber,
+          amount,
+        });
+
+        // Optimistically update the UI
+        setLiveBidAmount(amount);
+        Alert.alert('Bid Queued', `Your bid for $${amount} was queued successfully.`);
+      } catch (e) {
+        Alert.alert('Bid Failed', e instanceof ApiError ? e.message : 'Unknown error');
+      } finally {
+        setApprovingBid(false);
+      }
+    },
+    [accountId, vehicleId, lotNumber],
+  );
+
   const injectedScript = useMemo(() => (session ? buildInjectedScript(session) : ''), [session]);
 
   const handleApprovalResult = useCallback((id: string, result: BidCheckResponse) => {
     const payload = escapeForInjectedString(JSON.stringify({ message: result.message }));
-    webViewRef.current?.injectJavaScript(`window.__JXBIDDING_APPROVE_BID__('${escapeForInjectedString(id)}', ${result.allowed ? 'true' : 'false'}, JSON.parse('${payload}')); true;`);
+    webViewRef.current?.injectJavaScript(
+      `window.__JXBIDDING_APPROVE_BID__('${escapeForInjectedString(id)}', ${result.allowed ? 'true' : 'false'}, JSON.parse('${payload}')); true;`,
+    );
   }, []);
 
-  const handleMessage = useCallback(async (event: WebViewMessageEvent) => {
-    if (!session || approvingBid) {
-      return;
-    }
-
-    let message: WebviewMessage;
-
-    try {
-      message = JSON.parse(event.nativeEvent.data) as WebviewMessage;
-    } catch {
-      return;
-    }
-
-    if (message.type === 'ready') {
-      setCurrentUrl(message.url);
-      showControlsTemporarily();
-      return;
-    }
-
-    if (message.type === 'bidMissingAmount') {
-      Alert.alert('Bid amount required', 'Enter a bid amount in Copart before continuing.');
-      return;
-    }
-
-    if (message.type === 'bidOutcome') {
-      if (handledBidOutcomesRef.current.has(message.id)) {
+  const handleMessage = useCallback(
+    async (event: WebViewMessageEvent) => {
+      if (!session || approvingBid) {
         return;
       }
 
-      handledBidOutcomesRef.current.add(message.id);
-      setCurrentUrl(message.currentUrl);
-
-      if (message.status === 'error') {
-        Alert.alert('Bid failed', message.message);
-        return;
-      }
-
-      setSyncingBid(true);
+      let message: WebviewMessage;
 
       try {
-        const result = await post<BidSuccessResponse, { accountId: string; lotNumber: string; vehicleId?: string; amount: number; targetUrl?: string }>(
-          '/auction-accounts/copart-live/bid-success',
-          {
+        message = JSON.parse(event.nativeEvent.data) as WebviewMessage;
+      } catch {
+        return;
+      }
+
+      if (message.type === 'ready') {
+        setCurrentUrl(message.url);
+        showControlsTemporarily();
+        return;
+      }
+
+      if (message.type === 'bidMissingAmount') {
+        Alert.alert('Bid amount required', 'Enter a bid amount in Copart before continuing.');
+        return;
+      }
+
+      if (message.type === 'bidOutcome') {
+        if (handledBidOutcomesRef.current.has(message.id)) {
+          return;
+        }
+
+        handledBidOutcomesRef.current.add(message.id);
+        setCurrentUrl(message.currentUrl);
+
+        if (message.status === 'error') {
+          Alert.alert('Bid failed', message.message);
+          return;
+        }
+
+        setSyncingBid(true);
+
+        try {
+          const result = await post<
+            BidSuccessResponse,
+            {
+              accountId: string;
+              lotNumber: string;
+              vehicleId?: string;
+              amount: number;
+              targetUrl?: string;
+            }
+          >('/auction-accounts/copart-live/bid-success', {
             accountId: session.accountId,
             lotNumber: message.lotNumber,
             amount: message.amount,
             ...(message.vehicleId ? { vehicleId: message.vehicleId } : {}),
             ...(message.currentUrl ? { targetUrl: message.currentUrl } : {}),
-          },
-        );
+          });
 
-        Alert.alert('Bid recorded', result.message);
-      } catch (bidError) {
-        const bidErrorMessage = bidError instanceof ApiError
-          ? bidError.message
-          : 'Copart accepted the bid, but the local workspace could not record it yet.';
-        Alert.alert('Bid accepted upstream', bidErrorMessage);
-      } finally {
-        setSyncingBid(false);
+          Alert.alert('Bid recorded', result.message);
+        } catch (bidError) {
+          const bidErrorMessage =
+            bidError instanceof ApiError
+              ? bidError.message
+              : 'Copart accepted the bid, but the local workspace could not record it yet.';
+          Alert.alert('Bid accepted upstream', bidErrorMessage);
+        } finally {
+          setSyncingBid(false);
+        }
+
+        return;
       }
 
-      return;
-    }
+      if (message.type !== 'bidIntercept') {
+        return;
+      }
 
-    if (message.type !== 'bidIntercept') {
-      return;
-    }
+      setApprovingBid(true);
 
-    setApprovingBid(true);
-
-    try {
-      const result = await post<BidCheckResponse, { accountId: string; lotNumber: string; vehicleId?: string; amount: number; targetUrl?: string }>(
-        '/auction-accounts/copart-live/bid-check',
-        {
+      try {
+        const result = await post<
+          BidCheckResponse,
+          {
+            accountId: string;
+            lotNumber: string;
+            vehicleId?: string;
+            amount: number;
+            targetUrl?: string;
+          }
+        >('/auction-accounts/copart-live/bid-check', {
           accountId: session.accountId,
           lotNumber: message.lotNumber,
           amount: message.amount,
           ...(message.vehicleId ? { vehicleId: message.vehicleId } : {}),
           ...(message.currentUrl ? { targetUrl: message.currentUrl } : {}),
-        },
-      );
+        });
 
-      if (!result.allowed) {
-        Alert.alert('Bid blocked', result.message);
+        if (!result.allowed) {
+          Alert.alert('Bid blocked', result.message);
+        }
+
+        handleApprovalResult(message.id, result);
+      } catch (bidError) {
+        const blockedMessage =
+          bidError instanceof ApiError
+            ? bidError.message
+            : 'The bid could not be approved right now.';
+        Alert.alert('Bid blocked', blockedMessage);
+        handleApprovalResult(message.id, {
+          accountId: session.accountId,
+          vehicleId: message.vehicleId,
+          lotNumber: message.lotNumber,
+          amount: message.amount,
+          allowed: false,
+          message: blockedMessage,
+          maxAllowedAmount: null,
+          remainingDailyBids: null,
+        });
+      } finally {
+        setApprovingBid(false);
       }
-
-      handleApprovalResult(message.id, result);
-    } catch (bidError) {
-      const blockedMessage = bidError instanceof ApiError ? bidError.message : 'The bid could not be approved right now.';
-      Alert.alert('Bid blocked', blockedMessage);
-      handleApprovalResult(message.id, {
-        accountId: session.accountId,
-        vehicleId: message.vehicleId,
-        lotNumber: message.lotNumber,
-        amount: message.amount,
-        allowed: false,
-        message: blockedMessage,
-        maxAllowedAmount: null,
-        remainingDailyBids: null,
-      });
-    } finally {
-      setApprovingBid(false);
-    }
-  }, [approvingBid, handleApprovalResult, session, showControlsTemporarily]);
+    },
+    [approvingBid, handleApprovalResult, session, showControlsTemporarily],
+  );
 
   const shouldStartLoad = useCallback((request: { url: string }) => {
     if (!request.url || request.url === 'about:blank') {
@@ -652,7 +777,12 @@ export default function LiveAuctionScreen() {
     try {
       const parsed = new URL(request.url);
       const hostname = parsed.hostname.toLowerCase();
-      return parsed.protocol === 'https:' && (hostname === 'copart.com' || hostname === 'www.copart.com' || hostname.endsWith('.copart.com'));
+      return (
+        parsed.protocol === 'https:' &&
+        (hostname === 'copart.com' ||
+          hostname === 'www.copart.com' ||
+          hostname.endsWith('.copart.com'))
+      );
     } catch {
       return false;
     }
@@ -661,11 +791,21 @@ export default function LiveAuctionScreen() {
   const loadingSubtitle = isViewList
     ? 'Preparing authenticated Copart view list…'
     : 'Preparing authenticated Copart session…';
-  const loadingHelperText = isViewList ? 'Preparing secure Copart view list…' : 'Preparing secure WebView session…';
+  const loadingHelperText = isViewList
+    ? 'Preparing secure Copart view list…'
+    : 'Preparing secure WebView session…';
   const errorTitle = isViewList ? 'View list unavailable' : 'Secure auction unavailable';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.container}>
+      {/* Floating Close Button */}
+      <TouchableOpacity
+        style={[styles.floatingCloseButton, { top: insets.top + 10 }]}
+        onPress={() => router.back()}
+      >
+        <Ionicons name="close" size={24} color={Colors.textInverse} />
+      </TouchableOpacity>
+
       <View style={styles.content}>
         {loading ? (
           <View style={styles.centered}>
@@ -676,7 +816,9 @@ export default function LiveAuctionScreen() {
           <View style={styles.centered}>
             <Ionicons name="alert-circle-outline" size={34} color={Colors.danger} />
             <Text style={styles.errorTitle}>{errorTitle}</Text>
-            <Text style={styles.helperText}>{error ?? 'No secure Copart session could be prepared.'}</Text>
+            <Text style={styles.helperText}>
+              {error ?? 'No secure Copart session could be prepared.'}
+            </Text>
             <TouchableOpacity style={styles.retryButton} onPress={() => void loadSession()}>
               <Text style={styles.retryButtonText}>Retry</Text>
             </TouchableOpacity>
@@ -692,7 +834,8 @@ export default function LiveAuctionScreen() {
                   Cookie: session.cookieHeader,
                 },
               }}
-              userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1 JXBiddingMobile"
+              userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
+              scalesPageToFit={false}
               style={styles.webview}
               onMessage={(event) => void handleMessage(event)}
               onNavigationStateChange={(navState) => setCurrentUrl(navState.url)}
@@ -708,34 +851,30 @@ export default function LiveAuctionScreen() {
               originWhitelist={['*']}
               startInLoadingState
               renderLoading={() => (
-                <View style={[styles.centered, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: Colors.black, zIndex: 100 }]}>
+                <View
+                  style={[
+                    styles.centered,
+                    {
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: Colors.black,
+                      zIndex: 100,
+                    },
+                  ]}
+                >
                   <ActivityIndicator size="large" color={Colors.highlightSoft} />
-                  <Text style={[styles.helperText, { color: Colors.textInverse }]}>Loading Copart…</Text>
+                  <Text style={[styles.helperText, { color: Colors.textInverse }]}>
+                    Loading Copart…
+                  </Text>
                 </View>
               )}
             />
 
-            {controlsVisible ? (
-              <View style={[styles.floatingControls, { top: insets.top + 10 }]}>
-                <TouchableOpacity style={styles.floatingButton} onPress={() => router.back()}>
-                  <Ionicons name="chevron-back" size={18} color={Colors.textInverse} />
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.floatingButton} onPress={() => { showControlsTemporarily(); void loadSession(); }}>
-                  <Ionicons name="refresh" size={17} color={Colors.textInverse} />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={[styles.revealHandle, { top: insets.top + 10 }]}
-                onPress={() => showControlsTemporarily(3200)}
-              >
-                <Ionicons name="chevron-down" size={16} color={Colors.textInverse} />
-              </TouchableOpacity>
-            )}
-
             {syncingBid ? (
-              <View style={[styles.inlineStatusPill, { top: insets.top + 10, right: 68 }]}> 
+              <View style={[styles.inlineStatusPill, { top: insets.top + 10, right: 68 }]}>
                 <ActivityIndicator size="small" color={Colors.textInverse} />
                 <Text style={styles.inlineStatusText}>Recording bid…</Text>
               </View>
@@ -747,17 +886,208 @@ export default function LiveAuctionScreen() {
                 <Text style={styles.approvalText}>Checking bid policy…</Text>
               </View>
             ) : null}
+
+            {/* CUSTOM NATIVE BIDDING UI */}
+            <View style={styles.customBiddingPanel}>
+              <View style={styles.biddingHeader}>
+                <Text style={styles.vehicleTitle}>{label}</Text>
+                <Text style={styles.lotNumber}>Lot: {lotNumber}</Text>
+              </View>
+
+              <View style={styles.bidRow}>
+                <View style={styles.currentBidContainer}>
+                  <Text style={styles.currentBidLabel}>CURRENT BID</Text>
+                  <Text style={styles.currentBidText}>
+                    {liveBidAmount ? `$${liveBidAmount.toLocaleString()}` : currentBid || '$0'}
+                  </Text>
+                </View>
+                <View style={styles.statusContainer}>
+                  <Text style={styles.statusText}>
+                    {isConnected
+                      ? '● LIVE'
+                      : phase === 'connecting'
+                        ? 'Connecting...'
+                        : 'Disconnected'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  style={styles.bidButton}
+                  onPress={() =>
+                    submitNativeBid(
+                      (liveBidAmount || parseInt((currentBid || '0').replace(/[^0-9]/g, ''), 10)) +
+                        50,
+                    )
+                  }
+                >
+                  <Text style={styles.bidButtonText}>Bid +$50</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.bidButton, styles.monsterBidButton]}
+                  onPress={() =>
+                    submitNativeBid(
+                      (liveBidAmount || parseInt((currentBid || '0').replace(/[^0-9]/g, ''), 10)) +
+                        100,
+                    )
+                  }
+                >
+                  <Text style={styles.bidButtonText}>Bid +$100</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
         )}
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  container: {
     flex: 1,
+    backgroundColor: '#000000',
+  },
+  floatingCloseButton: {
+    position: 'absolute',
+    left: 16,
+    zIndex: 999,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contentStylePlaceholderToBeRemovedLaterSoThatIcanReplaceItProperly: {
+    flexDirection: 'row',
+    backgroundColor: Colors.card,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  vehicleImage: {
+    width: 120,
+    height: 100,
+    backgroundColor: Colors.surfaceRaised,
+  },
+  placeholderImage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customBiddingPanel: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  biddingHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginBottom: 16,
+  },
+  lotNumber: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  bidRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
     backgroundColor: Colors.background,
+    padding: 16,
+    borderRadius: 12,
+  },
+  currentBidContainer: {
+    flex: 1,
+  },
+  currentBidLabel: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  currentBidText: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: Colors.slate,
+  },
+  statusContainer: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#E8F5E9',
+    borderRadius: 16,
+  },
+  statusText: {
+    color: '#2E7D32',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  bidButton: {
+    flex: 1,
+    backgroundColor: Colors.primary,
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  monsterBidButton: {
+    backgroundColor: '#D32F2F',
+  },
+  bidButtonText: {
+    color: Colors.textInverse,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  vehicleDetails: {
+    flex: 1,
+    padding: 10,
+    justifyContent: 'center',
+  },
+  vehicleTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.slate,
+    marginBottom: 2,
+  },
+  vehicleText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginBottom: 2,
+  },
+  trackButton: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  trackButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.slate,
   },
   header: {
     flexDirection: 'row',

@@ -103,29 +103,26 @@ export default function AuctionWebView({
   const onMessage = (event: WebViewMessageEvent) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
-      
+
       if (data.type === 'LOAD_COMPLETE') {
         console.log('Auction page loaded and scripts injected.');
       } else if (data.type === 'BID_ATTEMPT') {
         const attemptedAmount = data.amount;
         console.log(`User attempting to bid: $${attemptedAmount}`);
-        
+
         // Validation Layer
         if (attemptedAmount > maxBidLimit) {
           Alert.alert(
-            "Bid Limit Exceeded", 
-            `You are attempting to bid $${attemptedAmount}, but your limit is $${maxBidLimit}. Please contact your broker.`
+            'Bid Limit Exceeded',
+            `You are attempting to bid $${attemptedAmount}, but your limit is $${maxBidLimit}. Please contact your broker.`,
           );
           if (onBidWarning) onBidWarning(attemptedAmount);
         } else {
           // If allowed, we can either re-trigger the event natively inside the webview using injectJavaScript
           // or instruct the WebView to proceed.
-          Alert.alert(
-            "Bid Accepted", 
-            `Placing bid for $${attemptedAmount}...`
-          );
+          Alert.alert('Bid Accepted', `Placing bid for $${attemptedAmount}...`);
           if (onBidAllowed) onBidAllowed(attemptedAmount);
-          
+
           // Trigger the actual form submission or the real click here
           webViewRef.current?.injectJavaScript(`
             // Bypass our custom listener and submit
@@ -148,13 +145,15 @@ export default function AuctionWebView({
       )}
       <WebView
         ref={webViewRef}
-        source={{ 
+        source={{
           uri: url,
           // Alternatively, inject auth headers directly if Copart supports token auth
           headers: {
-            'Cookie': cookies
-          }
+            Cookie: cookies,
+          },
         }}
+        userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
+        scalesPageToFit={false}
         injectedJavaScript={injectedJavaScript}
         onMessage={onMessage}
         onLoadEnd={() => setLoading(false)}
@@ -182,5 +181,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.8)',
     zIndex: 10,
-  }
+  },
 });

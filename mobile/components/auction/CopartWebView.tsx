@@ -114,9 +114,15 @@ export function CopartWebView({ initialUrl, cookies, onBidAttempt, onError }: Co
 
   // Note: we don't filter out httpOnly cookies here because adding them via JS is the only way
   // to get the WebView to send them on subsequent cross-domain requests without a native module.
-  const cookieInjectionScript = cookies.map(c => 
-    `document.cookie = "${c.name}=${c.value}; domain=${c.domain || '.copart.com'}; path=${c.path || '/'}; ${c.secure ? 'secure;' : ''}";`
-  ).join('\\n') + '\\n' + INJECTED_JS_SPY;
+  const cookieInjectionScript =
+    cookies
+      .map(
+        (c) =>
+          `document.cookie = "${c.name}=${c.value}; domain=${c.domain || '.copart.com'}; path=${c.path || '/'}; ${c.secure ? 'secure;' : ''}";`,
+      )
+      .join('\\n') +
+    '\\n' +
+    INJECTED_JS_SPY;
 
   const handleMessage = (event: any) => {
     try {
@@ -126,7 +132,7 @@ export function CopartWebView({ initialUrl, cookies, onBidAttempt, onError }: Co
       } else if (data.type === 'BID_ATTEMPT_BLOCKED') {
         console.log('[CopartWebView] Intercepted Bid Attempt: $', data.payload.amount);
         if (onBidAttempt) {
-          // Pass the lot number - we can expand the spy to extract lot number from the DOM 
+          // Pass the lot number - we can expand the spy to extract lot number from the DOM
           // but we usually know it from the route.
           onBidAttempt(data.payload.amount, 'UNKNOWN');
         }
@@ -143,6 +149,8 @@ export function CopartWebView({ initialUrl, cookies, onBidAttempt, onError }: Co
         source={{ uri: initialUrl }}
         sharedCookiesEnabled={true}
         javaScriptEnabled={true}
+        userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
+        scalesPageToFit={false}
         injectedJavaScriptBeforeContentLoaded={cookieInjectionScript}
         onMessage={handleMessage}
         startInLoadingState={true}
@@ -181,5 +189,5 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 16,
     fontWeight: '600',
-  }
+  },
 });

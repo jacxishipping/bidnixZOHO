@@ -18,7 +18,11 @@ import MobileHeader from '@/components/MobileHeader';
 import EmptyState from '@/components/EmptyState';
 import StatusBadge from '@/components/StatusBadge';
 import { ScreenLoadingState } from '@/components/LoadingState';
-import { buildCopartAuctionDashboardUrl, buildCopartLotUrl, normalizeCopartTargetUrl } from '@/lib/copart-url';
+import {
+  buildCopartAuctionDashboardUrl,
+  buildCopartLotUrl,
+  normalizeCopartTargetUrl,
+} from '@/lib/copart-url';
 import { useGetOne, useMutation } from '@/hooks/useApi';
 import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
@@ -230,15 +234,12 @@ export default function LiveBiddingScreen() {
     return <Redirect href={getDefaultMobileRouteForRole(user.role)} />;
   }
 
-  const {
-    data,
-    refreshing,
-    initialLoading,
-    error,
-    refresh,
-    lastUpdatedAt,
-  } = useGetOne<CopartLiveFeed>('/auction-accounts/copart-live');
-  const placeBid = useMutation<RemoteBidResponse, { accountId: string; vehicleId: string; lotNumber: string; amount: number }>('post', '/auction-accounts/copart-live/bids');
+  const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } =
+    useGetOne<CopartLiveFeed>('/auction-accounts/copart-live');
+  const placeBid = useMutation<
+    RemoteBidResponse,
+    { accountId: string; vehicleId: string; lotNumber: string; amount: number }
+  >('post', '/auction-accounts/copart-live/bids');
 
   const [activeLaneKey, setActiveLaneKey] = useState<string>('todays-auctions');
   const [bidModalVisible, setBidModalVisible] = useState(false);
@@ -260,12 +261,14 @@ export default function LiveBiddingScreen() {
       return;
     }
 
-      if (!lanes.some((lane) => lane.key === activeLaneKey)) {
-        const todaysLane = lanes.find((lane) => lane.key === 'todays-auctions' && lane.rows.length > 0);
-        const firstPopulatedLane = lanes.find((lane) => lane.rows.length > 0);
-        const nextLaneKey = todaysLane?.key ?? firstPopulatedLane?.key ?? lanes[0].key;
-        setActiveLaneKey(nextLaneKey);
-      }
+    if (!lanes.some((lane) => lane.key === activeLaneKey)) {
+      const todaysLane = lanes.find(
+        (lane) => lane.key === 'todays-auctions' && lane.rows.length > 0,
+      );
+      const firstPopulatedLane = lanes.find((lane) => lane.rows.length > 0);
+      const nextLaneKey = todaysLane?.key ?? firstPopulatedLane?.key ?? lanes[0].key;
+      setActiveLaneKey(nextLaneKey);
+    }
   }, [activeLaneKey, lanes]);
 
   const activeLane = useMemo(() => {
@@ -276,17 +279,18 @@ export default function LiveBiddingScreen() {
     return lanes.find((lane) => lane.key === activeLaneKey) ?? lanes[0];
   }, [activeLaneKey, lanes]);
 
-  const totalLiveLots = useMemo(
-    () => lanes.reduce((sum, lane) => sum + lane.rowCount, 0),
-    [lanes],
-  );
+  const totalLiveLots = useMemo(() => lanes.reduce((sum, lane) => sum + lane.rowCount, 0), [lanes]);
 
   const activeRows = useMemo(() => {
     const rows = [...(activeLane?.rows ?? [])];
 
     rows.sort((left, right) => {
-      const leftTime = left.auctionDate ? new Date(left.auctionDate).getTime() : Number.POSITIVE_INFINITY;
-      const rightTime = right.auctionDate ? new Date(right.auctionDate).getTime() : Number.POSITIVE_INFINITY;
+      const leftTime = left.auctionDate
+        ? new Date(left.auctionDate).getTime()
+        : Number.POSITIVE_INFINITY;
+      const rightTime = right.auctionDate
+        ? new Date(right.auctionDate).getTime()
+        : Number.POSITIVE_INFINITY;
 
       if (leftTime !== rightTime) {
         return sortDirection === 'asc' ? leftTime - rightTime : rightTime - leftTime;
@@ -314,65 +318,104 @@ export default function LiveBiddingScreen() {
     return 'Copart live lane';
   }, [data?.checkedAt, data?.loginMode, lastUpdatedAt, refreshing]);
 
-  const openSecureAuction = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'yardNumber' | 'laneName'> | null) => {
-    if (!row?.lotNumber) {
-      Alert.alert('Unavailable', 'This Copart lot does not have an auction reference yet.');
-      return;
-    }
+  const openSecureAuction = useCallback(
+    (
+      row?: Pick<
+        LiveLaneRow,
+        | 'lotNumber'
+        | 'vehicleId'
+        | 'sourceUrl'
+        | 'yardNumber'
+        | 'laneName'
+        | 'label'
+        | 'imageUrl'
+        | 'estimatedValue'
+        | 'currentBid'
+        | 'titleCode'
+        | 'damage'
+      > | null,
+    ) => {
+      if (!row?.lotNumber) {
+        Alert.alert('Unavailable', 'This Copart lot does not have an auction reference yet.');
+        return;
+      }
 
-    if (!data?.accountId) {
-      Alert.alert('Sync required', 'The secure auction session is not ready yet. Refresh the live lane and try again.');
-      return;
-    }
+      if (!data?.accountId) {
+        Alert.alert(
+          'Sync required',
+          'The secure auction session is not ready yet. Refresh the live lane and try again.',
+        );
+        return;
+      }
 
-    const targetUrl = normalizeCopartTargetUrl(
-      row.sourceUrl
-        ?? (row.yardNumber && row.laneName
-          ? buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName)
-          : buildCopartLotUrl(row.lotNumber)),
-      row.lotNumber,
-    );
+      const targetUrl = normalizeCopartTargetUrl(
+        row.sourceUrl ??
+          (row.yardNumber && row.laneName
+            ? buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName)
+            : buildCopartLotUrl(row.lotNumber)),
+        row.lotNumber,
+      );
 
-    router.push({
-      pathname: '/live-auction',
-      params: {
-        accountId: data.accountId,
-        lotNumber: row.lotNumber,
-        ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
-        sourceUrl: targetUrl,
-        mode: 'auction',
-      },
-    } as never);
-  }, [data?.accountId, router]);
+      router.push({
+        pathname: '/live-auction',
+        params: {
+          accountId: data.accountId,
+          lotNumber: row.lotNumber,
+          ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
+          sourceUrl: targetUrl,
+          mode: 'auction',
+          label: row.label || '',
+          imageUrl: row.imageUrl || '',
+          estimatedValue: row.estimatedValue?.toString() || '',
+          currentBid: row.currentBid?.toString() || '',
+          titleCode: row.titleCode || '',
+          damage: row.damage || '',
+        },
+      } as never);
+    },
+    [data?.accountId, router],
+  );
 
-  const openViewList = useCallback((row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'viewListUrl'> | null) => {
-    const targetUrl = normalizeCopartTargetUrl(row?.viewListUrl ?? row?.sourceUrl, row?.lotNumber);
+  const openViewList = useCallback(
+    (row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'viewListUrl'> | null) => {
+      const targetUrl = normalizeCopartTargetUrl(
+        row?.viewListUrl ?? row?.sourceUrl,
+        row?.lotNumber,
+      );
 
-    if (!targetUrl) {
-      Alert.alert('Unavailable', 'This Copart lane does not have a view-list link yet.');
-      return;
-    }
+      if (!targetUrl) {
+        Alert.alert('Unavailable', 'This Copart lane does not have a view-list link yet.');
+        return;
+      }
 
-    if (!data?.accountId) {
-      Alert.alert('Sync required', 'The secure Copart session is not ready yet. Refresh the live lane and try again.');
-      return;
-    }
+      if (!data?.accountId) {
+        Alert.alert(
+          'Sync required',
+          'The secure Copart session is not ready yet. Refresh the live lane and try again.',
+        );
+        return;
+      }
 
-    router.push({
-      pathname: '/live-auction',
-      params: {
-        accountId: data.accountId,
-        lotNumber: row?.lotNumber,
-        vehicleId: row?.vehicleId ?? undefined,
-        sourceUrl: targetUrl,
-        mode: 'view-list',
-      },
-    } as never);
-  }, [data?.accountId, router]);
+      router.push({
+        pathname: '/live-auction',
+        params: {
+          accountId: data.accountId,
+          lotNumber: row?.lotNumber,
+          vehicleId: row?.vehicleId ?? undefined,
+          sourceUrl: targetUrl,
+          mode: 'view-list',
+        },
+      } as never);
+    },
+    [data?.accountId, router],
+  );
 
   const openBidModal = useCallback((row: LiveLaneRow) => {
     if (!row.vehicleId) {
-      Alert.alert('Sync required', 'This lot has not been linked to a local vehicle record yet, so in-app bidding is not available.');
+      Alert.alert(
+        'Sync required',
+        'This lot has not been linked to a local vehicle record yet, so in-app bidding is not available.',
+      );
       return;
     }
 
@@ -408,9 +451,15 @@ export default function LiveBiddingScreen() {
       setSelectedRow(null);
       setBidAmount('');
       await refresh();
-      Alert.alert('Bid submitted', `Copart accepted your bid of ${formatMoney(parsedAmount)} and refreshed the live lane.`);
+      Alert.alert(
+        'Bid submitted',
+        `Copart accepted your bid of ${formatMoney(parsedAmount)} and refreshed the live lane.`,
+      );
     } catch (submitError: any) {
-      Alert.alert('Bid failed', submitError?.message ?? 'The bid could not be submitted right now.');
+      Alert.alert(
+        'Bid failed',
+        submitError?.message ?? 'The bid could not be submitted right now.',
+      );
     }
   }, [bidAmount, data, placeBid, refresh, selectedRow]);
 
@@ -434,7 +483,9 @@ export default function LiveBiddingScreen() {
         <EmptyState
           icon="radio-outline"
           message="Live Copart feed unavailable"
-          subtitle={error ?? 'Connect and sync a Copart account to view the live bidding lane here.'}
+          subtitle={
+            error ?? 'Connect and sync a Copart account to view the live bidding lane here.'
+          }
         />
       </View>
     );
@@ -444,7 +495,13 @@ export default function LiveBiddingScreen() {
     <ScrollView
       style={styles.auctionsScreen}
       contentContainerStyle={styles.auctionsContent}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={Colors.highlightSoft} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          tintColor={Colors.highlightSoft}
+        />
+      }
       showsVerticalScrollIndicator={false}
     >
       <View style={{ paddingTop: insets.top }}>
@@ -453,16 +510,23 @@ export default function LiveBiddingScreen() {
           title="Live Auctions"
           subtitle="Live lanes, sale times, and quick-entry actions in one mobile desk."
           statusText={`${statusText} · ${totalLiveLots} live lots`}
-          aside={(
-            <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/(tabs)/lots')}>
+          aside={
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={() => router.push('/(tabs)/lots')}
+            >
               <Ionicons name="car-outline" size={18} color={Colors.highlightSoft} />
             </TouchableOpacity>
-          )}
+          }
         />
       </View>
 
       <View style={styles.segmentShell}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.segmentTabs}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.segmentTabs}
+        >
           {lanes.map((lane) => {
             const active = activeLane?.key === lane.key;
 
@@ -484,12 +548,16 @@ export default function LiveBiddingScreen() {
 
       <View style={styles.sortBar}>
         <Text style={styles.sortBarText}>
-          Live Auctions - Sale Date - {sortDirection === 'asc' ? 'Soonest to Latest' : 'Latest to Soonest'}
+          Live Auctions - Sale Date -{' '}
+          {sortDirection === 'asc' ? 'Soonest to Latest' : 'Latest to Soonest'}
         </Text>
 
         <View style={styles.sortBarActions}>
           {data.lastBidExecution ? (
-            <TouchableOpacity style={styles.utilityButton} onPress={() => setDiagnosticsModalVisible(true)}>
+            <TouchableOpacity
+              style={styles.utilityButton}
+              onPress={() => setDiagnosticsModalVisible(true)}
+            >
               <Ionicons name="pulse-outline" size={15} color={Colors.brandBlueLight} />
               <Text style={styles.utilityButtonText}>Diagnostics</Text>
             </TouchableOpacity>
@@ -510,7 +578,9 @@ export default function LiveBiddingScreen() {
             <EmptyState
               icon="car-outline"
               message="No live lots in this lane"
-              subtitle={activeLane.emptyMessage ?? 'Run a Copart sync and this lane will populate here.'}
+              subtitle={
+                activeLane.emptyMessage ?? 'Run a Copart sync and this lane will populate here.'
+              }
             />
           </View>
         ) : (
@@ -546,7 +616,10 @@ export default function LiveBiddingScreen() {
                     <Text style={styles.auctionRowStatus}>{activity}</Text>
                     <View style={styles.auctionRowRightFooter}>
                       {canPlaceBid && activeLane.key !== 'lots-won' && row.vehicleId ? (
-                        <TouchableOpacity style={styles.rowBidPill} onPress={() => openBidModal(row)}>
+                        <TouchableOpacity
+                          style={styles.rowBidPill}
+                          onPress={() => openBidModal(row)}
+                        >
                           <Text style={styles.rowBidPillText}>Bid</Text>
                         </TouchableOpacity>
                       ) : null}
@@ -571,13 +644,20 @@ export default function LiveBiddingScreen() {
         </TouchableOpacity>
       </View>
 
-      <Modal visible={bidModalVisible} transparent animationType="slide" onRequestClose={() => setBidModalVisible(false)}>
+      <Modal
+        visible={bidModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setBidModalVisible(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <View style={styles.modalCopy}>
                 <Text style={styles.modalTitle}>Place Live Bid</Text>
-                <Text style={styles.modalSubtitle}>{selectedRow?.label ?? `Lot ${selectedRow?.lotNumber ?? ''}`}</Text>
+                <Text style={styles.modalSubtitle}>
+                  {selectedRow?.label ?? `Lot ${selectedRow?.lotNumber ?? ''}`}
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setBidModalVisible(false)}>
                 <Ionicons name="close" size={20} color={Colors.textSecondary} />
@@ -598,7 +678,10 @@ export default function LiveBiddingScreen() {
             </View>
 
             <TouchableOpacity
-              style={[styles.modalPrimaryButton, placeBid.loading && styles.modalPrimaryButtonDisabled]}
+              style={[
+                styles.modalPrimaryButton,
+                placeBid.loading && styles.modalPrimaryButtonDisabled,
+              ]}
               onPress={() => void submitBid()}
               disabled={placeBid.loading}
             >
@@ -612,7 +695,12 @@ export default function LiveBiddingScreen() {
         </View>
       </Modal>
 
-      <Modal visible={diagnosticsModalVisible} transparent animationType="slide" onRequestClose={() => setDiagnosticsModalVisible(false)}>
+      <Modal
+        visible={diagnosticsModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDiagnosticsModalVisible(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, styles.diagnosticsSheet]}>
             <View style={styles.modalHeader}>
@@ -630,33 +718,58 @@ export default function LiveBiddingScreen() {
             </View>
 
             {data.lastBidExecution ? (
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.diagnosticsContent}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.diagnosticsContent}
+              >
                 <StatusBadge status={data.lastBidExecution.accepted ? 'success' : 'failed'} />
                 <Text style={styles.diagnosticsLead}>{data.lastBidExecution.message}</Text>
-                <Text style={styles.diagnosticsMeta}>Status: {formatStatus(data.lastBidExecution.liveBidStatus)}</Text>
-                <Text style={styles.diagnosticsMeta}>Current page: {data.lastBidExecution.currentUrl}</Text>
+                <Text style={styles.diagnosticsMeta}>
+                  Status: {formatStatus(data.lastBidExecution.liveBidStatus)}
+                </Text>
+                <Text style={styles.diagnosticsMeta}>
+                  Current page: {data.lastBidExecution.currentUrl}
+                </Text>
 
                 {data.lastBidExecution.diagnostics.map((entry, index) => (
                   <View key={`${entry.at}-${entry.step}-${index}`} style={styles.diagnosticRow}>
                     <View style={styles.diagnosticBullet}>
                       <Ionicons
-                        name={entry.status === 'success' ? 'checkmark' : entry.status === 'error' ? 'alert' : 'information'}
+                        name={
+                          entry.status === 'success'
+                            ? 'checkmark'
+                            : entry.status === 'error'
+                              ? 'alert'
+                              : 'information'
+                        }
                         size={12}
-                        color={entry.status === 'success' ? Colors.success : entry.status === 'error' ? Colors.danger : Colors.highlightSoft}
+                        color={
+                          entry.status === 'success'
+                            ? Colors.success
+                            : entry.status === 'error'
+                              ? Colors.danger
+                              : Colors.highlightSoft
+                        }
                       />
                     </View>
                     <View style={styles.diagnosticCopy}>
                       <Text style={styles.diagnosticStep}>{formatStatus(entry.step)}</Text>
                       <Text style={styles.diagnosticMessage}>{entry.message}</Text>
                       <Text style={styles.diagnosticAt}>
-                        {new Date(entry.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
+                        {new Date(entry.at).toLocaleTimeString([], {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
                       </Text>
                     </View>
                   </View>
                 ))}
               </ScrollView>
             ) : (
-              <Text style={styles.diagnosticsLead}>No recent remote bid diagnostics available yet.</Text>
+              <Text style={styles.diagnosticsLead}>
+                No recent remote bid diagnostics available yet.
+              </Text>
             )}
           </View>
         </View>
@@ -674,7 +787,13 @@ function ValueBlock({ label, value }: { label: string; value: string }) {
   );
 }
 
-function DetailChip({ icon, text }: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string }) {
+function DetailChip({
+  icon,
+  text,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  text: string;
+}) {
   return (
     <View style={styles.detailChip}>
       <Ionicons name={icon} size={12} color={Colors.textSecondary} />
