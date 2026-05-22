@@ -1,10 +1,14 @@
+import { randomInt } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { ActivityEventType, Dealer, Purchase, Role, User, Vehicle } from '@prisma/client';
 
 import { Role as AppRole } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 
@@ -22,7 +26,10 @@ interface CustomerProfileBase {
   user: Pick<User, 'id' | 'name' | 'email' | 'role'>;
   dealer: Pick<Dealer, 'id' | 'name'>;
   vehicles: Pick<Vehicle, 'id' | 'lotNumber' | 'platform' | 'status' | 'createdAt'>[];
-  purchases: Pick<Purchase, 'id' | 'vehicleId' | 'finalPrice' | 'fees' | 'totalCost' | 'createdAt'>[];
+  purchases: Pick<
+    Purchase,
+    'id' | 'vehicleId' | 'finalPrice' | 'fees' | 'totalCost' | 'createdAt'
+  >[];
   _count?: { vehicles: number; purchases: number };
 }
 
@@ -153,7 +160,10 @@ export class CustomersService {
     return this.findOne(customer.id);
   }
 
-  async findAll(query: CustomerQueryDto, actor?: AuthUser): Promise<PaginatedResponse<CustomerProfile>> {
+  async findAll(
+    query: CustomerQueryDto,
+    actor?: AuthUser,
+  ): Promise<PaginatedResponse<CustomerProfile>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
     const scope = actor ? await this.resolveActorScope(actor, query.dealerId) : null;
@@ -247,19 +257,22 @@ export class CustomersService {
 
     // Batch-fetch totalSpent per customer via groupBy instead of N separate queries
     const customerIds = customers.map((c) => c.id);
-    const spentByCustomer = customerIds.length > 0
-      ? await this.prisma.purchase.groupBy({
-          by: ['customerId'],
-          where: { customerId: { in: customerIds } },
-          _sum: { totalCost: true },
-        })
-      : [];
+    const spentByCustomer =
+      customerIds.length > 0
+        ? await this.prisma.purchase.groupBy({
+            by: ['customerId'],
+            where: { customerId: { in: customerIds } },
+            _sum: { totalCost: true },
+          })
+        : [];
     const spentMap = new Map(
       spentByCustomer.map((row) => [row.customerId, Number(row._sum.totalCost ?? 0)]),
     );
 
     return {
-      data: customers.map((customer) => this.toCustomerProfile(customer, spentMap.get(customer.id))),
+      data: customers.map((customer) =>
+        this.toCustomerProfile(customer, spentMap.get(customer.id)),
+      ),
       total,
       limit,
       offset,
@@ -390,8 +403,13 @@ export class CustomersService {
     });
   }
 
-  private toCustomerProfile(customer: CustomerProfileBase, precomputedSpent?: number): CustomerProfile {
-    const totalSpent = precomputedSpent ?? customer.purchases.reduce((sum, purchase) => sum + Number(purchase.totalCost), 0);
+  private toCustomerProfile(
+    customer: CustomerProfileBase,
+    precomputedSpent?: number,
+  ): CustomerProfile {
+    const totalSpent =
+      precomputedSpent ??
+      customer.purchases.reduce((sum, purchase) => sum + Number(purchase.totalCost), 0);
     const totalVehicles = customer._count?.vehicles ?? customer.vehicles.length;
     const totalPurchases = customer._count?.purchases ?? customer.purchases.length;
 
@@ -451,7 +469,7 @@ export class CustomersService {
 
   private async generateUniqueCustomerCode(): Promise<string> {
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      const customerCode = Math.floor(10000000 + Math.random() * 90000000).toString();
+      const customerCode = randomInt(10000000, 100000000).toString();
       const existing = await this.prisma.customer.findUnique({ where: { customerCode } });
 
       if (!existing) {
@@ -462,7 +480,10 @@ export class CustomersService {
     throw new BadRequestException('Unable to allocate customer code. Please retry.');
   }
 
-  private async ensureVehiclesBelongToDealer(vehicleIds: string[], dealerId: string): Promise<void> {
+  private async ensureVehiclesBelongToDealer(
+    vehicleIds: string[],
+    dealerId: string,
+  ): Promise<void> {
     const count = await this.prisma.vehicle.count({
       where: {
         id: { in: vehicleIds },
@@ -475,7 +496,10 @@ export class CustomersService {
     }
   }
 
-  private async ensurePurchasesBelongToDealer(purchaseIds: string[], dealerId: string): Promise<void> {
+  private async ensurePurchasesBelongToDealer(
+    purchaseIds: string[],
+    dealerId: string,
+  ): Promise<void> {
     const count = await this.prisma.purchase.count({
       where: {
         id: { in: purchaseIds },
