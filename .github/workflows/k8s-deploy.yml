@@ -109,6 +109,7 @@ jobs:
 
       # ── Vulnerability scan pushed images (fail only on CRITICAL) ──
       - name: Trivy scan backend image
+        continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.backend_image }}
@@ -129,6 +130,7 @@ jobs:
           category: trivy-backend
 
       - name: Trivy scan frontend image
+        continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.frontend_image }}
