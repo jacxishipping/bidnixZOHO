@@ -1,7 +1,18 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Play, Trash2, Users, KeyRound, Shield, UserPlus } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Play,
+  Trash2,
+  Users,
+  KeyRound,
+  Shield,
+  UserPlus,
+} from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FilterSelect } from '@/components/shared/filter-select';
@@ -12,6 +23,10 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/toast-provider';
+import {
+  AccountSetupProgress,
+  AccountSetupStatus,
+} from '@/components/auction-accounts/account-setup-progress';
 import { useGet } from '@/hooks/useApi';
 import { delete as deleteRequest, get, patch as patchRequest, post } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
@@ -138,6 +153,13 @@ export default function SettingsPage() {
   const [accounts, setAccounts] = useState<AuctionAccount[]>([]);
   const [runResults, setRunResults] = useState<Record<string, CopartRunResult>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [accountSetupProgress, setAccountSetupProgress] = useState<{
+    status: AccountSetupStatus;
+    platform: AuctionPlatform;
+    email: string;
+    dealerName: string | null;
+    message: string;
+  } | null>(null);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [defaultingId, setDefaultingId] = useState<string | null>(null);
@@ -162,16 +184,28 @@ export default function SettingsPage() {
   const [usersPageSize, setUsersPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [users, setUsers] = useState<UserEntry[]>([]);
   const [usersTotal, setUsersTotal] = useState(0);
-  const [createUserForm, setCreateUserForm] = useState({ name: '', email: '', password: '', role: 'dealer' as AppRole });
+  const [createUserForm, setCreateUserForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'dealer' as AppRole,
+  });
   const [creatingUser, setCreatingUser] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
 
   const usersOffset = (usersPage - 1) * usersPageSize;
-  const usersParams = new URLSearchParams({ limit: String(usersPageSize), offset: String(usersOffset) });
+  const usersParams = new URLSearchParams({
+    limit: String(usersPageSize),
+    offset: String(usersOffset),
+  });
   if (userRoleFilter !== 'all') usersParams.set('role', userRoleFilter);
   if (userSearch.trim()) usersParams.set('search', userSearch.trim());
-  const { data: usersResponse, loading: usersLoading, error: usersError } = useGet<PaginatedResponse<UserEntry>>(
+  const {
+    data: usersResponse,
+    loading: usersLoading,
+    error: usersError,
+  } = useGet<PaginatedResponse<UserEntry>>(
     activeTab === 'users' ? `/users?${usersParams.toString()}` : null,
   );
 
@@ -192,7 +226,11 @@ export default function SettingsPage() {
       setUsers((prev) => [created, ...prev]);
       setUsersTotal((prev) => prev + 1);
       setCreateUserForm({ name: '', email: '', password: '', role: 'dealer' });
-      showToast({ title: 'User created', description: `${created.name} added as ${created.role}.`, variant: 'success' });
+      showToast({
+        title: 'User created',
+        description: `${created.name} added as ${created.role}.`,
+        variant: 'success',
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to create user.';
       showToast({ title: 'Create user failed', description: msg, variant: 'error' });
@@ -219,8 +257,13 @@ export default function SettingsPage() {
   const onVerifyUser = async (userId: string) => {
     setVerifyingUserId(userId);
     try {
-      const verifiedUser = await patchRequest<UserEntry, Record<string, never>>(`/users/${userId}/verify`, {});
-      setUsers((prev) => prev.map((user) => (user.id === userId ? { ...user, ...verifiedUser } : user)));
+      const verifiedUser = await patchRequest<UserEntry, Record<string, never>>(
+        `/users/${userId}/verify`,
+        {},
+      );
+      setUsers((prev) =>
+        prev.map((user) => (user.id === userId ? { ...user, ...verifiedUser } : user)),
+      );
       showToast({
         title: 'Account verified',
         description: `${verifiedUser.name} can now sign in with email and password.`,
@@ -234,12 +277,20 @@ export default function SettingsPage() {
     }
   };
 
-  const { data: dealersResponse, loading: dealersLoading, error: dealersError } = useGet<PaginatedResponse<Dealer>>('/dealers?limit=100&offset=0');
+  const {
+    data: dealersResponse,
+    loading: dealersLoading,
+    error: dealersError,
+  } = useGet<PaginatedResponse<Dealer>>('/dealers?limit=100&offset=0');
   const accountsOffset = (accountsPage - 1) * accountsPageSize;
   const accountsUrl = selectedDealerId
     ? `/auction-accounts?dealerId=${selectedDealerId}&limit=${accountsPageSize}&offset=${accountsOffset}`
     : `/auction-accounts?limit=${accountsPageSize}&offset=${accountsOffset}`;
-  const { data: accountsResponse, loading: accountsLoading, error: accountsError } = useGet<PaginatedResponse<AuctionAccount>>(accountsUrl);
+  const {
+    data: accountsResponse,
+    loading: accountsLoading,
+    error: accountsError,
+  } = useGet<PaginatedResponse<AuctionAccount>>(accountsUrl);
 
   const visibleDealers = useMemo(() => {
     const dealers = dealersResponse?.data ?? [];
@@ -271,9 +322,10 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setFormState((prev) => {
-      const nextDealerId = prev.dealerId && visibleDealers.some((dealer) => dealer.id === prev.dealerId)
-        ? prev.dealerId
-        : selectedDealerId;
+      const nextDealerId =
+        prev.dealerId && visibleDealers.some((dealer) => dealer.id === prev.dealerId)
+          ? prev.dealerId
+          : selectedDealerId;
 
       if (nextDealerId === prev.dealerId) {
         return prev;
@@ -291,7 +343,11 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (accountsError) {
-      showToast({ title: 'Unable to load auction accounts', description: accountsError, variant: 'error' });
+      showToast({
+        title: 'Unable to load auction accounts',
+        description: accountsError,
+        variant: 'error',
+      });
     }
   }, [accountsError, showToast]);
 
@@ -316,8 +372,22 @@ export default function SettingsPage() {
     event.preventDefault();
     setSubmitting(true);
 
+    const submittedState = formState;
+    const submittedDealerName =
+      visibleDealers.find((dealer) => dealer.id === submittedState.dealerId)?.name ?? null;
+    setAccountSetupProgress({
+      status: 'saving',
+      platform: submittedState.platform,
+      email: submittedState.email,
+      dealerName: submittedDealerName,
+      message: 'Saving encrypted credentials and creating the auction account.',
+    });
+
     try {
-      const createdAccount = await post<AuctionAccount, CreateAuctionAccountPayload>('/auction-accounts', formState);
+      const createdAccount = await post<AuctionAccount, CreateAuctionAccountPayload>(
+        '/auction-accounts',
+        submittedState,
+      );
       setAccounts((prev) => [createdAccount, ...prev]);
       setAccountsTotal((prev) => prev + 1);
       setFormState((prev) => ({
@@ -325,9 +395,33 @@ export default function SettingsPage() {
         dealerId: prev.dealerId,
         platform: prev.platform,
       }));
-      showToast({ title: 'Auction account added', description: 'Stored credentials are ready for Copart checks.', variant: 'success' });
+      setAccountSetupProgress({
+        status: 'saved',
+        platform: submittedState.platform,
+        email: submittedState.email,
+        dealerName: submittedDealerName,
+        message:
+          submittedState.platform === 'copart'
+            ? 'Account saved. Copart verification is running in the background and the stored account row will update with login health, session expiry, and auction counts.'
+            : 'Account saved. It is ready to manage from the stored account list.',
+      });
+      showToast({
+        title: 'Auction account added',
+        description:
+          submittedState.platform === 'copart'
+            ? 'Copart verification is running in the background. Watch the stored account row for session details.'
+            : 'Stored credentials are ready to use.',
+        variant: 'success',
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to create auction account.';
+      setAccountSetupProgress({
+        status: 'failed',
+        platform: submittedState.platform,
+        email: submittedState.email,
+        dealerName: submittedDealerName,
+        message,
+      });
       showToast({ title: 'Create failed', description: message, variant: 'error' });
     } finally {
       setSubmitting(false);
@@ -358,7 +452,9 @@ export default function SettingsPage() {
     setDefaultingId(accountId);
 
     try {
-      await patchRequest<AuctionAccount, { isDefault: boolean }>(`/auction-accounts/${accountId}`, { isDefault: true });
+      await patchRequest<AuctionAccount, { isDefault: boolean }>(`/auction-accounts/${accountId}`, {
+        isDefault: true,
+      });
       await refreshAccounts();
       showToast({
         title: 'Default auction account updated',
@@ -366,7 +462,8 @@ export default function SettingsPage() {
         variant: 'success',
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to update the default auction account.';
+      const message =
+        error instanceof Error ? error.message : 'Unable to update the default auction account.';
       showToast({ title: 'Default change failed', description: message, variant: 'error' });
     } finally {
       setDefaultingId(null);
@@ -377,7 +474,10 @@ export default function SettingsPage() {
     setRunningId(accountId);
 
     try {
-      const result = await post<CopartRunResult, Record<string, never>>(`/auction-accounts/${accountId}/copart-session`, {});
+      const result = await post<CopartRunResult, Record<string, never>>(
+        `/auction-accounts/${accountId}/copart-session`,
+        {},
+      );
       setRunResults((prev) => ({ ...prev, [accountId]: result }));
       showToast({
         title: result.usedCachedSession ? 'Cached session reused' : 'Copart login completed',
@@ -393,7 +493,9 @@ export default function SettingsPage() {
   };
 
   const isLoading = dealersLoading || accountsLoading;
-  const hasBlockingError = Boolean(dealersError && !dealersLoading) || Boolean(accountsError && !accountsLoading && accounts.length === 0);
+  const hasBlockingError =
+    Boolean(dealersError && !dealersLoading) ||
+    Boolean(accountsError && !accountsLoading && accounts.length === 0);
 
   const getRunTone = (status: string) => runToneMap[status] ?? 'muted';
 
@@ -422,9 +524,10 @@ export default function SettingsPage() {
     customer: 'muted',
   };
   const pageTitle = currentUser?.role === 'dealer' ? 'Dealership Settings' : 'Settings';
-  const pageDescription = currentUser?.role === 'dealer'
-    ? 'Manage your dealership auction platform integrations and review connected account health.'
-    : 'Manage users, roles, and auction platform integrations.';
+  const pageDescription =
+    currentUser?.role === 'dealer'
+      ? 'Manage your dealership auction platform integrations and review connected account health.'
+      : 'Manage users, roles, and auction platform integrations.';
 
   return (
     <AppShell>
@@ -462,15 +565,47 @@ export default function SettingsPage() {
                   <h2 className="text-base font-semibold">Create User</h2>
                 </div>
                 <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" onSubmit={onCreateUser}>
-                  <Input placeholder="Full name" value={createUserForm.name} onChange={(e) => setCreateUserForm((p) => ({ ...p, name: e.target.value }))} required />
-                  <Input placeholder="Email" type="email" value={createUserForm.email} onChange={(e) => setCreateUserForm((p) => ({ ...p, email: e.target.value }))} required />
-                  <Input placeholder="Password" type="password" value={createUserForm.password} onChange={(e) => setCreateUserForm((p) => ({ ...p, password: e.target.value }))} required minLength={8} />
-                  <FilterSelect label="Role" value={createUserForm.role} onChange={(e) => setCreateUserForm((p) => ({ ...p, role: e.target.value as AppRole }))}>
-                    {roleOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+                  <Input
+                    placeholder="Full name"
+                    value={createUserForm.name}
+                    onChange={(e) => setCreateUserForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
+                  <Input
+                    placeholder="Email"
+                    type="email"
+                    value={createUserForm.email}
+                    onChange={(e) => setCreateUserForm((p) => ({ ...p, email: e.target.value }))}
+                    required
+                  />
+                  <Input
+                    placeholder="Password"
+                    type="password"
+                    value={createUserForm.password}
+                    onChange={(e) => setCreateUserForm((p) => ({ ...p, password: e.target.value }))}
+                    required
+                    minLength={8}
+                  />
+                  <FilterSelect
+                    label="Role"
+                    value={createUserForm.role}
+                    onChange={(e) =>
+                      setCreateUserForm((p) => ({ ...p, role: e.target.value as AppRole }))
+                    }
+                  >
+                    {roleOptions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
                   </FilterSelect>
                   <div className="md:col-span-2 xl:col-span-4">
                     <Button type="submit" disabled={creatingUser}>
-                      {creatingUser ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
+                      {creatingUser ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <UserPlus className="mr-2 h-4 w-4" />
+                      )}
                       {creatingUser ? 'Creating...' : 'Create User'}
                     </Button>
                   </div>
@@ -484,34 +619,69 @@ export default function SettingsPage() {
                 <h2 className="text-base font-semibold">All Users</h2>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
-                <Input placeholder="Search by name or email" value={userSearch} onChange={(e) => { setUserSearch(e.target.value); setUsersPage(1); }} />
-                <FilterSelect label="Filter by role" value={userRoleFilter} onChange={(e) => { setUserRoleFilter(e.target.value as 'all' | AppRole); setUsersPage(1); }}>
+                <Input
+                  placeholder="Search by name or email"
+                  value={userSearch}
+                  onChange={(e) => {
+                    setUserSearch(e.target.value);
+                    setUsersPage(1);
+                  }}
+                />
+                <FilterSelect
+                  label="Filter by role"
+                  value={userRoleFilter}
+                  onChange={(e) => {
+                    setUserRoleFilter(e.target.value as 'all' | AppRole);
+                    setUsersPage(1);
+                  }}
+                >
                   <option value="all">All roles</option>
-                  {roleOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+                  {roleOptions.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
                 </FilterSelect>
               </div>
 
               {usersLoading ? <PageSkeleton cards={1} rows={5} /> : null}
-              {usersError && !usersLoading ? <ApiFallback title="Unable to load users" message={usersError} /> : null}
+              {usersError && !usersLoading ? (
+                <ApiFallback title="Unable to load users" message={usersError} />
+              ) : null}
 
               {!usersLoading && !usersError ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[700px] border-separate border-spacing-0 text-left text-sm">
                     <thead>
                       <tr>
-                        {['Name', 'Email', 'Role', 'Verification', 'Created', 'Actions'].map((h) => (
-                          <th key={h} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">{h}</th>
-                        ))}
+                        {['Name', 'Email', 'Role', 'Verification', 'Created', 'Actions'].map(
+                          (h) => (
+                            <th
+                              key={h}
+                              className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                            >
+                              {h}
+                            </th>
+                          ),
+                        )}
                       </tr>
                     </thead>
                     <tbody>
                       {users.length === 0 ? (
-                        <tr><td colSpan={6} className="px-3 py-6 text-center text-textSecondary">No users match the filters.</td></tr>
+                        <tr>
+                          <td colSpan={6} className="px-3 py-6 text-center text-textSecondary">
+                            No users match the filters.
+                          </td>
+                        </tr>
                       ) : (
                         users.map((user) => (
                           <tr key={user.id} className="transition-colors hover:bg-background/70">
-                            <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">{user.name}</td>
-                            <td className="border-b border-border px-3 py-3 text-textSecondary">{user.email}</td>
+                            <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                              {user.name}
+                            </td>
+                            <td className="border-b border-border px-3 py-3 text-textSecondary">
+                              {user.email}
+                            </td>
                             <td className="border-b border-border px-3 py-3">
                               <StatusBadge label={user.role} tone={roleBadgeTone[user.role]} />
                             </td>
@@ -523,13 +693,21 @@ export default function SettingsPage() {
                                 />
                                 <span className="text-xs text-textSecondary">
                                   {user.emailVerifiedAt
-                                    ? new Date(user.emailVerifiedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                    ? new Date(user.emailVerifiedAt).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric',
+                                      })
                                     : 'Email login blocked until verified'}
                                 </span>
                               </div>
                             </td>
                             <td className="border-b border-border px-3 py-3 text-textSecondary">
-                              {new Date(user.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                              {new Date(user.createdAt).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
                             </td>
                             <td className="border-b border-border px-3 py-3">
                               {currentUser?.role === 'admin' && user.id !== currentUser.id ? (
@@ -541,17 +719,32 @@ export default function SettingsPage() {
                                       onClick={() => onVerifyUser(user.id)}
                                       disabled={verifyingUserId === user.id}
                                     >
-                                      {verifyingUserId === user.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                                      {verifyingUserId === user.id ? (
+                                        <Loader2 size={14} className="animate-spin" />
+                                      ) : (
+                                        <CheckCircle2 size={14} />
+                                      )}
                                       {verifyingUserId === user.id ? 'Verifying...' : 'Verify'}
                                     </Button>
                                   ) : null}
-                                  <Button variant="ghost" className="h-8 gap-2 px-2 text-red-600 hover:text-red-700" onClick={() => onDeleteUser(user.id)} disabled={deletingUserId === user.id}>
-                                    {deletingUserId === user.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                                  <Button
+                                    variant="ghost"
+                                    className="h-8 gap-2 px-2 text-red-600 hover:text-red-700"
+                                    onClick={() => onDeleteUser(user.id)}
+                                    disabled={deletingUserId === user.id}
+                                  >
+                                    {deletingUserId === user.id ? (
+                                      <Loader2 size={14} className="animate-spin" />
+                                    ) : (
+                                      <Trash2 size={14} />
+                                    )}
                                     Delete
                                   </Button>
                                 </div>
                               ) : (
-                                <span className="text-xs text-textSecondary">{user.id === currentUser?.id ? 'You' : '—'}</span>
+                                <span className="text-xs text-textSecondary">
+                                  {user.id === currentUser?.id ? 'You' : '—'}
+                                </span>
                               )}
                             </td>
                           </tr>
@@ -568,14 +761,38 @@ export default function SettingsPage() {
                     Showing {usersOffset + 1}-{usersOffset + users.length} of {usersTotal}
                   </p>
                   <div className="flex items-center gap-2">
-                    <FilterSelect label="Rows per page" value={String(usersPageSize)} onChange={(e) => { setUsersPageSize(Number(e.target.value)); setUsersPage(1); }} className="w-28">
-                      {[5, 8, 10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+                    <FilterSelect
+                      label="Rows per page"
+                      value={String(usersPageSize)}
+                      onChange={(e) => {
+                        setUsersPageSize(Number(e.target.value));
+                        setUsersPage(1);
+                      }}
+                      className="w-28"
+                    >
+                      {[5, 8, 10, 20, 50].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
                     </FilterSelect>
-                    <Button variant="outline" className="h-9 px-3" onClick={() => setUsersPage((p) => Math.max(1, p - 1))} disabled={usersPage === 1}>
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3"
+                      onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
+                      disabled={usersPage === 1}
+                    >
                       <ChevronLeft size={16} />
                     </Button>
-                    <span className="text-sm text-textSecondary">Page {usersPage} of {usersTotalPages}</span>
-                    <Button variant="outline" className="h-9 px-3" onClick={() => setUsersPage((p) => Math.min(usersTotalPages, p + 1))} disabled={usersPage === usersTotalPages}>
+                    <span className="text-sm text-textSecondary">
+                      Page {usersPage} of {usersTotalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3"
+                      onClick={() => setUsersPage((p) => Math.min(usersTotalPages, p + 1))}
+                      disabled={usersPage === usersTotalPages}
+                    >
                       <ChevronRight size={16} />
                     </Button>
                   </div>
@@ -588,195 +805,305 @@ export default function SettingsPage() {
         {/* Auction Accounts Tab */}
         {activeTab === 'auction-accounts' ? (
           <>
-        <Card className="space-y-4 p-4 sm:p-6">
-          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-            <div>
-              <h2 className="text-base font-semibold">Auction accounts</h2>
-              <p className="mt-1 text-sm text-textSecondary">
-                {selectedDealer
-                  ? currentUser?.role === 'dealer'
-                    ? `Managing ${selectedDealer.name} auction integrations.`
-                    : `Managing ${selectedDealer.name}.`
-                  : 'Select a dealer to manage stored auction credentials.'}
-              </p>
-            </div>
-            <div className="w-full md:w-[320px]">
-              <FilterSelect label="Dealer" value={selectedDealerId} onChange={(event) => setSelectedDealerId(event.target.value)} disabled={visibleDealers.length <= 1}>
-                {visibleDealers.map((dealer) => (
-                  <option key={dealer.id} value={dealer.id}>
-                    {dealer.name}
-                  </option>
-                ))}
-              </FilterSelect>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="space-y-4 p-4 sm:p-6">
-          <h2 className="text-base font-semibold">Add account</h2>
-          <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreateAccount}>
-            <FilterSelect
-              label="Dealer"
-              value={formState.dealerId}
-              onChange={(event) => setFormState((prev) => ({ ...prev, dealerId: event.target.value }))}
-              disabled={visibleDealers.length <= 1}
-            >
-              {visibleDealers.map((dealer) => (
-                <option key={dealer.id} value={dealer.id}>
-                  {dealer.name}
-                </option>
-              ))}
-            </FilterSelect>
-            <FilterSelect label="Platform" value={formState.platform} onChange={(event) => setFormState((prev) => ({ ...prev, platform: event.target.value as AuctionPlatform }))}>
-              <option value="copart">COPART</option>
-              <option value="iaai">IAAI</option>
-            </FilterSelect>
-            <Input placeholder="Status" value={formState.status} onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))} required />
-            <Input placeholder="Account email" type="email" value={formState.email} onChange={(event) => setFormState((prev) => ({ ...prev, email: event.target.value }))} required />
-            <Input placeholder="Account password" type="password" value={formState.password} onChange={(event) => setFormState((prev) => ({ ...prev, password: event.target.value }))} required />
-            <div className="md:col-span-2 xl:col-span-3">
-              <Button type="submit" disabled={submitting || !formState.dealerId}>
-                {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {submitting ? 'Saving account...' : 'Save auction account'}
-              </Button>
-            </div>
-          </form>
-        </Card>
-
-        <Card className="space-y-4 p-4 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">Stored accounts</h2>
-              <p className="mt-1 text-sm text-textSecondary">
-                {currentUser?.role === 'dealer'
-                  ? 'Run the Copart automation against a saved account and reuse the session for 24 hours across your dealership workflows. The default account is used for sync and auction data when a specific account is not selected.'
-                  : 'Run the Copart automation against a saved account and reuse the session for 24 hours. The default account is used for sync and auction data when a specific account is not selected.'}
-              </p>
-            </div>
-          </div>
-
-          {isLoading ? <PageSkeleton cards={1} rows={5} /> : null}
-          {hasBlockingError ? <ApiFallback title="Unable to load auction settings" message={dealersError || accountsError || 'Unknown error'} /> : null}
-
-          {!isLoading && !hasBlockingError ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] border-separate border-spacing-0 text-left text-sm">
-                <caption className="sr-only">Auction accounts table</caption>
-                <thead>
-                  <tr>
-                    {['Platform', 'Email', 'Status', 'Last Check', 'Session', 'Actions'].map((column) => (
-                      <th key={column} className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">
-                        {column}
-                      </th>
+            <Card className="space-y-4 p-4 sm:p-6">
+              <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <h2 className="text-base font-semibold">Auction accounts</h2>
+                  <p className="mt-1 text-sm text-textSecondary">
+                    {selectedDealer
+                      ? currentUser?.role === 'dealer'
+                        ? `Managing ${selectedDealer.name} auction integrations.`
+                        : `Managing ${selectedDealer.name}.`
+                      : 'Select a dealer to manage stored auction credentials.'}
+                  </p>
+                </div>
+                <div className="w-full md:w-[320px]">
+                  <FilterSelect
+                    label="Dealer"
+                    value={selectedDealerId}
+                    onChange={(event) => setSelectedDealerId(event.target.value)}
+                    disabled={visibleDealers.length <= 1}
+                  >
+                    {visibleDealers.map((dealer) => (
+                      <option key={dealer.id} value={dealer.id}>
+                        {dealer.name}
+                      </option>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {accounts.map((account) => {
-                    const runResult = runResults[account.id];
-                    const displayStatus = runResult?.lastRunStatus ?? account.lastRunStatus ?? 'not-run';
-                    const displayCheckedAt = runResult?.checkedAt ?? account.lastRunAt;
-                    const displayExpiry = runResult?.cookieExpiresAt ?? account.lastSessionExpiresAt;
-                    const displayDetails = runResult?.details ?? account.lastRunDetails;
-                    const syncSummary = displayDetails?.syncSummary;
-                    return (
-                      <tr key={account.id} className="transition-colors hover:bg-background/70">
-                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                          <div className="flex items-center gap-2">
-                            <span>{account.platform.toUpperCase()}</span>
-                            {account.isDefault ? <StatusBadge label="Default" tone="highlight" /> : null}
-                          </div>
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textSecondary">{account.email}</td>
-                        <td className="border-b border-border px-3 py-3">
-                          <StatusBadge label={displayStatus.replace('-', ' ')} tone={getRunTone(displayStatus)} />
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textSecondary">
-                          {displayCheckedAt ? new Date(displayCheckedAt).toLocaleString() : '—'}
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textSecondary">
-                          <div className="space-y-1 text-xs">
-                            <p>{displayDetails?.loginMode === 'cached' ? '🔄 Cached' : displayDetails?.loginMode === 'fresh' ? '🔑 Fresh login' : '—'}</p>
-                            <p>{displayExpiry ? `Expires ${new Date(displayExpiry).toLocaleString()}` : 'No session'}</p>
-                            {syncSummary ? (
-                              <p className="text-textSecondary">
-                                {syncSummary.vehiclesCreated + syncSummary.vehiclesUpdated} vehicles · {syncSummary.bidsCreated} bids
-                              </p>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="border-b border-border px-3 py-3">
-                          <div className="flex gap-2">
-                            <Button
-                              variant={account.isDefault ? 'outline' : 'ghost'}
-                              onClick={() => onSetDefaultAccount(account.id)}
-                              disabled={account.isDefault || defaultingId === account.id || deletingId === account.id || runningId === account.id}
-                            >
-                              {defaultingId === account.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                              {account.isDefault ? 'Default' : 'Set default'}
-                            </Button>
-                            <Button variant="outline" onClick={() => onRunCopartCheck(account.id)} disabled={runningId === account.id || account.platform !== 'copart'}>
-                              {runningId === account.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
-                              {runningId === account.id ? 'Running...' : 'Run Copart check'}
-                            </Button>
-                            <Button variant="ghost" onClick={() => onDeleteAccount(account.id)} disabled={deletingId === account.id || runningId === account.id}>
-                              {deletingId === account.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-                              Delete
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
+                  </FilterSelect>
+                </div>
+              </div>
+            </Card>
 
-          {!isLoading && !hasBlockingError ? (
-            <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-textSecondary">
-                Showing {accountsOffset + (accounts.length ? 1 : 0)}-{accountsOffset + accounts.length} of {accountsTotal}
-              </p>
-              <div className="flex items-center gap-2">
+            <Card className="space-y-4 p-4 sm:p-6">
+              <h2 className="text-base font-semibold">Add account</h2>
+              <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreateAccount}>
                 <FilterSelect
-                  label="Rows per page"
-                  value={String(accountsPageSize)}
-                  onChange={(event) => {
-                    setAccountsPageSize(Number(event.target.value));
-                    setAccountsPage(1);
-                  }}
-                  className="w-28"
+                  label="Dealer"
+                  value={formState.dealerId}
+                  onChange={(event) =>
+                    setFormState((prev) => ({ ...prev, dealerId: event.target.value }))
+                  }
+                  disabled={visibleDealers.length <= 1 || submitting}
                 >
-                  {[5, 8, 10, 20, 50].map((size) => (
-                    <option key={size} value={size}>{size}</option>
+                  {visibleDealers.map((dealer) => (
+                    <option key={dealer.id} value={dealer.id}>
+                      {dealer.name}
+                    </option>
                   ))}
                 </FilterSelect>
-                <Button
-                  variant="outline"
-                  className="h-9 px-3"
-                  onClick={() => setAccountsPage((page) => Math.max(1, page - 1))}
-                  disabled={accountsPage === 1}
+                <FilterSelect
+                  label="Platform"
+                  value={formState.platform}
+                  onChange={(event) =>
+                    setFormState((prev) => ({
+                      ...prev,
+                      platform: event.target.value as AuctionPlatform,
+                    }))
+                  }
+                  disabled={submitting}
                 >
-                  <ChevronLeft size={16} />
-                </Button>
-                <span className="text-sm text-textSecondary">Page {accountsPage} of {totalPages}</span>
-                <Button
-                  variant="outline"
-                  className="h-9 px-3"
-                  onClick={() => setAccountsPage((page) => Math.min(totalPages, page + 1))}
-                  disabled={accountsPage === totalPages}
-                >
-                  <ChevronRight size={16} />
-                </Button>
-              </div>
-            </div>
-          ) : null}
+                  <option value="copart">COPART</option>
+                  <option value="iaai">IAAI</option>
+                </FilterSelect>
+                <Input
+                  placeholder="Status"
+                  value={formState.status}
+                  onChange={(event) =>
+                    setFormState((prev) => ({ ...prev, status: event.target.value }))
+                  }
+                  required
+                  disabled={submitting}
+                />
+                <Input
+                  placeholder="Account email"
+                  type="email"
+                  value={formState.email}
+                  onChange={(event) =>
+                    setFormState((prev) => ({ ...prev, email: event.target.value }))
+                  }
+                  required
+                  disabled={submitting}
+                />
+                <Input
+                  placeholder="Account password"
+                  type="password"
+                  value={formState.password}
+                  onChange={(event) =>
+                    setFormState((prev) => ({ ...prev, password: event.target.value }))
+                  }
+                  required
+                  disabled={submitting}
+                />
+                {accountSetupProgress ? (
+                  <div className="md:col-span-2 xl:col-span-3">
+                    <AccountSetupProgress {...accountSetupProgress} />
+                  </div>
+                ) : null}
+                <div className="md:col-span-2 xl:col-span-3">
+                  <Button type="submit" disabled={submitting || !formState.dealerId}>
+                    {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {submitting ? 'Saving account...' : 'Save auction account'}
+                  </Button>
+                </div>
+              </form>
+            </Card>
 
-          {!isLoading && !hasBlockingError && accounts.length === 0 ? (
-            <p className="text-sm text-textSecondary">No auction accounts have been stored for this dealer yet.</p>
-          ) : null}
-        </Card>
+            <Card className="space-y-4 p-4 sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Stored accounts</h2>
+                  <p className="mt-1 text-sm text-textSecondary">
+                    {currentUser?.role === 'dealer'
+                      ? 'Run the Copart automation against a saved account and reuse the session for 24 hours across your dealership workflows. The default account is used for sync and auction data when a specific account is not selected.'
+                      : 'Run the Copart automation against a saved account and reuse the session for 24 hours. The default account is used for sync and auction data when a specific account is not selected.'}
+                  </p>
+                </div>
+              </div>
+
+              {isLoading ? <PageSkeleton cards={1} rows={5} /> : null}
+              {hasBlockingError ? (
+                <ApiFallback
+                  title="Unable to load auction settings"
+                  message={dealersError || accountsError || 'Unknown error'}
+                />
+              ) : null}
+
+              {!isLoading && !hasBlockingError ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[700px] border-separate border-spacing-0 text-left text-sm">
+                    <caption className="sr-only">Auction accounts table</caption>
+                    <thead>
+                      <tr>
+                        {['Platform', 'Email', 'Status', 'Last Check', 'Session', 'Actions'].map(
+                          (column) => (
+                            <th
+                              key={column}
+                              className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                            >
+                              {column}
+                            </th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accounts.map((account) => {
+                        const runResult = runResults[account.id];
+                        const displayStatus =
+                          runResult?.lastRunStatus ?? account.lastRunStatus ?? 'not-run';
+                        const displayCheckedAt = runResult?.checkedAt ?? account.lastRunAt;
+                        const displayExpiry =
+                          runResult?.cookieExpiresAt ?? account.lastSessionExpiresAt;
+                        const displayDetails = runResult?.details ?? account.lastRunDetails;
+                        const syncSummary = displayDetails?.syncSummary;
+                        return (
+                          <tr key={account.id} className="transition-colors hover:bg-background/70">
+                            <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                              <div className="flex items-center gap-2">
+                                <span>{account.platform.toUpperCase()}</span>
+                                {account.isDefault ? (
+                                  <StatusBadge label="Default" tone="highlight" />
+                                ) : null}
+                              </div>
+                            </td>
+                            <td className="border-b border-border px-3 py-3 text-textSecondary">
+                              {account.email}
+                            </td>
+                            <td className="border-b border-border px-3 py-3">
+                              <StatusBadge
+                                label={displayStatus.replace('-', ' ')}
+                                tone={getRunTone(displayStatus)}
+                              />
+                            </td>
+                            <td className="border-b border-border px-3 py-3 text-textSecondary">
+                              {displayCheckedAt ? new Date(displayCheckedAt).toLocaleString() : '—'}
+                            </td>
+                            <td className="border-b border-border px-3 py-3 text-textSecondary">
+                              <div className="space-y-1 text-xs">
+                                <p>
+                                  {displayDetails?.loginMode === 'cached'
+                                    ? '🔄 Cached'
+                                    : displayDetails?.loginMode === 'fresh'
+                                      ? '🔑 Fresh login'
+                                      : '—'}
+                                </p>
+                                <p>
+                                  {displayExpiry
+                                    ? `Expires ${new Date(displayExpiry).toLocaleString()}`
+                                    : 'No session'}
+                                </p>
+                                {syncSummary ? (
+                                  <p className="text-textSecondary">
+                                    {syncSummary.vehiclesCreated + syncSummary.vehiclesUpdated}{' '}
+                                    vehicles · {syncSummary.bidsCreated} bids
+                                  </p>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td className="border-b border-border px-3 py-3">
+                              <div className="flex gap-2">
+                                <Button
+                                  variant={account.isDefault ? 'outline' : 'ghost'}
+                                  onClick={() => onSetDefaultAccount(account.id)}
+                                  disabled={
+                                    account.isDefault ||
+                                    defaultingId === account.id ||
+                                    deletingId === account.id ||
+                                    runningId === account.id
+                                  }
+                                >
+                                  {defaultingId === account.id ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                  ) : null}
+                                  {account.isDefault ? 'Default' : 'Set default'}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  onClick={() => onRunCopartCheck(account.id)}
+                                  disabled={
+                                    runningId === account.id || account.platform !== 'copart'
+                                  }
+                                >
+                                  {runningId === account.id ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Play className="mr-2 h-4 w-4" />
+                                  )}
+                                  {runningId === account.id ? 'Running...' : 'Run Copart check'}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  onClick={() => onDeleteAccount(account.id)}
+                                  disabled={deletingId === account.id || runningId === account.id}
+                                >
+                                  {deletingId === account.id ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                  )}
+                                  Delete
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
+              {!isLoading && !hasBlockingError ? (
+                <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-textSecondary">
+                    Showing {accountsOffset + (accounts.length ? 1 : 0)}-
+                    {accountsOffset + accounts.length} of {accountsTotal}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <FilterSelect
+                      label="Rows per page"
+                      value={String(accountsPageSize)}
+                      onChange={(event) => {
+                        setAccountsPageSize(Number(event.target.value));
+                        setAccountsPage(1);
+                      }}
+                      className="w-28"
+                    >
+                      {[5, 8, 10, 20, 50].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </FilterSelect>
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3"
+                      onClick={() => setAccountsPage((page) => Math.max(1, page - 1))}
+                      disabled={accountsPage === 1}
+                    >
+                      <ChevronLeft size={16} />
+                    </Button>
+                    <span className="text-sm text-textSecondary">
+                      Page {accountsPage} of {totalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3"
+                      onClick={() => setAccountsPage((page) => Math.min(totalPages, page + 1))}
+                      disabled={accountsPage === totalPages}
+                    >
+                      <ChevronRight size={16} />
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {!isLoading && !hasBlockingError && accounts.length === 0 ? (
+                <p className="text-sm text-textSecondary">
+                  No auction accounts have been stored for this dealer yet.
+                </p>
+              ) : null}
+            </Card>
           </>
         ) : null}
       </section>
