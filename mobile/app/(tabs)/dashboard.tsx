@@ -746,7 +746,6 @@ export default function DashboardScreen() {
             onPress={() => setMenuVisible(false)}
           />
           <View style={styles.drawerPanel}>
-            {' '}
             <View style={styles.drawerTopRow}>
               <View style={styles.drawerSelectPill}>
                 <Text style={styles.drawerSelectText}>USA</Text>

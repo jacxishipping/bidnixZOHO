@@ -1,7 +1,17 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { get, post, saveToken, clearToken, getToken, saveRefreshToken, getRefreshToken, refreshSession, ApiError } from '../lib/api';
+import {
+  get,
+  post,
+  saveToken,
+  clearToken,
+  getToken,
+  saveRefreshToken,
+  getRefreshToken,
+  refreshSession,
+  ApiError,
+} from '../lib/api';
 import { isMobileAllowedRole, type MobileAppRole } from '../lib/role-access';
 
 export type UserRole = 'admin' | MobileAppRole;
@@ -17,31 +27,32 @@ export interface AuthUser {
 
 const USER_KEY = 'jxbidding_auth_user';
 
-const userStore = Platform.OS === 'web'
-  ? {
-      getItem: async () => {
-        try {
-          return localStorage.getItem(USER_KEY);
-        } catch {
-          return null;
-        }
-      },
-      setItem: async (value: string) => {
-        try {
-          localStorage.setItem(USER_KEY, value);
-        } catch {}
-      },
-      deleteItem: async () => {
-        try {
-          localStorage.removeItem(USER_KEY);
-        } catch {}
-      },
-    }
-  : {
-      getItem: (key: string) => SecureStore.getItemAsync(key),
-      setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
-      deleteItem: (key: string) => SecureStore.deleteItemAsync(key),
-    };
+const userStore =
+  Platform.OS === 'web'
+    ? {
+        getItem: async () => {
+          try {
+            return localStorage.getItem(USER_KEY);
+          } catch {
+            return null;
+          }
+        },
+        setItem: async (value: string) => {
+          try {
+            localStorage.setItem(USER_KEY, value);
+          } catch {}
+        },
+        deleteItem: async () => {
+          try {
+            localStorage.removeItem(USER_KEY);
+          } catch {}
+        },
+      }
+    : {
+        getItem: (key: string) => SecureStore.getItemAsync(key),
+        setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
+        deleteItem: (key: string) => SecureStore.deleteItemAsync(key),
+      };
 
 const saveUser = async (user: AuthUser) => {
   await userStore.setItem(USER_KEY, JSON.stringify(user));
@@ -62,10 +73,10 @@ const getStoredUser = async (): Promise<AuthUser | null> => {
     const parsed = JSON.parse(raw) as Partial<AuthUser>;
 
     if (
-      typeof parsed?.id !== 'string'
-      || typeof parsed?.name !== 'string'
-      || typeof parsed?.email !== 'string'
-      || !isMobileAllowedRole(parsed?.role)
+      typeof parsed?.id !== 'string' ||
+      typeof parsed?.name !== 'string' ||
+      typeof parsed?.email !== 'string' ||
+      !isMobileAllowedRole(parsed?.role)
     ) {
       return null;
     }
@@ -123,7 +134,10 @@ export const useAuthStore = create<AuthState>()((set) => ({
     }
 
     if (!isMobileAllowedRole(res.user.role)) {
-      throw new ApiError('Mobile access is only available for brokers, dealers, and customers', 403);
+      throw new ApiError(
+        'Mobile access is only available for brokers, dealers, and customers',
+        403,
+      );
     }
 
     await saveToken(token);
@@ -162,8 +176,6 @@ export const useAuthStore = create<AuthState>()((set) => ({
         return;
       }
 
-      set({ token, user: cachedUser, hydrated: true });
-
       try {
         const user = await get<AuthUser>('/auth/me');
 
@@ -175,7 +187,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
         }
 
         await saveUser(user);
-        set((state) => (state.token === token ? { user, token, hydrated: true } : state));
+        set({ user, token, hydrated: true });
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
           await clearToken();
@@ -192,7 +204,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
         }
 
         // Keep the optimistic session when the backend is temporarily unreachable.
-        set((state) => (state.token === token ? { user: cachedUser, hydrated: true } : state));
+        set({ user: cachedUser, token, hydrated: true });
       }
     } catch (err) {
       await clearToken();
@@ -212,7 +224,9 @@ export const useAuthStore = create<AuthState>()((set) => ({
 
   verifyLogoutCode: async (code) => {
     try {
-      const res = await post<{ valid: boolean }, { code: string }>('/auth/verify-logout-code', { code });
+      const res = await post<{ valid: boolean }, { code: string }>('/auth/verify-logout-code', {
+        code,
+      });
       return res.valid === true;
     } catch {
       return false;

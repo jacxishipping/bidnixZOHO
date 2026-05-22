@@ -19,7 +19,10 @@ type PaginatedResponse<T> = {
   offset: number;
 };
 
-const isWarmableAccountStatus = (status: string) => !['deleted', 'disabled', 'disconnected', 'inactive', 'revoked'].includes(status.trim().toLowerCase());
+const isWarmableAccountStatus = (status: string) =>
+  !['deleted', 'disabled', 'disconnected', 'inactive', 'revoked'].includes(
+    status.trim().toLowerCase(),
+  );
 
 export function CopartWebviewSessionKeepWarm() {
   const token = useAuthStore((state) => state.token);
@@ -39,20 +42,28 @@ export function CopartWebviewSessionKeepWarm() {
       }
 
       const nextTask = (async () => {
-        const response = await get<PaginatedResponse<WarmableAuctionAccount>>('/auction-accounts?platform=copart&limit=50&offset=0');
-        const accounts = response.data
-          .filter((account) => account.platform === 'copart' && isWarmableAccountStatus(account.status))
-          .sort((left, right) => Number(right.isDefault) - Number(left.isDefault));
+        try {
+          const response = await get<PaginatedResponse<WarmableAuctionAccount>>(
+            '/auction-accounts?platform=copart&limit=50&offset=0',
+          );
+          const accounts = response.data
+            .filter(
+              (account) => account.platform === 'copart' && isWarmableAccountStatus(account.status),
+            )
+            .sort((left, right) => Number(right.isDefault) - Number(left.isDefault));
 
-        for (const account of accounts) {
-          if (cancelled) {
-            return;
+          for (const account of accounts) {
+            if (cancelled) {
+              return;
+            }
+
+            await post<{ status: 'warming' | 'ready' }, { accountId: string }>(
+              '/auction-accounts/copart-live/webview-session/prewarm',
+              { accountId: account.id },
+            ).catch(() => undefined);
           }
-
-          await post<{ status: 'warming' | 'ready' }, { accountId: string }>(
-            '/auction-accounts/copart-live/webview-session/prewarm',
-            { accountId: account.id },
-          ).catch(() => undefined);
+        } catch {
+          // Keep-warm is a background optimization and should never interrupt app startup.
         }
       })();
 
