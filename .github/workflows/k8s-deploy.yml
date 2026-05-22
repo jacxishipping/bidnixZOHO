@@ -4,13 +4,13 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "mobile/**"
+      - '**/*.md'
+      - 'docs/**'
+      - 'mobile/**'
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Optional image tag to deploy (default: short SHA)"
+        description: 'Optional image tag to deploy (default: short SHA)'
         required: false
         type: string
 
@@ -21,7 +21,7 @@ concurrency:
 
 permissions:
   contents: read
-  security-events: write   # upload Trivy image-scan SARIF to code scanning
+  security-events: write # upload Trivy image-scan SARIF to code scanning
 
 env:
   # ── Edit these defaults if your environment changes ─────────────
@@ -116,14 +116,14 @@ jobs:
           output: trivy-backend.sarif
           ignore-unfixed: true
           severity: HIGH,CRITICAL
-          exit-code: "1"
+          exit-code: '1'
           vuln-type: os,library
           # Don't break the deploy on HIGH; only CRITICAL.
           # (exit-code above + severity HIGH means HIGH will also fail —
           # tighten by switching severity to CRITICAL only once baseline is clean.)
 
       - name: Upload backend SARIF
-        if: always()
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-backend.sarif
@@ -137,11 +137,11 @@ jobs:
           output: trivy-frontend.sarif
           ignore-unfixed: true
           severity: HIGH,CRITICAL
-          exit-code: "1"
+          exit-code: '1'
           vuln-type: os,library
 
       - name: Upload frontend SARIF
-        if: always()
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-frontend.sarif
