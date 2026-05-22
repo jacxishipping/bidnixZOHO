@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -20,6 +19,7 @@ import { DashboardSkeleton } from '@/components/LoadingSkeletons';
 import ProgressiveImage from '@/components/ProgressiveImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import MobileHeader from '@/components/MobileHeader';
 type DashboardSummary = {
   totalBids: number;
   wonBids: number;
@@ -89,7 +89,11 @@ function formatMoney(value: number) {
   return `$${value.toLocaleString()}`;
 }
 
-function vehicleName(vehicle?: { year?: number | null; make?: string | null; model?: string | null }) {
+function vehicleName(vehicle?: {
+  year?: number | null;
+  make?: string | null;
+  model?: string | null;
+}) {
   return [vehicle?.year, vehicle?.make, vehicle?.model].filter(Boolean).join(' ');
 }
 
@@ -206,22 +210,48 @@ export default function DashboardScreen() {
   const [logoutCodeError, setLogoutCodeError] = useState('');
   const [logoutCodeLoading, setLogoutCodeLoading] = useState(false);
 
-  const { data: bidsData, error: bidsError, refreshing: bidsRefreshing, initialLoading: bidsInitialLoading, refresh: refreshBids, lastUpdatedAt: bidsUpdatedAt } = useGet<RecentBid>('/bids', {
+  const {
+    data: bidsData,
+    error: bidsError,
+    refreshing: bidsRefreshing,
+    initialLoading: bidsInitialLoading,
+    refresh: refreshBids,
+    lastUpdatedAt: bidsUpdatedAt,
+  } = useGet<RecentBid>('/bids', {
     pageSize: 100,
   });
-  const { data: vehiclesData, error: vehiclesError, refreshing: vehiclesRefreshing, initialLoading: vehiclesInitialLoading, refresh: refreshVehicles, lastUpdatedAt: vehiclesUpdatedAt } = useGet<DashboardVehicle>('/vehicles', {
+  const {
+    data: vehiclesData,
+    error: vehiclesError,
+    refreshing: vehiclesRefreshing,
+    initialLoading: vehiclesInitialLoading,
+    refresh: refreshVehicles,
+    lastUpdatedAt: vehiclesUpdatedAt,
+  } = useGet<DashboardVehicle>('/vehicles', {
     pageSize: 100,
   });
-  const { data: purchasesData, error: purchasesError, refreshing: purchasesRefreshing, initialLoading: purchasesInitialLoading, refresh: refreshPurchases, lastUpdatedAt: purchasesUpdatedAt } = useGet<Purchase>('/purchases', {
+  const {
+    data: purchasesData,
+    error: purchasesError,
+    refreshing: purchasesRefreshing,
+    initialLoading: purchasesInitialLoading,
+    refresh: refreshPurchases,
+    lastUpdatedAt: purchasesUpdatedAt,
+  } = useGet<Purchase>('/purchases', {
     pageSize: 50,
   });
-  const { data: unreadAlertsData, refreshing: alertsRefreshing, refresh: refreshUnreadAlerts } = useGet<NotificationItem>('/notifications', {
+  const {
+    data: unreadAlertsData,
+    refreshing: alertsRefreshing,
+    refresh: refreshUnreadAlerts,
+  } = useGet<NotificationItem>('/notifications', {
     pageSize: 1,
     params: { unreadOnly: true },
   });
 
   const loading = bidsInitialLoading || vehiclesInitialLoading || purchasesInitialLoading;
-  const refreshing = bidsRefreshing || vehiclesRefreshing || purchasesRefreshing || alertsRefreshing;
+  const refreshing =
+    bidsRefreshing || vehiclesRefreshing || purchasesRefreshing || alertsRefreshing;
   const unreadAlerts = unreadAlertsData?.total ?? 0;
   const dashboardError = bidsError ?? vehiclesError ?? purchasesError;
 
@@ -231,7 +261,12 @@ export default function DashboardScreen() {
   }, [refreshUnreadAlerts]);
 
   const refresh = useCallback(async () => {
-    await Promise.all([refreshBids(), refreshVehicles(), refreshPurchases(), refreshUnreadAlerts()]);
+    await Promise.all([
+      refreshBids(),
+      refreshVehicles(),
+      refreshPurchases(),
+      refreshUnreadAlerts(),
+    ]);
   }, [refreshBids, refreshPurchases, refreshUnreadAlerts, refreshVehicles]);
 
   const refreshLabel = useMemo(() => {
@@ -239,22 +274,35 @@ export default function DashboardScreen() {
       return dashboardCopy.refreshWhileLoading;
     }
 
-    const latest = [bidsUpdatedAt, vehiclesUpdatedAt, purchasesUpdatedAt].filter((value): value is number => typeof value === 'number').sort((left, right) => right - left)[0];
+    const latest = [bidsUpdatedAt, vehiclesUpdatedAt, purchasesUpdatedAt]
+      .filter((value): value is number => typeof value === 'number')
+      .sort((left, right) => right - left)[0];
 
     if (!latest) {
       return dashboardCopy.refreshFallback;
     }
 
     return `Updated ${new Date(latest).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }, [bidsUpdatedAt, dashboardCopy.refreshFallback, dashboardCopy.refreshWhileLoading, purchasesUpdatedAt, refreshing, vehiclesUpdatedAt]);
+  }, [
+    bidsUpdatedAt,
+    dashboardCopy.refreshFallback,
+    dashboardCopy.refreshWhileLoading,
+    purchasesUpdatedAt,
+    refreshing,
+    vehiclesUpdatedAt,
+  ]);
 
   const summary = useMemo<DashboardSummary>(() => {
     const bids = bidsData?.data ?? [];
     const vehicles = vehiclesData?.data ?? [];
     const purchases = purchasesData?.data ?? [];
     const wonBids = bids.filter((bid) => bid.status === 'won').length;
-    const openBids = bids.filter((bid) => ['pending', 'submitted', 'outbid'].includes(bid.status)).length;
-    const activeLots = vehicles.filter((vehicle) => ['watching', 'bidding'].includes(vehicle.status)).length;
+    const openBids = bids.filter((bid) =>
+      ['pending', 'submitted', 'outbid'].includes(bid.status),
+    ).length;
+    const activeLots = vehicles.filter((vehicle) =>
+      ['watching', 'bidding'].includes(vehicle.status),
+    ).length;
     const totalSpent = bids
       .filter((bid) => bid.status === 'won')
       .reduce((sum, bid) => sum + Number(bid.amount), 0);
@@ -270,68 +318,133 @@ export default function DashboardScreen() {
     };
   }, [bidsData, purchasesData, vehiclesData]);
 
-  const recentBids = useMemo(() => (bidsData?.data ?? []).slice(0, 4), [bidsData]);
-  const activeVehicles = useMemo(
-    () => (vehiclesData?.data ?? []).filter((vehicle) => ['watching', 'bidding', 'won'].includes(vehicle.status)).slice(0, 4),
-    [vehiclesData],
-  );
   const attentionBids = useMemo(
-    () => (bidsData?.data ?? []).filter((bid) => ['outbid', 'pending', 'submitted'].includes(bid.status)).slice(0, 3),
+    () =>
+      (bidsData?.data ?? [])
+        .filter((bid) => ['outbid', 'pending', 'submitted'].includes(bid.status))
+        .slice(0, 3),
     [bidsData],
   );
-  const recentPurchases = useMemo(() => (purchasesData?.data ?? []).slice(0, 3), [purchasesData]);
-
   const recommendedVehicles = useMemo(
-    () => [...(vehiclesData?.data ?? [])].filter((vehicle) => ['watching', 'bidding', 'won'].includes(vehicle.status)).slice(0, 6),
+    () =>
+      [...(vehiclesData?.data ?? [])]
+        .filter((vehicle) => ['watching', 'bidding', 'won'].includes(vehicle.status))
+        .slice(0, 6),
     [vehiclesData],
   );
 
-  const dashboardTiles = useMemo(
-    () => {
-      if (isCustomer) {
-        return [
-          { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
-          { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
-          { key: 'my-vehicles', label: 'My Vehicles', icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-          { key: 'invoices', label: 'Invoices', icon: 'receipt-outline' as const, onPress: () => router.push('/(tabs)/invoices'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
-          { key: 'alerts', label: 'Alerts', icon: 'notifications-outline' as const, onPress: () => router.push('/(tabs)/alerts'), badge: unreadAlerts > 0 ? unreadAlerts : undefined },
-          { key: 'profile', label: 'Profile', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') },
-        ];
-      }
+  const dashboardTiles = useMemo(() => {
+    if (isCustomer) {
       return [
-        { key: 'auctions', label: dashboardCopy.inventoryTile, icon: 'hammer-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-        ...(canAccessLiveCopart ? [{ key: 'live-bidding', label: 'Live Auctions', icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
-        { key: 'finder', label: dashboardCopy.inventorySearchTile, icon: 'search-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-        { key: 'quick-picks', label: dashboardCopy.recentInventoryTile, icon: 'flash-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-        ...(canAccessLiveCopart ? [{ key: 'live-auction', label: 'Live Auction', icon: 'hardware-chip' as const, onPress: () => router.push('/(tabs)/live-bidding') }] : []),
-        { key: 'saved-searches', label: dashboardCopy.savedSearchesTile, icon: 'bookmark-outline' as const, onPress: () => router.push('/(tabs)/lots') },
-        { key: 'watchlist', label: 'Watchlist', icon: 'star-outline' as const, onPress: () => router.push('/(tabs)/watchlist'), badge: summary.activeLots > 0 ? summary.activeLots : undefined },
-        { key: 'alerts', label: 'Alerts', icon: 'notifications-outline' as const, onPress: () => router.push('/(tabs)/alerts'), badge: unreadAlerts > 0 ? unreadAlerts : undefined },
-        { key: 'my-bids', label: 'My Bids', icon: 'car-sport-outline' as const, onPress: () => router.push('/(tabs)/bids'), badge: summary.openBids > 0 ? summary.openBids : undefined },
-        { key: 'won', label: dashboardCopy.purchasesTile, icon: 'checkmark-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=unpaid'), badge: summary.wonPurchases > 0 ? summary.wonPurchases : undefined },
-        { key: 'payments', label: 'Payments', icon: 'card-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=funds') },
-        { key: 'payments-history', label: 'Payments History', icon: 'time-outline' as const, onPress: () => router.push('/(tabs)/invoices?tab=history') },
-        ...(user?.role === 'broker' || user?.role === 'dealer'
-          ? [{ key: 'customers', label: user.role === 'broker' ? 'Manage Customers' : 'Customers', icon: 'people-outline' as const, onPress: () => router.push('/(tabs)/customers') }]
-          : []),
-        { key: 'account', label: user?.role === 'customer' ? 'Profile' : 'Account', icon: 'person-outline' as const, onPress: () => router.push('/(tabs)/account') },
-        { key: 'auction-accounts', label: 'Auction Accounts', icon: 'create-outline' as const, onPress: () => router.push('/(tabs)/accounts') },
         {
-          key: 'help',
-          label: 'Help',
-          icon: 'help-outline' as const,
-          onPress: () => {
-            if (dashboardError) {
-              Alert.alert(`${dashboardCopy.helpTitle} status`, dashboardError);
-              return;
-            }
-            Alert.alert(dashboardCopy.helpTitle, refreshLabel);
-          },
+          key: 'my-bids',
+          label: 'My Bids',
+          icon: 'car-sport-outline' as const,
+          onPress: () => router.push('/(tabs)/bids'),
+        },
+        {
+          key: 'watchlist',
+          label: 'Watchlist',
+          icon: 'star-outline' as const,
+          onPress: () => router.push('/(tabs)/watchlist'),
+        },
+        {
+          key: 'my-vehicles',
+          label: 'My Vehicles',
+          icon: 'hammer-outline' as const,
+          onPress: () => router.push('/(tabs)/lots'),
+        },
+        {
+          key: 'invoices',
+          label: dashboardCopy.purchasesTile,
+          icon: 'receipt-outline' as const,
+          onPress: () => router.push('/(tabs)/invoices'),
+        },
+        {
+          key: 'alerts',
+          label: 'Alerts',
+          icon: 'notifications-outline' as const,
+          badge: unreadAlerts,
+          onPress: () => router.push('/(tabs)/alerts'),
+        },
+        {
+          key: 'profile',
+          label: 'Profile',
+          icon: 'person-outline' as const,
+          onPress: () => router.push('/(tabs)/account'),
         },
       ];
-    },
-    [canAccessLiveCopart, dashboardCopy.helpTitle, dashboardCopy.inventorySearchTile, dashboardCopy.inventoryTile, dashboardCopy.purchasesTile, dashboardCopy.recentInventoryTile, dashboardCopy.savedSearchesTile, dashboardError, isCustomer, refreshLabel, router, summary.activeLots, summary.openBids, summary.wonPurchases, unreadAlerts, user?.role],
-  );
+    }
+
+    return [
+      {
+        key: 'auctions',
+        label: dashboardCopy.inventoryTile,
+        icon: 'hammer-outline' as const,
+        onPress: () => router.push('/(tabs)/lots'),
+      },
+      ...(canAccessLiveCopart
+        ? [
+            {
+              key: 'live-bidding',
+              label: 'Live Auctions',
+              icon: 'flash-outline' as const,
+              onPress: () => router.push('/(tabs)/live-bidding'),
+            },
+          ]
+        : []),
+      {
+        key: 'finder',
+        label: dashboardCopy.inventorySearchTile,
+        icon: 'search-outline' as const,
+        onPress: () => router.push('/(tabs)/lots'),
+      },
+      {
+        key: 'watchlist',
+        label: 'Watchlist',
+        icon: 'star-outline' as const,
+        onPress: () => router.push('/(tabs)/watchlist'),
+      },
+      {
+        key: 'alerts',
+        label: 'Alerts',
+        icon: 'notifications-outline' as const,
+        badge: unreadAlerts,
+        onPress: () => router.push('/(tabs)/alerts'),
+      },
+      {
+        key: 'my-bids',
+        label: 'My Bids',
+        icon: 'car-sport-outline' as const,
+        onPress: () => router.push('/(tabs)/bids'),
+      },
+      ...(user?.role === 'broker' || user?.role === 'dealer'
+        ? [
+            {
+              key: 'customers',
+              label: user.role === 'broker' ? 'Manage Customers' : 'Customers',
+              icon: 'people-outline' as const,
+              onPress: () => router.push('/(tabs)/customers'),
+            },
+          ]
+        : []),
+      {
+        key: 'account',
+        label: user?.role === 'customer' ? 'Profile' : 'Account',
+        icon: 'person-outline' as const,
+        onPress: () => router.push('/(tabs)/account'),
+      },
+    ];
+  }, [
+    canAccessLiveCopart,
+    dashboardCopy.inventorySearchTile,
+    dashboardCopy.inventoryTile,
+    dashboardCopy.purchasesTile,
+    isCustomer,
+    router,
+    unreadAlerts,
+    user?.role,
+  ]);
 
   const handleLogout = useCallback(async () => {
     if (user?.requiresLogoutCode) {
@@ -371,49 +484,161 @@ export default function DashboardScreen() {
       {
         title: 'My Account',
         items: [
-          { label: 'Account Settings', onPress: () => { setMenuVisible(false); router.push('/(tabs)/account'); } },
+          {
+            label: 'Account Settings',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/account');
+            },
+          },
           { label: 'Document Upload', onPress: () => setMenuVisible(false) },
-          { label: 'Auction Accounts', onPress: () => { setMenuVisible(false); router.push('/(tabs)/accounts'); } },
-          { label: 'Sign Out', onPress: () => { setMenuVisible(false); void handleLogout(); } },
+          {
+            label: 'Auction Accounts',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/accounts');
+            },
+          },
+          {
+            label: 'Sign Out',
+            onPress: () => {
+              setMenuVisible(false);
+              void handleLogout();
+            },
+          },
         ],
       },
       {
         title: 'Inventory',
         items: [
-          ...(canAccessLiveCopart ? [{ label: 'Live Auctions', onPress: () => { setMenuVisible(false); router.push('/(tabs)/live-bidding'); } }] : []),
-          { label: dashboardCopy.drawerInventorySearch, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
-          { label: dashboardCopy.drawerRecentInventory, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
-          { label: 'Watchlist', onPress: () => { setMenuVisible(false); router.push('/(tabs)/watchlist'); } },
-          { label: 'Alerts', onPress: () => { setMenuVisible(false); router.push('/(tabs)/alerts'); } },
-          { label: dashboardCopy.drawerSavedSearches, onPress: () => { setMenuVisible(false); router.push('/(tabs)/lots'); } },
+          ...(canAccessLiveCopart
+            ? [
+                {
+                  label: 'Live Auctions',
+                  onPress: () => {
+                    setMenuVisible(false);
+                    router.push('/(tabs)/live-bidding');
+                  },
+                },
+              ]
+            : []),
+          {
+            label: dashboardCopy.drawerInventorySearch,
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/lots');
+            },
+          },
+          {
+            label: dashboardCopy.drawerRecentInventory,
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/lots');
+            },
+          },
+          {
+            label: 'Watchlist',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/watchlist');
+            },
+          },
+          {
+            label: 'Alerts',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/alerts');
+            },
+          },
+          {
+            label: dashboardCopy.drawerSavedSearches,
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/lots');
+            },
+          },
         ],
       },
       {
         title: 'Bid Status',
         items: [
-          { label: 'My Bids', onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
-          { label: dashboardCopy.drawerWon, onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices'); } },
-          { label: dashboardCopy.drawerLost, onPress: () => { setMenuVisible(false); router.push('/(tabs)/bids'); } },
+          {
+            label: 'My Bids',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/bids');
+            },
+          },
+          {
+            label: dashboardCopy.drawerWon,
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/invoices');
+            },
+          },
+          {
+            label: dashboardCopy.drawerLost,
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/bids');
+            },
+          },
         ],
       },
       {
         title: 'Payments',
         items: [
-          { label: 'Payments Due', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices?tab=unpaid'); } },
-          { label: 'History', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices?tab=history'); } },
-          { label: 'Deposits & Funds', onPress: () => { setMenuVisible(false); router.push('/(tabs)/invoices?tab=funds'); } },
+          {
+            label: 'Payments Due',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/invoices?tab=unpaid');
+            },
+          },
+          {
+            label: 'History',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/invoices?tab=history');
+            },
+          },
+          {
+            label: 'Deposits & Funds',
+            onPress: () => {
+              setMenuVisible(false);
+              router.push('/(tabs)/invoices?tab=funds');
+            },
+          },
         ],
       },
       ...(user?.role === 'broker' || user?.role === 'dealer'
-        ? [{
-            title: 'Customers',
-            items: [
-              { label: user.role === 'broker' ? 'Manage Customers' : 'Customer Directory', onPress: () => { setMenuVisible(false); router.push('/(tabs)/customers'); } },
-            ],
-          }]
+        ? [
+            {
+              title: 'Customers',
+              items: [
+                {
+                  label: user.role === 'broker' ? 'Manage Customers' : 'Customer Directory',
+                  onPress: () => {
+                    setMenuVisible(false);
+                    router.push('/(tabs)/customers');
+                  },
+                },
+              ],
+            },
+          ]
         : []),
     ],
-    [canAccessLiveCopart, dashboardCopy.drawerInventorySearch, dashboardCopy.drawerLost, dashboardCopy.drawerRecentInventory, dashboardCopy.drawerSavedSearches, dashboardCopy.drawerWon, handleLogout, router, user?.role],
+    [
+      canAccessLiveCopart,
+      dashboardCopy.drawerInventorySearch,
+      dashboardCopy.drawerLost,
+      dashboardCopy.drawerRecentInventory,
+      dashboardCopy.drawerSavedSearches,
+      dashboardCopy.drawerWon,
+      handleLogout,
+      router,
+      user?.role,
+    ],
   );
 
   const openLotsSearch = useCallback(() => {
@@ -431,15 +656,45 @@ export default function DashboardScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.highlightSoft} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={Colors.highlightSoft}
+        />
+      }
       showsVerticalScrollIndicator={false}
     >
+      <MobileHeader
+        eyebrow={
+          isCustomer
+            ? 'Customer workspace'
+            : user?.role === 'dealer'
+              ? 'Dealer workspace'
+              : 'Broker workspace'
+        }
+        title="Dashboard"
+        subtitle={
+          user?.role === 'customer'
+            ? 'Your workspace overview and quick actions.'
+            : 'Workspace overview and quick actions.'
+        }
+        statusText={refreshLabel}
+      />
       {/* Logout code modal */}
-      <Modal visible={logoutCodeVisible} transparent animationType="fade" onRequestClose={() => setLogoutCodeVisible(false)}>
+      <Modal
+        visible={logoutCodeVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLogoutCodeVisible(false)}
+      >
         <View style={styles.logoutCodeOverlay}>
           <View style={styles.logoutCodePanel}>
             <Text style={styles.logoutCodeTitle}>Logout Code Required</Text>
-            <Text style={styles.logoutCodeSubtitle}>Your account requires a security code before signing out. Check with your broker if you don't have the code.</Text>
+            <Text style={styles.logoutCodeSubtitle}>
+              Your account requires a security code before signing out. Check with your broker if
+              you don't have the code.
+            </Text>
             <TextInput
               style={styles.logoutCodeInput}
               value={logoutCodeInput}
@@ -452,10 +707,21 @@ export default function DashboardScreen() {
             />
             {logoutCodeError ? <Text style={styles.logoutCodeError}>{logoutCodeError}</Text> : null}
             <View style={styles.logoutCodeActions}>
-              <TouchableOpacity style={styles.logoutCodeCancel} onPress={() => setLogoutCodeVisible(false)}>
+              <TouchableOpacity
+                style={styles.logoutCodeCancel}
+                onPress={() => setLogoutCodeVisible(false)}
+              >
                 <Text style={styles.logoutCodeCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.logoutCodeConfirm, (logoutCodeLoading || !logoutCodeInput.trim()) && styles.logoutCodeConfirmDisabled]} onPress={submitLogoutCode} disabled={logoutCodeLoading || !logoutCodeInput.trim()}>
+              <TouchableOpacity
+                style={[
+                  styles.logoutCodeConfirm,
+                  (logoutCodeLoading || !logoutCodeInput.trim()) &&
+                    styles.logoutCodeConfirmDisabled,
+                ]}
+                onPress={submitLogoutCode}
+                disabled={logoutCodeLoading || !logoutCodeInput.trim()}
+              >
                 {logoutCodeLoading ? (
                   <ActivityIndicator size="small" color={Colors.textInverse} />
                 ) : (
@@ -467,23 +733,46 @@ export default function DashboardScreen() {
         </View>
       </Modal>
 
-      <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
+      <Modal
+        visible={menuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuVisible(false)}
+      >
         <View style={styles.drawerOverlay}>
-          <TouchableOpacity style={styles.drawerBackdrop} activeOpacity={1} onPress={() => setMenuVisible(false)} />
-          <View style={styles.drawerPanel}>            <View style={styles.drawerTopRow}>
-              <View style={styles.drawerSelectPill}><Text style={styles.drawerSelectText}>USA</Text><Ionicons name="chevron-down" size={16} color={Colors.white} /></View>
-              <View style={styles.drawerSelectPill}><Text style={styles.drawerSelectText}>English</Text><Ionicons name="chevron-down" size={16} color={Colors.white} /></View>
-              <TouchableOpacity style={styles.drawerCloseButton} onPress={() => setMenuVisible(false)}>
+          <TouchableOpacity
+            style={styles.drawerBackdrop}
+            activeOpacity={1}
+            onPress={() => setMenuVisible(false)}
+          />
+          <View style={styles.drawerPanel}>
+            {' '}
+            <View style={styles.drawerTopRow}>
+              <View style={styles.drawerSelectPill}>
+                <Text style={styles.drawerSelectText}>USA</Text>
+                <Ionicons name="chevron-down" size={16} color={Colors.white} />
+              </View>
+              <View style={styles.drawerSelectPill}>
+                <Text style={styles.drawerSelectText}>English</Text>
+                <Ionicons name="chevron-down" size={16} color={Colors.white} />
+              </View>
+              <TouchableOpacity
+                style={styles.drawerCloseButton}
+                onPress={() => setMenuVisible(false)}
+              >
                 <Ionicons name="menu-outline" size={22} color={Colors.textPrimary} />
               </TouchableOpacity>
             </View>
-
             {drawerSections.map((section) => (
               <View key={section.title} style={styles.drawerSection}>
                 <Text style={styles.drawerSectionTitle}>{section.title}</Text>
                 <View style={styles.drawerDivider} />
                 {section.items.map((item) => (
-                  <TouchableOpacity key={item.label} style={styles.drawerItem} onPress={item.onPress}>
+                  <TouchableOpacity
+                    key={item.label}
+                    style={styles.drawerItem}
+                    onPress={item.onPress}
+                  >
                     <Text style={styles.drawerItemText}>{item.label}</Text>
                   </TouchableOpacity>
                 ))}
@@ -509,7 +798,11 @@ export default function DashboardScreen() {
             placeholderTextColor={Colors.textSecondary}
           />
           <TouchableOpacity style={styles.avatarButton} onPress={openLotsSearch}>
-            <Ionicons name={searchQuery.trim() ? 'search-outline' : 'person-outline'} size={22} color={Colors.textPrimary} />
+            <Ionicons
+              name={searchQuery.trim() ? 'search-outline' : 'person-outline'}
+              size={22}
+              color={Colors.textPrimary}
+            />
           </TouchableOpacity>
         </View>
 
@@ -520,11 +813,15 @@ export default function DashboardScreen() {
 
       <View style={styles.tabRow}>
         <TouchableOpacity style={styles.tabButton} onPress={() => setActiveTab('dashboard')}>
-          <Text style={[styles.tabLabel, activeTab === 'dashboard' && styles.tabLabelActive]}>Dashboard</Text>
+          <Text style={[styles.tabLabel, activeTab === 'dashboard' && styles.tabLabelActive]}>
+            Dashboard
+          </Text>
           {activeTab === 'dashboard' ? <View style={styles.tabIndicator} /> : null}
         </TouchableOpacity>
         <TouchableOpacity style={styles.tabButton} onPress={() => setActiveTab('recommended')}>
-          <Text style={[styles.tabLabel, activeTab === 'recommended' && styles.tabLabelActiveAlt]}>Recommended</Text>
+          <Text style={[styles.tabLabel, activeTab === 'recommended' && styles.tabLabelActiveAlt]}>
+            Recommended
+          </Text>
           {activeTab === 'recommended' ? <View style={styles.tabIndicator} /> : null}
         </TouchableOpacity>
       </View>
@@ -565,18 +862,37 @@ export default function DashboardScreen() {
             </View>
           ) : (
             recommendedVehicles.map((vehicle) => (
-              <TouchableOpacity key={vehicle.id} style={styles.recommendedCard} onPress={() => router.push(`/lot/${vehicle.id}`)}>
-                <ProgressiveImage uri={vehicle.imageUrl} style={styles.recommendedImageWrap} imageStyle={styles.recommendedImage} placeholderLabel="No photo" />
+              <TouchableOpacity
+                key={vehicle.id}
+                style={styles.recommendedCard}
+                onPress={() => router.push(`/lot/${vehicle.id}`)}
+              >
+                <ProgressiveImage
+                  uri={vehicle.imageUrl}
+                  style={styles.recommendedImageWrap}
+                  imageStyle={styles.recommendedImage}
+                  placeholderLabel="No photo"
+                />
                 <View style={styles.recommendedCopy}>
                   <View style={styles.recommendedTopRow}>
                     <Text style={styles.recommendedLot}>Lot {vehicle.lotNumber}</Text>
-                    <Text style={styles.recommendedStatus}>{formatStatusLabel(vehicle.status)}</Text>
+                    <Text style={styles.recommendedStatus}>
+                      {formatStatusLabel(vehicle.status)}
+                    </Text>
                   </View>
-                  <Text style={styles.recommendedVehicleName} numberOfLines={1}>{vehicleName(vehicle) || 'Unknown vehicle'}</Text>
-                  <Text style={styles.recommendedVehicleMeta} numberOfLines={1}>{cleanSaleTitle(vehicle.saleTitle) ?? vehicle.location ?? 'Auction lane'}</Text>
+                  <Text style={styles.recommendedVehicleName} numberOfLines={1}>
+                    {vehicleName(vehicle) || 'Unknown vehicle'}
+                  </Text>
+                  <Text style={styles.recommendedVehicleMeta} numberOfLines={1}>
+                    {cleanSaleTitle(vehicle.saleTitle) ?? vehicle.location ?? 'Auction lane'}
+                  </Text>
                   <View style={styles.recommendedFooter}>
-                    <Text style={styles.recommendedFooterText}>{relativeAuctionLabel(vehicle.auctionDate)}</Text>
-                    <Text style={styles.recommendedFooterValue}>{vehicle.estimatedValue != null ? formatMoney(vehicle.estimatedValue) : '—'}</Text>
+                    <Text style={styles.recommendedFooterText}>
+                      {relativeAuctionLabel(vehicle.auctionDate)}
+                    </Text>
+                    <Text style={styles.recommendedFooterValue}>
+                      {vehicle.estimatedValue != null ? formatMoney(vehicle.estimatedValue) : '—'}
+                    </Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -597,7 +913,11 @@ export default function DashboardScreen() {
               </View>
             ) : (
               attentionBids.map((bid) => (
-                <TouchableOpacity key={bid.id} style={styles.attentionCard} onPress={() => router.push(`/lot/${bid.vehicleId}`)}>
+                <TouchableOpacity
+                  key={bid.id}
+                  style={styles.attentionCard}
+                  onPress={() => router.push(`/lot/${bid.vehicleId}`)}
+                >
                   <View style={styles.attentionCopy}>
                     <Text style={styles.attentionStatus}>{bid.status.toUpperCase()}</Text>
                     <Text style={styles.attentionTitle} numberOfLines={1}>
@@ -623,7 +943,6 @@ export default function DashboardScreen() {
           <Text style={styles.inlineErrorText}>{dashboardError}</Text>
         </View>
       ) : null}
-
     </ScrollView>
   );
 }
@@ -642,7 +961,11 @@ function DashboardTile({
   centered?: boolean;
 }) {
   return (
-    <TouchableOpacity style={[tileStyles.tile, centered && tileStyles.tileCentered]} onPress={onPress} activeOpacity={0.85}>
+    <TouchableOpacity
+      style={[tileStyles.tile, centered && tileStyles.tileCentered]}
+      onPress={onPress}
+      activeOpacity={0.85}
+    >
       {badge ? (
         <View style={tileStyles.badge}>
           <Text style={tileStyles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
@@ -1131,7 +1454,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.textMuted,
   },
-  recommendedFooterValue: { color: Colors.gold,
+  recommendedFooterValue: {
     fontSize: 13,
     color: Colors.highlightSoft,
     fontWeight: '700',
@@ -1218,4 +1541,3 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 });
-

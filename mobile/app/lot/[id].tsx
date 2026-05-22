@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   Image,
   ScrollView,
   TouchableOpacity,
+  useWindowDimensions,
+  Modal,
 } from 'react-native';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -83,32 +85,68 @@ type VehicleDetail = {
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 function formatStatusLabel(status: string) {
-  return status === 'won' ? 'Purchased' : status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+  return status === 'won'
+    ? 'Purchased'
+    : status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 function getDetailCopy(role: string | undefined) {
   if (role === 'customer') {
     return {
       eyebrow: 'Vehicle record',
-      subtitle: 'Review the vehicle record, purchase pricing, and recent auction activity visible to your account.',
+      subtitle:
+        'Review the vehicle record, purchase pricing, and recent auction activity visible to your account.',
     };
   }
 
   return {
     eyebrow: 'Purchased inventory',
-    subtitle: 'Review purchase pricing, assignment details, and the recent auction activity tied to this vehicle.',
+    subtitle:
+      'Review purchase pricing, assignment details, and the recent auction activity tied to this vehicle.',
   };
 }
 
 export default function LotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const userRole = useAuthStore((state) => state.user?.role);
   const copy = useMemo(() => getDetailCopy(userRole), [userRole]);
-  const { data: vehicle, initialLoading, refreshing, error, refresh } = useGetOne<VehicleDetail>(`/vehicles/${id}`);
 
-  const vehicleName = [vehicle?.year, vehicle?.make, vehicle?.model].filter(Boolean).join(' ') || (vehicle ? `Lot ${vehicle.lotNumber}` : 'Vehicle');
-  const purchaseRecordedDate = vehicle?.purchase?.createdAt ?? vehicle?.auctionDate ?? vehicle?.createdAt;
+  // Detect if the id parameter is an 8-digit Copart lot number
+  const isPublicCopartLot = useMemo(() => /^\d{8}$/.test(id ?? ''), [id]);
+
+  const endpoint = isPublicCopartLot
+    ? `/public/vehicles/copart-lot?lotNumber=${id}`
+    : `/vehicles/${id}`;
+
+  const { data: vehicle, initialLoading, refreshing, error, refresh } = useGetOne<any>(endpoint);
+
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [fullscreenImageIndex, setFullscreenImageIndex] = useState<number | null>(null);
+
+  const images = useMemo(() => {
+    if (!vehicle) return [];
+    const allImages = Array.from(
+      new Set(
+        [vehicle.imageUrl, ...(vehicle.imageUrls ?? [])].filter((url): url is string =>
+          Boolean(url),
+        ),
+      ),
+    );
+    return allImages;
+  }, [vehicle]);
+
+  const vehicleName = useMemo(() => {
+    if (!vehicle) return 'Vehicle';
+    return (
+      [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') ||
+      `Lot ${vehicle.lotNumber}`
+    );
+  }, [vehicle]);
+
+  const purchaseRecordedDate =
+    vehicle?.purchase?.createdAt ?? vehicle?.auctionDate ?? vehicle?.createdAt;
   const bids = vehicle?.bids ?? [];
   const invoiceSummary = vehicle?.purchase?.invoice ?? null;
 
@@ -119,8 +157,14 @@ export default function LotDetailScreen() {
           <View style={styles.feedbackIconWrap}>
             <ActivityIndicator size="large" color={Colors.highlightSoft} />
           </View>
-          <Text style={styles.feedbackTitle}>Loading vehicle</Text>
-          <Text style={styles.feedbackText}>Pulling pricing, assignment, and activity details for this inventory record.</Text>
+          <Text style={styles.feedbackTitle}>
+            {isPublicCopartLot ? 'Fetching Copart Lot' : 'Loading vehicle'}
+          </Text>
+          <Text style={styles.feedbackText}>
+            {isPublicCopartLot
+              ? 'Loading Copart details directly from live auction server...'
+              : 'Pulling pricing, assignment, and activity details for this inventory record.'}
+          </Text>
         </View>
       </View>
     );
@@ -133,9 +177,16 @@ export default function LotDetailScreen() {
           <View style={styles.feedbackIconWrap}>
             <Ionicons name="alert-circle-outline" size={28} color={Colors.danger} />
           </View>
-          <Text style={styles.feedbackTitle}>Vehicle unavailable</Text>
+          <Text style={styles.feedbackTitle}>
+            {isPublicCopartLot ? 'Copart Lot Unavailable' : 'Vehicle unavailable'}
+          </Text>
           <Text style={styles.errorText}>{error || 'Vehicle not found.'}</Text>
-          <TouchableOpacity style={styles.primaryButton} onPress={() => { void refresh(); }}>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              void refresh();
+            }}
+          >
             <Text style={styles.primaryButtonText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -147,143 +198,397 @@ export default function LotDetailScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Stack.Screen options={{ title: vehicleName }} />
 
-      <Image source={{ uri: vehicle.imageUrl || 'https://via.placeholder.com/400' }} style={styles.image} />
+      <MobileHeader
+        eyebrow={isPublicCopartLot ? 'Live Copart Lot' : copy.eyebrow}
+        title={vehicleName}
+        subtitle={
+          isPublicCopartLot ? 'Scraped live from Copart public bidding registry.' : copy.subtitle
+        }
+        statusText={
+          refreshing
+            ? 'Refreshing...'
+            : isPublicCopartLot
+              ? 'Monitoring'
+              : formatStatusLabel(vehicle.status)
+        }
+        backLabel="Back"
+        onBackPress={() => router.back()}
+        containerStyle={{
+          marginHorizontal: 0,
+          borderRadius: 0,
+          borderLeftWidth: 0,
+          borderRightWidth: 0,
+          borderTopWidth: 0,
+          marginBottom: 0,
+        }}
+      />
 
-      <View style={styles.detailsContainer}>
-        <MobileHeader
-          eyebrow={copy.eyebrow}
-          title={vehicleName}
-          subtitle={copy.subtitle}
-          statusText={refreshing ? 'Refreshing record...' : formatStatusLabel(vehicle.status)}
-          backLabel="Back"
-          onBackPress={() => router.back()}
-        />
-
-        <View style={styles.metricRow}>
-          <MetricCard label="Status" value={formatStatusLabel(vehicle.status)} />
-          <MetricCard label="Platform" value={vehicle.platform.toUpperCase()} />
-          <MetricCard label="Est. Value" value={vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'} />
-          <MetricCard label="Recorded" value={purchaseRecordedDate ? new Date(purchaseRecordedDate).toLocaleDateString('en-US') : '—'} />
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Purchase Ledger</Text>
-          {vehicle.purchase ? (
-            <>
-              <View style={styles.ledgerGrid}>
-                <LedgerItem label="Final Price" value={usd.format(Number(vehicle.purchase.finalPrice))} />
-                <LedgerItem label="Fees" value={usd.format(Number(vehicle.purchase.fees))} />
-                <LedgerItem label="Total Cost" value={usd.format(Number(vehicle.purchase.totalCost))} accent />
-                <LedgerItem label="Recorded At" value={new Date(vehicle.purchase.createdAt).toLocaleDateString('en-US')} />
+      {images.length > 0 ? (
+        <View style={styles.carouselContainer}>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={(event) => {
+              const offsetX = event.nativeEvent.contentOffset.x;
+              const slideWidth = event.nativeEvent.layoutMeasurement.width || windowWidth;
+              const slide = Math.round(offsetX / slideWidth);
+              if (slide !== activeImageIndex) {
+                setActiveImageIndex(slide);
+              }
+            }}
+            scrollEventThrottle={16}
+          >
+            {images.map((imgUrl, index) => (
+              <TouchableOpacity
+                key={index}
+                activeOpacity={0.9}
+                onPress={() => setFullscreenImageIndex(index)}
+              >
+                <Image
+                  source={{ uri: imgUrl }}
+                  style={[styles.carouselImage, { width: windowWidth }]}
+                />
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          {images.length > 1 ? (
+            <View style={styles.paginationContainer}>
+              <View style={styles.paginationBadge}>
+                <Text style={styles.paginationText}>
+                  {activeImageIndex + 1} / {images.length}
+                </Text>
               </View>
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <Image source={{ uri: 'https://via.placeholder.com/400' }} style={styles.image} />
+      )}
 
-              {invoiceSummary ? (
-                <View style={styles.billingCard}>
-                  <View style={styles.billingHeaderRow}>
-                    <View style={styles.billingHeaderCopy}>
-                      <Text style={styles.billingTitle}>Billing Snapshot</Text>
-                      <Text style={styles.supportingText}>Invoice totals and posted payment progress for this purchase.</Text>
-                    </View>
-                    <StatusChip status={invoiceSummary.status} />
+      {/* Fullscreen Image Preview Modal */}
+      <Modal
+        visible={fullscreenImageIndex !== null}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setFullscreenImageIndex(null)}
+      >
+        <View style={styles.modalBackground}>
+          <TouchableOpacity
+            style={styles.modalCloseButton}
+            onPress={() => setFullscreenImageIndex(null)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="close" size={28} color={Colors.white} />
+          </TouchableOpacity>
+          {fullscreenImageIndex !== null && (
+            <View style={styles.modalContent}>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                contentOffset={{ x: (fullscreenImageIndex ?? 0) * windowWidth, y: 0 }}
+                onScroll={(event) => {
+                  const offsetX = event.nativeEvent.contentOffset.x;
+                  const slideWidth = event.nativeEvent.layoutMeasurement.width || windowWidth;
+                  const slide = Math.round(offsetX / slideWidth);
+                  setFullscreenImageIndex(slide);
+                }}
+                scrollEventThrottle={16}
+              >
+                {images.map((imgUrl, index) => (
+                  <View
+                    key={index}
+                    style={{
+                      width: windowWidth,
+                      height: windowHeight,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Image source={{ uri: imgUrl }} style={styles.fullscreenImage} />
                   </View>
+                ))}
+              </ScrollView>
 
-                  <View style={styles.ledgerGrid}>
-                    <LedgerItem label="Invoice Total" value={usd.format(Number(invoiceSummary.total))} />
-                    <LedgerItem label="Amount Paid" value={usd.format(Number(invoiceSummary.amountPaid))} />
-                    <LedgerItem label="Balance Due" value={usd.format(Number(invoiceSummary.balanceDue))} accent />
-                    <LedgerItem label="Payments Recorded" value={String(invoiceSummary.paymentsCount)} />
+              {images.length > 1 ? (
+                <View style={[styles.paginationContainer, { bottom: 40 }]}>
+                  <View style={styles.paginationBadge}>
+                    <Text style={styles.paginationText}>
+                      {(fullscreenImageIndex ?? 0) + 1} / {images.length}
+                    </Text>
                   </View>
-
-                  <View style={styles.ledgerGrid}>
-                    <LedgerItem label="Invoice Number" value={invoiceSummary.externalInvoiceNo ?? 'Internal draft'} />
-                    <LedgerItem label="Subtotal" value={invoiceSummary.subtotal == null ? '—' : usd.format(Number(invoiceSummary.subtotal))} />
-                    <LedgerItem label="Invoice Fees" value={invoiceSummary.fees == null ? '—' : usd.format(Number(invoiceSummary.fees))} />
-                    <LedgerItem label="Due Date" value={invoiceSummary.dueAt ? new Date(invoiceSummary.dueAt).toLocaleDateString('en-US') : 'Open'} />
-                  </View>
-
-                  <TouchableOpacity style={styles.secondaryButton} onPress={() => router.push(`/invoices/${invoiceSummary.id}`)}>
-                    <Text style={styles.secondaryButtonText}>Open Invoice Details</Text>
-                  </TouchableOpacity>
                 </View>
-              ) : (
-                <Text style={styles.supportingText}>Billing totals have not been attached to this purchase yet.</Text>
-              )}
-            </>
-          ) : (
-            <Text style={styles.supportingText}>Purchase pricing has not been recorded yet for this vehicle.</Text>
+              ) : null}
+            </View>
           )}
         </View>
+      </Modal>
+
+      <View style={[styles.detailsContainer, { paddingTop: 0 }]}>
+        <View style={styles.metricRow}>
+          <MetricCard
+            icon="ribbon-outline"
+            label="Status"
+            value={isPublicCopartLot ? 'Watching' : formatStatusLabel(vehicle.status)}
+          />
+          <MetricCard
+            icon="globe-outline"
+            label="Platform"
+            value={(vehicle.platform ?? 'copart').toUpperCase()}
+          />
+          <MetricCard
+            icon="cash-outline"
+            label="Est. Value"
+            value={vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}
+          />
+          <MetricCard
+            icon="business-outline"
+            label="Seller"
+            value={vehicle.sellerName || 'Public'}
+          />
+        </View>
+
+        {!isPublicCopartLot && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Purchase Ledger</Text>
+            {vehicle.purchase ? (
+              <>
+                <View style={styles.ledgerGrid}>
+                  <LedgerItem
+                    label="Final Price"
+                    value={usd.format(Number(vehicle.purchase.finalPrice))}
+                  />
+                  <LedgerItem label="Fees" value={usd.format(Number(vehicle.purchase.fees))} />
+                  <LedgerItem
+                    label="Total Cost"
+                    value={usd.format(Number(vehicle.purchase.totalCost))}
+                    accent
+                  />
+                  <LedgerItem
+                    label="Recorded At"
+                    value={new Date(vehicle.purchase.createdAt).toLocaleDateString('en-US')}
+                  />
+                </View>
+
+                {invoiceSummary ? (
+                  <View style={styles.billingCard}>
+                    <View style={styles.billingHeaderRow}>
+                      <View style={styles.billingHeaderCopy}>
+                        <Text style={styles.billingTitle}>Billing Snapshot</Text>
+                        <Text style={styles.supportingText}>
+                          Invoice totals and posted payment progress for this purchase.
+                        </Text>
+                      </View>
+                      <StatusChip status={invoiceSummary.status} />
+                    </View>
+
+                    <View style={styles.ledgerGrid}>
+                      <LedgerItem
+                        label="Invoice Total"
+                        value={usd.format(Number(invoiceSummary.total))}
+                      />
+                      <LedgerItem
+                        label="Amount Paid"
+                        value={usd.format(Number(invoiceSummary.amountPaid))}
+                      />
+                      <LedgerItem
+                        label="Balance Due"
+                        value={usd.format(Number(invoiceSummary.balanceDue))}
+                        accent
+                      />
+                      <LedgerItem
+                        label="Payments Recorded"
+                        value={String(invoiceSummary.paymentsCount)}
+                      />
+                    </View>
+
+                    <View style={styles.ledgerGrid}>
+                      <LedgerItem
+                        label="Invoice Number"
+                        value={invoiceSummary.externalInvoiceNo ?? 'Internal draft'}
+                      />
+                      <LedgerItem
+                        label="Subtotal"
+                        value={
+                          invoiceSummary.subtotal == null
+                            ? '—'
+                            : usd.format(Number(invoiceSummary.subtotal))
+                        }
+                      />
+                      <LedgerItem
+                        label="Invoice Fees"
+                        value={
+                          invoiceSummary.fees == null
+                            ? '—'
+                            : usd.format(Number(invoiceSummary.fees))
+                        }
+                      />
+                      <LedgerItem
+                        label="Due Date"
+                        value={
+                          invoiceSummary.dueAt
+                            ? new Date(invoiceSummary.dueAt).toLocaleDateString('en-US')
+                            : 'Open'
+                        }
+                      />
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.secondaryButton}
+                      onPress={() => router.push(`/invoices/${invoiceSummary.id}`)}
+                    >
+                      <Text style={styles.secondaryButtonText}>Open Invoice Details</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <Text style={styles.supportingText}>
+                    Billing totals have not been attached to this purchase yet.
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text style={styles.supportingText}>
+                Purchase pricing has not been recorded yet for this vehicle.
+              </Text>
+            )}
+          </View>
+        )}
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Vehicle Profile</Text>
           <View style={styles.profileGrid}>
-            <ProfileItem label="VIN" value={vehicle.vin} />
-            <ProfileItem label="Location" value={vehicle.location} />
-            <ProfileItem label="Title Code" value={vehicle.titleCode} />
-            <ProfileItem label="Odometer" value={vehicle.odometer} />
-            <ProfileItem label="Auction Date" value={vehicle.auctionDate ? new Date(vehicle.auctionDate).toLocaleDateString('en-US') : null} />
-            <ProfileItem label="Damage" value={vehicle.damage} />
+            <ProfileItem icon="barcode-outline" label="VIN" value={vehicle.vin} />
+            <ProfileItem icon="location-outline" label="Location" value={vehicle.location} />
+            <ProfileItem
+              icon="document-text-outline"
+              label="Title Code"
+              value={vehicle.titleCode}
+            />
+            <ProfileItem icon="speedometer-outline" label="Odometer" value={vehicle.odometer} />
+            <ProfileItem
+              icon="calendar-outline"
+              label="Auction Date"
+              value={
+                vehicle.auctionDate
+                  ? new Date(vehicle.auctionDate).toLocaleDateString('en-US')
+                  : null
+              }
+            />
+            <ProfileItem icon="alert-circle-outline" label="Damage" value={vehicle.damage} />
           </View>
           {vehicle.description ? <Text style={styles.notesText}>{vehicle.description}</Text> : null}
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Inventory Assignment</Text>
-          <View style={styles.profileGrid}>
-            <ProfileItem label="Vehicle ID" value={vehicle.id} />
-            <ProfileItem label="Dealer ID" value={vehicle.dealerId} />
-            <ProfileItem label="Broker ID" value={vehicle.brokerId} />
-            <ProfileItem label="Customer ID" value={vehicle.customerId} />
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Auction Activity</Text>
-          {bids.length === 0 ? (
-            <Text style={styles.supportingText}>No auction activity is attached to this record yet.</Text>
-          ) : (
-            <View style={styles.activityList}>
-              {bids.map((bid) => (
-                <View key={bid.id} style={styles.activityCard}>
-                  <View style={styles.activityTopRow}>
-                    <Text style={styles.activityAmount}>{usd.format(Number(bid.amount))}</Text>
-                    <Text style={styles.activityStatus}>{formatStatusLabel(bid.status)}</Text>
-                  </View>
-                  <Text style={styles.activityMeta}>Broker: {bid.broker?.user?.name ?? bid.broker?.id ?? '—'}</Text>
-                  <Text style={styles.activityMeta}>Customer: {bid.customer?.user?.name ?? bid.customer?.id ?? '—'}</Text>
-                  <Text style={styles.activityTime}>{new Date(bid.createdAt).toLocaleString('en-US')}</Text>
-                </View>
-              ))}
+          {vehicle.sellerHighlights && vehicle.sellerHighlights.length > 0 ? (
+            <View style={{ marginTop: 12 }}>
+              <Text style={styles.metricLabel}>Seller Highlights</Text>
+              <Text style={[styles.profileValue, { marginTop: 4, marginLeft: 8 }]}>
+                {vehicle.sellerHighlights.join(' · ')}
+              </Text>
             </View>
-          )}
+          ) : null}
         </View>
+
+        {!isPublicCopartLot && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Inventory Assignment</Text>
+            <View style={styles.profileGrid}>
+              <ProfileItem icon="car-outline" label="Vehicle ID" value={vehicle.id} />
+              <ProfileItem icon="business-outline" label="Dealer ID" value={vehicle.dealerId} />
+              <ProfileItem icon="person-outline" label="Broker ID" value={vehicle.brokerId} />
+              <ProfileItem icon="people-outline" label="Customer ID" value={vehicle.customerId} />
+            </View>
+          </View>
+        )}
+
+        {!isPublicCopartLot && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Auction Activity</Text>
+            {bids.length === 0 ? (
+              <Text style={styles.supportingText}>
+                No auction activity is attached to this record yet.
+              </Text>
+            ) : (
+              <View style={styles.activityList}>
+                {bids.map((bid: any) => (
+                  <View key={bid.id} style={styles.activityCard}>
+                    <View style={styles.activityTopRow}>
+                      <Text style={styles.activityAmount}>{usd.format(Number(bid.amount))}</Text>
+                      <Text style={styles.activityStatus}>{formatStatusLabel(bid.status)}</Text>
+                    </View>
+                    <Text style={styles.activityMeta}>
+                      Broker: {bid.broker?.user?.name ?? bid.broker?.id ?? '—'}
+                    </Text>
+                    <Text style={styles.activityMeta}>
+                      Customer: {bid.customer?.user?.name ?? bid.customer?.id ?? '—'}
+                    </Text>
+                    <Text style={styles.activityTime}>
+                      {new Date(bid.createdAt).toLocaleString('en-US')}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
       </View>
     </ScrollView>
   );
 }
 
-function MetricCard({ label, value }: { label: string; value: string }) {
+function MetricCard({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Ionicons.prototype.pressableActiveKeys | string;
+  label: string;
+  value: string;
+}) {
   return (
     <View style={styles.metricCard}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
+      <Ionicons
+        name={icon as any}
+        size={18}
+        color={Colors.highlightSoft}
+        style={styles.metricIcon}
+      />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.metricLabel}>{label}</Text>
+        <Text style={styles.metricValue}>{value}</Text>
+      </View>
     </View>
   );
 }
 
 function LedgerItem({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <View style={styles.ledgerItem}>
-      <Text style={styles.metricLabel}>{label}</Text>
+    <View style={styles.ledgerRow}>
+      <Text style={styles.ledgerLabel}>{label}</Text>
       <Text style={[styles.ledgerValue, accent ? styles.ledgerValueAccent : null]}>{value}</Text>
     </View>
   );
 }
 
-function ProfileItem({ label, value }: { label: string; value: string | null | undefined }) {
+function ProfileItem({
+  icon,
+  label,
+  value,
+}: {
+  icon: string;
+  label: string;
+  value: string | null | undefined;
+}) {
   return (
-    <View style={styles.profileItem}>
-      <Text style={styles.metricLabel}>{label}</Text>
+    <View style={styles.profileRow}>
+      <View style={styles.profileLabelContainer}>
+        <Ionicons
+          name={icon as any}
+          size={16}
+          color={Colors.textSecondary}
+          style={{ marginRight: 8 }}
+        />
+        <Text style={styles.profileLabel}>{label}</Text>
+      </View>
       <Text style={styles.profileValue}>{value || '—'}</Text>
     </View>
   );
@@ -328,39 +633,102 @@ const styles = StyleSheet.create({
     height: 280,
     backgroundColor: Colors.surfaceRaised,
   },
+  carouselContainer: {
+    width: '100%',
+    height: 280,
+    backgroundColor: Colors.surfaceRaised,
+    position: 'relative',
+  },
+  carouselImage: {
+    height: 280,
+    resizeMode: 'cover',
+  },
+  paginationContainer: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+  },
+  paginationBadge: {
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  paginationText: {
+    color: Colors.white,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  modalBackground: {
+    flex: 1,
+    backgroundColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalCloseButton: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    zIndex: 10,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    borderRadius: 20,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  fullscreenImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'contain',
+  },
   detailsContainer: {
     padding: 20,
     gap: 16,
   },
   metricRow: {
-    gap: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   metricCard: {
     backgroundColor: Colors.card,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 14,
-    gap: 4,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '48.5%',
+    gap: 8,
+  },
+  metricIcon: {
+    marginRight: 2,
   },
   metricLabel: {
-    fontSize: 11,
+    fontSize: 10,
     color: Colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     fontWeight: '700',
   },
   metricValue: {
-    fontSize: 18,
+    fontSize: 14,
     color: Colors.slate,
     fontWeight: '700',
+    marginTop: 2,
   },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 20,
+    padding: 16,
     gap: 12,
     shadowColor: Colors.slate,
     shadowOpacity: 0.05,
@@ -369,18 +737,30 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 16,
     color: Colors.slate,
     fontWeight: '700',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingBottom: 8,
+    marginBottom: 4,
   },
   ledgerGrid: {
-    gap: 12,
+    gap: 10,
   },
-  ledgerItem: {
-    gap: 4,
+  ledgerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  ledgerLabel: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
   ledgerValue: {
-    fontSize: 17,
+    fontSize: 15,
     color: Colors.slate,
     fontWeight: '700',
   },
@@ -407,21 +787,35 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   billingTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.slate,
   },
   profileGrid: {
-    gap: 12,
+    gap: 0,
   },
-  profileItem: {
-    gap: 4,
+  profileRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border + '33', // 20% opacity border
+  },
+  profileLabelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  profileLabel: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
   profileValue: {
     fontSize: 14,
-    lineHeight: 20,
     color: Colors.slate,
     fontWeight: '600',
+    textAlign: 'right',
   },
   notesText: {
     fontSize: 14,
@@ -450,7 +844,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  activityAmount: { color: Colors.gold,
+  activityAmount: {
     fontSize: 16,
     fontWeight: '700',
     color: Colors.slate,

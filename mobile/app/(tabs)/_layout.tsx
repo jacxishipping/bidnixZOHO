@@ -41,10 +41,13 @@ export default function TabsLayout() {
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const isCustomer = user?.role === 'customer';
-  const { data: unreadAlerts, refresh: refreshUnreadAlerts } = useGet<{ id: string }>('/notifications', {
-    pageSize: 1,
-    params: { unreadOnly: true },
-  });
+  const { data: unreadAlerts, refresh: refreshUnreadAlerts } = useGet<{ id: string }>(
+    '/notifications',
+    {
+      pageSize: 1,
+      params: { unreadOnly: true },
+    },
+  );
 
   useEffect(() => {
     const timer = setInterval(refreshUnreadAlerts, 30000);
@@ -67,125 +70,135 @@ export default function TabsLayout() {
       <CopartWebviewSessionKeepWarm />
       <Tabs
         screenOptions={{
-        headerShown: false,
-        sceneStyle: {
-          backgroundColor: Colors.background,
-        },
-        tabBarStyle: {
-          position: 'absolute',
-          left: 16,
-          right: 16,
-          bottom: 10,
-          backgroundColor: Colors.tabBarBackground,
-          borderTopColor: Colors.tabBarBorder,
-          borderTopWidth: 0,
-          borderWidth: 1,
-          borderColor: Colors.tabBarBorder,
-          height: 68,
-          paddingBottom: 9,
-          paddingTop: 8,
-          borderRadius: 8,
-          shadowColor: Colors.slate,
-          shadowOpacity: 0.05,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 10 },
-          elevation: 10,
-        },
-        tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: Colors.highlightSoft,
-        tabBarInactiveTintColor: Colors.textSecondary,
-        tabBarItemStyle: {
-          paddingVertical: 1,
-        },
-        tabBarLabelStyle: {
-          fontSize: 9,
-          fontWeight: '700',
-          marginTop: 1,
-          letterSpacing: 0.25,
-        },
-        tabBarBadgeStyle: {
-          backgroundColor: Colors.highlightSoft,
-          color: Colors.textInverse,
-          fontSize: 9,
-          fontWeight: '700',
-          minWidth: 16,
-          height: 16,
-          borderRadius: 8,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="dashboard"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="grid" focused={focused} />,
+          headerShown: false,
+          sceneStyle: {
+            backgroundColor: Colors.background,
+          },
+          tabBarStyle: {
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: 10,
+            backgroundColor: Colors.tabBarBackground,
+            borderTopColor: Colors.tabBarBorder,
+            borderTopWidth: 0,
+            borderWidth: 1,
+            borderColor: Colors.tabBarBorder,
+            height: 68,
+            paddingBottom: 9,
+            paddingTop: 8,
+            borderRadius: 8,
+            shadowColor: Colors.slate,
+            shadowOpacity: 0.05,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 10 },
+            elevation: 10,
+          },
+          tabBarHideOnKeyboard: true,
+          tabBarActiveTintColor: Colors.highlightSoft,
+          tabBarInactiveTintColor: Colors.textSecondary,
+          tabBarItemStyle: {
+            paddingVertical: 1,
+          },
+          tabBarLabelStyle: {
+            fontSize: 9,
+            fontWeight: '700',
+            marginTop: 1,
+            letterSpacing: 0.25,
+          },
+          tabBarBadgeStyle: {
+            backgroundColor: Colors.highlightSoft,
+            color: Colors.textInverse,
+            fontSize: 9,
+            fontWeight: '700',
+            minWidth: 16,
+            height: 16,
+            borderRadius: 8,
+          },
         }}
-      />
-      <Tabs.Screen
-        name="lots"
-        options={{
-          title: user?.role === 'customer' ? 'Vehicles' : 'Inventory',
-          href: isCustomer ? null : undefined,
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="car" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="live-bidding"
-        options={{
-          title: 'Live',
-          href: canAccessRealtimeCopartAuctions(user?.role) ? undefined : null,
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="flash" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="watchlist"
-        options={{
-          title: 'Watchlist',
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="star" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="bids"
-        options={{
-          title: 'Bids',
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="pricetag" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="invoices"
-        options={{
-          title: isCustomer ? 'Statement' : 'Purchases',
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="receipt" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="account"
-        options={{
-          title: 'Profile',
-          href: isCustomer ? undefined : null,
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="person-circle" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="accounts"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="customers"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="alerts"
-        options={{
-          title: 'Alerts',
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="notifications" focused={focused} />,
-          tabBarBadge: unreadBadge,
-        }}
-      />
+      >
+        <Tabs.Screen
+          name="dashboard"
+          options={{
+            title: 'Home',
+            tabBarIcon: ({ focused }: { focused: boolean }) => (
+              <TabIcon name="grid" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="search"
+          options={{
+            title: 'Search',
+            tabBarIcon: ({ focused }: { focused: boolean }) => (
+              <TabIcon name="search" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="lots"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="live-bidding"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="watchlist"
+          options={{
+            title: 'Watchlist',
+            tabBarIcon: ({ focused }: { focused: boolean }) => (
+              <TabIcon name="star" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="bids"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="invoices"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="account"
+          options={{
+            title: 'Profile',
+            tabBarIcon: ({ focused }: { focused: boolean }) => (
+              <TabIcon name="person-circle" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="accounts"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="customers"
+          options={{
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="alerts"
+          options={{
+            title: 'Alerts',
+            tabBarIcon: ({ focused }: { focused: boolean }) => (
+              <TabIcon name="notifications" focused={focused} />
+            ),
+            tabBarBadge: unreadBadge,
+          }}
+        />
       </Tabs>
     </>
   );

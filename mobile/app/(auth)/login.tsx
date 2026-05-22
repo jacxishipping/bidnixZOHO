@@ -43,7 +43,7 @@ export default function LoginScreen() {
       if (mode === 'account') {
         await login({ email: normalizedEmail, password });
       } else {
-        await login({ code });
+        await login({ brokerCode: code });
       }
       // Store handles navigation via hydration check in layout
     } catch (err: any) {
@@ -87,7 +87,9 @@ export default function LoginScreen() {
               }}
               activeOpacity={0.82}
             >
-              <Text style={[styles.modeChipText, mode === 'account' && styles.modeChipTextActive]}>Dealer Login</Text>
+              <Text style={[styles.modeChipText, mode === 'account' && styles.modeChipTextActive]}>
+                Dealer Login
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.modeChip, mode === 'access-code' && styles.modeChipActive]}
@@ -98,7 +100,11 @@ export default function LoginScreen() {
               }}
               activeOpacity={0.82}
             >
-              <Text style={[styles.modeChipText, mode === 'access-code' && styles.modeChipTextActive]}>Broker / Customer Code</Text>
+              <Text
+                style={[styles.modeChipText, mode === 'access-code' && styles.modeChipTextActive]}
+              >
+                Broker / Customer Code
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -114,9 +120,13 @@ export default function LoginScreen() {
                 inputMode="numeric"
                 maxLength={8}
                 returnKeyType="done"
-                onSubmitEditing={() => { void handleLogin(); }}
+                onSubmitEditing={() => {
+                  void handleLogin();
+                }}
               />
-              <Text style={styles.helperText}>Use the same 8-digit code you use in the web app.</Text>
+              <Text style={styles.helperText}>
+                Use the same 8-digit code you use in the web app.
+              </Text>
             </View>
           ) : (
             <View style={styles.field}>
@@ -146,7 +156,9 @@ export default function LoginScreen() {
                   autoCorrect={false}
                   autoComplete="password"
                   returnKeyType="done"
-                  onSubmitEditing={() => { void handleLogin(); }}
+                  onSubmitEditing={() => {
+                    void handleLogin();
+                  }}
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword(!showPassword)}
@@ -161,7 +173,11 @@ export default function LoginScreen() {
                   />
                 </TouchableOpacity>
               </View>
-              {passwordHasEdgeWhitespace ? <Text style={styles.warningText}>Your password includes leading or trailing spaces.</Text> : null}
+              {passwordHasEdgeWhitespace ? (
+                <Text style={styles.warningText}>
+                  Your password includes leading or trailing spaces.
+                </Text>
+              ) : null}
               <TouchableOpacity
                 style={styles.inlineLinkWrap}
                 activeOpacity={0.8}
@@ -195,7 +211,9 @@ export default function LoginScreen() {
 
           <TouchableOpacity
             style={[styles.btn, (loading || !canSubmit) && styles.btnDisabled]}
-            onPress={() => { void handleLogin(); }}
+            onPress={() => {
+              void handleLogin();
+            }}
             disabled={loading || !canSubmit}
             activeOpacity={0.82}
           >

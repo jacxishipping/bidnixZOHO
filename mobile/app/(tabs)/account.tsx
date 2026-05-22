@@ -173,7 +173,9 @@ function mapProfileToForm(profile: CurrentUserProfile): ProfileFormState {
     currentPassword: '',
     newPassword: '',
     confirmPassword: '',
-    ownedDealers: profile.dealerProfile?.ownedDealers.map((dealer) => ({ id: dealer.id, name: dealer.name })) ?? [],
+    ownedDealers:
+      profile.dealerProfile?.ownedDealers.map((dealer) => ({ id: dealer.id, name: dealer.name })) ??
+      [],
   };
 }
 
@@ -210,7 +212,8 @@ function CustomerAccountScreen() {
   const profile = profileFeed.data;
   const policy = policyFeed.data?.data?.[0] ?? null;
   const activity = activityFeed.data?.data ?? [];
-  const loading = profileFeed.initialLoading || policyFeed.initialLoading || activityFeed.initialLoading;
+  const loading =
+    profileFeed.initialLoading || policyFeed.initialLoading || activityFeed.initialLoading;
   const error = profileFeed.error ?? policyFeed.error ?? activityFeed.error;
 
   useEffect(() => {
@@ -296,7 +299,12 @@ function CustomerAccountScreen() {
         return;
       }
 
-      Alert.alert('Profile updated', payload.email ? 'Check your inbox to verify the updated email address.' : 'Your profile changes were saved.');
+      Alert.alert(
+        'Profile updated',
+        payload.email
+          ? 'Check your inbox to verify the updated email address.'
+          : 'Your profile changes were saved.',
+      );
     } catch (saveError: any) {
       Alert.alert('Save failed', saveError?.message ?? 'Profile changes could not be saved.');
     }
@@ -305,7 +313,9 @@ function CustomerAccountScreen() {
   const onSave = async () => {
     await savePolicy.mutate({
       maxBidAmount: formState.maxBidAmount ? Number(formState.maxBidAmount) : undefined,
-      maxActiveVehicles: formState.maxActiveVehicles ? Number(formState.maxActiveVehicles) : undefined,
+      maxActiveVehicles: formState.maxActiveVehicles
+        ? Number(formState.maxActiveVehicles)
+        : undefined,
       maxDailyBids: formState.maxDailyBids ? Number(formState.maxDailyBids) : undefined,
       allowLiveBidding: formState.allowLiveBidding,
       allowPreBidding: formState.allowPreBidding,
@@ -321,14 +331,30 @@ function CustomerAccountScreen() {
     await refresh();
   };
 
-  const renderToggle = (key: keyof Pick<PolicyFormState, 'allowLiveBidding' | 'allowPreBidding' | 'canSeeAuctionName' | 'canSeeSellerName' | 'canSeeExactFees' | 'canSeeMaxBid' | 'canSeeUnscheduledVehicles'>, label: string) => (
+  const renderToggle = (
+    key: keyof Pick<
+      PolicyFormState,
+      | 'allowLiveBidding'
+      | 'allowPreBidding'
+      | 'canSeeAuctionName'
+      | 'canSeeSellerName'
+      | 'canSeeExactFees'
+      | 'canSeeMaxBid'
+      | 'canSeeUnscheduledVehicles'
+    >,
+    label: string,
+  ) => (
     <TouchableOpacity
       key={key}
       style={[styles.toggleChip, formState[key] ? styles.toggleChipActive : null]}
       onPress={() => setFormState((current) => ({ ...current, [key]: !current[key] }))}
     >
-      <Text style={[styles.toggleTitle, formState[key] ? styles.toggleTitleActive : null]}>{label}</Text>
-      <Text style={[styles.toggleValue, formState[key] ? styles.toggleValueActive : null]}>{formState[key] ? 'Enabled' : 'Restricted'}</Text>
+      <Text style={[styles.toggleTitle, formState[key] ? styles.toggleTitleActive : null]}>
+        {label}
+      </Text>
+      <Text style={[styles.toggleValue, formState[key] ? styles.toggleValueActive : null]}>
+        {formState[key] ? 'Enabled' : 'Restricted'}
+      </Text>
     </TouchableOpacity>
   );
 
@@ -344,8 +370,15 @@ function CustomerAccountScreen() {
   if (error) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <MobileHeader title="Profile" subtitle="Manage your account details and workspace access." />
-        <EmptyState icon="alert-circle-outline" message="Failed to load account controls." subtitle={error} />
+        <MobileHeader
+          title="Profile"
+          subtitle="Manage your account details and workspace access."
+        />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Failed to load account controls."
+          subtitle={error}
+        />
       </View>
     );
   }
@@ -362,75 +395,173 @@ function CustomerAccountScreen() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={policyFeed.refreshing || activityFeed.refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={policyFeed.refreshing || activityFeed.refreshing}
+            onRefresh={() => {
+              void refresh();
+            }}
+            tintColor={Colors.highlightSoft}
+          />
+        }
       >
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Profile Details</Text>
-            <StatusBadge tone={profile?.user.emailVerifiedAt ? 'success' : 'warning'} label={profile?.user.emailVerifiedAt ? 'Verified' : 'Verify Email'} />
+            <StatusBadge
+              tone={profile?.user.emailVerifiedAt ? 'success' : 'warning'}
+              label={profile?.user.emailVerifiedAt ? 'Verified' : 'Verify Email'}
+            />
           </View>
 
           <View style={styles.inputGrid}>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Full Name</Text>
-              <TextInput style={styles.input} value={profileForm.name} onChangeText={(value) => setProfileForm((current) => ({ ...current, name: value }))} placeholder="Your full name" placeholderTextColor={Colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                value={profileForm.name}
+                onChangeText={(value) => setProfileForm((current) => ({ ...current, name: value }))}
+                placeholder="Your full name"
+                placeholderTextColor={Colors.textMuted}
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Email Address</Text>
-              <TextInput style={styles.input} value={profileForm.email} onChangeText={(value) => setProfileForm((current) => ({ ...current, email: value }))} placeholder="you@example.com" placeholderTextColor={Colors.textMuted} autoCapitalize="none" keyboardType="email-address" />
+              <TextInput
+                style={styles.input}
+                value={profileForm.email}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, email: value }))
+                }
+                placeholder="you@example.com"
+                placeholderTextColor={Colors.textMuted}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Current Password</Text>
-              <TextInput style={styles.input} value={profileForm.currentPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, currentPassword: value }))} placeholder="Required for password change" placeholderTextColor={Colors.textMuted} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                value={profileForm.currentPassword}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, currentPassword: value }))
+                }
+                placeholder="Required for password change"
+                placeholderTextColor={Colors.textMuted}
+                secureTextEntry
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>New Password</Text>
-              <TextInput style={styles.input} value={profileForm.newPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, newPassword: value }))} placeholder="Leave blank to keep current" placeholderTextColor={Colors.textMuted} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                value={profileForm.newPassword}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, newPassword: value }))
+                }
+                placeholder="Leave blank to keep current"
+                placeholderTextColor={Colors.textMuted}
+                secureTextEntry
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Confirm Password</Text>
-              <TextInput style={styles.input} value={profileForm.confirmPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, confirmPassword: value }))} placeholder="Confirm new password" placeholderTextColor={Colors.textMuted} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                value={profileForm.confirmPassword}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, confirmPassword: value }))
+                }
+                placeholder="Confirm new password"
+                placeholderTextColor={Colors.textMuted}
+                secureTextEntry
+              />
             </View>
           </View>
 
           <View style={styles.summaryGrid}>
             <View style={styles.summaryChip}>
               <Text style={styles.summaryLabel}>Role</Text>
-              <Text style={styles.summaryValue}>{profile ? formatRoleLabel(profile.user.role) : 'Customer'}</Text>
+              <Text style={styles.summaryValue}>
+                {profile ? formatRoleLabel(profile.user.role) : 'Customer'}
+              </Text>
             </View>
             <View style={styles.summaryChip}>
               <Text style={styles.summaryLabel}>Dealer</Text>
-              <Text style={styles.summaryValue}>{profile?.customerProfile?.dealer.name ?? 'Unassigned'}</Text>
+              <Text style={styles.summaryValue}>
+                {profile?.customerProfile?.dealer.name ?? 'Unassigned'}
+              </Text>
             </View>
             <View style={styles.summaryChip}>
               <Text style={styles.summaryLabel}>Customer Code</Text>
-              <Text style={styles.summaryValue}>{profile?.customerProfile?.customerCode ?? 'Unavailable'}</Text>
+              <Text style={styles.summaryValue}>
+                {profile?.customerProfile?.customerCode ?? 'Unavailable'}
+              </Text>
             </View>
           </View>
 
-          <TouchableOpacity style={styles.primaryButton} onPress={() => { void onSaveProfile(); }} disabled={saveProfile.loading}>
-            <Text style={styles.primaryButtonText}>{saveProfile.loading ? 'Saving…' : 'Save Profile'}</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              void onSaveProfile();
+            }}
+            disabled={saveProfile.loading}
+          >
+            <Text style={styles.primaryButtonText}>
+              {saveProfile.loading ? 'Saving…' : 'Save Profile'}
+            </Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Bid Controls</Text>
-            <StatusBadge status={policy?.allowLiveBidding ? 'active' : 'pending'} label={policy?.allowLiveBidding ? 'Live Enabled' : 'Live Restricted'} />
+            <StatusBadge
+              status={policy?.allowLiveBidding ? 'active' : 'pending'}
+              label={policy?.allowLiveBidding ? 'Live Enabled' : 'Live Restricted'}
+            />
           </View>
 
           <View style={styles.inputGrid}>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Max Bid Amount</Text>
-              <TextInput style={styles.input} keyboardType="numeric" value={formState.maxBidAmount} onChangeText={(value) => setFormState((current) => ({ ...current, maxBidAmount: value }))} placeholder="No limit" placeholderTextColor={Colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                keyboardType="numeric"
+                value={formState.maxBidAmount}
+                onChangeText={(value) =>
+                  setFormState((current) => ({ ...current, maxBidAmount: value }))
+                }
+                placeholder="No limit"
+                placeholderTextColor={Colors.textMuted}
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Max Active Vehicles</Text>
-              <TextInput style={styles.input} keyboardType="numeric" value={formState.maxActiveVehicles} onChangeText={(value) => setFormState((current) => ({ ...current, maxActiveVehicles: value }))} placeholder="No limit" placeholderTextColor={Colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                keyboardType="numeric"
+                value={formState.maxActiveVehicles}
+                onChangeText={(value) =>
+                  setFormState((current) => ({ ...current, maxActiveVehicles: value }))
+                }
+                placeholder="No limit"
+                placeholderTextColor={Colors.textMuted}
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Max Daily Bids</Text>
-              <TextInput style={styles.input} keyboardType="numeric" value={formState.maxDailyBids} onChangeText={(value) => setFormState((current) => ({ ...current, maxDailyBids: value }))} placeholder="No limit" placeholderTextColor={Colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                keyboardType="numeric"
+                value={formState.maxDailyBids}
+                onChangeText={(value) =>
+                  setFormState((current) => ({ ...current, maxDailyBids: value }))
+                }
+                placeholder="No limit"
+                placeholderTextColor={Colors.textMuted}
+              />
             </View>
           </View>
 
@@ -456,8 +587,16 @@ function CustomerAccountScreen() {
             />
           </View>
 
-          <TouchableOpacity style={styles.primaryButton} onPress={() => { void onSave(); }} disabled={savePolicy.loading}>
-            <Text style={styles.primaryButtonText}>{savePolicy.loading ? 'Saving…' : 'Save My Policy'}</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              void onSave();
+            }}
+            disabled={savePolicy.loading}
+          >
+            <Text style={styles.primaryButtonText}>
+              {savePolicy.loading ? 'Saving…' : 'Save My Policy'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -465,17 +604,25 @@ function CustomerAccountScreen() {
           <Text style={styles.cardTitle}>Recent Activity</Text>
           <View style={styles.activityList}>
             {activity.length === 0 ? (
-              <EmptyState icon="time-outline" message="No recent activity" subtitle="Bids, invoices, payments, and policy updates will show here." />
-            ) : activity.map((event) => (
-              <View key={event.id} style={styles.activityCard}>
-                <View style={styles.activityTopRow}>
-                  <Text style={styles.activityTitle}>{event.title}</Text>
-                  <Text style={styles.activityType}>{formatTypeLabel(event.type)}</Text>
+              <EmptyState
+                icon="time-outline"
+                message="No recent activity"
+                subtitle="Bids, invoices, payments, and policy updates will show here."
+              />
+            ) : (
+              activity.map((event) => (
+                <View key={event.id} style={styles.activityCard}>
+                  <View style={styles.activityTopRow}>
+                    <Text style={styles.activityTitle}>{event.title}</Text>
+                    <Text style={styles.activityType}>{formatTypeLabel(event.type)}</Text>
+                  </View>
+                  {event.body ? <Text style={styles.activityBody}>{event.body}</Text> : null}
+                  <Text style={styles.activityTime}>
+                    {new Date(event.createdAt).toLocaleString('en-US')}
+                  </Text>
                 </View>
-                {event.body ? <Text style={styles.activityBody}>{event.body}</Text> : null}
-                <Text style={styles.activityTime}>{new Date(event.createdAt).toLocaleString('en-US')}</Text>
-              </View>
-            ))}
+              ))
+            )}
           </View>
         </View>
       </ScrollView>
@@ -519,7 +666,10 @@ function RoleProfileScreen() {
       return [
         { label: 'Role', value: formatRoleLabel(profile.user.role) },
         { label: 'Dealerships', value: String(profile.dealerProfile?.ownedDealers.length ?? 0) },
-        { label: 'Member Since', value: new Date(profile.user.createdAt).toLocaleDateString('en-US') },
+        {
+          label: 'Member Since',
+          value: new Date(profile.user.createdAt).toLocaleDateString('en-US'),
+        },
       ];
     }
 
@@ -558,12 +708,17 @@ function RoleProfileScreen() {
     }
 
     const changedDealers = profileForm.ownedDealers.filter((dealer) => {
-      const currentDealer = profile.dealerProfile?.ownedDealers.find((entry) => entry.id === dealer.id);
+      const currentDealer = profile.dealerProfile?.ownedDealers.find(
+        (entry) => entry.id === dealer.id,
+      );
       return currentDealer && currentDealer.name !== dealer.name.trim();
     });
 
     if (changedDealers.length > 0) {
-      payload.ownedDealers = changedDealers.map((dealer) => ({ id: dealer.id, name: dealer.name.trim() }));
+      payload.ownedDealers = changedDealers.map((dealer) => ({
+        id: dealer.id,
+        name: dealer.name.trim(),
+      }));
     }
 
     if (Object.keys(payload).length === 0) {
@@ -588,7 +743,12 @@ function RoleProfileScreen() {
         return;
       }
 
-      Alert.alert('Profile updated', payload.email ? 'Check your inbox to verify the updated email address.' : 'Your profile changes were saved.');
+      Alert.alert(
+        'Profile updated',
+        payload.email
+          ? 'Check your inbox to verify the updated email address.'
+          : 'Your profile changes were saved.',
+      );
     } catch (saveError: any) {
       Alert.alert('Save failed', saveError?.message ?? 'Profile changes could not be saved.');
     }
@@ -596,7 +756,7 @@ function RoleProfileScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <MobileHeader title="Account" subtitle="Loading your workspace settings…" />
         <ScreenLoadingState label="Loading account details…" />
       </View>
@@ -605,15 +765,22 @@ function RoleProfileScreen() {
 
   if (error || !profile) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Account" subtitle="Manage your account details and workspace access." />
-        <EmptyState icon="alert-circle-outline" message="Failed to load account details." subtitle={error ?? 'Profile unavailable.'} />
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <MobileHeader
+          title="Account"
+          subtitle="Manage your account details and workspace access."
+        />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Failed to load account details."
+          subtitle={error ?? 'Profile unavailable.'}
+        />
       </View>
     );
   }
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}> 
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <MobileHeader
         eyebrow="Workspace profile"
         title="Account"
@@ -624,34 +791,88 @@ function RoleProfileScreen() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={profileFeed.refreshing || activityFeed.refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={profileFeed.refreshing || activityFeed.refreshing}
+            onRefresh={() => {
+              void refresh();
+            }}
+            tintColor={Colors.highlightSoft}
+          />
+        }
       >
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Profile Details</Text>
-            <StatusBadge tone={profile.user.emailVerifiedAt ? 'success' : 'warning'} label={profile.user.emailVerifiedAt ? 'Verified' : 'Verify Email'} />
+            <StatusBadge
+              tone={profile.user.emailVerifiedAt ? 'success' : 'warning'}
+              label={profile.user.emailVerifiedAt ? 'Verified' : 'Verify Email'}
+            />
           </View>
 
           <View style={styles.inputGrid}>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Full Name</Text>
-              <TextInput style={styles.input} value={profileForm.name} onChangeText={(value) => setProfileForm((current) => ({ ...current, name: value }))} placeholder="Your full name" placeholderTextColor={Colors.textMuted} />
+              <TextInput
+                style={styles.input}
+                value={profileForm.name}
+                onChangeText={(value) => setProfileForm((current) => ({ ...current, name: value }))}
+                placeholder="Your full name"
+                placeholderTextColor={Colors.textMuted}
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Email Address</Text>
-              <TextInput style={styles.input} value={profileForm.email} onChangeText={(value) => setProfileForm((current) => ({ ...current, email: value }))} placeholder="you@example.com" placeholderTextColor={Colors.textMuted} autoCapitalize="none" keyboardType="email-address" />
+              <TextInput
+                style={styles.input}
+                value={profileForm.email}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, email: value }))
+                }
+                placeholder="you@example.com"
+                placeholderTextColor={Colors.textMuted}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Current Password</Text>
-              <TextInput style={styles.input} value={profileForm.currentPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, currentPassword: value }))} placeholder="Required for password change" placeholderTextColor={Colors.textMuted} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                value={profileForm.currentPassword}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, currentPassword: value }))
+                }
+                placeholder="Required for password change"
+                placeholderTextColor={Colors.textMuted}
+                secureTextEntry
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>New Password</Text>
-              <TextInput style={styles.input} value={profileForm.newPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, newPassword: value }))} placeholder="Leave blank to keep current" placeholderTextColor={Colors.textMuted} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                value={profileForm.newPassword}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, newPassword: value }))
+                }
+                placeholder="Leave blank to keep current"
+                placeholderTextColor={Colors.textMuted}
+                secureTextEntry
+              />
             </View>
             <View style={styles.inputWrap}>
               <Text style={styles.inputLabel}>Confirm Password</Text>
-              <TextInput style={styles.input} value={profileForm.confirmPassword} onChangeText={(value) => setProfileForm((current) => ({ ...current, confirmPassword: value }))} placeholder="Confirm new password" placeholderTextColor={Colors.textMuted} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                value={profileForm.confirmPassword}
+                onChangeText={(value) =>
+                  setProfileForm((current) => ({ ...current, confirmPassword: value }))
+                }
+                placeholder="Confirm new password"
+                placeholderTextColor={Colors.textMuted}
+                secureTextEntry
+              />
             </View>
           </View>
 
@@ -673,10 +894,14 @@ function RoleProfileScreen() {
                   <TextInput
                     style={styles.input}
                     value={dealer.name}
-                    onChangeText={(value) => setProfileForm((current) => ({
-                      ...current,
-                      ownedDealers: current.ownedDealers.map((entry) => entry.id === dealer.id ? { ...entry, name: value } : entry),
-                    }))}
+                    onChangeText={(value) =>
+                      setProfileForm((current) => ({
+                        ...current,
+                        ownedDealers: current.ownedDealers.map((entry) =>
+                          entry.id === dealer.id ? { ...entry, name: value } : entry,
+                        ),
+                      }))
+                    }
                     placeholder="Dealership name"
                     placeholderTextColor={Colors.textMuted}
                   />
@@ -685,8 +910,16 @@ function RoleProfileScreen() {
             </View>
           ) : null}
 
-          <TouchableOpacity style={styles.primaryButton} onPress={() => { void onSaveProfile(); }} disabled={saveProfile.loading}>
-            <Text style={styles.primaryButtonText}>{saveProfile.loading ? 'Saving…' : 'Save Profile'}</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              void onSaveProfile();
+            }}
+            disabled={saveProfile.loading}
+          >
+            <Text style={styles.primaryButtonText}>
+              {saveProfile.loading ? 'Saving…' : 'Save Profile'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -694,17 +927,25 @@ function RoleProfileScreen() {
           <Text style={styles.cardTitle}>Recent Activity</Text>
           <View style={styles.activityList}>
             {activity.length === 0 ? (
-              <EmptyState icon="time-outline" message="No recent activity" subtitle="Bids, invoices, payments, and profile updates will show here." />
-            ) : activity.map((event) => (
-              <View key={event.id} style={styles.activityCard}>
-                <View style={styles.activityTopRow}>
-                  <Text style={styles.activityTitle}>{event.title}</Text>
-                  <Text style={styles.activityType}>{formatTypeLabel(event.type)}</Text>
+              <EmptyState
+                icon="time-outline"
+                message="No recent activity"
+                subtitle="Bids, invoices, payments, and profile updates will show here."
+              />
+            ) : (
+              activity.map((event) => (
+                <View key={event.id} style={styles.activityCard}>
+                  <View style={styles.activityTopRow}>
+                    <Text style={styles.activityTitle}>{event.title}</Text>
+                    <Text style={styles.activityType}>{formatTypeLabel(event.type)}</Text>
+                  </View>
+                  {event.body ? <Text style={styles.activityBody}>{event.body}</Text> : null}
+                  <Text style={styles.activityTime}>
+                    {new Date(event.createdAt).toLocaleString('en-US')}
+                  </Text>
                 </View>
-                {event.body ? <Text style={styles.activityBody}>{event.body}</Text> : null}
-                <Text style={styles.activityTime}>{new Date(event.createdAt).toLocaleString('en-US')}</Text>
-              </View>
-            ))}
+              ))
+            )}
           </View>
         </View>
       </ScrollView>
