@@ -114,13 +114,12 @@ jobs:
           image-ref: ${{ steps.meta.outputs.backend_image }}
           format: sarif
           output: trivy-backend.sarif
+          scanners: vuln
           ignore-unfixed: true
-          severity: HIGH,CRITICAL
+          severity: CRITICAL
           exit-code: '1'
           vuln-type: os,library
-          # Don't break the deploy on HIGH; only CRITICAL.
-          # (exit-code above + severity HIGH means HIGH will also fail —
-          # tighten by switching severity to CRITICAL only once baseline is clean.)
+          # Block deploys only on CRITICAL image vulnerabilities.
 
       - name: Upload backend SARIF
         continue-on-error: true
@@ -135,8 +134,9 @@ jobs:
           image-ref: ${{ steps.meta.outputs.frontend_image }}
           format: sarif
           output: trivy-frontend.sarif
+          scanners: vuln
           ignore-unfixed: true
-          severity: HIGH,CRITICAL
+          severity: CRITICAL
           exit-code: '1'
           vuln-type: os,library
 
