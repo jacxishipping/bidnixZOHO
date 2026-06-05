@@ -358,11 +358,12 @@ export default function LiveBiddingScreen() {
       router.push({
         pathname: '/live-auction',
         params: {
-          accountId: data.accountId,
+          username: data.copartUsername || '',
+          password: data.copartPassword || '',
           lotNumber: row.lotNumber,
           ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
-          sourceUrl: targetUrl,
-          mode: 'auction',
+          url: targetUrl,
+          isBiddingActive: '1',
           label: row.label || '',
           imageUrl: row.imageUrl || '',
           estimatedValue: row.estimatedValue?.toString() || '',
@@ -398,11 +399,14 @@ export default function LiveBiddingScreen() {
       router.push({
         pathname: '/live-auction',
         params: {
-          accountId: data.accountId,
+          username: data.copartUsername || '',
+          password: data.copartPassword || '',
           lotNumber: row?.lotNumber,
           vehicleId: row?.vehicleId ?? undefined,
-          sourceUrl: targetUrl,
-          mode: 'view-list',
+          url: targetUrl,
+          isBiddingActive: '0',
+          label: row?.label || '',
+          imageUrl: row?.imageUrl || '',
         },
       } as never);
     },
