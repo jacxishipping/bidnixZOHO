@@ -7,7 +7,7 @@ on:
     branches: [main]
   schedule:
     # Weekly Monday 05:00 UTC re-scan to catch newly disclosed CVEs.
-    - cron: "0 5 * * 1"
+    - cron: '0 5 * * 1'
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +16,8 @@ concurrency:
 
 permissions:
   contents: read
-  security-events: write   # required to upload SARIF to GitHub code scanning
+  pull-requests: read
+  security-events: write # required to upload SARIF to GitHub code scanning
 
 jobs:
   gitleaks:
@@ -27,7 +28,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0   # gitleaks scans full history
+          fetch-depth: 0 # gitleaks scans full history
 
       - name: Run Gitleaks
         uses: gitleaks/gitleaks-action@v2
@@ -54,9 +55,9 @@ jobs:
           output: trivy-fs.sarif
           ignore-unfixed: true
           severity: HIGH,CRITICAL
-          exit-code: "0"   # don't fail the build, just report
+          exit-code: '0' # don't fail the build, just report
         env:
-          TRIVY_SKIP_DB_UPDATE: "false"
+          TRIVY_SKIP_DB_UPDATE: 'false'
 
       - name: Upload Trivy SARIF
         # Code Scanning isn't available on free / private repos without GHAS,
