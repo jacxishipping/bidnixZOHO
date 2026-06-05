@@ -23,7 +23,7 @@ export const COPART_ADAPTER_SCRIPT = `
     meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes';
 
     var style = document.createElement('style');
-    style.textContent = \`
+    style.textContent = `
       header, #header, .header-wrapper, [data-uname="header"],
       footer, #footer, .footer-wrapper, [data-uname="footer"],
       .cookie-consent-banner, #cookie-consent, .cookie-banner,

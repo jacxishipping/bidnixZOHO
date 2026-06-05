@@ -41,7 +41,7 @@ export function ProxyAuctionWebView({
   // 2. Combine the injected scripts
   // We run the NETWORK_INTERCEPTOR_SCRIPT first so it catches everything
   // Then the COPART_ADAPTER_SCRIPT to modify the UI.
-  const combinedInjectionScript = \`
+  const combinedInjectionScript = `
     \${cookieInjectionScript}
     \${NETWORK_INTERCEPTOR_SCRIPT}
     \${COPART_ADAPTER_SCRIPT}

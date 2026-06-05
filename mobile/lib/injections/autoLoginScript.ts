@@ -6,7 +6,7 @@
  */
 
 export function getAutoLoginScript(username: string, password: string): string {
-  return \`
+  return `
     (async function autoTypeAndLogin() {
       // Prevent running multiple times if already authenticated or processing
       if (window.__BM_LOGIN_PROCESSING__) return;
