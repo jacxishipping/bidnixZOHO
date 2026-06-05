@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
   Image,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -528,6 +529,7 @@ export default function LiveAuctionScreen() {
 
   // Real-time pure native bid state
   const [liveBidAmount, setLiveBidAmount] = useState<number | null>(null);
+  const [isFullScreenImageVisible, setIsFullScreenImageVisible] = useState(false);
 
   const { isConnected, isOnline, phase } = useLiveBidding<{ amount: number }>(
     { type: 'vehicle', id: vehicleId },
@@ -539,10 +541,6 @@ export default function LiveAuctionScreen() {
 
   const handledBidOutcomesRef = useRef<Set<string>>(new Set());
   const controlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  if (userRole && !canAccessRealtimeCopartAuctions(userRole)) {
-    return <Redirect href={getDefaultMobileRouteForRole(userRole)} />;
-  }
 
   const loadSession = useCallback(async () => {
     if (!accountId) {
@@ -788,6 +786,10 @@ export default function LiveAuctionScreen() {
     }
   }, []);
 
+  if (userRole && !canAccessRealtimeCopartAuctions(userRole)) {
+    return <Redirect href={getDefaultMobileRouteForRole(userRole)} />;
+  }
+
   const loadingSubtitle = isViewList
     ? 'Preparing authenticated Copart view list…'
     : 'Preparing authenticated Copart session…';
@@ -798,6 +800,34 @@ export default function LiveAuctionScreen() {
 
   return (
     <View style={styles.container}>
+      <Modal
+        visible={isFullScreenImageVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsFullScreenImageVisible(false)}
+      >
+        <View style={styles.fullScreenModalContainer}>
+          <TouchableOpacity
+            style={[styles.fullScreenCloseButton, { top: insets.top + 10 }]}
+            onPress={() => setIsFullScreenImageVisible(false)}
+          >
+            <Ionicons name="close" size={28} color={Colors.textInverse} />
+          </TouchableOpacity>
+          {imageUrl ? (
+            <Image
+              source={{ uri: imageUrl }}
+              style={styles.fullScreenImage}
+              resizeMode="contain"
+              alt="Full Screen Vehicle"
+            />
+          ) : (
+            <View style={styles.fullScreenPlaceholder}>
+              <Ionicons name="car-outline" size={80} color={Colors.textSecondary} />
+            </View>
+          )}
+        </View>
+      </Modal>
+
       {/* Floating Close Button */}
       <TouchableOpacity
         style={[styles.floatingCloseButton, { top: insets.top + 10 }]}
@@ -890,8 +920,23 @@ export default function LiveAuctionScreen() {
             {/* CUSTOM NATIVE BIDDING UI */}
             <View style={styles.customBiddingPanel}>
               <View style={styles.biddingHeader}>
-                <Text style={styles.vehicleTitle}>{label}</Text>
-                <Text style={styles.lotNumber}>Lot: {lotNumber}</Text>
+                <View style={styles.biddingHeaderCopy}>
+                  <Text style={styles.vehicleTitle}>{label}</Text>
+                  <Text style={styles.lotNumber}>Lot: {lotNumber}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setIsFullScreenImageVisible(true)}>
+                  {imageUrl ? (
+                    <Image
+                      source={{ uri: imageUrl }}
+                      style={styles.thumbnailImage}
+                      alt="Vehicle thumbnail"
+                    />
+                  ) : (
+                    <View style={[styles.thumbnailImage, styles.placeholderImage]}>
+                      <Ionicons name="car-outline" size={24} color={Colors.textSecondary} />
+                    </View>
+                  )}
+                </TouchableOpacity>
               </View>
 
               <View style={styles.bidRow}>
@@ -997,8 +1042,45 @@ const styles = StyleSheet.create({
   biddingHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'baseline',
+    alignItems: 'center',
     marginBottom: 16,
+  },
+  biddingHeaderCopy: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  thumbnailImage: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    backgroundColor: Colors.surfaceRaised,
+  },
+  fullScreenModalContainer: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fullScreenCloseButton: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 999,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullScreenImage: {
+    width: '100%',
+    height: '100%',
+  },
+  fullScreenPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
   },
   lotNumber: {
     fontSize: 14,
