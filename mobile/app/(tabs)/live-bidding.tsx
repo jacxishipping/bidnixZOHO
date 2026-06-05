@@ -28,6 +28,9 @@ import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@
 import { useAuthStore } from '@/store/auth-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 type DashboardCounter = {
   label: string;
@@ -229,10 +232,6 @@ export default function LiveBiddingScreen() {
   const user = useAuthStore((state) => state.user);
   const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
   const canPlaceBid = user?.role === 'broker';
-
-  if (user?.role && !canAccessLiveCopart) {
-    return <Redirect href={getDefaultMobileRouteForRole(user.role)} />;
-  }
 
   const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } =
     useGetOne<CopartLiveFeed>('/auction-accounts/copart-live');
@@ -462,6 +461,10 @@ export default function LiveBiddingScreen() {
       );
     }
   }, [bidAmount, data, placeBid, refresh, selectedRow]);
+
+  if (user?.role && !canAccessLiveCopart) {
+    return <Redirect href={getDefaultMobileRouteForRole(user.role)} />;
+  }
 
   if (initialLoading) {
     return (
@@ -816,13 +819,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     overflow: 'hidden',
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   segmentTabs: {
     minWidth: '100%',
@@ -831,14 +830,13 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingTop: 14,
-    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingHorizontal: 20,
     backgroundColor: Colors.card,
   },
   segmentTabCount: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '700',
   },
   segmentTabCountActive: {
     color: Colors.slate,
@@ -863,15 +861,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardAlt,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: Spacing.cardRadiusSm,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   sortBarText: {
-    flex: 1,
+    ...Typography.label,
     fontSize: 13,
-    color: Colors.slate,
     fontWeight: '600',
+    flex: 1,
+    color: Colors.slate,
   },
   sortBarActions: {
     flexDirection: 'row',
@@ -890,8 +889,8 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   sortIconButton: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     borderRadius: 10,
     backgroundColor: Colors.highlightSoftLight,
     alignItems: 'center',
@@ -906,27 +905,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     overflow: 'hidden',
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   auctionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 104,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    minHeight: 112,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderSubtle,
     backgroundColor: Colors.card,
   },
   auctionTime: {
-    width: 92,
+    ...Typography.label,
+    width: 96,
     fontSize: 13,
     color: Colors.slate,
     fontWeight: '600',
@@ -938,15 +934,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   auctionHeadline: {
+    ...Typography.h5,
     fontSize: 13,
     color: Colors.slate,
-    fontWeight: '700',
     textAlign: 'center',
   },
   auctionDetailLine: {
+    ...Typography.bodySm,
     fontSize: 12,
     color: Colors.textSecondary,
-    fontWeight: '400',
     textAlign: 'center',
   },
   auctionRowRight: {
@@ -955,12 +951,11 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   auctionRowValue: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
   },
   auctionRowStatus: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.danger,
     fontWeight: '600',
   },
@@ -971,18 +966,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   rowBidPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.22)',
   },
   rowBidPillText: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.highlightSoft,
-    fontWeight: '700',
-    textTransform: 'uppercase',
   },
   bottomToolbar: {
     alignItems: 'center',
@@ -993,17 +986,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderRadius: 999,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   bottomSortButtonText: {
-    fontSize: 14,
+    ...Typography.label,
     color: Colors.slate,
-    fontWeight: '600',
   },
   container: {
     flex: 1,
@@ -1021,14 +1013,15 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   headerButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.highlightSoftLight,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Shadows.sm,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -1040,14 +1033,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     padding: 14,
     gap: 5,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   auditCard: {
     marginHorizontal: 16,
@@ -1107,16 +1096,12 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   summaryLabel: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    fontWeight: '700',
   },
   summaryValue: {
-    fontSize: 21,
+    ...Typography.h2,
     color: Colors.slate,
-    fontWeight: '700',
   },
   counterRow: {
     gap: 8,
@@ -1126,27 +1111,21 @@ const styles = StyleSheet.create({
   counterCard: {
     minWidth: 110,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 4,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...Shadows.sm,
   },
   counterValue: {
-    fontSize: 17,
+    ...Typography.h2,
     color: Colors.slate,
-    fontWeight: '700',
   },
   counterLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    lineHeight: 15,
   },
   laneTabs: {
     gap: 10,
@@ -1450,15 +1429,15 @@ const styles = StyleSheet.create({
   },
   modalSheet: {
     backgroundColor: Colors.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    gap: 14,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    gap: 16,
     borderTopWidth: 1,
     borderColor: Colors.border,
   },
   diagnosticsSheet: {
-    maxHeight: '80%',
+    maxHeight: '82%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1470,57 +1449,53 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   modalTitle: {
-    fontSize: 18,
+    ...Typography.h3,
     color: Colors.slate,
-    fontWeight: '700',
   },
   modalSubtitle: {
-    fontSize: 13,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
-    lineHeight: 18,
   },
   inputLabel: {
-    fontSize: 12,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   inputShell: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.inputBg,
-    borderRadius: 4,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
   },
   inputPrefix: {
-    fontSize: 18,
+    fontSize: 20,
     color: Colors.textSecondary,
     marginRight: 6,
   },
   input: {
     flex: 1,
-    fontSize: 20,
+    fontSize: 22,
     color: Colors.slate,
     fontWeight: '700',
-    paddingVertical: 14,
+    paddingVertical: 16,
   },
   modalPrimaryButton: {
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.gold,
-    borderRadius: 4,
-    paddingVertical: 14,
+    borderRadius: Spacing.cardRadiusSm,
+    paddingVertical: 16,
+    minHeight: Spacing.btnH,
   },
   modalPrimaryButtonDisabled: {
     opacity: 0.7,
   },
   modalPrimaryButtonText: {
-    fontSize: 14,
+    ...Typography.h5,
+    fontSize: 15,
     color: Colors.background,
-    fontWeight: '700',
   },
   diagnosticsContent: {
     gap: 12,
@@ -1543,8 +1518,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 4,
-    padding: 12,
+    borderRadius: Spacing.cardRadiusSm,
+    padding: 14,
   },
   diagnosticBullet: {
     width: 22,
@@ -1562,17 +1537,15 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   diagnosticStep: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.slate,
-    fontWeight: '700',
   },
   diagnosticMessage: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
-    lineHeight: 18,
   },
   diagnosticAt: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.textMuted,
   },
 });

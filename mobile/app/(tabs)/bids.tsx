@@ -21,6 +21,9 @@ import { ScreenListSkeleton } from '@/components/LoadingSkeletons';
 // import ReferenceTopBar from '@/components/ReferenceTopBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useAuthStore } from '@/store/auth-store';
 
 const PAGE_SIZE = 20;
@@ -56,7 +59,8 @@ const STATUS_TRANSITIONS: Record<string, string[]> = {
   outbid: ['submitted', 'cancelled'],
 };
 
-const formatStatus = (status: string) => status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+const formatStatus = (status: string) =>
+  status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 
 export default function BidsScreen() {
   const insets = useSafeAreaInsets();
@@ -68,16 +72,24 @@ export default function BidsScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { data, refreshing, initialLoading, error, refresh, page, nextPage, prevPage, totalPages, lastUpdatedAt } = useGet<Bid>(
-    '/bids',
-    {
-      pageSize: PAGE_SIZE,
-      params: {
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...(debouncedSearch ? { search: debouncedSearch } : {}),
-      },
-    }
-  );
+  const {
+    data,
+    refreshing,
+    initialLoading,
+    error,
+    refresh,
+    page,
+    nextPage,
+    prevPage,
+    totalPages,
+    lastUpdatedAt,
+  } = useGet<Bid>('/bids', {
+    pageSize: PAGE_SIZE,
+    params: {
+      ...(statusFilter ? { status: statusFilter } : {}),
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    },
+  });
 
   const updateStatus = useMutation<Bid, { status: string }>('patch', '/bids');
 
@@ -95,7 +107,8 @@ export default function BidsScreen() {
       return {
         eyebrow: 'Dealer bidding',
         title: 'Bid Management',
-        subtitle: 'Track the bids placed across your dealer inventory and update bid outcomes when needed.',
+        subtitle:
+          'Track the bids placed across your dealer inventory and update bid outcomes when needed.',
         refreshFallback: 'Dealer bid board',
       };
     }
@@ -103,19 +116,17 @@ export default function BidsScreen() {
     return {
       eyebrow: 'Broker bidding',
       title: 'Bid Management',
-      subtitle: 'Track the bids assigned to your broker workspace and update bid outcomes when needed.',
+      subtitle:
+        'Track the bids assigned to your broker workspace and update bid outcomes when needed.',
       refreshFallback: 'Broker bid board',
     };
   }, [userRole]);
 
-  const handleSearchChange = useCallback(
-    (text: string) => {
-      setSearch(text);
-      if (debounceTimer.current) clearTimeout(debounceTimer.current);
-      debounceTimer.current = setTimeout(() => setDebouncedSearch(text), 350);
-    },
-    [],
-  );
+  const handleSearchChange = useCallback((text: string) => {
+    setSearch(text);
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    debounceTimer.current = setTimeout(() => setDebouncedSearch(text), 350);
+  }, []);
 
   const summary = useMemo(() => {
     const bids = data?.data ?? [];
@@ -141,26 +152,22 @@ export default function BidsScreen() {
 
   const handleStatusChange = useCallback(
     async (bid: Bid, newStatus: string) => {
-      Alert.alert(
-        'Update Bid Status',
-        `Change status to "${formatStatus(newStatus)}"?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Confirm',
-            onPress: async () => {
-              try {
-                await updateStatus.mutate({ status: newStatus }, `${bid.id}/status`);
-                refresh();
-              } catch (err: any) {
-                Alert.alert('Error', err?.message ?? 'Status update failed');
-              }
-            },
+      Alert.alert('Update Bid Status', `Change status to "${formatStatus(newStatus)}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm',
+          onPress: async () => {
+            try {
+              await updateStatus.mutate({ status: newStatus }, `${bid.id}/status`);
+              refresh();
+            } catch (err: any) {
+              Alert.alert('Error', err?.message ?? 'Status update failed');
+            }
           },
-        ]
-      );
+        },
+      ]);
     },
-    [updateStatus, refresh]
+    [updateStatus, refresh],
   );
 
   const renderItem = useCallback(
@@ -185,7 +192,7 @@ export default function BidsScreen() {
         </View>
       );
     },
-    [canManageBidStatuses, handleStatusChange, router]
+    [canManageBidStatuses, handleStatusChange, router],
   );
 
   return (
@@ -204,7 +211,12 @@ export default function BidsScreen() {
       {initialLoading ? (
         <ScreenListSkeleton variant="bid" count={5} />
       ) : error ? (
-        <EmptyState icon="alert-circle-outline" message="Failed to load bids." subtitle="Pull to retry once the backend is reachable again." onRetry={refresh} />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Failed to load bids."
+          subtitle="Pull to retry once the backend is reachable again."
+          onRetry={refresh}
+        />
       ) : (
         <FlatList
           data={data?.data ?? []}
@@ -240,7 +252,11 @@ export default function BidsScreen() {
                 <SummaryCard label="Won" value={summary.won} tint={Colors.success} />
               </View>
 
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.pills}
+              >
                 {STATUS_OPTIONS.map((s) => (
                   <TouchableOpacity
                     key={s || 'all'}
@@ -256,7 +272,15 @@ export default function BidsScreen() {
             </View>
           }
           ListEmptyComponent={
-            <EmptyState icon="pricetag-outline" message="No bids found" subtitle={statusFilter || debouncedSearch ? 'Try clearing filters or searching for a different lot.' : 'New broker bidding activity will appear here.'} />
+            <EmptyState
+              icon="pricetag-outline"
+              message="No bids found"
+              subtitle={
+                statusFilter || debouncedSearch
+                  ? 'Try clearing filters or searching for a different lot.'
+                  : 'New broker bidding activity will appear here.'
+              }
+            />
           }
           refreshControl={
             <RefreshControl
@@ -275,15 +299,25 @@ export default function BidsScreen() {
                   disabled={page <= 1}
                   style={[styles.pageBtn, page <= 1 && styles.pageBtnDisabled]}
                 >
-                  <Ionicons name="chevron-back" size={18} color={page <= 1 ? Colors.textMuted : Colors.textPrimary} />
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={page <= 1 ? Colors.textMuted : Colors.textPrimary}
+                  />
                 </TouchableOpacity>
-                <Text style={styles.pageText}>{page} / {totalPages}</Text>
+                <Text style={styles.pageText}>
+                  {page} / {totalPages}
+                </Text>
                 <TouchableOpacity
                   onPress={nextPage}
                   disabled={page >= totalPages}
                   style={[styles.pageBtn, page >= totalPages && styles.pageBtnDisabled]}
                 >
-                  <Ionicons name="chevron-forward" size={18} color={page >= totalPages ? Colors.textMuted : Colors.textPrimary} />
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={page >= totalPages ? Colors.textMuted : Colors.textPrimary}
+                  />
                 </TouchableOpacity>
               </View>
             ) : null
@@ -307,26 +341,19 @@ const summaryStyles = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     padding: 14,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 4,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...Shadows.sm,
   },
   label: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   value: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Typography.h2,
   },
 });
 
@@ -339,16 +366,15 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 8,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 4,
+    paddingVertical: 12,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
   },
   sortStripText: {
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
   },
   listHeader: {
     gap: 12,
@@ -370,16 +396,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.inputBg,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingVertical: 13,
     gap: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.slate,
   },
   countBadge: {
@@ -405,9 +431,9 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   pill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -417,9 +443,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(212,160,23,0.18)',
   },
   pillText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   pillTextActive: {
     color: Colors.slate,
@@ -436,17 +461,16 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   actionBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
     backgroundColor: Colors.surfaceRaised,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   actionText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.highlightSoft,
-    fontWeight: '700',
   },
   pagination: {
     flexDirection: 'row',
@@ -456,8 +480,8 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   pageBtn: {
-    padding: 10,
-    borderRadius: 8,
+    padding: 12,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,

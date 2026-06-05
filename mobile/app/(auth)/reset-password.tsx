@@ -15,6 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { ApiError, post } from '@/lib/api';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 const getPasswordResetErrorMessage = (error: unknown, mode: 'request' | 'reset') => {
   if (error instanceof ApiError) {
@@ -87,7 +90,10 @@ export default function ResetPasswordScreen() {
       setLoading(true);
 
       try {
-        const response = await post<{ message: string }, { email: string }>('/auth/forgot-password', { email: normalizedEmail });
+        const response = await post<{ message: string }, { email: string }>(
+          '/auth/forgot-password',
+          { email: normalizedEmail },
+        );
         setEmail(normalizedEmail);
         setMessage(response.message);
       } catch (requestError) {
@@ -117,10 +123,13 @@ export default function ResetPasswordScreen() {
     setLoading(true);
 
     try {
-      const response = await post<{ message: string }, { token: string; newPassword: string }>('/auth/reset-password', {
-        token,
-        newPassword,
-      });
+      const response = await post<{ message: string }, { token: string; newPassword: string }>(
+        '/auth/reset-password',
+        {
+          token,
+          newPassword,
+        },
+      );
 
       router.replace({
         pathname: '/login',
@@ -137,17 +146,34 @@ export default function ResetPasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={styles.inner}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.hero}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+          >
             <Ionicons name="chevron-back" size={18} color={Colors.highlightSoft} />
             <Text style={styles.backText}>Back to sign in</Text>
           </TouchableOpacity>
           <View style={styles.logoWrap}>
-            <Ionicons name={mode === 'reset' ? 'key-outline' : 'mail-open-outline'} size={24} color={Colors.textInverse} />
+            <Ionicons
+              name={mode === 'reset' ? 'key-outline' : 'mail-open-outline'}
+              size={24}
+              color={Colors.textInverse}
+            />
           </View>
-          <Text style={styles.title}>{mode === 'reset' ? 'Choose a new password' : 'Reset your password'}</Text>
+          <Text style={styles.title}>
+            {mode === 'reset' ? 'Choose a new password' : 'Reset your password'}
+          </Text>
           <Text style={styles.subtitle}>
             {mode === 'reset'
               ? 'Set a new password for your account. Existing sessions will be signed out.'
@@ -184,7 +210,9 @@ export default function ResetPasswordScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="send"
-                onSubmitEditing={() => { void handleSubmit(); }}
+                onSubmitEditing={() => {
+                  void handleSubmit();
+                }}
               />
             </View>
           ) : (
@@ -213,13 +241,26 @@ export default function ResetPasswordScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="done"
-                onSubmitEditing={() => { void handleSubmit(); }}
+                onSubmitEditing={() => {
+                  void handleSubmit();
+                }}
               />
             </View>
           )}
 
-          <TouchableOpacity style={[styles.submitButton, loading && styles.submitButtonDisabled]} onPress={() => { void handleSubmit(); }} disabled={loading} activeOpacity={0.84}>
-            {loading ? <ActivityIndicator color={Colors.textInverse} /> : <Text style={styles.submitText}>{submitLabel}</Text>}
+          <TouchableOpacity
+            style={[styles.submitButton, loading && styles.submitButtonDisabled]}
+            onPress={() => {
+              void handleSubmit();
+            }}
+            disabled={loading}
+            activeOpacity={0.84}
+          >
+            {loading ? (
+              <ActivityIndicator color={Colors.textInverse} />
+            ) : (
+              <Text style={styles.submitText}>{submitLabel}</Text>
+            )}
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -263,30 +304,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
+    ...Typography.h1,
     color: Colors.slate,
-    letterSpacing: -0.6,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14,
+    ...Typography.body,
     color: Colors.textSecondary,
-    lineHeight: 20,
     textAlign: 'center',
   },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusLg,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 22,
+    padding: Spacing.xxl,
     gap: 16,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
+    ...Shadows.lg,
   },
   fieldGroup: {
     gap: 10,
@@ -298,18 +332,18 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: Colors.inputBg,
-    borderRadius: 4,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
+    paddingVertical: 16,
+    fontSize: 16,
     color: Colors.slate,
   },
   submitButton: {
     backgroundColor: Colors.gold,
-    borderRadius: 4,
-    minHeight: 54,
+    borderRadius: Spacing.cardRadiusSm,
+    minHeight: Spacing.btnH,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -328,9 +362,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.danger,
     backgroundColor: Colors.dangerLight,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 14,
   },
   errorText: {
     flex: 1,
@@ -345,9 +379,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.success,
     backgroundColor: Colors.successLight,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 14,
   },
   infoText: {
     flex: 1,

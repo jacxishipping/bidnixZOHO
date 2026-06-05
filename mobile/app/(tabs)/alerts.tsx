@@ -16,6 +16,9 @@ import MobileHeader from '@/components/MobileHeader';
 import { useGet, useMutation } from '@/hooks/useApi';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { destinationLabelForAlert, navigateFromAlert } from '@/lib/alert-navigation';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -302,7 +305,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
   summaryCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
@@ -310,24 +313,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     gap: 12,
+    ...Shadows.sm,
   },
   summaryWrap: {
     paddingHorizontal: 16,
     marginBottom: 14,
   },
   summaryEyebrow: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    fontWeight: '600',
   },
   summaryValue: {
-    fontSize: 30,
+    ...Typography.display,
     fontWeight: '700',
     color: Colors.slate,
     marginTop: 4,
-    letterSpacing: -0.5,
   },
   summaryMeta: { fontSize: 12, color: Colors.highlightSoft, fontWeight: '700' },
   markAllButton: {
@@ -340,13 +340,10 @@ const styles = StyleSheet.create({
   },
   markAllButtonDisabled: { opacity: 0.55 },
   markAllText: { color: Colors.highlightSoft, fontSize: 12, fontWeight: '700' },
-  list: { paddingHorizontal: 16, paddingBottom: 100, gap: 10 },
+  list: { paddingHorizontal: 16, paddingBottom: 100, gap: 12 },
   sectionHeader: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    fontWeight: '700',
     marginBottom: 8,
     marginTop: 4,
   },
@@ -354,32 +351,30 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
+    ...Shadows.sm,
   },
   alertCardUnread: { borderColor: Colors.highlightSoft },
   alertIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   alertCopy: { flex: 1, gap: 5 },
-  alertType: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  alertTitle: { color: Colors.slate, fontSize: 15, fontWeight: '700' },
-  alertBody: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19 },
-  alertMeta: { color: Colors.textMuted, fontSize: 11 },
+  alertType: { ...Typography.eyebrow },
+  alertTitle: { ...Typography.h5, fontSize: 15, color: Colors.slate },
+  alertBody: { ...Typography.bodySm, color: Colors.textSecondary },
+  alertMeta: { ...Typography.labelSm, color: Colors.textMuted },
   alertActionLabel: {
+    ...Typography.eyebrow,
     color: Colors.highlightSoft,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   unreadDot: {
     width: 10,
@@ -393,8 +388,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterToggle: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
@@ -405,10 +400,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(212,160,23,0.3)',
   },
   filterToggleText: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Typography.label,
     color: Colors.textMuted,
-    letterSpacing: 0.3,
   },
   filterToggleTextActive: {
     color: Colors.highlightSoft,

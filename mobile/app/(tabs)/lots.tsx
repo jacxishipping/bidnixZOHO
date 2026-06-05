@@ -17,6 +17,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import EmptyState from '@/components/EmptyState';
 import MobileHeader from '@/components/MobileHeader';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useGet } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -35,16 +38,22 @@ type InventoryVehicle = {
   createdAt: string;
 };
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const usd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
 function getInventoryCopy(role: string | undefined) {
   if (role === 'customer') {
     return {
       title: 'My Vehicles',
-      subtitle: 'Review the vehicles and inventory records currently visible to your customer workspace.',
+      subtitle:
+        'Review the vehicles and inventory records currently visible to your customer workspace.',
       statusFallback: 'Visible vehicles',
       emptyMessage: 'No vehicles are visible right now.',
-      emptySubtitle: 'Your assigned vehicles will appear here once they are available to your account.',
+      emptySubtitle:
+        'Your assigned vehicles will appear here once they are available to your account.',
     };
   }
 
@@ -68,11 +77,14 @@ function getInventoryCopy(role: string | undefined) {
 }
 
 function formatInventoryStatus(status: string) {
-  return status === 'won' ? 'Purchased' : status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+  return status === 'won'
+    ? 'Purchased'
+    : status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 const InventoryCard = ({ item }: { item: InventoryVehicle }) => {
-  const vehicleName = [item.year, item.make, item.model].filter(Boolean).join(' ') || `Lot ${item.lotNumber}`;
+  const vehicleName =
+    [item.year, item.make, item.model].filter(Boolean).join(' ') || `Lot ${item.lotNumber}`;
 
   return (
     <Link href={`/lot/${item.id}`} asChild>
@@ -83,17 +95,27 @@ const InventoryCard = ({ item }: { item: InventoryVehicle }) => {
         />
         <View style={styles.itemDetails}>
           <View style={styles.itemHeader}>
-            <Text style={styles.itemName} numberOfLines={1}>{vehicleName}</Text>
+            <Text style={styles.itemName} numberOfLines={1}>
+              {vehicleName}
+            </Text>
             <View style={styles.statusPill}>
               <Text style={styles.statusPillText}>{formatInventoryStatus(item.status)}</Text>
             </View>
           </View>
-          <Text style={styles.itemMeta} numberOfLines={1}>Lot {item.lotNumber} · {item.platform.toUpperCase()}</Text>
-          <Text style={styles.itemMeta} numberOfLines={1}>{item.location || 'Location pending'}</Text>
+          <Text style={styles.itemMeta} numberOfLines={1}>
+            Lot {item.lotNumber} · {item.platform.toUpperCase()}
+          </Text>
+          <Text style={styles.itemMeta} numberOfLines={1}>
+            {item.location || 'Location pending'}
+          </Text>
           <View style={styles.itemFooter}>
-            <Text style={styles.itemValue}>{item.estimatedValue != null ? usd.format(item.estimatedValue) : 'Value pending'}</Text>
+            <Text style={styles.itemValue}>
+              {item.estimatedValue != null ? usd.format(item.estimatedValue) : 'Value pending'}
+            </Text>
             <Text style={styles.itemDate}>
-              {item.auctionDate ? new Date(item.auctionDate).toLocaleDateString('en-US') : new Date(item.createdAt).toLocaleDateString('en-US')}
+              {item.auctionDate
+                ? new Date(item.auctionDate).toLocaleDateString('en-US')
+                : new Date(item.createdAt).toLocaleDateString('en-US')}
             </Text>
           </View>
         </View>
@@ -134,17 +156,21 @@ export default function LotsScreen() {
     };
   }, [searchInput]);
 
-  const { data, initialLoading, refreshing, error, refresh, lastUpdatedAt } = useGet<InventoryVehicle>('/vehicles', {
-    pageSize: 40,
-    params: {
-      ...(debouncedSearch ? { search: debouncedSearch } : {}),
-    },
-  });
+  const { data, initialLoading, refreshing, error, refresh, lastUpdatedAt } =
+    useGet<InventoryVehicle>('/vehicles', {
+      pageSize: 40,
+      params: {
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
+      },
+    });
 
   const vehicles = data?.data ?? [];
   const purchasedCount = vehicles.filter((vehicle) => vehicle.status === 'won').length;
   const valuedCount = vehicles.filter((vehicle) => vehicle.estimatedValue != null).length;
-  const totalEstimatedValue = vehicles.reduce((sum, vehicle) => sum + Number(vehicle.estimatedValue ?? 0), 0);
+  const totalEstimatedValue = vehicles.reduce(
+    (sum, vehicle) => sum + Number(vehicle.estimatedValue ?? 0),
+    0,
+  );
 
   const statusText = refreshing
     ? 'Refreshing inventory...'
@@ -154,13 +180,15 @@ export default function LotsScreen() {
 
   if (initialLoading) {
     return (
-      <View style={[styles.screen, { paddingTop: insets.top }]}> 
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
         <MobileHeader title={copy.title} subtitle={copy.subtitle} statusText={statusText} />
         <View style={styles.centerContainer}>
           <View style={styles.feedbackCard}>
             <ActivityIndicator size="large" color={Colors.highlightSoft} />
             <Text style={styles.feedbackTitle}>Loading inventory</Text>
-            <Text style={styles.feedbackText}>Pulling the latest vehicle records for this mobile workspace.</Text>
+            <Text style={styles.feedbackText}>
+              Pulling the latest vehicle records for this mobile workspace.
+            </Text>
           </View>
         </View>
       </View>
@@ -169,11 +197,20 @@ export default function LotsScreen() {
 
   if (error) {
     return (
-      <View style={[styles.screen, { paddingTop: insets.top }]}> 
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
         <MobileHeader title={copy.title} subtitle={copy.subtitle} statusText={statusText} />
         <View style={styles.centerContainer}>
-          <EmptyState icon="alert-circle-outline" message="Failed to load inventory." subtitle={error} />
-          <TouchableOpacity style={styles.retryButton} onPress={() => { void refresh(); }}>
+          <EmptyState
+            icon="alert-circle-outline"
+            message="Failed to load inventory."
+            subtitle={error}
+          />
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={() => {
+              void refresh();
+            }}
+          >
             <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -182,7 +219,7 @@ export default function LotsScreen() {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}> 
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileHeader title={copy.title} subtitle={copy.subtitle} statusText={statusText} />
 
       <View style={styles.listHeader}>
@@ -202,7 +239,10 @@ export default function LotsScreen() {
         <View style={styles.summaryRow}>
           <SummaryCard label="Visible" value={String(data?.total ?? vehicles.length)} />
           <SummaryCard label="Won" value={String(purchasedCount)} />
-          <SummaryCard label="Valued" value={valuedCount > 0 ? usd.format(totalEstimatedValue) : '—'} />
+          <SummaryCard
+            label="Valued"
+            value={valuedCount > 0 ? usd.format(totalEstimatedValue) : '—'}
+          />
         </View>
       </View>
 
@@ -211,7 +251,9 @@ export default function LotsScreen() {
         renderItem={({ item }) => <InventoryCard item={item} />}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContainer}
-        onRefresh={() => { void refresh(); }}
+        onRefresh={() => {
+          void refresh();
+        }}
         refreshing={refreshing}
         ListEmptyComponent={
           <EmptyState
@@ -250,7 +292,7 @@ const styles = StyleSheet.create({
   listContainer: {
     paddingHorizontal: 16,
     paddingBottom: 110,
-    gap: 12,
+    gap: 14,
   },
   listHeader: {
     gap: 12,
@@ -261,11 +303,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.inputBg,
-    borderRadius: 8,
+    height: Spacing.inputH,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingHorizontal: 14,
     gap: 8,
   },
   searchInput: {
@@ -280,41 +322,36 @@ const styles = StyleSheet.create({
   summaryCard: {
     flex: 1,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     padding: 14,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 4,
+    ...Shadows.sm,
   },
   summaryLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   summaryValue: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Typography.h3,
+    fontSize: 20,
     color: Colors.slate,
   },
   itemContainer: {
     flexDirection: 'row',
-    padding: 14,
+    padding: Spacing.cardPadding,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
+    ...Shadows.md,
     gap: 10,
   },
   itemImage: {
-    width: 88,
-    height: 88,
-    borderRadius: 8,
+    width: 96,
+    height: 96,
+    borderRadius: 10,
     backgroundColor: Colors.surfaceRaised,
   },
   itemDetails: {
@@ -329,26 +366,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   itemName: {
+    ...Typography.h4,
     flex: 1,
-    fontSize: 16,
-    fontWeight: '700',
     color: Colors.slate,
   },
   statusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   statusPillText: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Typography.labelSm,
     color: Colors.highlightSoft,
   },
   itemMeta: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   itemFooter: {
@@ -358,12 +393,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   itemValue: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.h5,
     color: Colors.slate,
   },
   itemDate: {
-    fontSize: 12,
+    ...Typography.labelSm,
     color: Colors.textMuted,
   },
   feedbackCard: {

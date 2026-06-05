@@ -23,6 +23,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/store/auth-store';
 import { del } from '@/lib/api';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 const usd = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -538,7 +541,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 12,
     backgroundColor: Colors.surfaceRaised,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     padding: 4,
     gap: 4,
     borderWidth: 1,
@@ -550,7 +553,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 6,
   },
   tabButtonActive: {
@@ -564,8 +567,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   tabButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
+    ...Typography.label,
     color: Colors.textSecondary,
   },
   tabButtonTextActive: {
@@ -579,23 +581,24 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
   statusText: { fontSize: 12, color: Colors.highlightSoft, fontWeight: '600' },
   loader: { marginTop: 80 },
-  list: { paddingHorizontal: 16, paddingBottom: 100, gap: 12 },
+  list: { paddingHorizontal: 16, paddingBottom: 100, gap: 14 },
   cardWrap: { gap: 8 },
   listItem: {
     flexDirection: 'row',
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 10,
-    padding: 10,
-    height: 124,
+    borderRadius: Spacing.cardRadius,
+    padding: 12,
+    height: 136,
     gap: 12,
     alignItems: 'center',
+    ...Shadows.sm,
   },
   listImage: {
-    width: 100,
+    width: 108,
     height: '100%',
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: Colors.surfaceRaised,
     resizeMode: 'cover',
   },
@@ -611,8 +614,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   listVehicleName: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.h5,
     color: Colors.slate,
     flex: 1,
   },
@@ -622,12 +624,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   listLotNumber: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Typography.labelSm,
     color: Colors.textSecondary,
   },
   listLocation: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.textMuted,
     flex: 1,
   },
@@ -668,7 +669,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   listPrice: {
-    fontSize: 14,
+    ...Typography.h4,
+    fontSize: 15,
     fontWeight: '800',
     color: Colors.highlightSoft,
   },
@@ -679,8 +681,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.18)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 4,
   },
   actionRow: {
@@ -692,21 +694,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
+    minHeight: Spacing.btnHSm,
   },
   compareButtonActive: {
     backgroundColor: Colors.gold,
     borderColor: Colors.textPrimary,
   },
   compareText: {
+    ...Typography.label,
     color: Colors.highlightSoft,
-    fontSize: 12,
-    fontWeight: '700',
   },
   compareTextActive: {
     color: Colors.textInverse,
@@ -715,29 +717,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
-    minHeight: 36,
+    minHeight: Spacing.btnHSm,
   },
-  removeText: { color: Colors.danger, fontSize: 12, fontWeight: '700' },
+  removeText: { ...Typography.label, color: Colors.danger },
   compareTray: {
     marginHorizontal: 16,
     marginBottom: 14,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.md,
   },
   compareTrayCopy: {
     gap: 4,
@@ -750,9 +748,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   compareTrayTitle: {
-    fontSize: 18,
+    ...Typography.h3,
     color: Colors.slate,
-    fontWeight: '700',
   },
   compareTrayMeta: {
     fontSize: 12,
@@ -778,17 +775,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   compareTrayOpenButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.gold,
   },
   compareTrayOpenButtonDisabled: {
     opacity: 0.45,
   },
   compareTrayOpenText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.textInverse,
-    fontWeight: '700',
   },
 });

@@ -2,10 +2,18 @@ import { View, StyleSheet } from 'react-native';
 
 import Colors from '@/constants/colors';
 import AnimatedSkeleton from '@/components/AnimatedSkeleton';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
 
 type ListVariant = 'vehicle' | 'bid' | 'purchase';
 
-export function ScreenListSkeleton({ variant, count = 4 }: { variant: ListVariant; count?: number }) {
+export function ScreenListSkeleton({
+  variant,
+  count = 4,
+}: {
+  variant: ListVariant;
+  count?: number;
+}) {
   return (
     <View style={styles.list}>
       {Array.from({ length: count }).map((_, index) => (
@@ -185,16 +193,12 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 7,
+    ...Shadows.sm,
   },
   vehicleImage: {
     width: '100%',
@@ -258,14 +262,14 @@ const styles = StyleSheet.create({
   tileGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 14,
     paddingHorizontal: 16,
     justifyContent: 'space-between',
   },
   tileCard: {
     width: '47.5%',
-    height: 132,
-    borderRadius: 8,
+    height: 152,
+    borderRadius: Spacing.cardRadius,
   },
   tileCardCenter: {
     alignSelf: 'center',

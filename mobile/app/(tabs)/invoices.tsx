@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +10,9 @@ import MobileHeader from '@/components/MobileHeader';
 import PurchaseCard from '@/components/PurchaseCard';
 import ReferenceSegmentTabs from '@/components/ReferenceSegmentTabs';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useGet } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -75,12 +71,20 @@ export default function InvoicesScreen() {
   }, [params.tab]);
 
   const unpaidInvoices = useMemo(
-    () => (invoicesFeed.data?.data ?? []).filter((invoice) => !['paid', 'cancelled'].includes(invoice.status)),
+    () =>
+      (invoicesFeed.data?.data ?? []).filter(
+        (invoice) => !['paid', 'cancelled'].includes(invoice.status),
+      ),
     [invoicesFeed.data],
   );
 
   const paymentHistory = useMemo(
-    () => [...(paymentsFeed.data?.data ?? [])].sort((left, right) => new Date(right.receivedAt ?? right.createdAt).getTime() - new Date(left.receivedAt ?? left.createdAt).getTime()),
+    () =>
+      [...(paymentsFeed.data?.data ?? [])].sort(
+        (left, right) =>
+          new Date(right.receivedAt ?? right.createdAt).getTime() -
+          new Date(left.receivedAt ?? left.createdAt).getTime(),
+      ),
     [paymentsFeed.data],
   );
 
@@ -96,27 +100,33 @@ export default function InvoicesScreen() {
   const fundsTotal = fundsPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
 
   const invoiceCards = useMemo(
-    () => unpaidInvoices.map((invoice) => ({
-      id: invoice.id,
-      vehicleId: invoice.vehicle?.id ?? invoice.id,
-      totalCost: Number(invoice.total),
-      fees: invoice.fees ?? 0,
-      createdAt: invoice.createdAt,
-      purchaseDate: invoice.issuedAt ?? invoice.createdAt,
-      status: invoice.status,
-      vehicle: invoice.vehicle ? { id: invoice.vehicle.id, lotNumber: invoice.vehicle.lotNumber } : undefined,
-    })),
+    () =>
+      unpaidInvoices.map((invoice) => ({
+        id: invoice.id,
+        vehicleId: invoice.vehicle?.id ?? invoice.id,
+        totalCost: Number(invoice.total),
+        fees: invoice.fees ?? 0,
+        createdAt: invoice.createdAt,
+        purchaseDate: invoice.issuedAt ?? invoice.createdAt,
+        status: invoice.status,
+        vehicle: invoice.vehicle
+          ? { id: invoice.vehicle.id, lotNumber: invoice.vehicle.lotNumber }
+          : undefined,
+      })),
     [unpaidInvoices],
   );
 
   const activePage = paymentTab === 'unpaid' ? invoicesFeed.page : paymentsFeed.page;
-  const activeTotalPages = paymentTab === 'unpaid' ? invoicesFeed.totalPages : paymentsFeed.totalPages;
+  const activeTotalPages =
+    paymentTab === 'unpaid' ? invoicesFeed.totalPages : paymentsFeed.totalPages;
   const activeRefreshing = invoicesFeed.refreshing || paymentsFeed.refreshing;
-  const activeInitialLoading = paymentTab === 'unpaid' ? invoicesFeed.initialLoading : paymentsFeed.initialLoading;
+  const activeInitialLoading =
+    paymentTab === 'unpaid' ? invoicesFeed.initialLoading : paymentsFeed.initialLoading;
   const activeError = paymentTab === 'unpaid' ? invoicesFeed.error : paymentsFeed.error;
-  const activeLastUpdatedAt = paymentTab === 'unpaid'
-    ? invoicesFeed.lastUpdatedAt ?? paymentsFeed.lastUpdatedAt
-    : paymentsFeed.lastUpdatedAt ?? invoicesFeed.lastUpdatedAt;
+  const activeLastUpdatedAt =
+    paymentTab === 'unpaid'
+      ? (invoicesFeed.lastUpdatedAt ?? paymentsFeed.lastUpdatedAt)
+      : (paymentsFeed.lastUpdatedAt ?? invoicesFeed.lastUpdatedAt);
 
   const refreshLabel = useMemo(() => {
     if (activeRefreshing) {
@@ -136,21 +146,23 @@ export default function InvoicesScreen() {
 
   const renderInvoiceItem = useCallback(
     ({ item }: { item: (typeof invoiceCards)[number] }) => (
-      <PurchaseCard
-        purchase={item}
-        onPress={() => router.push(`/invoices/${item.id}`)}
-      />
+      <PurchaseCard purchase={item} onPress={() => router.push(`/invoices/${item.id}`)} />
     ),
     [router],
   );
 
   const renderPaymentItem = useCallback(
     ({ item }: { item: PaymentRecord }) => (
-      <TouchableOpacity style={styles.paymentCard} onPress={() => router.push(`/payments/${item.id}`)}>
+      <TouchableOpacity
+        style={styles.paymentCard}
+        onPress={() => router.push(`/payments/${item.id}`)}
+      >
         <View style={styles.paymentHeader}>
           <View>
             <Text style={styles.paymentTitle}>{formatStatus(item.status)}</Text>
-            <Text style={styles.paymentMeta}>Invoice {item.invoice.id.slice(0, 8).toUpperCase()}</Text>
+            <Text style={styles.paymentMeta}>
+              Invoice {item.invoice.id.slice(0, 8).toUpperCase()}
+            </Text>
           </View>
           <Text style={styles.paymentAmount}>{fmt(Number(item.amount))}</Text>
         </View>
@@ -164,7 +176,9 @@ export default function InvoicesScreen() {
         </View>
         <View style={styles.paymentRow}>
           <Text style={styles.paymentLabel}>Received</Text>
-          <Text style={styles.paymentValue}>{new Date(item.receivedAt ?? item.createdAt).toLocaleDateString('en-US')}</Text>
+          <Text style={styles.paymentValue}>
+            {new Date(item.receivedAt ?? item.createdAt).toLocaleDateString('en-US')}
+          </Text>
         </View>
       </TouchableOpacity>
     ),
@@ -174,11 +188,15 @@ export default function InvoicesScreen() {
   const paymentListData = paymentTab === 'funds' ? fundsPayments : paymentHistory;
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}> 
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <MobileHeader
         eyebrow={isCustomer ? 'My account' : 'Post-sale'}
         title={isCustomer ? 'Statement' : 'Purchases'}
-        subtitle={isCustomer ? 'Your outstanding invoices, payment history, and account balance.' : 'Track unpaid invoices, payment history, and available funds from one mobile ledger.'}
+        subtitle={
+          isCustomer
+            ? 'Your outstanding invoices, payment history, and account balance.'
+            : 'Track unpaid invoices, payment history, and available funds from one mobile ledger.'
+        }
         statusText={refreshLabel}
       />
 
@@ -198,14 +216,21 @@ export default function InvoicesScreen() {
           <View style={styles.netPositionRow}>
             <View style={styles.netPositionItem}>
               <Text style={styles.netPositionLabel}>Total Owed</Text>
-              <Text style={[styles.netPositionValue, currentBalance > 0 && styles.netPositionValueDanger]}>
+              <Text
+                style={[
+                  styles.netPositionValue,
+                  currentBalance > 0 && styles.netPositionValueDanger,
+                ]}
+              >
                 {fmt(currentBalance)}
               </Text>
             </View>
             <View style={styles.netPositionDivider} />
             <View style={styles.netPositionItem}>
               <Text style={styles.netPositionLabel}>Available Funds</Text>
-              <Text style={[styles.netPositionValue, fundsTotal > 0 && styles.netPositionValueSuccess]}>
+              <Text
+                style={[styles.netPositionValue, fundsTotal > 0 && styles.netPositionValueSuccess]}
+              >
                 {fmt(fundsTotal)}
               </Text>
             </View>
@@ -240,19 +265,31 @@ export default function InvoicesScreen() {
         <View style={styles.balanceCard}>
           <View style={styles.balanceGrid}>
             <View style={styles.balanceItem}>
-              <Text style={styles.balanceLabel}>{paymentTab === 'funds' ? 'Available Funds' : 'Current Balance'}</Text>
-              <Text style={styles.balanceValue}>{paymentTab === 'funds' ? fmt(fundsTotal) : fmt(currentBalance)}</Text>
+              <Text style={styles.balanceLabel}>
+                {paymentTab === 'funds' ? 'Available Funds' : 'Current Balance'}
+              </Text>
+              <Text style={styles.balanceValue}>
+                {paymentTab === 'funds' ? fmt(fundsTotal) : fmt(currentBalance)}
+              </Text>
             </View>
             <View style={styles.balanceItem}>
-              <Text style={styles.balanceLabel}>{paymentTab === 'funds' ? 'Recent Deposits' : 'Overdue Amount'}</Text>
-              <Text style={styles.balanceValue}>{paymentTab === 'funds' ? fmt(fundsTotal) : fmt(overdueAmount)}</Text>
+              <Text style={styles.balanceLabel}>
+                {paymentTab === 'funds' ? 'Recent Deposits' : 'Overdue Amount'}
+              </Text>
+              <Text style={styles.balanceValue}>
+                {paymentTab === 'funds' ? fmt(fundsTotal) : fmt(overdueAmount)}
+              </Text>
             </View>
           </View>
           <Text style={styles.buyingPower}>Tracked invoices: {invoicesFeed.data?.total ?? 0}</Text>
           <TouchableOpacity style={styles.primaryActionButton}>
-            <Text style={styles.primaryActionButtonText}>{paymentTab === 'funds' ? 'Review Deposits' : 'Review Outstanding Invoices'}</Text>
+            <Text style={styles.primaryActionButtonText}>
+              {paymentTab === 'funds' ? 'Review Deposits' : 'Review Outstanding Invoices'}
+            </Text>
           </TouchableOpacity>
-          {paymentTab === 'unpaid' ? <Text style={styles.defaultPaymentText}>Payments sync from the finance ledger.</Text> : null}
+          {paymentTab === 'unpaid' ? (
+            <Text style={styles.defaultPaymentText}>Payments sync from the finance ledger.</Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -266,7 +303,12 @@ export default function InvoicesScreen() {
       {activeInitialLoading ? (
         <ScreenListSkeleton variant="purchase" count={4} />
       ) : activeError ? (
-        <EmptyState icon="alert-circle-outline" message="Failed to load billing data." subtitle="Pull to retry once the backend is reachable again." onRetry={onRefresh} />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Failed to load billing data."
+          subtitle="Pull to retry once the backend is reachable again."
+          onRetry={onRefresh}
+        />
       ) : paymentTab === 'unpaid' ? (
         <FlatList
           data={invoiceCards}
@@ -274,19 +316,51 @@ export default function InvoicesScreen() {
           renderItem={renderInvoiceItem}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={<EmptyState icon="receipt-outline" message="No unpaid invoices found" subtitle="Outstanding invoices will appear here once they are issued." />}
-          refreshControl={<RefreshControl refreshing={activeRefreshing} onRefresh={() => { void onRefresh(); }} tintColor={Colors.brandBlueLight} />}
+          ListEmptyComponent={
+            <EmptyState
+              icon="receipt-outline"
+              message="No unpaid invoices found"
+              subtitle="Outstanding invoices will appear here once they are issued."
+            />
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={activeRefreshing}
+              onRefresh={() => {
+                void onRefresh();
+              }}
+              tintColor={Colors.brandBlueLight}
+            />
+          }
           ListFooterComponent={
             activeTotalPages > 1 ? (
               <View style={styles.pagination}>
-                <TouchableOpacity onPress={invoicesFeed.prevPage} disabled={activePage <= 1} style={[styles.pageBtn, activePage <= 1 && styles.pageBtnDisabled]}>
-                  <Ionicons name="chevron-back" size={18} color={activePage <= 1 ? Colors.textMuted : Colors.textPrimary} />
+                <TouchableOpacity
+                  onPress={invoicesFeed.prevPage}
+                  disabled={activePage <= 1}
+                  style={[styles.pageBtn, activePage <= 1 && styles.pageBtnDisabled]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={activePage <= 1 ? Colors.textMuted : Colors.textPrimary}
+                  />
                   <Text style={styles.pageFooterAction}>Previous</Text>
                 </TouchableOpacity>
-                <Text style={styles.pageFooterAction}>Page {activePage} of {activeTotalPages}</Text>
-                <TouchableOpacity onPress={invoicesFeed.nextPage} disabled={activePage >= activeTotalPages} style={[styles.pageBtn, activePage >= activeTotalPages && styles.pageBtnDisabled]}>
+                <Text style={styles.pageFooterAction}>
+                  Page {activePage} of {activeTotalPages}
+                </Text>
+                <TouchableOpacity
+                  onPress={invoicesFeed.nextPage}
+                  disabled={activePage >= activeTotalPages}
+                  style={[styles.pageBtn, activePage >= activeTotalPages && styles.pageBtnDisabled]}
+                >
                   <Text style={styles.pageFooterAction}>Next</Text>
-                  <Ionicons name="chevron-forward" size={18} color={activePage >= activeTotalPages ? Colors.textMuted : Colors.textPrimary} />
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={activePage >= activeTotalPages ? Colors.textMuted : Colors.textPrimary}
+                  />
                 </TouchableOpacity>
               </View>
             ) : null
@@ -299,19 +373,51 @@ export default function InvoicesScreen() {
           renderItem={renderPaymentItem}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={<EmptyState icon="card-outline" message="No payments found" subtitle="Recorded payments and deposit movements will appear here." />}
-          refreshControl={<RefreshControl refreshing={activeRefreshing} onRefresh={() => { void onRefresh(); }} tintColor={Colors.brandBlueLight} />}
+          ListEmptyComponent={
+            <EmptyState
+              icon="card-outline"
+              message="No payments found"
+              subtitle="Recorded payments and deposit movements will appear here."
+            />
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={activeRefreshing}
+              onRefresh={() => {
+                void onRefresh();
+              }}
+              tintColor={Colors.brandBlueLight}
+            />
+          }
           ListFooterComponent={
             activeTotalPages > 1 ? (
               <View style={styles.pagination}>
-                <TouchableOpacity onPress={paymentsFeed.prevPage} disabled={activePage <= 1} style={[styles.pageBtn, activePage <= 1 && styles.pageBtnDisabled]}>
-                  <Ionicons name="chevron-back" size={18} color={activePage <= 1 ? Colors.textMuted : Colors.textPrimary} />
+                <TouchableOpacity
+                  onPress={paymentsFeed.prevPage}
+                  disabled={activePage <= 1}
+                  style={[styles.pageBtn, activePage <= 1 && styles.pageBtnDisabled]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={activePage <= 1 ? Colors.textMuted : Colors.textPrimary}
+                  />
                   <Text style={styles.pageFooterAction}>Previous</Text>
                 </TouchableOpacity>
-                <Text style={styles.pageFooterAction}>Page {activePage} of {activeTotalPages}</Text>
-                <TouchableOpacity onPress={paymentsFeed.nextPage} disabled={activePage >= activeTotalPages} style={[styles.pageBtn, activePage >= activeTotalPages && styles.pageBtnDisabled]}>
+                <Text style={styles.pageFooterAction}>
+                  Page {activePage} of {activeTotalPages}
+                </Text>
+                <TouchableOpacity
+                  onPress={paymentsFeed.nextPage}
+                  disabled={activePage >= activeTotalPages}
+                  style={[styles.pageBtn, activePage >= activeTotalPages && styles.pageBtnDisabled]}
+                >
                   <Text style={styles.pageFooterAction}>Next</Text>
-                  <Ionicons name="chevron-forward" size={18} color={activePage >= activeTotalPages ? Colors.textMuted : Colors.textPrimary} />
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={activePage >= activeTotalPages ? Colors.textMuted : Colors.textPrimary}
+                  />
                 </TouchableOpacity>
               </View>
             ) : null
@@ -331,16 +437,12 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 12,
     padding: 18,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   balanceGrid: {
     flexDirection: 'row',
@@ -352,14 +454,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   balanceLabel: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '600',
   },
   balanceValue: {
-    fontSize: 22,
+    ...Typography.h2,
+    fontSize: 24,
     color: Colors.slate,
-    fontWeight: '700',
   },
   buyingPower: {
     fontSize: 13,
@@ -368,15 +469,14 @@ const styles = StyleSheet.create({
   },
   primaryActionButton: {
     backgroundColor: Colors.gold,
-    borderRadius: 8,
-    minHeight: 52,
+    borderRadius: Spacing.cardRadiusSm,
+    minHeight: Spacing.btnH,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryActionButtonText: {
-    fontSize: 15,
+    ...Typography.h5,
     color: Colors.textInverse,
-    fontWeight: '700',
   },
   defaultPaymentText: {
     fontSize: 12,
@@ -426,17 +526,13 @@ const styles = StyleSheet.create({
   paymentCard: {
     marginHorizontal: 16,
     marginBottom: 10,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
     padding: 16,
     gap: 10,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   paymentHeader: {
     flexDirection: 'row',
@@ -445,8 +541,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   paymentTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    ...Typography.h5,
     color: Colors.slate,
   },
   paymentMeta: {
@@ -455,8 +550,8 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   paymentAmount: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Typography.h3,
+    fontSize: 20,
     color: Colors.slate,
   },
   paymentRow: {
@@ -465,13 +560,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   paymentLabel: {
-    fontSize: 12,
+    ...Typography.labelSm,
     color: Colors.textMuted,
   },
   paymentValue: {
+    ...Typography.bodySm,
     flex: 1,
     textAlign: 'right',
-    fontSize: 13,
     color: Colors.slate,
   },
   overdueAlert: {
@@ -481,32 +576,27 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 8,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingVertical: 12,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.dangerLight,
     borderWidth: 1,
     borderColor: 'rgba(255,69,58,0.3)',
   },
   overdueAlertText: {
+    ...Typography.label,
     flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
     color: Colors.danger,
   },
   netPositionCard: {
     marginHorizontal: 16,
     marginBottom: 8,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   netPositionTitle: {
     fontSize: 11,
@@ -533,8 +623,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   netPositionValue: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Typography.h2,
     color: Colors.slate,
   },
   netPositionValueDanger: {

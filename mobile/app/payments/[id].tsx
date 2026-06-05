@@ -7,6 +7,9 @@ import { ScreenLoadingState } from '@/components/LoadingState';
 import MobileHeader from '@/components/MobileHeader';
 import StatusBadge from '@/components/StatusBadge';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useGetOne } from '@/hooks/useApi';
 
 type PaymentRecord = {
@@ -56,12 +59,23 @@ export default function PaymentDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: payment, initialLoading, refreshing, error, refresh } = useGetOne<PaymentRecord>(`/payments/${id}`);
+  const {
+    data: payment,
+    initialLoading,
+    refreshing,
+    error,
+    refresh,
+  } = useGetOne<PaymentRecord>(`/payments/${id}`);
 
   if (initialLoading) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Payment" subtitle="Loading settlement record…" backLabel="Back" onBackPress={() => router.back()} />
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <MobileHeader
+          title="Payment"
+          subtitle="Loading settlement record…"
+          backLabel="Back"
+          onBackPress={() => router.back()}
+        />
         <ScreenLoadingState label="Loading payment details…" />
       </View>
     );
@@ -69,9 +83,18 @@ export default function PaymentDetailScreen() {
 
   if (error || !payment) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Payment" subtitle="Open payment details and linked invoice context." backLabel="Back" onBackPress={() => router.back()} />
-        <EmptyState icon="alert-circle-outline" message="Payment unavailable" subtitle={error ?? 'This settlement record could not be loaded.'} />
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <MobileHeader
+          title="Payment"
+          subtitle="Open payment details and linked invoice context."
+          backLabel="Back"
+          onBackPress={() => router.back()}
+        />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Payment unavailable"
+          subtitle={error ?? 'This settlement record could not be loaded.'}
+        />
       </View>
     );
   }
@@ -80,7 +103,15 @@ export default function PaymentDetailScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: insets.top }]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={Colors.highlightSoft} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            void refresh();
+          }}
+          tintColor={Colors.highlightSoft}
+        />
+      }
     >
       <Stack.Screen options={{ title: payment.reference ?? `Payment ${payment.id.slice(0, 8)}` }} />
 
@@ -98,7 +129,10 @@ export default function PaymentDetailScreen() {
         <Metric label="Amount" value={usd.format(Number(payment.amount))} />
         <Metric label="Method" value={payment.method ?? 'Manual'} />
         <Metric label="Invoice Total" value={usd.format(Number(payment.invoice.total))} />
-        <Metric label="Received" value={new Date(payment.receivedAt ?? payment.createdAt).toLocaleDateString('en-US')} />
+        <Metric
+          label="Received"
+          value={new Date(payment.receivedAt ?? payment.createdAt).toLocaleDateString('en-US')}
+        />
       </View>
 
       <View style={styles.card}>
@@ -113,8 +147,18 @@ export default function PaymentDetailScreen() {
         <Text style={styles.cardTitle}>Linked Invoice</Text>
         <DetailRow label="Invoice ID" value={payment.invoice.id} />
         <DetailRow label="Invoice Status" value={formatStatusLabel(payment.invoice.status)} />
-        <DetailRow label="Auction Account" value={payment.invoice.auctionAccountId ? payment.invoice.auctionAccountId.slice(0, 8) : 'No account linked'} />
-        <TouchableOpacity style={styles.linkButton} onPress={() => router.push(`/invoices/${payment.invoice.id}`)}>
+        <DetailRow
+          label="Auction Account"
+          value={
+            payment.invoice.auctionAccountId
+              ? payment.invoice.auctionAccountId.slice(0, 8)
+              : 'No account linked'
+          }
+        />
+        <TouchableOpacity
+          style={styles.linkButton}
+          onPress={() => router.push(`/invoices/${payment.invoice.id}`)}
+        >
           <Text style={styles.linkButtonText}>Open Invoice Details</Text>
         </TouchableOpacity>
       </View>
@@ -137,70 +181,57 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
     gap: 4,
+    ...Shadows.sm,
   },
   metricLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   metricValue: {
-    fontSize: 18,
+    ...Typography.h3,
     color: Colors.slate,
-    fontWeight: '700',
   },
   card: {
     marginHorizontal: 16,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 18,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   cardTitle: {
-    fontSize: 18,
+    ...Typography.h4,
     color: Colors.slate,
-    fontWeight: '700',
   },
   detailRow: {
     gap: 4,
   },
   detailLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   detailValue: {
-    fontSize: 15,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '600',
   },
   linkButton: {
     marginTop: 6,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.highlightSoft,
     backgroundColor: Colors.highlightSoftLight,
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: 'center',
   },
   linkButtonText: {
+    ...Typography.h5,
     color: Colors.highlightSoft,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

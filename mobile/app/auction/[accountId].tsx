@@ -5,6 +5,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { CopartWebView } from '../../components/auction/CopartWebView';
 import { post } from '../../lib/api'; // using the shared API hook/lib or standard fetch
 import Colors from '../../constants/colors';
+import Shadows from '../../constants/shadows';
+import Spacing from '../../constants/spacing';
+import Typography from '../../constants/typography';
 
 export default function LiveAuctionScreen() {
   const { accountId, lotNumber } = useLocalSearchParams();
@@ -23,9 +26,9 @@ export default function LiveAuctionScreen() {
         const response = await post('/auction-accounts/copart-live/webview-session', {
           accountId,
           lotNumber,
-          targetUrl: `https://www.copart.com/lot/${lotNumber}`
+          targetUrl: `https://www.copart.com/lot/${lotNumber}`,
         });
-        
+
         setSessionData(response);
       } catch (err: any) {
         setError(err.message || 'Failed to connect to auction server.');
@@ -33,7 +36,7 @@ export default function LiveAuctionScreen() {
         setLoading(false);
       }
     }
-    
+
     if (accountId && lotNumber) {
       loadSecureSession();
     }
@@ -43,35 +46,31 @@ export default function LiveAuctionScreen() {
     // This is fired when the injected JS intercepts a Copart click.
     // 1. Mobile app pauses the native UI.
     // 2. Mobile app asks backend: "Can this user bid $5,000 on lot 123?"
-    
-    Alert.alert(
-      "Confirm Bid",
-      `Are you sure you want to bid $${amount}?`,
-      [
-        {
-          text: "Cancel",
-          style: "cancel"
-        },
-        { 
-          text: "Place Bid", 
-          onPress: async () => {
-            try {
-              // Ask backend queue to place it, or if approved, we send a message back to WebView 
-              // to trigger the native hidden JS button.
-              // For v1, let's just alert success:
-              await post('/auction-accounts/copart-live/bid-check', {
-                accountId,
-                lotNumber,
-                amount
-              });
-              Alert.alert("Success", "Bid submitted to Copart proxy.");
-            } catch (e: any) {
-              Alert.alert("Bid Blocked", e.message || "Insufficient funds.");
-            }
+
+    Alert.alert('Confirm Bid', `Are you sure you want to bid $${amount}?`, [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      {
+        text: 'Place Bid',
+        onPress: async () => {
+          try {
+            // Ask backend queue to place it, or if approved, we send a message back to WebView
+            // to trigger the native hidden JS button.
+            // For v1, let's just alert success:
+            await post('/auction-accounts/copart-live/bid-check', {
+              accountId,
+              lotNumber,
+              amount,
+            });
+            Alert.alert('Success', 'Bid submitted to Copart proxy.');
+          } catch (e: any) {
+            Alert.alert('Bid Blocked', e.message || 'Insufficient funds.');
           }
-        }
-      ]
-    );
+        },
+      },
+    ]);
   };
 
   if (error) {
@@ -99,7 +98,9 @@ export default function LiveAuctionScreen() {
             <ActivityIndicator size="large" color={Colors.highlightSoft} />
           </View>
           <Text style={styles.feedbackTitle}>Preparing secure session</Text>
-          <Text style={styles.loadingText}>Proxying secure session headers for Copart access...</Text>
+          <Text style={styles.loadingText}>
+            Proxying secure session headers for Copart access...
+          </Text>
         </View>
       </View>
     );
@@ -119,9 +120,9 @@ export default function LiveAuctionScreen() {
           <Ionicons name="shield-checkmark" size={16} color={Colors.highlightSoft} />
         </View>
       </View>
-      
+
       {/* The CopartWebView component handles the JS injection and cookie headers */}
-      <CopartWebView 
+      <CopartWebView
         initialUrl={sessionData.targetUrl}
         cookies={sessionData.cookies || []}
         onBidAttempt={handleBidAttempt}
@@ -153,19 +154,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.cardRadiusSm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.surfaceRaised,
@@ -177,21 +174,17 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   headerEyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Typography.eyebrow,
     color: Colors.highlightSoft,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
   },
   headerTitle: {
+    ...Typography.h3,
     color: Colors.slate,
-    fontSize: 18,
-    fontWeight: '700',
   },
   statusPill: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.cardRadiusSm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.highlightSoftLight,
@@ -202,17 +195,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 22,
     alignItems: 'center',
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   feedbackIconWrap: {
     width: 54,
@@ -225,32 +214,28 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   feedbackTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Typography.h3,
     color: Colors.slate,
   },
   loadingText: {
+    ...Typography.body,
     color: Colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
     textAlign: 'center',
   },
   errorText: {
+    ...Typography.body,
     color: Colors.textSecondary,
-    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 20,
   },
   actionButton: {
     marginTop: 4,
     backgroundColor: Colors.gold,
-    borderRadius: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    borderRadius: Spacing.cardRadiusSm,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
   },
   actionText: {
+    ...Typography.h5,
     color: Colors.textInverse,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

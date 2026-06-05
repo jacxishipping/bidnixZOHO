@@ -18,6 +18,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import MobileHeader from '@/components/MobileHeader';
 import EmptyState from '@/components/EmptyState';
 import { useGetOne } from '@/hooks/useApi';
@@ -522,9 +525,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     paddingHorizontal: 12,
-    height: 48,
+    height: Spacing.inputH,
   },
   searchIcon: {
     marginRight: 8,
@@ -534,22 +537,22 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.textPrimary,
     height: '100%',
   },
   searchButton: {
     backgroundColor: Colors.highlightSoft,
-    borderRadius: 8,
-    paddingHorizontal: 16,
+    borderRadius: Spacing.cardRadiusSm,
+    paddingHorizontal: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    height: 48,
+    height: Spacing.inputH,
   },
   searchButtonText: {
-    color: Colors.white,
-    fontWeight: '700',
+    ...Typography.label,
     fontSize: 14,
+    color: Colors.white,
   },
   filtersHeaderContainer: {
     flexDirection: 'row',
@@ -594,11 +597,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     marginHorizontal: 16,
     marginBottom: 16,
     padding: 12,
     gap: 12,
+    ...Shadows.sm,
   },
   filterGridRow: {
     gap: 12,
@@ -619,9 +623,9 @@ const styles = StyleSheet.create({
   },
   filterChip: {
     backgroundColor: Colors.surfaceRaised,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderWidth: 1,
     borderColor: Colors.border,
   },
@@ -630,9 +634,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.highlightSoft,
   },
   filterChipText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   filterChipTextActive: {
     color: Colors.white,
@@ -664,17 +667,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 10,
+    borderRadius: Spacing.cardRadius,
     marginBottom: 12,
     padding: 10,
-    height: 124,
+    height: 136,
     gap: 12,
     alignItems: 'center',
+    ...Shadows.sm,
   },
   listImage: {
-    width: 100,
+    width: 108,
     height: '100%',
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: Colors.surfaceRaised,
     resizeMode: 'cover',
   },
@@ -690,8 +694,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   listVehicleName: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.h5,
     color: Colors.slate,
     flex: 1,
   },
@@ -712,12 +715,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   listLotNumber: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Typography.labelSm,
     color: Colors.textSecondary,
   },
   listLocation: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.textMuted,
     flex: 1,
   },
@@ -758,7 +760,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   listPrice: {
-    fontSize: 14,
+    ...Typography.h4,
+    fontSize: 15,
     fontWeight: '800',
     color: Colors.highlightSoft,
   },
@@ -878,16 +881,14 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   welcomeTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Typography.h3,
     color: Colors.slate,
     marginTop: 12,
   },
   welcomeSubtitle: {
-    fontSize: 13,
+    ...Typography.body,
     color: Colors.textMuted,
     textAlign: 'center',
-    lineHeight: 18,
   },
   errorTitle: {
     fontSize: 16,

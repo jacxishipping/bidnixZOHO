@@ -21,6 +21,9 @@ import StatusBadge from '@/components/StatusBadge';
 import { ScreenLoadingState } from '@/components/LoadingState';
 import { useGet, useMutation } from '@/hooks/useApi';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useAuthStore, type UserRole } from '@/store/auth-store';
 import { useUiStore } from '@/store/ui-store';
 
@@ -136,7 +139,10 @@ export default function AccountsScreen() {
     pageSize: 100,
   });
 
-  const createAccount = useMutation<AuctionAccount, CreateAuctionAccountBody>('post', '/auction-accounts');
+  const createAccount = useMutation<AuctionAccount, CreateAuctionAccountBody>(
+    'post',
+    '/auction-accounts',
+  );
   const deleteAccount = useMutation<void, void>('delete', '/auction-accounts');
   const runCopartSync = useMutation<void, void>('post', '/auction-accounts');
 
@@ -176,7 +182,9 @@ export default function AccountsScreen() {
       { label: 'Accounts', value: String(accountsData?.total ?? accounts.length) },
       {
         label: 'Active',
-        value: String(accounts.filter((account) => account.status.toLowerCase() === 'active').length),
+        value: String(
+          accounts.filter((account) => account.status.toLowerCase() === 'active').length,
+        ),
       },
       {
         label: 'Synced',
@@ -211,7 +219,10 @@ export default function AccountsScreen() {
     }
 
     if (!form.dealerId) {
-      Alert.alert('Dealer required', 'Choose the dealer workspace that should own this Copart account.');
+      Alert.alert(
+        'Dealer required',
+        'Choose the dealer workspace that should own this Copart account.',
+      );
       return;
     }
 
@@ -235,7 +246,10 @@ export default function AccountsScreen() {
         dealerId: accessibleDealers.length === 1 ? accessibleDealers[0].id : '',
       });
       await refreshAccounts();
-      Alert.alert('Auction account linked', 'The workspace can now use the connected auction account.');
+      Alert.alert(
+        'Auction account linked',
+        'The workspace can now use the connected auction account.',
+      );
     } catch (error: any) {
       Alert.alert('Link failed', error?.message ?? 'The auction account could not be linked.');
     } finally {
@@ -258,7 +272,10 @@ export default function AccountsScreen() {
                 await deleteAccount.mutate(undefined as never, account.id);
                 await refreshAccounts();
               } catch (error: any) {
-                Alert.alert('Remove failed', error?.message ?? 'The auction account could not be removed.');
+                Alert.alert(
+                  'Remove failed',
+                  error?.message ?? 'The auction account could not be removed.',
+                );
               }
             },
           },
@@ -271,7 +288,10 @@ export default function AccountsScreen() {
   const handleRunSync = useCallback(
     async (account: AuctionAccount) => {
       if (account.platform !== 'copart') {
-        Alert.alert('Unsupported platform', 'Run Sync Now is currently available for Copart accounts only.');
+        Alert.alert(
+          'Unsupported platform',
+          'Run Sync Now is currently available for Copart accounts only.',
+        );
         return;
       }
 
@@ -301,7 +321,9 @@ export default function AccountsScreen() {
               <View style={styles.platformPill}>
                 <Text style={styles.platformPillText}>{formatPlatform(item.platform)}</Text>
               </View>
-              <Text style={styles.workspaceText}>{dealerNameById.get(item.dealerId) ?? 'Dealer workspace'}</Text>
+              <Text style={styles.workspaceText}>
+                {dealerNameById.get(item.dealerId) ?? 'Dealer workspace'}
+              </Text>
             </View>
           </View>
           <StatusBadge status={item.status} />
@@ -314,12 +336,15 @@ export default function AccountsScreen() {
           </View>
           <View style={styles.metricTile}>
             <Text style={styles.metricTileLabel}>Run Status</Text>
-            <Text style={styles.metricTileValue}>{item.lastRunStatus ? item.lastRunStatus.replace(/_/g, ' ') : 'Awaiting sync'}</Text>
+            <Text style={styles.metricTileValue}>
+              {item.lastRunStatus ? item.lastRunStatus.replace(/_/g, ' ') : 'Awaiting sync'}
+            </Text>
           </View>
         </View>
 
         <Text style={styles.summaryText}>
-          {item.lastExtractedValue ?? 'No Copart snapshot has been captured yet. Run a sync to populate the live lane and dashboard details.'}
+          {item.lastExtractedValue ??
+            'No Copart snapshot has been captured yet. Run a sync to populate the live lane and dashboard details.'}
         </Text>
 
         {canManageAccounts ? (
@@ -327,7 +352,8 @@ export default function AccountsScreen() {
             <TouchableOpacity
               style={[
                 styles.syncButton,
-                (syncingAccountId === item.id || item.platform !== 'copart') && styles.syncButtonDisabled,
+                (syncingAccountId === item.id || item.platform !== 'copart') &&
+                  styles.syncButtonDisabled,
               ]}
               onPress={() => void handleRunSync(item)}
               disabled={syncingAccountId === item.id || item.platform !== 'copart'}
@@ -360,18 +386,23 @@ export default function AccountsScreen() {
         eyebrow="Workspace setup"
         title="Auction Accounts"
         subtitle={getManageCopy(user?.role)}
-        statusText={setupDisabledReason ?? `${accounts.length} linked account${accounts.length === 1 ? '' : 's'}`}
+        statusText={
+          setupDisabledReason ??
+          `${accounts.length} linked account${accounts.length === 1 ? '' : 's'}`
+        }
         backLabel="Back"
         onBackPress={() => router.back()}
-        aside={canManageAccounts ? (
-          <TouchableOpacity
-            style={[styles.addButton, setupDisabledReason && styles.addButtonDisabled]}
-            onPress={() => setModalVisible(true)}
-            disabled={Boolean(setupDisabledReason)}
-          >
-            <Ionicons name="add" size={18} color={Colors.background} />
-          </TouchableOpacity>
-        ) : undefined}
+        aside={
+          canManageAccounts ? (
+            <TouchableOpacity
+              style={[styles.addButton, setupDisabledReason && styles.addButtonDisabled]}
+              onPress={() => setModalVisible(true)}
+              disabled={Boolean(setupDisabledReason)}
+            >
+              <Ionicons name="add" size={18} color={Colors.background} />
+            </TouchableOpacity>
+          ) : undefined
+        }
       />
 
       <View style={styles.metricStrip}>
@@ -419,7 +450,11 @@ export default function AccountsScreen() {
           ListFooterComponent={
             setupDisabledReason ? (
               <View style={styles.footerCard}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.highlightSoft} />
+                <Ionicons
+                  name="information-circle-outline"
+                  size={16}
+                  color={Colors.highlightSoft}
+                />
                 <Text style={styles.footerCardText}>{setupDisabledReason}</Text>
               </View>
             ) : null
@@ -438,7 +473,9 @@ export default function AccountsScreen() {
             <View style={styles.modalHeader}>
               <View style={styles.modalCopy}>
                 <Text style={styles.modalTitle}>Link Auction Account</Text>
-                <Text style={styles.modalSubtitle}>Save the Copart or IAAI credentials that should back this dealer workspace.</Text>
+                <Text style={styles.modalSubtitle}>
+                  Save the Copart or IAAI credentials that should back this dealer workspace.
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
@@ -457,7 +494,14 @@ export default function AccountsScreen() {
                       style={[styles.platformButton, active && styles.platformButtonActive]}
                       onPress={() => setForm((current) => ({ ...current, platform: option.value }))}
                     >
-                      <Text style={[styles.platformButtonText, active && styles.platformButtonTextActive]}>{option.label}</Text>
+                      <Text
+                        style={[
+                          styles.platformButtonText,
+                          active && styles.platformButtonTextActive,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -474,8 +518,16 @@ export default function AccountsScreen() {
                       style={[styles.dealerOption, active && styles.dealerOptionActive]}
                       onPress={() => setForm((current) => ({ ...current, dealerId: dealer.id }))}
                     >
-                      <Text style={[styles.dealerOptionTitle, active && styles.dealerOptionTitleActive]}>{dealer.name}</Text>
-                      <Text style={[styles.dealerOptionMeta, active && styles.dealerOptionMetaActive]}>{dealer.owner.email}</Text>
+                      <Text
+                        style={[styles.dealerOptionTitle, active && styles.dealerOptionTitleActive]}
+                      >
+                        {dealer.name}
+                      </Text>
+                      <Text
+                        style={[styles.dealerOptionMeta, active && styles.dealerOptionMetaActive]}
+                      >
+                        {dealer.owner.email}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -507,7 +559,11 @@ export default function AccountsScreen() {
                 onPress={() => void handleCreate()}
                 disabled={saving}
               >
-                {saving ? <ActivityIndicator color={Colors.textInverse} /> : <Text style={styles.saveButtonText}>Link Account</Text>}
+                {saving ? (
+                  <ActivityIndicator color={Colors.textInverse} />
+                ) : (
+                  <Text style={styles.saveButtonText}>Link Account</Text>
+                )}
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -524,9 +580,9 @@ const styles = StyleSheet.create({
     paddingTop: 56,
   },
   addButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
@@ -545,26 +601,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     padding: 14,
     gap: 4,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...Shadows.sm,
   },
   headerMetricLabel: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-    fontWeight: '700',
   },
   headerMetricValue: {
-    fontSize: 20,
+    ...Typography.h2,
     color: Colors.slate,
-    fontWeight: '700',
   },
   list: {
     paddingHorizontal: 16,
@@ -573,16 +621,12 @@ const styles = StyleSheet.create({
   },
   accountCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.md,
   },
   accountHeader: {
     flexDirection: 'row',
@@ -595,9 +639,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   accountEmail: {
-    fontSize: 16,
+    ...Typography.h4,
     color: Colors.slate,
-    fontWeight: '700',
   },
   inlineMetaRow: {
     flexDirection: 'row',
@@ -606,20 +649,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   platformPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   platformPillText: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.highlightSoft,
-    fontWeight: '700',
   },
   workspaceText: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   metricsRow: {
@@ -629,23 +671,20 @@ const styles = StyleSheet.create({
   metricTile: {
     flex: 1,
     backgroundColor: Colors.surfaceRaised,
-    borderRadius: 4,
-    padding: 12,
+    borderRadius: Spacing.cardRadiusSm,
+    padding: 14,
     borderWidth: 1,
     borderColor: Colors.border,
     gap: 4,
   },
   metricTileLabel: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    fontWeight: '700',
   },
   metricTileValue: {
+    ...Typography.label,
     fontSize: 13,
     color: Colors.slate,
-    fontWeight: '700',
     lineHeight: 18,
   },
   summaryText: {
@@ -662,9 +701,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.18)',
@@ -673,25 +712,23 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   syncButtonText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.highlightSoft,
-    fontWeight: '700',
   },
   deleteButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.dangerLight,
     borderWidth: 1,
     borderColor: Colors.danger,
   },
   deleteButtonText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.danger,
-    fontWeight: '700',
   },
   footerCard: {
     flexDirection: 'row',
@@ -722,7 +759,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderColor: Colors.border,
-    padding: 20,
+    padding: 24,
     gap: 16,
     shadowColor: Colors.slate,
     shadowOpacity: 0.05,
@@ -741,14 +778,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   modalTitle: {
-    fontSize: 18,
+    ...Typography.h3,
     color: Colors.slate,
-    fontWeight: '700',
   },
   modalSubtitle: {
-    fontSize: 13,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
-    lineHeight: 19,
   },
   fieldLabel: {
     marginTop: 12,
@@ -767,8 +802,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 11,
-    borderRadius: 8,
+    paddingVertical: 13,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -778,9 +813,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(212,160,23,0.18)',
   },
   platformButtonText: {
-    fontSize: 13,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '700',
   },
   platformButtonTextActive: {
     color: Colors.highlightSoft,
@@ -789,8 +823,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dealerOption: {
-    padding: 14,
-    borderRadius: 4,
+    padding: 16,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -801,15 +835,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(212,160,23,0.18)',
   },
   dealerOptionTitle: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
   },
   dealerOptionTitleActive: {
     color: Colors.highlightSoft,
   },
   dealerOptionMeta: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   dealerOptionMetaActive: {
@@ -817,11 +850,11 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: Colors.inputBg,
-    borderRadius: 4,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 14,
-    paddingVertical: 13,
+    paddingVertical: 15,
     fontSize: 15,
     color: Colors.slate,
   },
@@ -829,16 +862,16 @@ const styles = StyleSheet.create({
     marginTop: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 4,
+    paddingVertical: 16,
+    borderRadius: Spacing.cardRadiusSm,
+    minHeight: Spacing.btnH,
     backgroundColor: Colors.gold,
   },
   saveButtonDisabled: {
     opacity: 0.6,
   },
   saveButtonText: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.textInverse,
-    fontWeight: '700',
   },
 });

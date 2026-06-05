@@ -15,6 +15,9 @@ import { ScreenLoadingState } from '@/components/LoadingState';
 import MobileHeader from '@/components/MobileHeader';
 import StatusBadge from '@/components/StatusBadge';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useGet, useGetOne, useMutation } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/auth-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -977,17 +980,13 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   card: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
-    padding: 16,
+    padding: Spacing.cardPadding,
     gap: 14,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.md,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -996,8 +995,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   cardTitle: {
+    ...Typography.h4,
     fontSize: 17,
-    fontWeight: '700',
     color: Colors.slate,
   },
   subsection: {
@@ -1010,24 +1009,21 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   inputLabel: {
-    fontSize: 12,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   input: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.inputBg,
     color: Colors.slate,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 14,
+    paddingVertical: 14,
+    fontSize: 15,
   },
   notesInput: {
-    minHeight: 88,
+    minHeight: 96,
     textAlignVertical: 'top',
   },
   summaryGrid: {
@@ -1037,23 +1033,20 @@ const styles = StyleSheet.create({
   },
   summaryChip: {
     minWidth: '30%',
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     gap: 4,
   },
   summaryLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   summaryValue: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
     fontWeight: '600',
   },
@@ -1064,11 +1057,11 @@ const styles = StyleSheet.create({
   },
   toggleChip: {
     width: '48%',
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
-    padding: 12,
+    padding: 14,
     gap: 4,
   },
   toggleChipActive: {
@@ -1076,43 +1069,41 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.highlightSoftLight,
   },
   toggleTitle: {
+    ...Typography.label,
     fontSize: 13,
-    fontWeight: '700',
     color: Colors.slate,
   },
   toggleTitleActive: {
     color: Colors.highlightSoft,
   },
   toggleValue: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
   toggleValueActive: {
     color: Colors.highlightSoft,
   },
   primaryButton: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: Spacing.btnH,
   },
   primaryButtonText: {
-    color: Colors.textInverse,
+    ...Typography.h5,
     fontSize: 15,
-    fontWeight: '700',
+    color: Colors.textInverse,
   },
   activityList: {
     gap: 10,
   },
   activityCard: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
-    padding: 12,
+    padding: 14,
     gap: 8,
   },
   activityTopRow: {
@@ -1121,25 +1112,20 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   activityTitle: {
+    ...Typography.h5,
     flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
     color: Colors.slate,
   },
   activityType: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.highlightSoft,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   activityBody: {
-    fontSize: 13,
-    lineHeight: 18,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   activityTime: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.textMuted,
   },
 });

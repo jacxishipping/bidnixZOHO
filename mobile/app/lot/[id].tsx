@@ -13,6 +13,9 @@ import {
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../constants/colors';
+import Shadows from '../../constants/shadows';
+import Spacing from '../../constants/spacing';
+import Typography from '../../constants/typography';
 import MobileHeader from '../../components/MobileHeader';
 import EmptyState from '../../components/EmptyState';
 import { useAuthStore } from '../../store/auth-store';
@@ -630,17 +633,17 @@ const styles = StyleSheet.create({
   },
   image: {
     width: '100%',
-    height: 280,
+    height: 300,
     backgroundColor: Colors.surfaceRaised,
   },
   carouselContainer: {
     width: '100%',
-    height: 280,
+    height: 300,
     backgroundColor: Colors.surfaceRaised,
     position: 'relative',
   },
   carouselImage: {
-    height: 280,
+    height: 300,
     resizeMode: 'cover',
   },
   paginationContainer: {
@@ -698,48 +701,40 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 12,
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     width: '48.5%',
     gap: 8,
+    ...Shadows.sm,
   },
   metricIcon: {
     marginRight: 2,
   },
   metricLabel: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   metricValue: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
     marginTop: 2,
   },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 12,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   cardTitle: {
-    fontSize: 16,
+    ...Typography.h4,
     color: Colors.slate,
-    fontWeight: '700',
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
     paddingBottom: 8,
@@ -755,14 +750,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   ledgerLabel: {
-    fontSize: 14,
+    ...Typography.body,
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   ledgerValue: {
+    ...Typography.h5,
     fontSize: 15,
     color: Colors.slate,
-    fontWeight: '700',
   },
   ledgerValueAccent: {
     color: Colors.highlightSoft,
@@ -807,11 +801,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   profileLabel: {
-    fontSize: 14,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   profileValue: {
+    ...Typography.label,
     fontSize: 14,
     color: Colors.slate,
     fontWeight: '600',
@@ -863,12 +857,12 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   secondaryButton: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
     paddingHorizontal: 18,
-    paddingVertical: 13,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -921,17 +915,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 22,
     alignItems: 'center',
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   feedbackIconWrap: {
     width: 54,
@@ -944,21 +934,20 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   feedbackTitle: {
-    fontSize: 20,
+    ...Typography.h3,
     color: Colors.slate,
-    fontWeight: '700',
   },
   feedbackText: {
+    ...Typography.body,
     color: Colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
     textAlign: 'center',
   },
   primaryButton: {
     backgroundColor: Colors.gold,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     paddingHorizontal: 18,
     paddingVertical: 14,
+    minHeight: Spacing.btnH,
     alignItems: 'center',
     justifyContent: 'center',
   },

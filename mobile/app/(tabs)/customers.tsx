@@ -16,6 +16,9 @@ import EmptyState from '@/components/EmptyState';
 import { ScreenLoadingState } from '@/components/LoadingState';
 import MobileHeader from '@/components/MobileHeader';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useGet, useMutation } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -47,7 +50,11 @@ type DealerOption = {
   name: string;
 };
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const usd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
 function MetricCard({ label, value }: { label: string; value: string }) {
   return (
@@ -94,10 +101,21 @@ function CustomerCard({
 
       {canManage ? (
         <View style={styles.rowActions}>
-          <TouchableOpacity style={[styles.secondaryButton, isEditing ? styles.secondaryButtonActive : null]} onPress={onEdit}>
+          <TouchableOpacity
+            style={[styles.secondaryButton, isEditing ? styles.secondaryButtonActive : null]}
+            onPress={onEdit}
+          >
             <Text style={styles.secondaryButtonText}>{isEditing ? 'Editing' : 'Reassign'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.secondaryButton, styles.dangerButton, deleting ? styles.disabledButton : null]} disabled={deleting} onPress={onDelete}>
+          <TouchableOpacity
+            style={[
+              styles.secondaryButton,
+              styles.dangerButton,
+              deleting ? styles.disabledButton : null,
+            ]}
+            disabled={deleting}
+            onPress={onDelete}
+          >
             <Text style={styles.dangerButtonText}>{deleting ? 'Removing…' : 'Delete'}</Text>
           </TouchableOpacity>
         </View>
@@ -116,7 +134,12 @@ export default function CustomersScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDealerId, setSelectedDealerId] = useState('');
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
-  const [formState, setFormState] = useState<CreateCustomerPayload>({ name: '', email: '', password: '', dealerId: '' });
+  const [formState, setFormState] = useState<CreateCustomerPayload>({
+    name: '',
+    email: '',
+    password: '',
+    dealerId: '',
+  });
 
   const customersFeed = useGet<CustomerProfile>('/customers', {
     pageSize: 100,
@@ -132,7 +155,12 @@ export default function CustomersScreen() {
 
   const customers = customersFeed.data?.data ?? [];
   const dealerOptions = dealersFeed.data?.data ?? [];
-  const visibleDealerOptions = dealerOptions.length > 0 ? dealerOptions : editingCustomerId && formState.dealerId ? [{ id: formState.dealerId, name: 'Selected dealer' }] : [];
+  const visibleDealerOptions =
+    dealerOptions.length > 0
+      ? dealerOptions
+      : editingCustomerId && formState.dealerId
+        ? [{ id: formState.dealerId, name: 'Selected dealer' }]
+        : [];
   const totals = useMemo(() => {
     return customers.reduce(
       (summary, customer) => ({
@@ -144,7 +172,9 @@ export default function CustomersScreen() {
     );
   }, [customers]);
 
-  const selectedCustomer = editingCustomerId ? customers.find((customer) => customer.id === editingCustomerId) ?? null : null;
+  const selectedCustomer = editingCustomerId
+    ? (customers.find((customer) => customer.id === editingCustomerId) ?? null)
+    : null;
 
   const resetForm = () => {
     setEditingCustomerId(null);
@@ -158,7 +188,10 @@ export default function CustomersScreen() {
 
     if (editingCustomerId) {
       if (!formState.dealerId) {
-        Alert.alert('Dealer required', 'Choose the dealer workspace that should own this customer.');
+        Alert.alert(
+          'Dealer required',
+          'Choose the dealer workspace that should own this customer.',
+        );
         return;
       }
 
@@ -168,24 +201,41 @@ export default function CustomersScreen() {
         resetForm();
         await customersFeed.refresh();
       } catch (error) {
-        Alert.alert('Update failed', error instanceof Error ? error.message : 'Customer update failed.');
+        Alert.alert(
+          'Update failed',
+          error instanceof Error ? error.message : 'Customer update failed.',
+        );
       }
 
       return;
     }
 
-    if (!formState.name || !formState.email || formState.password.length < 8 || !formState.dealerId) {
-      Alert.alert('Incomplete form', 'Name, email, dealer, and a password with at least 8 characters are required.');
+    if (
+      !formState.name ||
+      !formState.email ||
+      formState.password.length < 8 ||
+      !formState.dealerId
+    ) {
+      Alert.alert(
+        'Incomplete form',
+        'Name, email, dealer, and a password with at least 8 characters are required.',
+      );
       return;
     }
 
     try {
       const created = await createCustomer.mutate(formState);
-      Alert.alert('Customer created', `Customer code ${created.customerCode ?? 'pending'} is ready to share.`);
+      Alert.alert(
+        'Customer created',
+        `Customer code ${created.customerCode ?? 'pending'} is ready to share.`,
+      );
       resetForm();
       await customersFeed.refresh();
     } catch (error) {
-      Alert.alert('Create failed', error instanceof Error ? error.message : 'Customer creation failed.');
+      Alert.alert(
+        'Create failed',
+        error instanceof Error ? error.message : 'Customer creation failed.',
+      );
     }
   };
 
@@ -215,7 +265,10 @@ export default function CustomersScreen() {
               Alert.alert('Customer deleted', 'The customer profile was removed successfully.');
               await customersFeed.refresh();
             } catch (error) {
-              Alert.alert('Delete failed', error instanceof Error ? error.message : 'Customer deletion failed.');
+              Alert.alert(
+                'Delete failed',
+                error instanceof Error ? error.message : 'Customer deletion failed.',
+              );
             }
           })();
         },
@@ -225,10 +278,19 @@ export default function CustomersScreen() {
 
   if (!isBroker && !isDealer) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <Stack.Screen options={{ title: 'Customers' }} />
-        <MobileHeader title="Customers" subtitle="Dealer and broker customer management only." backLabel="Back" onBackPress={() => router.back()} />
-        <EmptyState icon="people-outline" message="Customers are unavailable" subtitle="This workspace only exposes customer management to dealer and broker users." />
+        <MobileHeader
+          title="Customers"
+          subtitle="Dealer and broker customer management only."
+          backLabel="Back"
+          onBackPress={() => router.back()}
+        />
+        <EmptyState
+          icon="people-outline"
+          message="Customers are unavailable"
+          subtitle="This workspace only exposes customer management to dealer and broker users."
+        />
       </View>
     );
   }
@@ -237,7 +299,15 @@ export default function CustomersScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: insets.top }]}
-      refreshControl={<RefreshControl refreshing={customersFeed.refreshing || dealersFeed.refreshing} onRefresh={() => { void Promise.all([customersFeed.refresh(), dealersFeed.refresh()]); }} tintColor={Colors.highlightSoft} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={customersFeed.refreshing || dealersFeed.refreshing}
+          onRefresh={() => {
+            void Promise.all([customersFeed.refresh(), dealersFeed.refresh()]);
+          }}
+          tintColor={Colors.highlightSoft}
+        />
+      }
       showsVerticalScrollIndicator={false}
     >
       <Stack.Screen options={{ title: isBroker ? 'My Customers' : 'Customer Directory' }} />
@@ -245,14 +315,25 @@ export default function CustomersScreen() {
       <MobileHeader
         eyebrow={isBroker ? 'Broker workspace' : 'Dealer workspace'}
         title={isBroker ? 'My Customers' : 'Customer Directory'}
-        subtitle={isBroker ? 'Create customers, reassign them to dealerships, and review purchase history.' : 'Review the customers assigned to your dealership and track their purchase history.'}
-        statusText={customersFeed.refreshing ? 'Refreshing customers…' : `${customersFeed.data?.total ?? customers.length} visible customers`}
+        subtitle={
+          isBroker
+            ? 'Create customers, reassign them to dealerships, and review purchase history.'
+            : 'Review the customers assigned to your dealership and track their purchase history.'
+        }
+        statusText={
+          customersFeed.refreshing
+            ? 'Refreshing customers…'
+            : `${customersFeed.data?.total ?? customers.length} visible customers`
+        }
         backLabel="Back"
         onBackPress={() => router.back()}
       />
 
       <View style={styles.metricsRow}>
-        <MetricCard label={isBroker ? 'Managed' : 'Visible'} value={String(customersFeed.data?.total ?? customers.length)} />
+        <MetricCard
+          label={isBroker ? 'Managed' : 'Visible'}
+          value={String(customersFeed.data?.total ?? customers.length)}
+        />
         <MetricCard label="Vehicles" value={String(totals.vehicles)} />
         <MetricCard label="Purchases" value={String(totals.purchases)} />
         <MetricCard label="Spent" value={usd.format(totals.spent)} />
@@ -260,11 +341,17 @@ export default function CustomersScreen() {
 
       {canManage ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{editingCustomerId ? 'Reassign Customer' : 'Create Customer'}</Text>
+          <Text style={styles.cardTitle}>
+            {editingCustomerId ? 'Reassign Customer' : 'Create Customer'}
+          </Text>
           {editingCustomerId ? (
-            <Text style={styles.supportingText}>Updating the dealership for {selectedCustomer?.user.name ?? 'this customer'}.</Text>
+            <Text style={styles.supportingText}>
+              Updating the dealership for {selectedCustomer?.user.name ?? 'this customer'}.
+            </Text>
           ) : (
-            <Text style={styles.supportingText}>Create a customer profile and assign it to a dealership workspace.</Text>
+            <Text style={styles.supportingText}>
+              Create a customer profile and assign it to a dealership workspace.
+            </Text>
           )}
 
           {!editingCustomerId ? (
@@ -291,7 +378,9 @@ export default function CustomersScreen() {
                 placeholderTextColor={Colors.textMuted}
                 secureTextEntry
                 value={formState.password}
-                onChangeText={(value) => setFormState((current) => ({ ...current, password: value }))}
+                onChangeText={(value) =>
+                  setFormState((current) => ({ ...current, password: value }))
+                }
               />
             </>
           ) : null}
@@ -307,7 +396,11 @@ export default function CustomersScreen() {
                   style={[styles.filterChip, selected ? styles.filterChipActive : null]}
                   onPress={() => setFormState((current) => ({ ...current, dealerId: dealer.id }))}
                 >
-                  <Text style={[styles.filterChipText, selected ? styles.filterChipTextActive : null]}>{dealer.name}</Text>
+                  <Text
+                    style={[styles.filterChipText, selected ? styles.filterChipTextActive : null]}
+                  >
+                    {dealer.name}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -315,11 +408,18 @@ export default function CustomersScreen() {
 
           <View style={styles.rowActions}>
             <TouchableOpacity
-              style={[styles.primaryButton, (createCustomer.loading || updateCustomer.loading) ? styles.disabledButton : null]}
+              style={[
+                styles.primaryButton,
+                createCustomer.loading || updateCustomer.loading ? styles.disabledButton : null,
+              ]}
               disabled={createCustomer.loading || updateCustomer.loading}
-              onPress={() => { void onSaveCustomer(); }}
+              onPress={() => {
+                void onSaveCustomer();
+              }}
             >
-              <Text style={styles.primaryButtonText}>{editingCustomerId ? 'Save Assignment' : 'Create Customer'}</Text>
+              <Text style={styles.primaryButtonText}>
+                {editingCustomerId ? 'Save Assignment' : 'Create Customer'}
+              </Text>
             </TouchableOpacity>
             {editingCustomerId ? (
               <TouchableOpacity style={styles.secondaryButton} onPress={resetForm}>
@@ -334,7 +434,9 @@ export default function CustomersScreen() {
         <Text style={styles.cardTitle}>Customer Search</Text>
         <TextInput
           style={styles.input}
-          placeholder={isBroker ? 'Search by code, name, or email' : 'Search by code, name, email, or dealer'}
+          placeholder={
+            isBroker ? 'Search by code, name, or email' : 'Search by code, name, email, or dealer'
+          }
           placeholderTextColor={Colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -348,7 +450,14 @@ export default function CustomersScreen() {
                 style={[styles.filterChip, !selectedDealerId ? styles.filterChipActive : null]}
                 onPress={() => setSelectedDealerId('')}
               >
-                <Text style={[styles.filterChipText, !selectedDealerId ? styles.filterChipTextActive : null]}>All dealerships</Text>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    !selectedDealerId ? styles.filterChipTextActive : null,
+                  ]}
+                >
+                  All dealerships
+                </Text>
               </TouchableOpacity>
               {dealerOptions.map((dealer) => {
                 const selected = selectedDealerId === dealer.id;
@@ -359,7 +468,11 @@ export default function CustomersScreen() {
                     style={[styles.filterChip, selected ? styles.filterChipActive : null]}
                     onPress={() => setSelectedDealerId(dealer.id)}
                   >
-                    <Text style={[styles.filterChipText, selected ? styles.filterChipTextActive : null]}>{dealer.name}</Text>
+                    <Text
+                      style={[styles.filterChipText, selected ? styles.filterChipTextActive : null]}
+                    >
+                      {dealer.name}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -371,9 +484,17 @@ export default function CustomersScreen() {
       {customersFeed.initialLoading ? (
         <ScreenLoadingState label="Loading customers…" />
       ) : customersFeed.error ? (
-        <EmptyState icon="alert-circle-outline" message="Unable to load customers" subtitle={customersFeed.error} />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Unable to load customers"
+          subtitle={customersFeed.error}
+        />
       ) : customers.length === 0 ? (
-        <EmptyState icon="people-outline" message="No customers found" subtitle="Adjust the filters or create a new customer to populate this workspace." />
+        <EmptyState
+          icon="people-outline"
+          message="No customers found"
+          subtitle="Adjust the filters or create a new customer to populate this workspace."
+        />
       ) : (
         <View style={styles.customerList}>
           {customers.map((customer) => (
@@ -408,42 +529,35 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
     gap: 4,
+    ...Shadows.sm,
   },
   metricLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   metricValue: {
-    fontSize: 18,
+    ...Typography.h3,
+    fontSize: 20,
     color: Colors.slate,
-    fontWeight: '700',
   },
   card: {
     marginHorizontal: 16,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 18,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   cardTitle: {
-    fontSize: 18,
+    ...Typography.h4,
     color: Colors.slate,
-    fontWeight: '700',
   },
   supportingText: {
     fontSize: 13,
@@ -451,8 +565,8 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   input: {
-    minHeight: 50,
-    borderRadius: 4,
+    minHeight: Spacing.inputH,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -477,17 +591,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
   filterChipActive: {
     borderColor: Colors.highlightSoft,
     backgroundColor: Colors.highlightSoftLight,
   },
   filterChipText: {
-    fontSize: 13,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '600',
   },
   filterChipTextActive: {
     color: Colors.highlightSoft,
@@ -499,24 +612,23 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     flexGrow: 1,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     backgroundColor: Colors.gold,
-    minHeight: 48,
+    minHeight: Spacing.btnH,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
   },
   primaryButtonText: {
+    ...Typography.h5,
     color: Colors.textInverse,
-    fontSize: 15,
-    fontWeight: '700',
   },
   secondaryButton: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
-    minHeight: 48,
+    minHeight: Spacing.btnH,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
@@ -526,18 +638,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.highlightSoftLight,
   },
   secondaryButtonText: {
+    ...Typography.label,
     color: Colors.slate,
-    fontSize: 14,
-    fontWeight: '700',
   },
   dangerButton: {
     borderColor: Colors.danger,
     backgroundColor: Colors.dangerLight,
   },
   dangerButtonText: {
+    ...Typography.label,
     color: Colors.danger,
-    fontSize: 14,
-    fontWeight: '700',
   },
   disabledButton: {
     opacity: 0.6,
@@ -547,17 +657,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   customerCard: {
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.card,
     padding: 16,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   customerHeader: {
     flexDirection: 'row',
@@ -570,26 +676,25 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   customerName: {
+    ...Typography.h4,
     fontSize: 17,
     color: Colors.slate,
-    fontWeight: '700',
   },
   customerMeta: {
-    fontSize: 13,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   codePill: {
     borderRadius: 999,
     backgroundColor: Colors.highlightSoftLight,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderWidth: 1,
     borderColor: Colors.highlightSoftLight,
   },
   codePillLabel: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.highlightSoft,
-    fontWeight: '700',
   },
   historyGrid: {
     gap: 10,

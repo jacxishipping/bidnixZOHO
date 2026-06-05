@@ -19,7 +19,11 @@ import { DashboardSkeleton } from '@/components/LoadingSkeletons';
 import ProgressiveImage from '@/components/ProgressiveImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import MobileHeader from '@/components/MobileHeader';
+
 type DashboardSummary = {
   totalBids: number;
   wonBids: number;
@@ -681,7 +685,6 @@ export default function DashboardScreen() {
         }
         statusText={refreshLabel}
       />
-      {/* Logout code modal */}
       <Modal
         visible={logoutCodeVisible}
         transparent
@@ -890,7 +893,7 @@ export default function DashboardScreen() {
                       {relativeAuctionLabel(vehicle.auctionDate)}
                     </Text>
                     <Text style={styles.recommendedFooterValue}>
-                      {vehicle.estimatedValue != null ? formatMoney(vehicle.estimatedValue) : '—'}
+                      {vehicle.estimatedValue != null ? formatMoney(vehicle.estimatedValue) : '--'}
                     </Text>
                   </View>
                 </View>
@@ -921,11 +924,11 @@ export default function DashboardScreen() {
                     <Text style={styles.attentionStatus}>{bid.status.toUpperCase()}</Text>
                     <Text style={styles.attentionTitle} numberOfLines={1}>
                       {bid.vehicle?.lotNumber ? `Lot ${bid.vehicle.lotNumber}` : 'Tracked lot'}
-                      {vehicleName(bid.vehicle) ? ` · ${vehicleName(bid.vehicle)}` : ''}
+                      {vehicleName(bid.vehicle) ? ` - ${vehicleName(bid.vehicle)}` : ''}
                     </Text>
                     <Text style={styles.attentionMeta}>
                       {formatMoney(Number(bid.amount))}
-                      {bid.customer?.name ? ` · ${bid.customer.name}` : ''}
+                      {bid.customer?.name ? ` - ${bid.customer.name}` : ''}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
@@ -971,7 +974,7 @@ function DashboardTile({
         </View>
       ) : null}
       <View style={tileStyles.iconRing}>
-        <Ionicons name={icon} size={34} color={Colors.highlightSoft} />
+        <Ionicons name={icon} size={36} color={Colors.highlightSoft} />
       </View>
       <Text style={tileStyles.label}>{label}</Text>
     </TouchableOpacity>
@@ -990,31 +993,27 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
 const tileStyles = StyleSheet.create({
   tile: {
     width: '47.5%',
-    minHeight: 132,
+    minHeight: 152,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
     backgroundColor: Colors.card,
-    borderRadius: 8,
-    paddingVertical: 18,
-    paddingHorizontal: 12,
+    borderRadius: Spacing.cardRadius,
+    paddingVertical: 22,
+    paddingHorizontal: 14,
     gap: 10,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
+    ...Shadows.md,
   },
   tileCentered: {
     width: '47.5%',
     alignSelf: 'center',
   },
   iconRing: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.18)',
     alignItems: 'center',
@@ -1025,56 +1024,48 @@ const tileStyles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
-    minWidth: 22,
-    height: 22,
+    minWidth: 24,
+    height: 24,
     paddingHorizontal: 6,
-    borderRadius: 11,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.highlightSoft,
   },
   badgeText: {
     color: Colors.textInverse,
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '700',
   },
   label: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
     textAlign: 'center',
-    fontWeight: '700',
-    lineHeight: 18,
   },
 });
 
 const metricStyles = StyleSheet.create({
   card: {
     flex: 1,
-    minHeight: 68,
+    minHeight: 76,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
     paddingHorizontal: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   label: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   value: {
-    fontSize: 18,
+    ...Typography.h3,
+    fontSize: 22,
     color: Colors.slate,
-    fontWeight: '700',
   },
 });
 
@@ -1086,8 +1077,8 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 0,
     paddingTop: 12,
-    paddingBottom: 100,
-    gap: 18,
+    paddingBottom: 110,
+    gap: 20,
   },
   drawerOverlay: {
     flex: 1,
@@ -1098,7 +1089,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   drawerPanel: {
-    width: '84%',
+    width: '80%',
     backgroundColor: Colors.card,
     paddingTop: 20,
     paddingHorizontal: 20,
@@ -1148,9 +1139,8 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   drawerSectionTitle: {
+    ...Typography.h5,
     color: Colors.slate,
-    fontSize: 15,
-    fontWeight: '700',
     marginBottom: 6,
   },
   drawerDivider: {
@@ -1164,35 +1154,30 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   drawerItemText: {
+    ...Typography.body,
     color: Colors.textSecondary,
-    fontSize: 15,
-    fontWeight: '500',
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: Spacing.screenPadding,
   },
   topIconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
+    width: 48,
+    height: 48,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...Shadows.sm,
   },
   searchShell: {
     flex: 1,
-    height: 48,
-    borderRadius: 12,
+    height: 52,
+    borderRadius: 14,
     backgroundColor: Colors.card,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1210,13 +1195,13 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     color: Colors.slate,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '500',
   },
   avatarButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
@@ -1229,19 +1214,19 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     padding: 4,
     backgroundColor: Colors.cardAlt,
-    borderRadius: 4,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 8,
   },
   tabLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.label,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
   tabLabelActive: {
@@ -1261,7 +1246,7 @@ const styles = StyleSheet.create({
   dashboardGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 14,
     paddingHorizontal: 16,
     justifyContent: 'space-between',
   },
@@ -1304,7 +1289,7 @@ const styles = StyleSheet.create({
   },
   inlineErrorCard: {
     backgroundColor: Colors.card,
-    borderRadius: 4,
+    borderRadius: Spacing.cardRadiusSm,
     padding: 12,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -1327,10 +1312,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sectionTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    ...Typography.h3,
     color: Colors.slate,
-    letterSpacing: -0.2,
   },
   seeAll: {
     fontSize: 12,
@@ -1340,15 +1323,11 @@ const styles = StyleSheet.create({
   recommendedCard: {
     flexDirection: 'row',
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.sm,
   },
   emptyCard: {
     backgroundColor: Colors.card,
@@ -1366,8 +1345,8 @@ const styles = StyleSheet.create({
   },
   attentionCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
-    padding: 14,
+    borderRadius: Spacing.cardRadius,
+    padding: 16,
     borderWidth: 1,
     borderColor: Colors.border,
     borderLeftWidth: 3,
@@ -1376,11 +1355,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...Shadows.sm,
   },
   attentionCopy: {
     flex: 1,
@@ -1394,17 +1369,16 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   attentionTitle: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
   },
   attentionMeta: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   recommendedImageWrap: {
-    width: 104,
-    height: 104,
+    width: 112,
+    height: 112,
   },
   recommendedImage: {
     backgroundColor: Colors.inputBg,
@@ -1434,9 +1408,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   recommendedVehicleName: {
-    fontSize: 14,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
   },
   recommendedVehicleMeta: {
     fontSize: 11,
@@ -1454,9 +1427,8 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   recommendedFooterValue: {
-    fontSize: 13,
+    ...Typography.label,
     color: Colors.highlightSoft,
-    fontWeight: '700',
   },
   logoutCodeOverlay: {
     flex: 1,
@@ -1468,7 +1440,7 @@ const styles = StyleSheet.create({
   logoutCodePanel: {
     width: '100%',
     backgroundColor: Colors.card,
-    borderRadius: 12,
+    borderRadius: Spacing.cardRadiusLg,
     padding: 24,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -1480,8 +1452,7 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   logoutCodeTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Typography.h3,
     color: Colors.slate,
   },
   logoutCodeSubtitle: {
@@ -1490,8 +1461,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   logoutCodeInput: {
-    height: 48,
-    borderRadius: 8,
+    height: Spacing.inputH,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.inputBg,
@@ -1510,8 +1481,8 @@ const styles = StyleSheet.create({
   },
   logoutCodeCancel: {
     flex: 1,
-    height: 48,
-    borderRadius: 8,
+    height: Spacing.btnH,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     alignItems: 'center',
@@ -1525,8 +1496,8 @@ const styles = StyleSheet.create({
   },
   logoutCodeConfirm: {
     flex: 1,
-    height: 48,
-    borderRadius: 8,
+    height: Spacing.btnH,
+    borderRadius: Spacing.cardRadiusSm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.danger,

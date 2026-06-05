@@ -1,12 +1,5 @@
 import { useMemo } from 'react';
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +8,9 @@ import { ScreenLoadingState } from '@/components/LoadingState';
 import MobileHeader from '@/components/MobileHeader';
 import StatusBadge from '@/components/StatusBadge';
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import { useGet, useGetOne } from '@/hooks/useApi';
 
 type InvoiceRecord = {
@@ -57,7 +53,15 @@ function formatStatusLabel(value: string) {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function Metric({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+function Metric({
+  label,
+  value,
+  accent = false,
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+}) {
   return (
     <View style={styles.metricCard}>
       <Text style={styles.metricLabel}>{label}</Text>
@@ -79,20 +83,37 @@ export default function InvoiceDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: invoice, initialLoading, refreshing, error, refresh } = useGetOne<InvoiceRecord>(`/invoices/${id}`);
-  const paymentsFeed = useGet<PaymentRecord>('/payments', { pageSize: 20, params: { invoiceId: id } });
+  const {
+    data: invoice,
+    initialLoading,
+    refreshing,
+    error,
+    refresh,
+  } = useGetOne<InvoiceRecord>(`/invoices/${id}`);
+  const paymentsFeed = useGet<PaymentRecord>('/payments', {
+    pageSize: 20,
+    params: { invoiceId: id },
+  });
 
   const relatedPayments = paymentsFeed.data?.data ?? [];
   const amountPaid = useMemo(
-    () => relatedPayments.filter((payment) => payment.status === 'posted').reduce((sum, payment) => sum + Number(payment.amount), 0),
+    () =>
+      relatedPayments
+        .filter((payment) => payment.status === 'posted')
+        .reduce((sum, payment) => sum + Number(payment.amount), 0),
     [relatedPayments],
   );
   const balanceDue = invoice ? Math.max(Number(invoice.total) - amountPaid, 0) : 0;
 
   if (initialLoading) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Invoice" subtitle="Loading billing record…" backLabel="Back" onBackPress={() => router.back()} />
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <MobileHeader
+          title="Invoice"
+          subtitle="Loading billing record…"
+          backLabel="Back"
+          onBackPress={() => router.back()}
+        />
         <ScreenLoadingState label="Loading invoice details…" />
       </View>
     );
@@ -100,9 +121,18 @@ export default function InvoiceDetailScreen() {
 
   if (error || !invoice) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
-        <MobileHeader title="Invoice" subtitle="Open invoice totals and linked payments." backLabel="Back" onBackPress={() => router.back()} />
-        <EmptyState icon="alert-circle-outline" message="Invoice unavailable" subtitle={error ?? 'This billing record could not be loaded.'} />
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <MobileHeader
+          title="Invoice"
+          subtitle="Open invoice totals and linked payments."
+          backLabel="Back"
+          onBackPress={() => router.back()}
+        />
+        <EmptyState
+          icon="alert-circle-outline"
+          message="Invoice unavailable"
+          subtitle={error ?? 'This billing record could not be loaded.'}
+        />
       </View>
     );
   }
@@ -111,9 +141,19 @@ export default function InvoiceDetailScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingTop: insets.top }]}
-      refreshControl={<RefreshControl refreshing={refreshing || paymentsFeed.refreshing} onRefresh={() => { void Promise.all([refresh(), paymentsFeed.refresh()]); }} tintColor={Colors.highlightSoft} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing || paymentsFeed.refreshing}
+          onRefresh={() => {
+            void Promise.all([refresh(), paymentsFeed.refresh()]);
+          }}
+          tintColor={Colors.highlightSoft}
+        />
+      }
     >
-      <Stack.Screen options={{ title: invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}` }} />
+      <Stack.Screen
+        options={{ title: invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}` }}
+      />
 
       <MobileHeader
         eyebrow="Billing detail"
@@ -134,12 +174,36 @@ export default function InvoiceDetailScreen() {
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Invoice Details</Text>
-        <DetailRow label="Subtotal" value={invoice.subtotal == null ? 'Restricted' : usd.format(Number(invoice.subtotal))} />
-        <DetailRow label="Fees" value={invoice.fees == null ? 'Restricted' : usd.format(Number(invoice.fees))} />
-        <DetailRow label="Due Date" value={invoice.dueAt ? new Date(invoice.dueAt).toLocaleDateString('en-US') : 'Open'} />
-        <DetailRow label="Issued At" value={invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString('en-US') : 'Not issued'} />
-        <DetailRow label="Paid At" value={invoice.paidAt ? new Date(invoice.paidAt).toLocaleDateString('en-US') : 'Unpaid'} />
-        <DetailRow label="Auction Account" value={invoice.auctionAccount ? `${invoice.auctionAccount.platform.toUpperCase()} · ${invoice.auctionAccount.id.slice(0, 8)}` : 'No account linked'} />
+        <DetailRow
+          label="Subtotal"
+          value={invoice.subtotal == null ? 'Restricted' : usd.format(Number(invoice.subtotal))}
+        />
+        <DetailRow
+          label="Fees"
+          value={invoice.fees == null ? 'Restricted' : usd.format(Number(invoice.fees))}
+        />
+        <DetailRow
+          label="Due Date"
+          value={invoice.dueAt ? new Date(invoice.dueAt).toLocaleDateString('en-US') : 'Open'}
+        />
+        <DetailRow
+          label="Issued At"
+          value={
+            invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString('en-US') : 'Not issued'
+          }
+        />
+        <DetailRow
+          label="Paid At"
+          value={invoice.paidAt ? new Date(invoice.paidAt).toLocaleDateString('en-US') : 'Unpaid'}
+        />
+        <DetailRow
+          label="Auction Account"
+          value={
+            invoice.auctionAccount
+              ? `${invoice.auctionAccount.platform.toUpperCase()} · ${invoice.auctionAccount.id.slice(0, 8)}`
+              : 'No account linked'
+          }
+        />
       </View>
 
       <View style={styles.card}>
@@ -157,17 +221,31 @@ export default function InvoiceDetailScreen() {
         {paymentsFeed.initialLoading ? (
           <ScreenLoadingState label="Loading related payments…" />
         ) : relatedPayments.length === 0 ? (
-          <EmptyState icon="card-outline" message="No payments recorded" subtitle="Recorded payments for this invoice will appear here." />
+          <EmptyState
+            icon="card-outline"
+            message="No payments recorded"
+            subtitle="Recorded payments for this invoice will appear here."
+          />
         ) : (
           <View style={styles.listGroup}>
             {relatedPayments.map((payment) => (
-              <TouchableOpacity key={payment.id} style={styles.listCard} onPress={() => router.push(`/payments/${payment.id}`)}>
+              <TouchableOpacity
+                key={payment.id}
+                style={styles.listCard}
+                onPress={() => router.push(`/payments/${payment.id}`)}
+              >
                 <View style={styles.listTopRow}>
-                  <Text style={styles.listTitle}>{payment.reference ?? `Payment ${payment.id.slice(0, 8)}`}</Text>
+                  <Text style={styles.listTitle}>
+                    {payment.reference ?? `Payment ${payment.id.slice(0, 8)}`}
+                  </Text>
                   <Text style={styles.listAmount}>{usd.format(Number(payment.amount))}</Text>
                 </View>
-                <Text style={styles.listMeta}>{formatStatusLabel(payment.status)} · {payment.method ?? 'Manual'}</Text>
-                <Text style={styles.listMeta}>{new Date(payment.receivedAt ?? payment.createdAt).toLocaleDateString('en-US')}</Text>
+                <Text style={styles.listMeta}>
+                  {formatStatusLabel(payment.status)} · {payment.method ?? 'Manual'}
+                </Text>
+                <Text style={styles.listMeta}>
+                  {new Date(payment.receivedAt ?? payment.createdAt).toLocaleDateString('en-US')}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -192,23 +270,21 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
     gap: 4,
+    ...Shadows.sm,
   },
   metricLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   metricValue: {
-    fontSize: 18,
+    ...Typography.h3,
+    fontSize: 20,
     color: Colors.slate,
-    fontWeight: '700',
   },
   metricValueAccent: {
     color: Colors.highlightSoft,
@@ -216,33 +292,26 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 18,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   cardTitle: {
-    fontSize: 18,
+    ...Typography.h4,
     color: Colors.slate,
-    fontWeight: '700',
   },
   detailRow: {
     gap: 4,
   },
   detailLabel: {
-    fontSize: 11,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontWeight: '700',
   },
   detailValue: {
+    ...Typography.h5,
     fontSize: 15,
     color: Colors.slate,
     fontWeight: '600',
@@ -251,11 +320,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   listCard: {
-    borderRadius: 4,
+    borderRadius: Spacing.cardRadiusSm,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceRaised,
-    padding: 14,
+    padding: 16,
     gap: 6,
   },
   listTopRow: {
@@ -264,18 +333,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   listTitle: {
+    ...Typography.h5,
     flex: 1,
-    fontSize: 15,
     color: Colors.slate,
-    fontWeight: '700',
   },
   listAmount: {
-    fontSize: 15,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
   },
   listMeta: {
-    fontSize: 13,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
 });
