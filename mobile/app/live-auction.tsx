@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
   Image,
   Modal,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -489,6 +491,7 @@ export default function LiveAuctionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const userRole = useAuthStore((state) => state.user?.role);
+  const currentUserId = useAuthStore((state) => state.user?.id);
   const params = useLocalSearchParams<{
     accountId?: string | string[];
     lotNumber?: string | string[];
@@ -528,19 +531,46 @@ export default function LiveAuctionScreen() {
   const [controlsVisible, setControlsVisible] = useState(true);
 
   // Real-time pure native bid state
-  const [liveBidAmount, setLiveBidAmount] = useState<number | null>(null);
+  const [liveLaneBidAmount, setLiveLaneBidAmount] = useState<number | null>(null);
+  const [latestOwnBidAmount, setLatestOwnBidAmount] = useState<number | null>(null);
+  const [latestLaneBidBrokerId, setLatestLaneBidBrokerId] = useState<string | null>(null);
+  const [customBidAmount, setCustomBidAmount] = useState<string>('');
   const [isFullScreenImageVisible, setIsFullScreenImageVisible] = useState(false);
 
-  const { isConnected, isOnline, phase } = useLiveBidding<{ amount: number }>(
-    { type: 'vehicle', id: vehicleId },
-    'bidUpdate',
-    (payload) => {
-      setLiveBidAmount(payload.amount);
-    },
-  );
+  const { isConnected, isOnline, phase } = useLiveBidding<{
+    amount: number;
+    brokerId?: string | null;
+  }>({ type: 'vehicle', id: vehicleId }, 'bidUpdate', (payload) => {
+    setLiveLaneBidAmount(payload.amount);
+    setLatestLaneBidBrokerId(payload.brokerId ?? null);
+
+    if (payload.brokerId && payload.brokerId === currentUserId) {
+      setLatestOwnBidAmount(payload.amount);
+    }
+  });
 
   const handledBidOutcomesRef = useRef<Set<string>>(new Set());
   const controlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const parsedCurrentBid = Number.parseInt((currentBid || '0').replace(/[^0-9]/g, ''), 10) || 0;
+  const displayedBidAmount = liveLaneBidAmount ?? parsedCurrentBid;
+  const displayedBidValue =
+    displayedBidAmount > 0 ? `$${displayedBidAmount.toLocaleString()}` : '$0';
+  const hasExplicitBidOwnership = Boolean(latestLaneBidBrokerId && currentUserId);
+  const isHighBidder = hasExplicitBidOwnership
+    ? latestLaneBidBrokerId === currentUserId
+    : latestOwnBidAmount !== null && displayedBidAmount <= latestOwnBidAmount;
+  const phaseText =
+    phase === 'connected'
+      ? 'Connected'
+      : phase === 'connecting'
+        ? 'Connecting'
+        : phase === 'reconnecting'
+          ? 'Reconnecting'
+          : phase === 'disconnected'
+            ? 'Disconnected'
+            : phase === 'error'
+              ? 'Connection issue'
+              : 'Idle';
 
   const loadSession = useCallback(async () => {
     if (!accountId) {
@@ -609,7 +639,7 @@ export default function LiveAuctionScreen() {
     async (amount: number) => {
       if (!accountId || !vehicleId || !lotNumber) {
         Alert.alert('Error', 'Missing auction context');
-        return;
+        return false;
       }
 
       setApprovingBid(true);
@@ -622,17 +652,37 @@ export default function LiveAuctionScreen() {
           amount,
         });
 
-        // Optimistically update the UI
-        setLiveBidAmount(amount);
+        // Optimistically track the user's bid while the live lane catches up.
+        setLatestOwnBidAmount(amount);
+        setLiveLaneBidAmount((currentAmount) =>
+          currentAmount === null ? amount : Math.max(currentAmount, amount),
+        );
+        setLatestLaneBidBrokerId(currentUserId ?? null);
         Alert.alert('Bid Queued', `Your bid for $${amount} was queued successfully.`);
+        return true;
       } catch (e) {
         Alert.alert('Bid Failed', e instanceof ApiError ? e.message : 'Unknown error');
+        return false;
       } finally {
         setApprovingBid(false);
       }
     },
-    [accountId, vehicleId, lotNumber],
+    [accountId, currentUserId, vehicleId, lotNumber],
   );
+
+  const handleCustomBidSubmit = useCallback(async () => {
+    const amount = Number.parseInt(customBidAmount, 10);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      Alert.alert('Invalid amount', 'Enter a valid bid amount in whole dollars.');
+      return;
+    }
+
+    const wasSubmitted = await submitNativeBid(amount);
+    if (wasSubmitted) {
+      setCustomBidAmount('');
+    }
+  }, [customBidAmount, submitNativeBid]);
 
   const injectedScript = useMemo(() => (session ? buildInjectedScript(session) : ''), [session]);
 
@@ -828,14 +878,6 @@ export default function LiveAuctionScreen() {
         </View>
       </Modal>
 
-      {/* Floating Close Button */}
-      <TouchableOpacity
-        style={[styles.floatingCloseButton, { top: insets.top + 10 }]}
-        onPress={() => router.back()}
-      >
-        <Ionicons name="close" size={24} color={Colors.textInverse} />
-      </TouchableOpacity>
-
       <View style={styles.content}>
         {loading ? (
           <View style={styles.centered}>
@@ -866,7 +908,7 @@ export default function LiveAuctionScreen() {
               }}
               userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
               scalesPageToFit={false}
-              style={styles.webview}
+              style={[styles.webview, styles.hiddenWebview]}
               onMessage={(event) => void handleMessage(event)}
               onNavigationStateChange={(navState) => setCurrentUrl(navState.url)}
               onShouldStartLoadWithRequest={shouldStartLoad}
@@ -903,83 +945,145 @@ export default function LiveAuctionScreen() {
               )}
             />
 
-            {syncingBid ? (
-              <View style={[styles.inlineStatusPill, { top: insets.top + 10, right: 68 }]}>
-                <ActivityIndicator size="small" color={Colors.textInverse} />
-                <Text style={styles.inlineStatusText}>Recording bid…</Text>
-              </View>
-            ) : null}
-
-            {approvingBid ? (
-              <View style={styles.approvalOverlay}>
-                <ActivityIndicator size="small" color={Colors.textInverse} />
-                <Text style={styles.approvalText}>Checking bid policy…</Text>
-              </View>
-            ) : null}
-
-            {/* CUSTOM NATIVE BIDDING UI */}
             <View style={styles.customBiddingPanel}>
-              <View style={styles.biddingHeader}>
-                <View style={styles.biddingHeaderCopy}>
-                  <Text style={styles.vehicleTitle}>{label}</Text>
-                  <Text style={styles.lotNumber}>Lot: {lotNumber}</Text>
+              <View style={[styles.topBar, { paddingTop: insets.top }]}>
+                <TouchableOpacity style={styles.floatingCloseButton} onPress={() => router.back()}>
+                  <Ionicons name="close" size={22} color={Colors.textInverse} />
+                </TouchableOpacity>
+
+                <View style={styles.topBarCenter}>
+                  <View
+                    style={[
+                      styles.liveStatusPill,
+                      {
+                        backgroundColor: isConnected ? Colors.success : 'rgba(152, 162, 179, 0.28)',
+                      },
+                    ]}
+                  >
+                    <Text style={styles.liveStatusText}>● LIVE</Text>
+                  </View>
+                  <Text style={styles.phaseText}>{phaseText}</Text>
                 </View>
-                <TouchableOpacity onPress={() => setIsFullScreenImageVisible(true)}>
-                  {imageUrl ? (
-                    <Image
-                      source={{ uri: imageUrl }}
-                      style={styles.thumbnailImage}
-                      alt="Vehicle thumbnail"
-                    />
-                  ) : (
-                    <View style={[styles.thumbnailImage, styles.placeholderImage]}>
-                      <Ionicons name="car-outline" size={24} color={Colors.textSecondary} />
-                    </View>
-                  )}
+
+                <TouchableOpacity
+                  style={styles.floatingCloseButton}
+                  onPress={() => {
+                    void loadSession().then(() => {
+                      webViewRef.current?.reload();
+                    });
+                  }}
+                >
+                  <Ionicons name="refresh" size={20} color={Colors.textInverse} />
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.bidRow}>
-                <View style={styles.currentBidContainer}>
-                  <Text style={styles.currentBidLabel}>CURRENT BID</Text>
-                  <Text style={styles.currentBidText}>
-                    {liveBidAmount ? `$${liveBidAmount.toLocaleString()}` : currentBid || '$0'}
+              <TouchableOpacity
+                activeOpacity={0.92}
+                style={styles.heroSection}
+                onPress={() => setIsFullScreenImageVisible(true)}
+              >
+                {imageUrl ? (
+                  <Image
+                    source={{ uri: imageUrl }}
+                    style={styles.heroImage}
+                    resizeMode="cover"
+                    alt="Vehicle hero"
+                  />
+                ) : (
+                  <View style={[styles.heroImage, styles.heroPlaceholder]}>
+                    <Ionicons name="car-outline" size={48} color={Colors.textMuted} />
+                  </View>
+                )}
+                <LinearGradient
+                  colors={[Colors.transparent, 'rgba(17, 24, 39, 0.92)']}
+                  style={styles.heroOverlay}
+                >
+                  <Text numberOfLines={2} style={styles.heroTitle}>
+                    {label}
                   </Text>
+                  <Text style={styles.heroMeta}>Lot #{lotNumber || 'N/A'}</Text>
+                  <Text style={styles.heroMeta}>Title: {titleCode}</Text>
+                  <Text numberOfLines={1} style={styles.heroMeta}>
+                    Damage: {damage}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              <View style={styles.bidInfoStrip}>
+                <View style={styles.bidInfoRow}>
+                  <View style={styles.bidColumn}>
+                    <Text style={styles.bidLabel}>CURRENT BID</Text>
+                    <Text style={styles.bidValue}>{displayedBidValue}</Text>
+                  </View>
+                  <View style={[styles.bidColumn, styles.bidColumnRight]}>
+                    <Text style={styles.bidLabel}>EST. VALUE</Text>
+                    <Text style={styles.bidValue}>{estimatedValue || 'N/A'}</Text>
+                  </View>
                 </View>
-                <View style={styles.statusContainer}>
-                  <Text style={styles.statusText}>
-                    {isConnected
-                      ? '● LIVE'
-                      : phase === 'connecting'
-                        ? 'Connecting...'
-                        : 'Disconnected'}
-                  </Text>
+                <View style={styles.bidInfoDivider} />
+                <View style={styles.bidBadgeRow}>
+                  <View style={isHighBidder ? styles.highBidBadge : styles.outbidBadge}>
+                    <Text style={styles.bidBadgeText}>
+                      {isHighBidder ? 'HIGH BIDDER: YOU' : 'OUTBID'}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={styles.bidButton}
-                  onPress={() =>
-                    submitNativeBid(
-                      (liveBidAmount || parseInt((currentBid || '0').replace(/[^0-9]/g, ''), 10)) +
-                        50,
-                    )
-                  }
-                >
-                  <Text style={styles.bidButtonText}>Bid +$50</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.bidButton, styles.monsterBidButton]}
-                  onPress={() =>
-                    submitNativeBid(
-                      (liveBidAmount || parseInt((currentBid || '0').replace(/[^0-9]/g, ''), 10)) +
-                        100,
-                    )
-                  }
-                >
-                  <Text style={styles.bidButtonText}>Bid +$100</Text>
-                </TouchableOpacity>
+              <View style={styles.actionPanel}>
+                {syncingBid ? (
+                  <View style={styles.inlineStatusPill}>
+                    <ActivityIndicator size="small" color={Colors.textInverse} />
+                    <Text style={styles.inlineStatusText}>Recording bid…</Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    disabled={approvingBid}
+                    style={[styles.bidButton, approvingBid && styles.disabledButton]}
+                    onPress={() => void submitNativeBid(displayedBidAmount + 50)}
+                  >
+                    <Text style={styles.bidButtonText}>Bid +$50</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={approvingBid}
+                    style={[
+                      styles.bidButton,
+                      styles.monsterBidButton,
+                      approvingBid && styles.disabledButton,
+                    ]}
+                    onPress={() => void submitNativeBid(displayedBidAmount + 100)}
+                  >
+                    <Text style={styles.bidButtonText}>Bid +$100</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.customAmountRow}>
+                  <TextInput
+                    value={customBidAmount}
+                    onChangeText={(value) => setCustomBidAmount(value.replace(/[^0-9]/g, ''))}
+                    keyboardType="numeric"
+                    placeholder="Enter custom bid"
+                    placeholderTextColor={Colors.textMuted}
+                    style={styles.customAmountInput}
+                    editable={!approvingBid}
+                  />
+                  <TouchableOpacity
+                    disabled={approvingBid}
+                    style={[styles.placeBidButton, approvingBid && styles.disabledButton]}
+                    onPress={() => void handleCustomBidSubmit()}
+                  >
+                    <Text style={styles.placeBidButtonText}>Place Bid</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {approvingBid ? (
+                  <View style={styles.approvalOverlay}>
+                    <ActivityIndicator size="small" color={Colors.textInverse} />
+                    <Text style={styles.approvalText}>Checking bid policy…</Text>
+                  </View>
+                ) : null}
               </View>
             </View>
           </View>
@@ -995,13 +1099,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
   },
   floatingCloseButton: {
-    position: 'absolute',
-    left: 16,
-    zIndex: 999,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1025,19 +1126,74 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   customBiddingPanel: {
+    flex: 1,
+    backgroundColor: Colors.card,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    backgroundColor: Colors.slateDark,
+  },
+  topBarCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  liveStatusPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  liveStatusText: {
+    color: Colors.textInverse,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  phaseText: {
+    color: Colors.textInverse,
+    fontSize: 12,
+    fontWeight: '600',
+    opacity: 0.9,
+  },
+  heroSection: {
+    position: 'relative',
+    height: 220,
+    backgroundColor: Colors.slateDark,
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: Colors.slateDark,
+  },
+  heroPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroOverlay: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: Colors.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 10,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 36,
+    paddingBottom: 16,
+    gap: 4,
+  },
+  heroTitle: {
+    color: Colors.textInverse,
+    fontSize: 24,
+    fontWeight: '800',
+  },
+  heroMeta: {
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontSize: 13,
+    fontWeight: '600',
   },
   biddingHeader: {
     flexDirection: 'row',
@@ -1087,6 +1243,63 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontWeight: '600',
   },
+  bidInfoStrip: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: Colors.slateDark,
+  },
+  bidInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  bidColumn: {
+    flex: 1,
+  },
+  bidColumnRight: {
+    alignItems: 'flex-end',
+  },
+  bidLabel: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.6)',
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  bidValue: {
+    marginTop: 6,
+    fontSize: 28,
+    fontWeight: '800',
+    color: Colors.textInverse,
+  },
+  bidInfoDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    marginTop: 14,
+    marginBottom: 12,
+  },
+  bidBadgeRow: {
+    flexDirection: 'row',
+  },
+  highBidBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.success,
+  },
+  outbidBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.danger,
+  },
+  bidBadgeText: {
+    color: Colors.textInverse,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
   bidRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1121,6 +1334,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
+  actionPanel: {
+    flex: 1,
+    marginTop: 16,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 20,
+    backgroundColor: Colors.card,
+    gap: 16,
+    justifyContent: 'flex-start',
+  },
   actionRow: {
     flexDirection: 'row',
     gap: 12,
@@ -1139,6 +1362,40 @@ const styles = StyleSheet.create({
     color: Colors.textInverse,
     fontSize: 16,
     fontWeight: '700',
+  },
+  customAmountRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+  },
+  customAmountInput: {
+    flex: 1,
+    height: 54,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.inputBg,
+    paddingHorizontal: 16,
+    color: Colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  placeBidButton: {
+    minWidth: 128,
+    height: 54,
+    borderRadius: 12,
+    backgroundColor: Colors.slateDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  placeBidButtonText: {
+    color: Colors.textInverse,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   vehicleDetails: {
     flex: 1,
@@ -1226,11 +1483,17 @@ const styles = StyleSheet.create({
   },
   webviewShell: {
     flex: 1,
+    flexDirection: 'column',
     backgroundColor: Colors.black,
   },
   webview: {
     flex: 1,
     backgroundColor: Colors.black,
+  },
+  hiddenWebview: {
+    flex: 0,
+    height: 0,
+    opacity: 0,
   },
   centered: {
     flex: 1,
@@ -1290,7 +1553,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(17,24,39,0.62)',
   },
   inlineStatusPill: {
-    position: 'absolute',
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1306,20 +1569,15 @@ const styles = StyleSheet.create({
   },
   approvalOverlay: {
     position: 'absolute',
-    right: 16,
-    bottom: 20,
-    flexDirection: 'row',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: Colors.gold,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 6,
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(17, 24, 39, 0.78)',
   },
   approvalText: {
     color: Colors.textInverse,

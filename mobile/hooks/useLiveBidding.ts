@@ -43,6 +43,18 @@ export type LiveBiddingState = {
 
 import { SOCKET_BASE_URL_CANDIDATES } from '@/lib/api';
 
+const canReadBrowserOnlineState = () =>
+  typeof window !== 'undefined' &&
+  typeof window.navigator !== 'undefined' &&
+  typeof window.navigator.onLine === 'boolean';
+
+const canUseBrowserNetworkEvents = () =>
+  typeof window !== 'undefined' &&
+  typeof window.addEventListener === 'function' &&
+  typeof window.removeEventListener === 'function';
+
+const getIsOnline = () => (canReadBrowserOnlineState() ? window.navigator.onLine : true);
+
 const getBackendUrl = () => {
   return SOCKET_BASE_URL_CANDIDATES[0] || 'http://localhost:4000';
 };
@@ -83,9 +95,7 @@ export function useLiveBidding<T = unknown>(
   callbackRef.current = onMessage;
 
   const [phase, setPhase] = useState<LiveBiddingPhase>(room.id ? 'connecting' : 'idle');
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof window === 'undefined' ? true : window.navigator.onLine,
-  );
+  const [isOnline, setIsOnline] = useState(() => getIsOnline());
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [lastMessageAt, setLastMessageAt] = useState<string | null>(null);
   const [queuedActionCount, setQueuedActionCount] = useState(0);
@@ -110,10 +120,7 @@ export function useLiveBidding<T = unknown>(
       return;
     }
 
-    if (
-      (typeof window !== 'undefined' && !window.navigator.onLine) ||
-      phaseRef.current !== 'connected'
-    ) {
+    if (!getIsOnline() || phaseRef.current !== 'connected') {
       return;
     }
 
@@ -142,9 +149,7 @@ export function useLiveBidding<T = unknown>(
   }, []);
 
   const queueAction = useCallback(async (label: string, action: () => Promise<void>) => {
-    const canRunNow =
-      (typeof window === 'undefined' || window.navigator.onLine) &&
-      phaseRef.current === 'connected';
+    const canRunNow = getIsOnline() && phaseRef.current === 'connected';
 
     if (canRunNow) {
       await action();
@@ -158,7 +163,7 @@ export function useLiveBidding<T = unknown>(
     });
     setQueuedActionCount(queueRef.current.length);
     setLastError(
-      typeof window !== 'undefined' && !window.navigator.onLine
+      !getIsOnline()
         ? 'Network unavailable. Action queued until connectivity returns.'
         : 'Realtime connection recovering. Action queued temporarily.',
     );
@@ -182,7 +187,7 @@ export function useLiveBidding<T = unknown>(
   }, [isOnline, room.id, updatePhase]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (!canUseBrowserNetworkEvents()) {
       return;
     }
 
@@ -292,7 +297,7 @@ export function useLiveBidding<T = unknown>(
   }, [event, flushQueuedActions, isOnline, markActivity, room.id, room.type, updatePhase]);
 
   useEffect(() => {
-    if (!room.id || typeof window === 'undefined') {
+    if (!room.id) {
       return;
     }
 
@@ -319,7 +324,7 @@ export function useLiveBidding<T = unknown>(
 
     sendHeartbeat();
 
-    const intervalId = window.setInterval(() => {
+    const intervalId = setInterval(() => {
       sendHeartbeat();
 
       if (lastActivityRef.current && Date.now() - lastActivityRef.current > STALE_AFTER_MS) {
@@ -328,7 +333,7 @@ export function useLiveBidding<T = unknown>(
     }, HEARTBEAT_INTERVAL_MS);
 
     return () => {
-      window.clearInterval(intervalId);
+      clearInterval(intervalId);
     };
   }, [markActivity, room.id]);
 

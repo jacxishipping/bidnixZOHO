@@ -8,7 +8,13 @@ const HEARTBEAT_INTERVAL_MS = 15000;
 const STALE_AFTER_MS = 45000;
 const LOCAL_BACKEND_FALLBACK_PORT = '4000';
 
-export type LiveBiddingPhase = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error';
+export type LiveBiddingPhase =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'error';
 
 export type QueueActionStatus = 'executed' | 'queued';
 
@@ -29,8 +35,23 @@ export type LiveBiddingState = {
   lastError: string | null;
   reconnect: () => void;
   flushQueuedActions: () => Promise<void>;
-  queueAction: (label: string, action: () => Promise<void>) => Promise<{ status: QueueActionStatus }>;
+  queueAction: (
+    label: string,
+    action: () => Promise<void>,
+  ) => Promise<{ status: QueueActionStatus }>;
 };
+
+const canReadBrowserOnlineState = () =>
+  typeof window !== 'undefined' &&
+  typeof window.navigator !== 'undefined' &&
+  typeof window.navigator.onLine === 'boolean';
+
+const canUseBrowserNetworkEvents = () =>
+  typeof window !== 'undefined' &&
+  typeof window.addEventListener === 'function' &&
+  typeof window.removeEventListener === 'function';
+
+const getIsOnline = () => (canReadBrowserOnlineState() ? window.navigator.onLine : true);
 
 const getBackendUrl = () => {
   const configuredLiveBiddingUrl = process.env.NEXT_PUBLIC_LIVE_BIDDING_URL?.trim();
@@ -101,7 +122,7 @@ export function useLiveBidding<T = unknown>(
   callbackRef.current = onMessage;
 
   const [phase, setPhase] = useState<LiveBiddingPhase>(room.id ? 'connecting' : 'idle');
-  const [isOnline, setIsOnline] = useState(() => (typeof window === 'undefined' ? true : window.navigator.onLine));
+  const [isOnline, setIsOnline] = useState(() => getIsOnline());
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [lastMessageAt, setLastMessageAt] = useState<string | null>(null);
   const [queuedActionCount, setQueuedActionCount] = useState(0);
@@ -126,7 +147,7 @@ export function useLiveBidding<T = unknown>(
       return;
     }
 
-    if ((typeof window !== 'undefined' && !window.navigator.onLine) || phaseRef.current !== 'connected') {
+    if (!getIsOnline() || phaseRef.current !== 'connected') {
       return;
     }
 
@@ -141,7 +162,11 @@ export function useLiveBidding<T = unknown>(
           queueRef.current.shift();
           setQueuedActionCount(queueRef.current.length);
         } catch (error) {
-          setLastError(error instanceof Error ? error.message : `Unable to replay queued action: ${nextAction.label}`);
+          setLastError(
+            error instanceof Error
+              ? error.message
+              : `Unable to replay queued action: ${nextAction.label}`,
+          );
           break;
         }
       }
@@ -151,7 +176,7 @@ export function useLiveBidding<T = unknown>(
   }, []);
 
   const queueAction = useCallback(async (label: string, action: () => Promise<void>) => {
-    const canRunNow = (typeof window === 'undefined' || window.navigator.onLine) && phaseRef.current === 'connected';
+    const canRunNow = getIsOnline() && phaseRef.current === 'connected';
 
     if (canRunNow) {
       await action();
@@ -164,9 +189,11 @@ export function useLiveBidding<T = unknown>(
       run: action,
     });
     setQueuedActionCount(queueRef.current.length);
-    setLastError((typeof window !== 'undefined' && !window.navigator.onLine)
-      ? 'Network unavailable. Action queued until connectivity returns.'
-      : 'Realtime connection recovering. Action queued temporarily.');
+    setLastError(
+      !getIsOnline()
+        ? 'Network unavailable. Action queued until connectivity returns.'
+        : 'Realtime connection recovering. Action queued temporarily.',
+    );
 
     return { status: 'queued' as const };
   }, []);
@@ -187,7 +214,7 @@ export function useLiveBidding<T = unknown>(
   }, [isOnline, room.id, updatePhase]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (!canUseBrowserNetworkEvents()) {
       return;
     }
 
@@ -239,9 +266,11 @@ export function useLiveBidding<T = unknown>(
     const handleDisconnect = (reason: string) => {
       updatePhase(isOnline ? 'reconnecting' : 'disconnected');
       setIsStale(true);
-      setLastError(reason === 'io server disconnect'
-        ? 'Realtime session ended. Attempting to restore the live lane.'
-        : 'Realtime connection interrupted. Reconnecting...');
+      setLastError(
+        reason === 'io server disconnect'
+          ? 'Realtime session ended. Attempting to restore the live lane.'
+          : 'Realtime connection interrupted. Reconnecting...',
+      );
 
       if (reason === 'io server disconnect' && isOnline) {
         socket.connect();
@@ -295,7 +324,7 @@ export function useLiveBidding<T = unknown>(
   }, [event, flushQueuedActions, isOnline, markActivity, room.id, room.type, updatePhase]);
 
   useEffect(() => {
-    if (!room.id || typeof window === 'undefined') {
+    if (!room.id) {
       return;
     }
 
@@ -322,7 +351,7 @@ export function useLiveBidding<T = unknown>(
 
     sendHeartbeat();
 
-    const intervalId = window.setInterval(() => {
+    const intervalId = setInterval(() => {
       sendHeartbeat();
 
       if (lastActivityRef.current && Date.now() - lastActivityRef.current > STALE_AFTER_MS) {
@@ -331,7 +360,7 @@ export function useLiveBidding<T = unknown>(
     }, HEARTBEAT_INTERVAL_MS);
 
     return () => {
-      window.clearInterval(intervalId);
+      clearInterval(intervalId);
     };
   }, [markActivity, room.id]);
 
@@ -349,6 +378,17 @@ export function useLiveBidding<T = unknown>(
       flushQueuedActions,
       queueAction,
     }),
-    [flushQueuedActions, isOnline, isStale, lastError, lastMessageAt, latencyMs, phase, queueAction, queuedActionCount, reconnect],
+    [
+      flushQueuedActions,
+      isOnline,
+      isStale,
+      lastError,
+      lastMessageAt,
+      latencyMs,
+      phase,
+      queueAction,
+      queuedActionCount,
+      reconnect,
+    ],
   );
 }
