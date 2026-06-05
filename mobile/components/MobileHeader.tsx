@@ -4,6 +4,9 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 type MobileHeaderProps = {
   eyebrow?: string;
@@ -83,27 +86,20 @@ export default function MobileHeader({
 
 const styles = StyleSheet.create({
   card: {
-    marginHorizontal: 16,
-    marginBottom: 12,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderRadius: 8,
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.lg,
+    borderRadius: Spacing.cardRadius,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 6,
+    ...Shadows.md,
   },
   eyebrow: {
     marginBottom: 6,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    ...Typography.eyebrow,
     color: Colors.highlightSoft,
   },
   mainRow: {
@@ -135,8 +131,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minHeight: 36,
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderRadius: 999,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
@@ -148,14 +145,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Typography.h3,
     color: Colors.slate,
-    letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: Typography.bodySm.lineHeight,
     color: Colors.textSecondary,
   },
   statusBadge: {
@@ -163,7 +158,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.18)',
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 6,
     borderRadius: 6,
     maxWidth: 140,
   },

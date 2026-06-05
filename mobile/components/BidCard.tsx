@@ -1,10 +1,17 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/colors';
+import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import ProgressiveImage from './ProgressiveImage';
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const usd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
 const relativeTime = (iso: string) => {
   const diff = Date.now() - new Date(iso).getTime();
@@ -58,7 +65,9 @@ interface Props {
 }
 
 export const BidCard = ({ bid, onPress }: Props) => {
-  const vehicleName = [bid.vehicle?.year, bid.vehicle?.make, bid.vehicle?.model].filter(Boolean).join(' ');
+  const vehicleName = [bid.vehicle?.year, bid.vehicle?.make, bid.vehicle?.model]
+    .filter(Boolean)
+    .join(' ');
   const accentColor = statusLeftBorderColor[bid.status] ?? Colors.textMuted;
   const winning = bid.status === 'won' || bid.status === 'submitted';
   const losing = bid.status === 'outbid' || bid.status === 'lost';
@@ -80,7 +89,9 @@ export const BidCard = ({ bid, onPress }: Props) => {
         <View style={styles.topRow}>
           <View style={styles.titleWrap}>
             <Text style={styles.eyebrow}>Bid activity</Text>
-            <Text style={styles.vehicleName} numberOfLines={1}>{vehicleName || 'Tracked vehicle'}</Text>
+            <Text style={styles.vehicleName} numberOfLines={1}>
+              {vehicleName || 'Tracked vehicle'}
+            </Text>
           </View>
           <View style={styles.priceBlock}>
             <Text style={styles.priceLabel}>Current bid</Text>
@@ -101,10 +112,22 @@ export const BidCard = ({ bid, onPress }: Props) => {
             </Text>
           </View>
         ) : null}
-        <Text style={styles.locationText} numberOfLines={1}>{bid.vehicle?.make && bid.vehicle?.model ? `${bid.vehicle.make} ${bid.vehicle.model}` : 'Vehicle details available on lot screen'}</Text>
+        <Text style={styles.locationText} numberOfLines={1}>
+          {bid.vehicle?.make && bid.vehicle?.model
+            ? `${bid.vehicle.make} ${bid.vehicle.model}`
+            : 'Vehicle details available on lot screen'}
+        </Text>
         <View style={styles.metaRow}>
-          <View style={[styles.statePill, winning && styles.statePillWinning, losing && styles.statePillLosing]}>
-            <Text style={[styles.statePillText, winning && styles.statePillTextDark]}>{winning ? 'Winning!' : losing ? 'Outbid!' : formatStatusLabel(bid.status)}</Text>
+          <View
+            style={[
+              styles.statePill,
+              winning && styles.statePillWinning,
+              losing && styles.statePillLosing,
+            ]}
+          >
+            <Text style={[styles.statePillText, winning && styles.statePillTextDark]}>
+              {winning ? 'Winning!' : losing ? 'Outbid!' : formatStatusLabel(bid.status)}
+            </Text>
           </View>
           <Text style={styles.time}>{relativeTime(bid.createdAt)}</Text>
         </View>
@@ -122,24 +145,20 @@ export default BidCard;
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     borderWidth: 1,
     borderColor: Colors.border,
     flexDirection: 'row',
     overflow: 'hidden',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    ...Shadows.md,
   },
   thumbWrap: {
-    width: 100,
-    height: 74,
-    borderRadius: 8,
+    width: 96,
+    height: 80,
+    borderRadius: 10,
   },
   thumb: {},
   content: {
@@ -152,11 +171,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   eyebrow: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.highlightSoft,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   topRow: {
     flexDirection: 'row',
@@ -169,15 +185,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   priceLabel: {
-    fontSize: 10,
+    ...Typography.eyebrow,
     color: Colors.textSecondary,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   amount: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...Typography.bidSm,
     color: Colors.slate,
   },
   lotRow: {
@@ -185,7 +197,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   lotText: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   lotNum: {
@@ -194,12 +206,11 @@ const styles = StyleSheet.create({
   },
   vehicleName: {
     flex: 1,
-    fontSize: 15,
+    ...Typography.h5,
     color: Colors.slate,
-    fontWeight: '700',
   },
   locationText: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   metaRow: {
@@ -210,9 +221,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   statePill: {
-    minWidth: 112,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minWidth: 100,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
@@ -228,15 +239,14 @@ const styles = StyleSheet.create({
   },
   statePillText: {
     color: Colors.slate,
-    fontSize: 12,
-    fontWeight: '700',
+    ...Typography.label,
     textAlign: 'center',
   },
   statePillTextDark: {
     color: Colors.success,
   },
   time: {
-    fontSize: 11,
+    ...Typography.labelSm,
     color: Colors.textMuted,
   },
   maskedAmountRow: {
@@ -251,4 +261,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

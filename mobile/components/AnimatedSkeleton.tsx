@@ -57,8 +57,8 @@ export default function AnimatedSkeleton({ style }: Props) {
 
 const styles = StyleSheet.create({
   block: {
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: Colors.gray100,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.gray200,
   },
 });

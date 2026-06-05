@@ -7,6 +7,8 @@ import { CopartWebviewSessionKeepWarm } from '@/components/auth/copart-webview-s
 import { canAccessRealtimeCopartAuctions, isMobileAllowedRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -15,7 +17,7 @@ function TabIcon({ name, focused }: { name: IoniconName; focused: boolean }) {
     <View style={[tabIconStyles.wrap, focused && tabIconStyles.wrapActive]}>
       <Ionicons
         name={focused ? name : (`${name}-outline` as IoniconName)}
-        size={18}
+        size={20}
         color={focused ? Colors.highlightSoft : Colors.textSecondary}
       />
     </View>
@@ -24,16 +26,16 @@ function TabIcon({ name, focused }: { name: IoniconName; focused: boolean }) {
 
 const tabIconStyles = StyleSheet.create({
   wrap: {
-    width: 38,
-    height: 30,
-    borderRadius: 11,
+    width: 44,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   wrapActive: {
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
-    borderColor: 'rgba(212,160,23,0.16)',
+    borderColor: 'rgba(212,160,23,0.20)',
   },
 });
 
@@ -73,47 +75,49 @@ export default function TabsLayout() {
           headerShown: false,
           sceneStyle: {
             backgroundColor: Colors.background,
+            paddingBottom: Spacing.tabBarH + Spacing.tabBarBottom,
           },
           tabBarStyle: {
             position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: 10,
+            left: 12,
+            right: 12,
+            bottom: Spacing.tabBarBottom,
+            // Keep the translucent background here; platform-specific backdrop blur can layer on top if needed.
             backgroundColor: Colors.tabBarBackground,
             borderTopColor: Colors.tabBarBorder,
             borderTopWidth: 0,
             borderWidth: 1,
-            borderColor: Colors.tabBarBorder,
-            height: 68,
-            paddingBottom: 9,
-            paddingTop: 8,
-            borderRadius: 8,
+            borderColor: Colors.borderSubtle,
+            height: Spacing.tabBarH,
+            paddingBottom: 12,
+            paddingTop: 10,
+            borderRadius: 16,
             shadowColor: Colors.slate,
-            shadowOpacity: 0.05,
-            shadowRadius: 8,
-            shadowOffset: { width: 0, height: 10 },
-            elevation: 10,
+            shadowOpacity: 0.1,
+            shadowRadius: 20,
+            shadowOffset: { width: 0, height: -4 },
+            elevation: 16,
           },
           tabBarHideOnKeyboard: true,
           tabBarActiveTintColor: Colors.highlightSoft,
           tabBarInactiveTintColor: Colors.textSecondary,
           tabBarItemStyle: {
-            paddingVertical: 1,
+            paddingVertical: 2,
           },
           tabBarLabelStyle: {
-            fontSize: 9,
-            fontWeight: '700',
-            marginTop: 1,
-            letterSpacing: 0.25,
+            ...Typography.labelSm,
+            fontSize: 10,
+            marginTop: 2,
+            letterSpacing: 0.3,
           },
           tabBarBadgeStyle: {
             backgroundColor: Colors.highlightSoft,
             color: Colors.textInverse,
             fontSize: 9,
             fontWeight: '700',
-            minWidth: 16,
-            height: 16,
-            borderRadius: 8,
+            minWidth: 18,
+            height: 18,
+            borderRadius: 9,
           },
         }}
       >

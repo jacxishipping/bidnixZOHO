@@ -2,7 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBadge } from './StatusBadge';
-import { Colors } from '../constants/colors';
+import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 import ProgressiveImage from './ProgressiveImage';
 
 export interface VehicleCardItem {
@@ -37,7 +40,8 @@ interface Props {
   watchlisted?: boolean;
 }
 
-const cleanSaleTitle = (value?: string | null) => value?.replace(/\s*\|\s*Copart$/i, '').trim() ?? null;
+const cleanSaleTitle = (value?: string | null) =>
+  value?.replace(/\s*\|\s*Copart$/i, '').trim() ?? null;
 
 const formatSaleLabel = (value?: string | null): { label: string; urgent: boolean } => {
   if (!value) {
@@ -75,19 +79,23 @@ const formatValue = (n: number) => {
 
 export const VehicleCard = ({ vehicle, onPress, onPlaceBid, watchlisted = false }: Props) => {
   const vehicleName = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ');
-  const photoCount = Array.from(new Set([vehicle.imageUrl, ...(vehicle.imageUrls ?? [])].filter(Boolean))).length;
+  const photoCount = Array.from(
+    new Set([vehicle.imageUrl, ...(vehicle.imageUrls ?? [])].filter(Boolean)),
+  ).length;
   const { label: auctionLabel, urgent: auctionUrgent } = formatSaleLabel(vehicle.auctionDate);
   const saleTitle = cleanSaleTitle(vehicle.saleTitle);
-  const subtitle = saleTitle || vehicle.sellerHighlights?.slice(0, 2).join(' · ') || vehicle.location || null;
+  const subtitle =
+    saleTitle || vehicle.sellerHighlights?.slice(0, 2).join(' · ') || vehicle.location || null;
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={onPress}
-      activeOpacity={onPress ? 0.78 : 1}
-    >
+    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={onPress ? 0.78 : 1}>
       {/* Hero Image */}
-      <ProgressiveImage uri={vehicle.imageUrl} style={styles.imageWrap} imageStyle={styles.image} placeholderLabel="No photo">
+      <ProgressiveImage
+        uri={vehicle.imageUrl}
+        style={styles.imageWrap}
+        imageStyle={styles.image}
+        placeholderLabel="No photo"
+      >
         {/* Top-left: watching badge */}
         {watchlisted ? (
           <View style={[styles.imgBadge, styles.imgBadgeLeft, styles.watchBadge]}>
@@ -107,8 +115,14 @@ export const VehicleCard = ({ vehicle, onPress, onPlaceBid, watchlisted = false 
         {/* Bottom: auction date ribbon */}
         <View style={styles.imageFooter}>
           <View style={[styles.auctionChip, auctionUrgent && styles.auctionChipUrgent]}>
-            <Ionicons name={auctionUrgent ? 'flash' : 'calendar-outline'} size={10} color={auctionUrgent ? Colors.background : Colors.textPrimary} />
-            <Text style={[styles.auctionChipText, auctionUrgent && styles.auctionChipTextUrgent]}>{auctionLabel}</Text>
+            <Ionicons
+              name={auctionUrgent ? 'flash' : 'calendar-outline'}
+              size={10}
+              color={auctionUrgent ? Colors.background : Colors.textPrimary}
+            />
+            <Text style={[styles.auctionChipText, auctionUrgent && styles.auctionChipTextUrgent]}>
+              {auctionLabel}
+            </Text>
           </View>
         </View>
       </ProgressiveImage>
@@ -125,7 +139,9 @@ export const VehicleCard = ({ vehicle, onPress, onPlaceBid, watchlisted = false 
 
         {/* Vehicle name */}
         {vehicleName ? (
-          <Text style={styles.vehicleName} numberOfLines={1}>{vehicleName}</Text>
+          <Text style={styles.vehicleName} numberOfLines={1}>
+            {vehicleName}
+          </Text>
         ) : (
           <Text style={styles.vehicleNamePlaceholder}>Vehicle details pending</Text>
         )}
@@ -135,11 +151,15 @@ export const VehicleCard = ({ vehicle, onPress, onPlaceBid, watchlisted = false 
           {vehicle.location ? (
             <View style={styles.locationChip}>
               <Ionicons name="location-outline" size={11} color={Colors.textSecondary} />
-              <Text style={styles.locationText} numberOfLines={1}>{vehicle.location}</Text>
+              <Text style={styles.locationText} numberOfLines={1}>
+                {vehicle.location}
+              </Text>
             </View>
           ) : null}
           {subtitle && subtitle !== vehicle.location ? (
-            <Text style={styles.subtitleText} numberOfLines={1}>{subtitle}</Text>
+            <Text style={styles.subtitleText} numberOfLines={1}>
+              {subtitle}
+            </Text>
           ) : null}
         </View>
 
@@ -147,7 +167,9 @@ export const VehicleCard = ({ vehicle, onPress, onPlaceBid, watchlisted = false 
         {vehicle.damage ? (
           <View style={styles.damageRow}>
             <Ionicons name="warning-outline" size={11} color={Colors.warning} />
-            <Text style={styles.damageText} numberOfLines={1}>{vehicle.damage}</Text>
+            <Text style={styles.damageText} numberOfLines={1}>
+              {vehicle.damage}
+            </Text>
           </View>
         ) : null}
 
@@ -183,19 +205,15 @@ export default VehicleCard;
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 8,
+    borderRadius: Spacing.cardRadius,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   imageWrap: {
     position: 'relative',
-    height: 195,
+    height: 210,
   },
   image: {},
   imgBadge: {
@@ -204,8 +222,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   imgBadgeLeft: {
@@ -240,8 +258,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: Colors.overlay,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   auctionChipUrgent: {
@@ -256,8 +274,8 @@ const styles = StyleSheet.create({
     color: Colors.slate,
   },
   body: {
-    padding: 14,
-    gap: 8,
+    padding: Spacing.cardPadding,
+    gap: 10,
   },
   headerRow: {
     flexDirection: 'row',
@@ -288,10 +306,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   vehicleName: {
-    fontSize: 17,
+    ...Typography.h4,
     color: Colors.slate,
-    fontWeight: '700',
-    letterSpacing: -0.2,
   },
   vehicleNamePlaceholder: {
     fontSize: 15,
@@ -310,7 +326,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   locationText: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.textSecondary,
   },
   subtitleText: {
@@ -324,9 +340,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   damageText: {
-    fontSize: 12,
+    ...Typography.bodySm,
     color: Colors.warning,
-    fontWeight: '500',
   },
   footerRow: {
     flexDirection: 'row',
@@ -338,13 +353,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.18)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   valuePillText: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.label,
     color: Colors.highlightSoft,
   },
   bidBtn: {
@@ -353,14 +367,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: Colors.gold,
-    borderRadius: 8,
-    paddingVertical: 10,
+    borderRadius: Spacing.cardRadiusSm,
+    paddingVertical: 14,
     marginTop: 2,
   },
   bidBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.h5,
     color: Colors.textInverse,
   },
 });
-

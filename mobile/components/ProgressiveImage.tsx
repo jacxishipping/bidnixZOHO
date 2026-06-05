@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '@/constants/colors';
 import AnimatedSkeleton from '@/components/AnimatedSkeleton';
+import Typography from '@/constants/typography';
 
 type Props = {
   uri?: string | null;
@@ -90,9 +91,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   placeholderIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.highlightSoftLight,
@@ -100,8 +101,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(212,160,23,0.18)',
   },
   placeholderText: {
-    fontSize: 12,
+    ...Typography.label,
     color: Colors.textSecondary,
-    fontWeight: '600',
   },
 });

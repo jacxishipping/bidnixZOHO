@@ -1,7 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../constants/colors';
+import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 interface Props {
   icon?: React.ComponentProps<typeof Ionicons>['name'];
@@ -13,7 +16,13 @@ interface Props {
   onRetry?: () => void;
 }
 
-export const EmptyState = ({ icon = 'archive-outline', title, message, subtitle, onRetry }: Props) => (
+export const EmptyState = ({
+  icon = 'archive-outline',
+  title,
+  message,
+  subtitle,
+  onRetry,
+}: Props) => (
   <View style={styles.container}>
     <View style={styles.card}>
       <View style={styles.eyebrow}>
@@ -39,7 +48,7 @@ export default EmptyState;
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    paddingVertical: 56,
+    paddingVertical: 64,
     paddingHorizontal: 20,
   },
   card: {
@@ -48,15 +57,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
     paddingVertical: 24,
-    borderRadius: 12,
+    borderRadius: Spacing.cardRadius,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    ...Shadows.md,
   },
   eyebrow: {
     alignSelf: 'center',
@@ -76,9 +81,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   iconWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: 8,
+    width: 80,
+    height: 80,
+    borderRadius: 16,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -87,25 +92,26 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...Typography.h3,
     color: Colors.slate,
     textAlign: 'center',
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: 14,
+    ...Typography.body,
     color: Colors.textSecondary,
     textAlign: 'center',
-    lineHeight: 21,
+    lineHeight: Typography.body.lineHeight,
     maxWidth: 280,
   },
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     marginTop: 16,
-    paddingHorizontal: 20,
+    minHeight: Spacing.btnHSm,
+    paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: 999,
     backgroundColor: Colors.highlightSoftLight,

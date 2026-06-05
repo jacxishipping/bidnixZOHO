@@ -1,6 +1,9 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import Colors from '@/constants/colors';
+import Shadows from '@/constants/shadows';
+import Spacing from '@/constants/spacing';
+import Typography from '@/constants/typography';
 
 type ScreenLoadingStateProps = {
   label?: string;
@@ -76,23 +79,19 @@ const styles = StyleSheet.create({
     paddingTop: 24,
   },
   screenCard: {
-    borderRadius: 12,
+    borderRadius: Spacing.cardRadius,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 20,
-    paddingVertical: 24,
+    paddingVertical: 28,
     alignItems: 'center',
     gap: 12,
-    shadowColor: Colors.slate,
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
+    ...Shadows.md,
   },
   screenIconWrap: {
-    width: 52,
-    height: 52,
+    width: 56,
+    height: 56,
     borderRadius: 8,
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
@@ -101,8 +100,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   screenLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Typography.h5,
     color: Colors.slate,
     textAlign: 'center',
   },
@@ -113,7 +111,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   inlineLabel: {
     fontSize: 12,
