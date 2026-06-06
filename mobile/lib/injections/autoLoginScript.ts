@@ -1,11 +1,11 @@
 /**
  * Copart Auto-Login Script
- * 
+ *
  * Injected when the WebView navigates to the login page.
  * Automates the submission of credentials to the /processLogin endpoint.
  */
 
-export function getAutoLoginScript(username: string, password: string): string {
+export function getAutoLoginScript(username: string, password: string, targetUrl?: string): string {
   return `
     (async function autoTypeAndLogin() {
       // Prevent running multiple times if already authenticated or processing
@@ -35,8 +35,8 @@ export function getAutoLoginScript(username: string, password: string): string {
       }
 
       const body = {
-        username: "\${username}",
-        password: "\${password}",
+        username: ${JSON.stringify(username)},
+        password: ${JSON.stringify(password)},
         rememberme: true,
         accountType: "0",
         accountTypeValue: "0",
@@ -66,13 +66,14 @@ export function getAutoLoginScript(username: string, password: string): string {
 
         // Navigate to the G2 main auction hub so the interceptor can then take over
         // The mobile app will intercept the navigation or we can just push it here
-        const g2Url = url.replace('www.copart', 'g2auction.copart').replace('/processLogin', '/g2/auctions.html?siteLanguage=en&appId=g2');
-        window.location.assign(g2Url);
+        const fallbackUrl = url.replace('www.copart', 'g2auction.copart').replace('/processLogin', '/g2/auctions.html?siteLanguage=en&appId=g2');
+        const nextUrl = ${JSON.stringify(targetUrl || '')} || fallbackUrl;
+        window.location.assign(nextUrl);
 
       } catch (error) {
         notifyRN('error_detected', { reason: 'fetch_error', detail: error.message });
       }
     })();
     true;
-  \`;
+  `;
 }

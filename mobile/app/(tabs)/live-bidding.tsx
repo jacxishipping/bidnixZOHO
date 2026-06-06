@@ -353,6 +353,11 @@ export default function LiveBiddingScreen() {
             ? buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName)
             : buildCopartLotUrl(row.lotNumber)),
         row.lotNumber,
+        {
+          preferG2Auction: true,
+          yardNumber: row.yardNumber,
+          laneName: row.laneName,
+        },
       );
 
       router.push({
@@ -364,6 +369,8 @@ export default function LiveBiddingScreen() {
           ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
           url: targetUrl,
           isBiddingActive: '1',
+          yardNumber: row.yardNumber || '',
+          laneName: row.laneName || '',
           label: row.label || '',
           imageUrl: row.imageUrl || '',
           estimatedValue: row.estimatedValue?.toString() || '',
@@ -373,7 +380,7 @@ export default function LiveBiddingScreen() {
         },
       } as never);
     },
-    [data?.accountId, router],
+    [data?.accountId, data?.copartPassword, data?.copartUsername, router],
   );
 
   const openViewList = useCallback(
@@ -410,7 +417,7 @@ export default function LiveBiddingScreen() {
         },
       } as never);
     },
-    [data?.accountId, router],
+    [data?.accountId, data?.copartPassword, data?.copartUsername, router],
   );
 
   const openBidModal = useCallback((row: LiveLaneRow) => {
