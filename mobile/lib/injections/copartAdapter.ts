@@ -185,58 +185,68 @@ export const COPART_ADAPTER_SCRIPT = `
   }
 
   // 1. Viewport / Hide unnecessary UI
-  function setupViewport() {
-    var meta = document.createElement('meta');
-    meta.name = 'viewport';
-    meta.content = 'width=' + TARGET_WIDTH + ', initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+  // Run this IMMEDIATELY to catch any Copart JS running during parse
+  function defineDimension(target, property) {
+    try {
+      Object.defineProperty(target, property, {
+        configurable: true,
+        get: function() {
+          return TARGET_WIDTH;
+        }
+      });
+    } catch (error) {}
+  }
 
-    function defineDimension(target, property) {
-      try {
-        Object.defineProperty(target, property, {
-          configurable: true,
-          get: function() {
-            return TARGET_WIDTH;
-          }
-        });
-      } catch (error) {}
+  defineDimension(window, 'innerWidth');
+  defineDimension(window, 'outerWidth');
+  defineDimension(screen, 'width');
+  defineDimension(screen, 'availWidth');
+  if (document.documentElement) {
+    defineDimension(document.documentElement, 'clientWidth');
+  }
+
+  var originalMatchMedia = window.matchMedia ? window.matchMedia.bind(window) : null;
+  window.matchMedia = function(query) {
+    var minMatch = /min-width\s*:\s*(\d+)px/i.exec(query || '');
+    var maxMatch = /max-width\s*:\s*(\d+)px/i.exec(query || '');
+    var matches = true;
+
+    if (minMatch) {
+      matches = matches && TARGET_WIDTH >= Number(minMatch[1]);
     }
 
-    defineDimension(window, 'innerWidth');
-    defineDimension(window, 'outerWidth');
-    defineDimension(screen, 'width');
-    defineDimension(screen, 'availWidth');
+    if (maxMatch) {
+      matches = matches && TARGET_WIDTH <= Number(maxMatch[1]);
+    }
 
-    var originalMatchMedia = window.matchMedia ? window.matchMedia.bind(window) : null;
-    window.matchMedia = function(query) {
-      var minMatch = /min-width\s*:\s*(\d+)px/i.exec(query || '');
-      var maxMatch = /max-width\s*:\s*(\d+)px/i.exec(query || '');
-      var matches = true;
+    if (!minMatch && !maxMatch && originalMatchMedia) {
+      return originalMatchMedia(query);
+    }
 
-      if (minMatch) {
-        matches = matches && TARGET_WIDTH >= Number(minMatch[1]);
+    return {
+      matches: matches,
+      media: query,
+      onchange: null,
+      addListener: function() {},
+      removeListener: function() {},
+      addEventListener: function() {},
+      removeEventListener: function() {},
+      dispatchEvent: function() {
+        return false;
       }
-
-      if (maxMatch) {
-        matches = matches && TARGET_WIDTH <= Number(maxMatch[1]);
-      }
-
-      if (!minMatch && !maxMatch && originalMatchMedia) {
-        return originalMatchMedia(query);
-      }
-
-      return {
-        matches: matches,
-        media: query,
-        onchange: null,
-        addListener: function() {},
-        removeListener: function() {},
-        addEventListener: function() {},
-        removeEventListener: function() {},
-        dispatchEvent: function() {
-          return false;
-        }
-      };
     };
+  };
+
+  function setupViewportDOM() {
+    var meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'viewport';
+      if (document.head) {
+        document.head.appendChild(meta);
+      }
+    }
+    meta.content = 'width=' + TARGET_WIDTH + ', initial-scale=1.0, user-scalable=no';
 
     var originalOpen = window.open;
     window.open = function(targetUrl) {
@@ -255,11 +265,14 @@ export const COPART_ADAPTER_SCRIPT = `
       '.cookie-consent-banner, #cookie-consent, .cookie-banner,',
       '.smart-banner, .app-banner, .back-to-top, .image-gallery,',
       '.vehicle-gallery, .vehicle-image-gallery, .lot-details, .lot-information,',
-      '.search-header, .global-nav, .top-nav, .bottom-nav, .breadcrumbs {',
+      '.search-header, .global-nav, .top-nav, .bottom-nav, .breadcrumbs,',
+      '.g2-header, .g2-footer, .auction-wrapper-header, .lane-header-top {',
       '  display: none !important;',
       '}',
       'html, body, #root, #app, .auction-app {',
-      '  width: 100% !important;',
+      '  width: ' + TARGET_WIDTH + 'px !important;',
+      '  max-width: 100% !important;',
+      '  margin: 0 auto !important;',
       '  height: 100% !important;',
       '  overflow-x: hidden !important;',
       '  background: #0b1020 !important;',
@@ -268,6 +281,14 @@ export const COPART_ADAPTER_SCRIPT = `
       '  border-radius: 14px !important;',
       '  overflow: hidden !important;',
       '  margin: 8px 12px !important;',
+      '}',
+      '/* Bid Status Badges */',
+      '[class*="bid-status" i], [class*="live-status" i], .status-indicator {',
+      '  border-radius: 8px !important;',
+      '  padding: 4px 10px !important;',
+      '  font-weight: 800 !important;',
+      '  text-transform: uppercase !important;',
+      '  font-size: 12px !important;',
       '}',
       '/* Custom Join Button Style */',
       '.jxb-join-auction-btn {',
@@ -288,8 +309,19 @@ export const COPART_ADAPTER_SCRIPT = `
     ].join('\n');
 
     if (document.head) {
-      document.head.appendChild(meta);
+      if (meta && !meta.parentNode) {
+         document.head.appendChild(meta);
+      }
       document.head.appendChild(style);
+    } else {
+      var headObserver = new MutationObserver(function() {
+        if (document.head) {
+          if (meta && !meta.parentNode) document.head.appendChild(meta);
+          document.head.appendChild(style);
+          headObserver.disconnect();
+        }
+      });
+      headObserver.observe(document.documentElement, { childList: true });
     }
   }
 
@@ -340,9 +372,22 @@ export const COPART_ADAPTER_SCRIPT = `
     attemptAutoJoin();
   }
 
+  // 3. Inject numeric keyboard mode for bid inputs
+  function enhanceBidInputs() {
+    var inputs = document.querySelectorAll('input[type="text"][class*="bid" i], input[title*="bid" i], input[placeholder*="bid" i], input[name*="bid" i]');
+    for (var i = 0; i < inputs.length; i++) {
+      var input = inputs[i];
+      if (input.getAttribute('type') !== 'tel') {
+        input.setAttribute('type', 'tel');
+        input.setAttribute('pattern', '[0-9]*');
+        input.setAttribute('inputmode', 'numeric');
+      }
+    }
+  }
+
   // Set up observers
   function initCopartAdapter() {
-    setupViewport();
+    setupViewportDOM();
     window.__JXB_ATTEMPT_AUTO_JOIN__ = attemptAutoJoin;
     
     // Clear cookie popup / consent
@@ -350,6 +395,7 @@ export const COPART_ADAPTER_SCRIPT = `
 
     const observer = new MutationObserver(() => {
       tryInsertJoinButton();
+      enhanceBidInputs();
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
