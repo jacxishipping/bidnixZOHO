@@ -275,6 +275,15 @@ jobs:
           EOF
           )"
 
+      - name: Temporarily drain browserless capacity
+        run: |
+          set -euo pipefail
+          kubectl -n "${K8S_NAMESPACE}" patch hpa/browserless-hpa --type merge \
+            -p '{"spec":{"minReplicas":1}}'
+          kubectl -n "${K8S_NAMESPACE}" patch deployment/browserless --type merge \
+            -p '{"spec":{"replicas":1}}'
+          kubectl -n "${K8S_NAMESPACE}" rollout status deployment/browserless --timeout=10m
+
       - name: Annotate rollout with commit metadata
         env:
           IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
@@ -325,3 +334,14 @@ jobs:
           echo "Rollout failed — rolling back deployments."
           kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${BACKEND_DEPLOYMENT}" || true
           kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${FRONTEND_DEPLOYMENT}" || true
+
+      - name: Restore browserless baseline
+        if: always()
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          kubectl -n "${K8S_NAMESPACE}" patch deployment/browserless --type merge \
+            -p '{"spec":{"replicas":2}}'
+          kubectl -n "${K8S_NAMESPACE}" patch hpa/browserless-hpa --type merge \
+            -p '{"spec":{"minReplicas":2}}'
+          kubectl -n "${K8S_NAMESPACE}" rollout status deployment/browserless --timeout=10m
