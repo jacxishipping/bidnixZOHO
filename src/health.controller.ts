@@ -22,7 +22,7 @@ export class HealthController {
 
   @Get()
   async check(@Res({ passthrough: true }) response: Response) {
-    return this.respondWithReadiness(response);
+    return this.respondWithDependencyHealth(response);
   }
 
   @Get('live')
@@ -44,14 +44,34 @@ export class HealthController {
 
   private async respondWithReadiness(response: Response) {
     const redis = await this.checkRedis();
-    const browserless = await this.checkBrowserless();
 
-    const isReady = redis.status === 'ok' && browserless.status !== 'error';
+    const isReady = redis.status === 'ok';
 
     response.status(isReady ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
 
     return {
       status: isReady ? 'ok' : 'degraded',
+      service: 'backend',
+      environment: this.config.nodeEnv,
+      release: this.getReleaseMetadata(),
+      runtime: this.getRuntimeMetadata(),
+      timestamp: new Date().toISOString(),
+      dependencies: {
+        redis,
+      },
+    };
+  }
+
+  private async respondWithDependencyHealth(response: Response) {
+    const redis = await this.checkRedis();
+    const browserless = await this.checkBrowserless();
+
+    const isHealthy = redis.status === 'ok' && browserless.status !== 'error';
+
+    response.status(isHealthy ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
+
+    return {
+      status: isHealthy ? 'ok' : 'degraded',
       service: 'backend',
       environment: this.config.nodeEnv,
       release: this.getReleaseMetadata(),
@@ -95,9 +115,7 @@ export class HealthController {
     const ok = await this.redisCache.ping();
     const latencyMs = Date.now() - start;
 
-    return ok
-      ? { status: 'ok', latencyMs }
-      : { status: 'error' };
+    return ok ? { status: 'ok', latencyMs } : { status: 'error' };
   }
 
   private async checkBrowserless(): Promise<DependencyHealth> {
@@ -120,18 +138,18 @@ export class HealthController {
     const healthUrl = healthEndpoint.toString();
 
     const start = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
       const response = await fetch(healthUrl, { signal: controller.signal });
-      clearTimeout(timeout);
       const latencyMs = Date.now() - start;
 
-      return response.ok
-        ? { status: 'ok', latencyMs }
-        : { status: 'error' };
+      return response.ok ? { status: 'ok', latencyMs } : { status: 'error' };
     } catch {
       return { status: 'error' };
+    } finally {
+      clearTimeout(timeout);
     }
   }
 }
