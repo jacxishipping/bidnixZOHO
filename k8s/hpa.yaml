@@ -43,7 +43,7 @@ spec:
           periodSeconds: 120
 
 ---
-# Backend HPA: Scale 3-8 pods based on CPU
+# Backend HPA: Scale 2-8 pods based on CPU
 # Backend needs more headroom — handles API, WebSocket, and cron
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -55,7 +55,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: backend
-  minReplicas: 3
+  minReplicas: 2
   maxReplicas: 8
   metrics:
     - type: Resource

@@ -11,12 +11,12 @@ metadata:
     app: backend
     app.kubernetes.io/part-of: jxbidding
 spec:
-  replicas: 3
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app: backend
@@ -52,7 +52,7 @@ spec:
         # which would drop columns/tables that don't match schema.prisma.
         - name: prisma-migrate
           image: registry.digitalocean.com/bidnix/backend:k8s-sync-1779145610
-          command: ["npx", "prisma", "migrate", "deploy"]
+          command: ['npx', 'prisma', 'migrate', 'deploy']
           envFrom:
             - configMapRef:
                 name: jxbidding-config
@@ -100,9 +100,9 @@ spec:
                 name: jxbidding-config
           env:
             - name: PORT
-              value: "4000"
+              value: '4000'
             - name: SKIP_STARTUP_MIGRATIONS
-              value: "true"
+              value: 'true'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -133,7 +133,7 @@ spec:
               cpu: 200m
               memory: 512Mi
             limits:
-              cpu: "1"
+              cpu: '1'
               memory: 1Gi
           readinessProbe:
             httpGet:

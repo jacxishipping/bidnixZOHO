@@ -14,8 +14,8 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app: frontend
@@ -54,7 +54,7 @@ spec:
                 name: jxbidding-config
           env:
             - name: PORT
-              value: "3000"
+              value: '3000'
             - name: INTERNAL_API_URL
               valueFrom:
                 configMapKeyRef:

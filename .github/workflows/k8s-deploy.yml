@@ -177,6 +177,16 @@ jobs:
           kubectl cluster-info
           kubectl -n "${K8S_NAMESPACE}" get deploy
 
+      - name: Apply rollout capacity settings
+        run: |
+          set -euo pipefail
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${BACKEND_DEPLOYMENT}" --type merge \
+            -p '{"spec":{"replicas":2,"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":1,"maxSurge":0}}}}'
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${FRONTEND_DEPLOYMENT}" --type merge \
+            -p '{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":1,"maxSurge":0}}}}'
+          kubectl -n "${K8S_NAMESPACE}" patch hpa/backend-hpa --type merge \
+            -p '{"spec":{"minReplicas":2}}'
+
       - name: Update backend image
         env:
           BACKEND_IMAGE: ${{ needs.build-and-push.outputs.backend_image }}
@@ -225,6 +235,15 @@ jobs:
         if: always()
         run: |
           kubectl -n "${K8S_NAMESPACE}" get deploy,pods -o wide || true
+
+      - name: Show rollout diagnostics
+        if: failure()
+        run: |
+          kubectl -n "${K8S_NAMESPACE}" describe "deployment/${BACKEND_DEPLOYMENT}" || true
+          kubectl -n "${K8S_NAMESPACE}" describe "deployment/${FRONTEND_DEPLOYMENT}" || true
+          kubectl -n "${K8S_NAMESPACE}" describe pods -l app=backend || true
+          kubectl -n "${K8S_NAMESPACE}" describe pods -l app=frontend || true
+          kubectl -n "${K8S_NAMESPACE}" get events --sort-by=.lastTimestamp | tail -n 100 || true
 
       - name: Auto-rollback on failure
         if: failure()
