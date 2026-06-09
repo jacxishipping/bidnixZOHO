@@ -5,12 +5,12 @@
  * API/WebSocket payloads.
  */
 
+import { COPART_WEBVIEW_TARGET_WIDTH } from '@/lib/injections/webviewConstants';
+
 export const COPART_ADAPTER_SCRIPT = `
 (function() {
   if (window.__COPART_ADAPTER_ACTIVE__) return;
   window.__COPART_ADAPTER_ACTIVE__ = true;
-
-  var TARGET_WIDTH = 430;
 
   function escapeXPathText(value) {
     if (value.indexOf("'") === -1) {
@@ -164,18 +164,28 @@ export const COPART_ADAPTER_SCRIPT = `
     }
 
     var metadata = getLaneMetadata(matchedContainer);
-    var joined = triggerNativeJoin(matchedContainer, metadata);
-    if (joined) {
-      window.__JXB_AUTO_JOIN_DONE__ = true;
-      notifyRN('JOIN_AUCTION_CLICK', {
-        auctionId: metadata.auctionId || 'UNKNOWN_AUCTION',
-        lane: metadata.lane || target.lane || 'UNKNOWN_LANE',
-        branchName: metadata.branchName || target.yardNumber || '',
-        autoJoined: true
-      });
-    }
+    window.__JXB_TRIGGER_JOIN__ = function() {
+      var joined = triggerNativeJoin(matchedContainer, metadata);
+      if (joined) {
+        window.__JXB_AUTO_JOIN_DONE__ = true;
+        notifyRN('AUTO_JOIN_DONE', {
+          auctionId: metadata.auctionId || 'UNKNOWN_AUCTION',
+          lane: metadata.lane || target.lane || 'UNKNOWN_LANE',
+          branchName: metadata.branchName || target.yardNumber || '',
+          autoJoined: true
+        });
+      }
+      return joined;
+    };
 
-    return joined;
+    notifyRN('JOIN_AUCTION_CLICK', {
+      auctionId: metadata.auctionId || 'UNKNOWN_AUCTION',
+      lane: metadata.lane || target.lane || 'UNKNOWN_LANE',
+      branchName: metadata.branchName || target.yardNumber || '',
+      autoJoined: true
+    });
+
+    return true;
   }
 
   function notifyRN(type, payload) {
@@ -191,7 +201,7 @@ export const COPART_ADAPTER_SCRIPT = `
       Object.defineProperty(target, property, {
         configurable: true,
         get: function() {
-          return TARGET_WIDTH;
+          return ${COPART_WEBVIEW_TARGET_WIDTH};
         }
       });
     } catch (error) {}
@@ -212,11 +222,11 @@ export const COPART_ADAPTER_SCRIPT = `
     var matches = true;
 
     if (minMatch) {
-      matches = matches && TARGET_WIDTH >= Number(minMatch[1]);
+      matches = matches && ${COPART_WEBVIEW_TARGET_WIDTH} >= Number(minMatch[1]);
     }
 
     if (maxMatch) {
-      matches = matches && TARGET_WIDTH <= Number(maxMatch[1]);
+      matches = matches && ${COPART_WEBVIEW_TARGET_WIDTH} <= Number(maxMatch[1]);
     }
 
     if (!minMatch && !maxMatch && originalMatchMedia) {
@@ -246,7 +256,7 @@ export const COPART_ADAPTER_SCRIPT = `
         document.head.appendChild(meta);
       }
     }
-    meta.content = 'width=' + TARGET_WIDTH + ', initial-scale=1.0, user-scalable=no';
+    meta.content = 'width=${COPART_WEBVIEW_TARGET_WIDTH}, initial-scale=1.0, user-scalable=no';
 
     var originalOpen = window.open;
     window.open = function(targetUrl) {
@@ -270,7 +280,7 @@ export const COPART_ADAPTER_SCRIPT = `
       '  display: none !important;',
       '}',
       'html, body, #root, #app, .auction-app {',
-      '  width: ' + TARGET_WIDTH + 'px !important;',
+      '  width: ${COPART_WEBVIEW_TARGET_WIDTH}px !important;',
       '  max-width: 100% !important;',
       '  margin: 0 auto !important;',
       '  height: 100% !important;',
@@ -355,7 +365,7 @@ export const COPART_ADAPTER_SCRIPT = `
         const lane = latestMetadata.lane || 'UNKNOWN_LANE';
 
         window.__JXB_TRIGGER_JOIN__ = function() {
-          return triggerNativeJoin(container, latestMetadata);
+          return triggerNativeJoin(container, getLaneMetadata(container));
         };
         
         notifyRN('JOIN_AUCTION_CLICK', {

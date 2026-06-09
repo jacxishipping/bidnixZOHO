@@ -1,77 +1,136 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { CopartWebView } from '../../components/auction/CopartWebView';
+import {
+  CopartBidAttempt,
+  CopartBidAttemptControls,
+  CopartWebView,
+  CopartWebViewRef,
+} from '../../components/auction/CopartWebView';
+import { useCopartWebviewSession } from '../../hooks/useCopartWebviewSession';
 import { post } from '../../lib/api'; // using the shared API hook/lib or standard fetch
 import Colors from '../../constants/colors';
 import Shadows from '../../constants/shadows';
 import Spacing from '../../constants/spacing';
 import Typography from '../../constants/typography';
 
-export default function LiveAuctionScreen() {
-  const { accountId, lotNumber } = useLocalSearchParams();
-  const [sessionData, setSessionData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const router = useRouter();
+type CopartMobileBidValidationResult = {
+  accountId: string;
+  vehicleId: string | null;
+  lotNumber: string;
+  amount: number;
+  allowed: boolean;
+  message: string;
+  maxAllowedAmount: number | null;
+  remainingDailyBids: number | null;
+};
 
-  // Fetch the secure Copart session with cookies from our backend
-  useEffect(() => {
-    async function loadSecureSession() {
+const formatMoney = (value: number) =>
+  `$${value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+export default function LiveAuctionScreen() {
+  const webViewRef = useRef<CopartWebViewRef>(null);
+  const { accountId, lotNumber, vehicleId } = useLocalSearchParams<{
+    accountId?: string;
+    lotNumber?: string;
+    vehicleId?: string;
+  }>();
+  const router = useRouter();
+  const normalizedAccountId = accountId?.trim() || undefined;
+  const normalizedLotNumber = lotNumber?.trim() || undefined;
+  const normalizedVehicleId = vehicleId?.trim() || undefined;
+  const fallbackTargetUrl = useMemo(
+    () => (normalizedLotNumber ? `https://www.copart.com/lot/${normalizedLotNumber}` : undefined),
+    [normalizedLotNumber],
+  );
+  const { sessionData, loading, error } = useCopartWebviewSession({
+    accountId: normalizedAccountId,
+    vehicleId: normalizedVehicleId,
+    lotNumber: normalizedLotNumber,
+    targetUrl: fallbackTargetUrl,
+    enabled: Boolean(normalizedAccountId && normalizedLotNumber),
+  });
+
+  const handleBidAttempt = useCallback(
+    async (attempt: CopartBidAttempt, controls: CopartBidAttemptControls) => {
+      if (!normalizedAccountId) {
+        controls.cancelBid();
+        Alert.alert(
+          'Unavailable',
+          'The secure auction session is missing the account context required to validate this bid.',
+        );
+        return;
+      }
+
       try {
-        setLoading(true);
-        // Using the newly identified copart-session endpoint
-        // The mobile interceptor passes the JWT auth token
-        const response = await post('/auction-accounts/copart-live/webview-session', {
-          accountId,
-          lotNumber,
-          targetUrl: `https://www.copart.com/lot/${lotNumber}`,
+        const validation = await post<
+          CopartMobileBidValidationResult,
+          {
+            accountId: string;
+            vehicleId?: string;
+            lotNumber: string;
+            amount: number;
+            targetUrl?: string;
+          }
+        >('/auction-accounts/copart-live/bid-check', {
+          accountId: normalizedAccountId,
+          ...(attempt.vehicleId || normalizedVehicleId
+            ? { vehicleId: attempt.vehicleId || normalizedVehicleId }
+            : {}),
+          lotNumber: attempt.lotNumber,
+          amount: attempt.amount,
+          targetUrl: attempt.currentUrl || sessionData?.targetUrl || fallbackTargetUrl,
         });
 
-        setSessionData(response);
-      } catch (err: any) {
-        setError(err.message || 'Failed to connect to auction server.');
-      } finally {
-        setLoading(false);
+        if (!validation.allowed) {
+          controls.cancelBid();
+          Alert.alert('Bid Blocked', validation.message);
+          return;
+        }
+
+        Alert.alert(
+          'Confirm Bid',
+          `Place ${formatMoney(attempt.amount)} on lot ${attempt.lotNumber}?`,
+          [
+            {
+              text: 'Cancel',
+              style: 'cancel',
+              onPress: () => {
+                controls.cancelBid();
+              },
+            },
+            {
+              text: 'Place Bid',
+              onPress: () => {
+                const continued = controls.continueBid();
+
+                if (!continued) {
+                  Alert.alert(
+                    'Session mismatch',
+                    'The secure Copart bid button is no longer available. Refresh the lane and try again.',
+                  );
+                  return;
+                }
+
+                Alert.alert(
+                  'Bid Submitted to Copart',
+                  `Copart has resumed the native confirmation flow for lot ${attempt.lotNumber}. Complete any final prompts shown in the secure lane.`,
+                );
+              },
+            },
+          ],
+        );
+      } catch (bidError: any) {
+        controls.cancelBid();
+        Alert.alert(
+          'Bid Blocked',
+          bidError?.message || 'Unable to validate this secure WebView bid right now.',
+        );
       }
-    }
-
-    if (accountId && lotNumber) {
-      loadSecureSession();
-    }
-  }, [accountId, lotNumber]);
-
-  const handleBidAttempt = async (amount: number, lot: string) => {
-    // This is fired when the injected JS intercepts a Copart click.
-    // 1. Mobile app pauses the native UI.
-    // 2. Mobile app asks backend: "Can this user bid $5,000 on lot 123?"
-
-    Alert.alert('Confirm Bid', `Are you sure you want to bid $${amount}?`, [
-      {
-        text: 'Cancel',
-        style: 'cancel',
-      },
-      {
-        text: 'Place Bid',
-        onPress: async () => {
-          try {
-            // Ask backend queue to place it, or if approved, we send a message back to WebView
-            // to trigger the native hidden JS button.
-            // For v1, let's just alert success:
-            await post('/auction-accounts/copart-live/bid-check', {
-              accountId,
-              lotNumber,
-              amount,
-            });
-            Alert.alert('Success', 'Bid submitted to Copart proxy.');
-          } catch (e: any) {
-            Alert.alert('Bid Blocked', e.message || 'Insufficient funds.');
-          }
-        },
-      },
-    ]);
-  };
+    },
+    [fallbackTargetUrl, normalizedAccountId, normalizedVehicleId, sessionData?.targetUrl],
+  );
 
   if (error) {
     return (
@@ -123,8 +182,11 @@ export default function LiveAuctionScreen() {
 
       {/* The CopartWebView component handles the JS injection and cookie headers */}
       <CopartWebView
-        initialUrl={sessionData.targetUrl}
+        ref={webViewRef}
+        initialUrl={sessionData.proxyUrl}
         cookies={sessionData.cookies || []}
+        lotNumber={normalizedLotNumber}
+        vehicleId={normalizedVehicleId ?? null}
         onBidAttempt={handleBidAttempt}
         onError={(err) => Alert.alert('WebView Error', err)}
       />

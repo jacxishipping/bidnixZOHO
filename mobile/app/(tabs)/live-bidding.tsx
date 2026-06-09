@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,11 +19,20 @@ import EmptyState from '@/components/EmptyState';
 import StatusBadge from '@/components/StatusBadge';
 import { ScreenLoadingState } from '@/components/LoadingState';
 import {
+  CopartBidAttempt,
+  CopartBidAttemptControls,
+  CopartWebView,
+  CopartWebViewRef,
+} from '@/components/auction/CopartWebView';
+import {
   buildCopartAuctionDashboardUrl,
   buildCopartLotUrl,
   normalizeCopartTargetUrl,
 } from '@/lib/copart-url';
 import { useGetOne, useMutation } from '@/hooks/useApi';
+import { useCopartWebSocket } from '@/hooks/useCopartWebSocket';
+import { useCopartWebviewSession } from '@/hooks/useCopartWebviewSession';
+import { post } from '@/lib/api';
 import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -120,6 +129,17 @@ type RemoteBidResponse = {
   diagnostics: BidDiagnosticEntry[];
 };
 
+type CopartMobileBidValidationResult = {
+  accountId: string;
+  vehicleId: string | null;
+  lotNumber: string;
+  amount: number;
+  allowed: boolean;
+  message: string;
+  maxAllowedAmount: number | null;
+  remainingDailyBids: number | null;
+};
+
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
 
 const formatMoney = (value: number | null) => {
@@ -130,36 +150,20 @@ const formatMoney = (value: number | null) => {
   return `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 };
 
+const formatMillisecondsRemaining = (value: number) => {
+  if (!value || value <= 0) {
+    return '00:00';
+  }
+
+  const totalSeconds = Math.floor(value / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+
+  return `${minutes}:${seconds}`;
+};
+
 const formatStatus = (value?: string | null) =>
   value ? value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()) : 'Pending';
-
-const formatSaleLabel = (value?: string | null) => {
-  if (!value) {
-    return 'Sale time pending';
-  }
-
-  const parsed = new Date(value);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return 'Sale time pending';
-  }
-
-  const diffDays = Math.round((parsed.getTime() - Date.now()) / 86_400_000);
-
-  if (diffDays === 0) {
-    return `Today · ${parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }
-
-  if (diffDays === 1) {
-    return `Tomorrow · ${parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  }
-
-  if (diffDays > 1 && diffDays <= 7) {
-    return `In ${diffDays} days`;
-  }
-
-  return parsed.toLocaleDateString([], { month: 'short', day: 'numeric' });
-};
 
 const formatAuctionTime = (value?: string | null) => {
   if (!value) {
@@ -229,9 +233,11 @@ const buildLaneRowKey = (scope: string, row: LiveLaneRow, index: number) => {
 export default function LiveBiddingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const liveAuctionWebViewRef = useRef<CopartWebViewRef>(null);
   const user = useAuthStore((state) => state.user);
   const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
   const canPlaceBid = user?.role === 'broker';
+  const { auctionState, handleWebSocketReceive, resetAuctionState } = useCopartWebSocket();
 
   const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } =
     useGetOne<CopartLiveFeed>('/auction-accounts/copart-live');
@@ -246,6 +252,52 @@ export default function LiveBiddingScreen() {
   const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
   const [bidAmount, setBidAmount] = useState('');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [auctionModalVisible, setAuctionModalVisible] = useState(false);
+  const [selectedAuctionRow, setSelectedAuctionRow] = useState<LiveLaneRow | null>(null);
+
+  const selectedAuctionTargetUrl = useMemo(() => {
+    if (!selectedAuctionRow?.lotNumber) {
+      return undefined;
+    }
+
+    return normalizeCopartTargetUrl(
+      selectedAuctionRow.sourceUrl ??
+        (selectedAuctionRow.yardNumber && selectedAuctionRow.laneName
+          ? buildCopartAuctionDashboardUrl(
+              selectedAuctionRow.yardNumber,
+              selectedAuctionRow.laneName,
+            )
+          : buildCopartLotUrl(selectedAuctionRow.lotNumber)),
+      selectedAuctionRow.lotNumber,
+      {
+        preferG2Auction: true,
+        yardNumber: selectedAuctionRow.yardNumber,
+        laneName: selectedAuctionRow.laneName,
+      },
+    );
+  }, [selectedAuctionRow]);
+
+  const {
+    sessionData: secureAuctionSession,
+    loading: secureAuctionLoading,
+    error: secureAuctionError,
+    reload: reloadSecureAuction,
+    handleCopartAdapterReady,
+  } = useCopartWebviewSession({
+    accountId: data?.accountId,
+    vehicleId: selectedAuctionRow?.vehicleId ?? undefined,
+    lotNumber: selectedAuctionRow?.lotNumber ?? undefined,
+    targetUrl: selectedAuctionTargetUrl,
+    yardNumber: selectedAuctionRow?.yardNumber ?? undefined,
+    lane: selectedAuctionRow?.laneName ?? undefined,
+    enabled: Boolean(
+      auctionModalVisible &&
+      data?.accountId &&
+      selectedAuctionRow?.lotNumber &&
+      selectedAuctionTargetUrl,
+    ),
+    webViewRef: liveAuctionWebViewRef,
+  });
 
   const lanes = useMemo(
     () =>
@@ -318,22 +370,7 @@ export default function LiveBiddingScreen() {
   }, [data?.checkedAt, data?.loginMode, lastUpdatedAt, refreshing]);
 
   const openSecureAuction = useCallback(
-    (
-      row?: Pick<
-        LiveLaneRow,
-        | 'lotNumber'
-        | 'vehicleId'
-        | 'sourceUrl'
-        | 'yardNumber'
-        | 'laneName'
-        | 'label'
-        | 'imageUrl'
-        | 'estimatedValue'
-        | 'currentBid'
-        | 'titleCode'
-        | 'damage'
-      > | null,
-    ) => {
+    (row?: LiveLaneRow | null) => {
       if (!row?.lotNumber) {
         Alert.alert('Unavailable', 'This Copart lot does not have an auction reference yet.');
         return;
@@ -347,77 +384,147 @@ export default function LiveBiddingScreen() {
         return;
       }
 
-      const targetUrl = normalizeCopartTargetUrl(
-        row.sourceUrl ??
-          (row.yardNumber && row.laneName
-            ? buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName)
-            : buildCopartLotUrl(row.lotNumber)),
-        row.lotNumber,
-        {
-          preferG2Auction: true,
-          yardNumber: row.yardNumber,
-          laneName: row.laneName,
-        },
-      );
-
-      router.push({
-        pathname: '/live-auction',
-        params: {
-          username: data.copartUsername || '',
-          password: data.copartPassword || '',
-          lotNumber: row.lotNumber,
-          ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
-          url: targetUrl,
-          isBiddingActive: '1',
-          yardNumber: row.yardNumber || '',
-          laneName: row.laneName || '',
-          label: row.label || '',
-          imageUrl: row.imageUrl || '',
-          estimatedValue: row.estimatedValue?.toString() || '',
-          currentBid: row.currentBid?.toString() || '',
-          titleCode: row.titleCode || '',
-          damage: row.damage || '',
-        },
-      } as never);
+      resetAuctionState();
+      setSelectedAuctionRow(row);
+      setAuctionModalVisible(true);
     },
-    [data?.accountId, data?.copartPassword, data?.copartUsername, router],
+    [data?.accountId, resetAuctionState],
   );
 
-  const openViewList = useCallback(
-    (row?: Pick<LiveLaneRow, 'lotNumber' | 'vehicleId' | 'sourceUrl' | 'viewListUrl'> | null) => {
-      const targetUrl = normalizeCopartTargetUrl(
-        row?.viewListUrl ?? row?.sourceUrl,
-        row?.lotNumber,
-      );
+  const closeSecureAuction = useCallback(() => {
+    setAuctionModalVisible(false);
+    setSelectedAuctionRow(null);
+    resetAuctionState();
+  }, [resetAuctionState]);
 
-      if (!targetUrl) {
-        Alert.alert('Unavailable', 'This Copart lane does not have a view-list link yet.');
-        return;
-      }
-
-      if (!data?.accountId) {
+  const handleJoinAuction = useCallback(
+    async (_auctionId: string, _lane: string, continueJoin: () => void) => {
+      if (!data?.accountId || !selectedAuctionRow?.lotNumber) {
         Alert.alert(
-          'Sync required',
-          'The secure Copart session is not ready yet. Refresh the live lane and try again.',
+          'Join blocked',
+          'The selected Copart lane is missing the context needed to validate the join.',
         );
         return;
       }
 
-      router.push({
-        pathname: '/live-auction',
-        params: {
-          username: data.copartUsername || '',
-          password: data.copartPassword || '',
-          lotNumber: row?.lotNumber,
-          vehicleId: row?.vehicleId ?? undefined,
-          url: targetUrl,
-          isBiddingActive: '0',
-          label: row?.label || '',
-          imageUrl: row?.imageUrl || '',
-        },
-      } as never);
+      try {
+        const validation = await post<
+          CopartMobileBidValidationResult,
+          {
+            accountId: string;
+            vehicleId?: string;
+            lotNumber: string;
+            amount: number;
+            targetUrl?: string;
+          }
+        >('/auction-accounts/copart-live/bid-check', {
+          accountId: data.accountId,
+          ...(selectedAuctionRow.vehicleId ? { vehicleId: selectedAuctionRow.vehicleId } : {}),
+          lotNumber: selectedAuctionRow.lotNumber,
+          amount: 0,
+          targetUrl: secureAuctionSession?.targetUrl || selectedAuctionTargetUrl,
+        });
+
+        if (!validation.allowed) {
+          Alert.alert('Join blocked', validation.message);
+          return;
+        }
+
+        continueJoin();
+      } catch (joinError: any) {
+        Alert.alert(
+          'Join blocked',
+          joinError?.message ?? 'Unable to validate the Copart join request right now.',
+        );
+      }
     },
-    [data?.accountId, data?.copartPassword, data?.copartUsername, router],
+    [
+      data?.accountId,
+      secureAuctionSession?.targetUrl,
+      selectedAuctionRow,
+      selectedAuctionTargetUrl,
+    ],
+  );
+
+  const handleSecureBidAttempt = useCallback(
+    async (attempt: CopartBidAttempt, controls: CopartBidAttemptControls) => {
+      if (!data?.accountId) {
+        controls.cancelBid();
+        Alert.alert(
+          'Bid blocked',
+          'The secure lane is missing account context for bid validation.',
+        );
+        return;
+      }
+
+      try {
+        const validation = await post<
+          CopartMobileBidValidationResult,
+          {
+            accountId: string;
+            vehicleId?: string;
+            lotNumber: string;
+            amount: number;
+            targetUrl?: string;
+          }
+        >('/auction-accounts/copart-live/bid-check', {
+          accountId: data.accountId,
+          ...(attempt.vehicleId || selectedAuctionRow?.vehicleId
+            ? { vehicleId: attempt.vehicleId || selectedAuctionRow?.vehicleId || undefined }
+            : {}),
+          lotNumber: attempt.lotNumber || selectedAuctionRow?.lotNumber || '',
+          amount: attempt.amount,
+          targetUrl:
+            attempt.currentUrl || secureAuctionSession?.targetUrl || selectedAuctionTargetUrl,
+        });
+
+        if (!validation.allowed) {
+          controls.cancelBid();
+          Alert.alert('Bid blocked', validation.message);
+          return;
+        }
+
+        Alert.alert(
+          'Confirm Bid',
+          `Place ${formatMoney(attempt.amount) ?? '$0'} on lot ${attempt.lotNumber}?`,
+          [
+            {
+              text: 'Cancel',
+              style: 'cancel',
+              onPress: () => {
+                controls.cancelBid();
+              },
+            },
+            {
+              text: 'Place Bid',
+              onPress: () => {
+                const continued = controls.continueBid();
+
+                if (!continued) {
+                  Alert.alert(
+                    'Session mismatch',
+                    'The secure Copart bid button is no longer available. Refresh the lane and try again.',
+                  );
+                }
+              },
+            },
+          ],
+        );
+      } catch (bidError: any) {
+        controls.cancelBid();
+        Alert.alert(
+          'Bid blocked',
+          bidError?.message ?? 'Unable to validate this secure Copart bid right now.',
+        );
+      }
+    },
+    [
+      data?.accountId,
+      secureAuctionSession?.targetUrl,
+      selectedAuctionRow?.lotNumber,
+      selectedAuctionRow?.vehicleId,
+      selectedAuctionTargetUrl,
+    ],
   );
 
   const openBidModal = useCallback((row: LiveLaneRow) => {
@@ -659,6 +766,111 @@ export default function LiveBiddingScreen() {
       </View>
 
       <Modal
+        visible={auctionModalVisible}
+        animationType="slide"
+        onRequestClose={closeSecureAuction}
+      >
+        <View style={styles.auctionModalScreen}>
+          <View style={[styles.auctionModalHeader, { paddingTop: insets.top + 12 }]}>
+            <TouchableOpacity style={styles.auctionBackButton} onPress={closeSecureAuction}>
+              <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
+            </TouchableOpacity>
+            <View style={styles.auctionHeaderCopy}>
+              <Text style={styles.auctionHeaderEyebrow}>Secure lane</Text>
+              <Text style={styles.auctionHeaderTitle} numberOfLines={1}>
+                {selectedAuctionRow?.label ?? `Lot ${selectedAuctionRow?.lotNumber ?? ''}`}
+              </Text>
+            </View>
+            <View style={styles.auctionHeaderPill}>
+              <Ionicons name="shield-checkmark" size={16} color={Colors.highlightSoft} />
+            </View>
+          </View>
+
+          <View style={styles.auctionStateRow}>
+            <View style={styles.auctionStateCard}>
+              <Text style={styles.auctionStateLabel}>Lot</Text>
+              <Text style={styles.auctionStateValue} numberOfLines={1}>
+                {auctionState.currentLot ?? selectedAuctionRow?.lotNumber ?? 'Pending'}
+              </Text>
+            </View>
+            <View style={styles.auctionStateCard}>
+              <Text style={styles.auctionStateLabel}>Current bid</Text>
+              <Text style={styles.auctionStateValue} numberOfLines={1}>
+                {formatMoney(auctionState.currentBid) ?? '$0'}
+              </Text>
+            </View>
+            <View style={styles.auctionStateCard}>
+              <Text style={styles.auctionStateLabel}>Timer</Text>
+              <Text style={styles.auctionStateValue} numberOfLines={1}>
+                {formatMillisecondsRemaining(auctionState.timeRemaining)}
+              </Text>
+            </View>
+            <View style={styles.auctionStateCard}>
+              <Text style={styles.auctionStateLabel}>My status</Text>
+              <Text style={styles.auctionStateValue} numberOfLines={1}>
+                {auctionState.myBidStatus}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.auctionStateMetaCard}>
+            <Text style={styles.auctionStateMetaText}>{`Lane status: ${auctionState.status}`}</Text>
+            <Text style={styles.auctionStateMetaText}>
+              {`Tracked max: ${formatMoney(auctionState.myBidAmount) ?? '$0'}`}
+            </Text>
+          </View>
+
+          <View style={styles.auctionWebViewShell}>
+            {!secureAuctionError && (secureAuctionLoading || !secureAuctionSession) ? (
+              <View style={styles.auctionFeedbackWrap}>
+                <View style={styles.auctionFeedbackCard}>
+                  <ActivityIndicator size="large" color={Colors.highlightSoft} />
+                  <Text style={styles.auctionFeedbackTitle}>Preparing secure lane</Text>
+                  <Text style={styles.auctionFeedbackText}>
+                    Establishing the authenticated Copart WebView session before entering the live
+                    auction.
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {secureAuctionError ? (
+              <View style={styles.auctionFeedbackWrap}>
+                <View style={styles.auctionFeedbackCard}>
+                  <Ionicons name="alert-circle-outline" size={28} color={Colors.danger} />
+                  <Text style={styles.auctionFeedbackTitle}>Secure lane unavailable</Text>
+                  <Text style={styles.auctionFeedbackText}>{secureAuctionError}</Text>
+                  <TouchableOpacity
+                    style={styles.auctionRetryButton}
+                    onPress={() => void reloadSecureAuction()}
+                  >
+                    <Text style={styles.auctionRetryText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+
+            {secureAuctionSession ? (
+              <CopartWebView
+                ref={liveAuctionWebViewRef}
+                initialUrl={secureAuctionSession.proxyUrl}
+                cookies={secureAuctionSession.cookies}
+                lotNumber={selectedAuctionRow?.lotNumber}
+                vehicleId={selectedAuctionRow?.vehicleId ?? null}
+                onBidAttempt={handleSecureBidAttempt}
+                onJoinAuction={handleJoinAuction}
+                onWebSocketMessage={handleWebSocketReceive}
+                onError={(message) => Alert.alert('WebView Error', message)}
+                messageHandlers={{
+                  COPART_ADAPTER_READY: handleCopartAdapterReady,
+                }}
+              />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={bidModalVisible}
         transparent
         animationType="slide"
@@ -789,30 +1001,6 @@ export default function LiveBiddingScreen() {
         </View>
       </Modal>
     </ScrollView>
-  );
-}
-
-function ValueBlock({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.valueCard}>
-      <Text style={styles.valueLabel}>{label}</Text>
-      <Text style={styles.valueText}>{value}</Text>
-    </View>
-  );
-}
-
-function DetailChip({
-  icon,
-  text,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  text: string;
-}) {
-  return (
-    <View style={styles.detailChip}>
-      <Ionicons name={icon} size={12} color={Colors.textSecondary} />
-      <Text style={styles.detailChipText}>{text}</Text>
-    </View>
   );
 }
 
@@ -1506,6 +1694,137 @@ const styles = StyleSheet.create({
   modalPrimaryButtonText: {
     ...Typography.h5,
     fontSize: 15,
+    color: Colors.background,
+  },
+  auctionModalScreen: {
+    flex: 1,
+    backgroundColor: Colors.black,
+  },
+  auctionModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  auctionBackButton: {
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.cardRadiusSm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  auctionHeaderCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  auctionHeaderEyebrow: {
+    ...Typography.eyebrow,
+    color: Colors.highlightSoft,
+  },
+  auctionHeaderTitle: {
+    ...Typography.h3,
+    color: Colors.white,
+  },
+  auctionHeaderPill: {
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.cardRadiusSm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.highlightSoftLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  auctionStateRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingHorizontal: 16,
+  },
+  auctionStateCard: {
+    flexGrow: 1,
+    minWidth: '46%',
+    backgroundColor: 'rgba(19, 26, 45, 0.92)',
+    borderRadius: Spacing.cardRadiusSm,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  auctionStateLabel: {
+    ...Typography.eyebrow,
+    color: Colors.textSecondary,
+  },
+  auctionStateValue: {
+    ...Typography.h4,
+    color: Colors.white,
+  },
+  auctionStateMetaCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: Spacing.cardRadiusSm,
+    backgroundColor: 'rgba(19, 26, 45, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  auctionStateMetaText: {
+    ...Typography.labelSm,
+    color: Colors.textSecondary,
+  },
+  auctionWebViewShell: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  auctionFeedbackWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: Colors.black,
+  },
+  auctionFeedbackCard: {
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+    gap: 12,
+    padding: 24,
+    borderRadius: Spacing.cardRadius,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  auctionFeedbackTitle: {
+    ...Typography.h3,
+    color: Colors.slate,
+    textAlign: 'center',
+  },
+  auctionFeedbackText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  auctionRetryButton: {
+    marginTop: 4,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: Colors.highlightSoft,
+  },
+  auctionRetryText: {
+    ...Typography.label,
     color: Colors.background,
   },
   diagnosticsContent: {

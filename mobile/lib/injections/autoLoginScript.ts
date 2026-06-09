@@ -5,12 +5,20 @@
  * Automates the submission of credentials to the /processLogin endpoint.
  */
 
-export function getAutoLoginScript(username: string, password: string, targetUrl?: string): string {
+export function getAutoLoginScript(
+  username: string,
+  password: string,
+  targetUrl?: string,
+  region?: 'us' | 'ca' | 'uk' | 'mea',
+): string {
   return `
     (async function autoTypeAndLogin() {
       // Prevent running multiple times if already authenticated or processing
       if (window.__BM_LOGIN_PROCESSING__) return;
       window.__BM_LOGIN_PROCESSING__ = true;
+
+      var requestedRegion = ${JSON.stringify(region || '')};
+      var requestedNextUrl = ${JSON.stringify(targetUrl || '')};
 
       function notifyRN(type, payload) {
         if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -24,15 +32,40 @@ export function getAutoLoginScript(username: string, password: string, targetUrl
         // Optionally redirect: window.location.assign('https://www.copart.com/login');
       }
 
-      // Determine correct regional domain for processing login
-      let url = "https://www.copart.com/processLogin";
-      if (window.location.hostname.includes('.ca')) {
-        url = "https://www.copart.ca/processLogin";
-      } else if (window.location.hostname.includes('.co.uk')) {
-        url = "https://www.copart.co.uk/processLogin";
-      } else if (window.location.hostname.includes('copartmea.com')) {
-        url = "https://www.copartmea.com/processLogin";
+      function resolveRegion() {
+        if (requestedRegion) {
+          return requestedRegion;
+        }
+
+        if (window.location.hostname.includes('.ca')) {
+          return 'ca';
+        }
+
+        if (window.location.hostname.includes('.co.uk')) {
+          return 'uk';
+        }
+
+        if (window.location.hostname.includes('copartmea.com')) {
+          return 'mea';
+        }
+
+        return 'us';
       }
+
+      function resolveLoginUrl() {
+        switch (resolveRegion()) {
+          case 'ca':
+            return 'https://www.copart.ca/processLogin';
+          case 'uk':
+            return 'https://www.copart.co.uk/processLogin';
+          case 'mea':
+            return 'https://www.copartmea.com/processLogin';
+          default:
+            return 'https://www.copart.com/processLogin';
+        }
+      }
+
+      let url = resolveLoginUrl();
 
       const body = {
         username: ${JSON.stringify(username)},
@@ -62,13 +95,7 @@ export function getAutoLoginScript(username: string, password: string, targetUrl
         }
 
         // Successfully authenticated
-        notifyRN('LOGIN_SUCCESS', { nextUrl: response.url });
-
-        // Navigate to the G2 main auction hub so the interceptor can then take over
-        // The mobile app will intercept the navigation or we can just push it here
-        const fallbackUrl = url.replace('www.copart', 'g2auction.copart').replace('/processLogin', '/g2/auctions.html?siteLanguage=en&appId=g2');
-        const nextUrl = ${JSON.stringify(targetUrl || '')} || fallbackUrl;
-        window.location.assign(nextUrl);
+        notifyRN('LOGIN_SUCCESS', { nextUrl: requestedNextUrl || response.url });
 
       } catch (error) {
         notifyRN('error_detected', { reason: 'fetch_error', detail: error.message });

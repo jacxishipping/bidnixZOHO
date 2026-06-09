@@ -1,0 +1,1 @@
+export const COPART_WEBVIEW_TARGET_WIDTH = 375;

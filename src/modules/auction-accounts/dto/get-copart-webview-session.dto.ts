@@ -15,4 +15,12 @@ export class GetCopartWebviewSessionDto {
   @IsOptional()
   @IsUrl({ protocols: ['https'], require_protocol: true })
   targetUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  yardNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  lane?: string;
 }

@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { existsSync } from 'fs';
 import * as bcrypt from 'bcrypt';
 import { BidStatus, Prisma, VehicleStatus } from '@prisma/client';
@@ -29,7 +36,10 @@ import {
   CopartSelectorHit,
   CopartSyncSummary,
 } from './auction-accounts.service';
-import { BrowserlessViewerSessionResult, CopartLiveBrowserlessViewerService } from './copart-live-browserless-viewer.service';
+import {
+  BrowserlessViewerSessionResult,
+  CopartLiveBrowserlessViewerService,
+} from './copart-live-browserless-viewer.service';
 import { CopartLiveProxyService } from './copart-live-proxy.service';
 import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
@@ -43,7 +53,8 @@ const BROWSERLESS_PREWARM_TTL_MS = 10 * 60 * 1000;
 const BROWSERLESS_KEEPWARM_LEASE_TTL_MS = 12 * 60 * 1000;
 const BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS = 30 * 1000;
 const ERROR_SCREENSHOT_PREFIX = 'error-copart';
-const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
+const DEFAULT_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
 const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
@@ -161,6 +172,8 @@ export type CopartMobileSessionResult = {
   loginMode: 'cached' | 'fresh';
   cookieExpiresAt: string | null;
   cookieHeader: string;
+  yardNumber: string | null;
+  lane: string | null;
   cookies: CopartMobileSessionCookie[];
 };
 
@@ -213,6 +226,8 @@ type ResolvedBrowserlessViewerRequest = {
   lotNumber: string | null;
   requestedTargetUrl: string;
   vehicleId: string | null;
+  yardNumber: string | null;
+  lane: string | null;
 };
 
 export type CopartMobileBidValidationResult = {
@@ -249,16 +264,50 @@ export type CopartPublicSearchResponse = {
 const COPART_PAGE_TARGETS: CopartPageTarget[] = [
   { key: 'my-bids', label: 'My Bids', url: 'https://www.copart.com/myBids' },
   { key: 'lots-won', label: 'Lots Won', url: 'https://www.copart.com/lotsWon' },
-  { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/auctionDashboard' },
-  { key: 'todays-auctions', label: "Today's Auctions", url: 'https://www.copart.com/todaysAuction' },
+  {
+    key: 'todays-auctions',
+    label: "Today's Auctions",
+    url: 'https://www.copart.com/auctionDashboard',
+  },
+  {
+    key: 'todays-auctions',
+    label: "Today's Auctions",
+    url: 'https://www.copart.com/todaysAuction',
+  },
 ];
 
-const COPART_BID_TRIGGER_TEXT_PATTERNS = ['bid now', 'place bid', 'pre-bid', 'submit bid', 'join auction', 'bid'];
+const COPART_BID_TRIGGER_TEXT_PATTERNS = [
+  'bid now',
+  'place bid',
+  'pre-bid',
+  'submit bid',
+  'join auction',
+  'bid',
+];
 const COPART_BID_AMOUNT_PATTERNS = ['max bid', 'bid amount', 'your bid', 'pre-bid', 'my bid'];
-const COPART_BID_SUBMIT_TEXT_PATTERNS = ['place bid', 'submit bid', 'continue', 'review bid', 'bid now'];
+const COPART_BID_SUBMIT_TEXT_PATTERNS = [
+  'place bid',
+  'submit bid',
+  'continue',
+  'review bid',
+  'bid now',
+];
 const COPART_BID_CONFIRM_TEXT_PATTERNS = ['confirm', 'yes', 'submit', 'place bid', 'accept'];
-const COPART_BID_SUCCESS_PATTERNS = ['your bid has been placed', 'bid placed', 'pre-bid submitted', 'you are winning', 'current bid'];
-const COPART_BID_ERROR_PATTERNS = ['invalid bid', 'minimum bid', 'enter a valid', 'unable to place bid', 'not eligible', 'error'];
+const COPART_BID_SUCCESS_PATTERNS = [
+  'your bid has been placed',
+  'bid placed',
+  'pre-bid submitted',
+  'you are winning',
+  'current bid',
+];
+const COPART_BID_ERROR_PATTERNS = [
+  'invalid bid',
+  'minimum bid',
+  'enter a valid',
+  'unable to place bid',
+  'not eligible',
+  'error',
+];
 const COPART_LOGIN_ENTRY_TEXT_PATTERNS = ['member', 'sign in', 'login'];
 
 const randomDelay = (min: number, max: number) =>
@@ -268,9 +317,18 @@ const randomDelay = (min: number, max: number) =>
 export class CopartSessionService {
   private readonly logger = new Logger(CopartSessionService.name);
   private readonly prewarmedMobileSessions = new Map<string, PrewarmedMobileSessionEntry>();
-  private readonly prewarmedBrowserlessViewerSessions = new Map<string, PrewarmedBrowserlessViewerSessionEntry>();
-  private readonly continuousBrowserlessViewerSessionLeases = new Map<string, ContinuousBrowserlessViewerSessionLease>();
-  private readonly continuousBrowserlessViewerRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly prewarmedBrowserlessViewerSessions = new Map<
+    string,
+    PrewarmedBrowserlessViewerSessionEntry
+  >();
+  private readonly continuousBrowserlessViewerSessionLeases = new Map<
+    string,
+    ContinuousBrowserlessViewerSessionLease
+  >();
+  private readonly continuousBrowserlessViewerRefreshTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
   private readonly continuouslyRefreshingBrowserlessViewerSessions = new Set<string>();
 
   constructor(
@@ -285,7 +343,10 @@ export class CopartSessionService {
   ) {}
 
   async scrapeSaleList(accountId: string, url: string, actor: AuthUser) {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(accountId, actor);
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
       throw new BadRequestException('Sale list scraping is only supported for Copart accounts');
@@ -300,61 +361,94 @@ export class CopartSessionService {
 
       // We use the existing `extractTableRows` logic we already have for other lists.
       // But we just fetch that exact page and return its table parsing result.
-      const snapshot = await this.extractPageSnapshots(session.page, [{
-        key: 'sale-list',
-        label: 'Sale List Extract',
-        url: url,
-      }]);
+      const snapshot = await this.extractPageSnapshots(session.page, [
+        {
+          key: 'sale-list',
+          label: 'Sale List Extract',
+          url: url,
+        },
+      ]);
 
       const normalizedSnapshots = this.normalizePageSnapshots(snapshot);
-      const enrichedSnapshots = await this.enrichPageSnapshotsWithLotDetails(session.page, normalizedSnapshots, {
-        onlyWhenMissingImage: true,
-      });
+      const enrichedSnapshots = await this.enrichPageSnapshotsWithLotDetails(
+        session.page,
+        normalizedSnapshots,
+        {
+          onlyWhenMissingImage: true,
+        },
+      );
       const rows = enrichedSnapshots[0]?.rows ?? [];
 
-      const parsedRows = rows.map((row) => {
-        const lotNumber = (
-          row.normalized?.lotNumber ||
-          row.values['Lot #'] ||
-          row.values['Lot'] ||
-          row.values['Item #'] ||
-          row.primaryUrl?.match(/\/lot\/(\d+)/)?.[1] ||
-          ''
-        ).toString().trim();
-        const normalizedLocation = typeof row.normalized?.location === 'string' ? row.normalized.location : null;
-        const normalizedTitleCode = typeof row.normalized?.titleCode === 'string' ? row.normalized.titleCode : null;
-        const normalizedOdometer = typeof row.normalized?.odometer === 'string' ? row.normalized.odometer : null;
-        const damage = row.values['Damage'] || row.values['Primary Damage'] || null;
-        const estRetailMatch = (row.values['Est. Retail Value'] || row.values['Retail Value'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
-        const estRetail = estRetailMatch ? parseInt(estRetailMatch[0].replace(/[^0-9]/g, ''), 10) : null;
-        const currentBidMatch = (row.values['Current Bid'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
-        const currentBid = currentBidMatch ? parseInt(currentBidMatch[0].replace(/[^0-9]/g, ''), 10) : null;
+      const parsedRows = rows
+        .map((row) => {
+          const lotNumber = (
+            row.normalized?.lotNumber ||
+            row.values['Lot #'] ||
+            row.values['Lot'] ||
+            row.values['Item #'] ||
+            row.primaryUrl?.match(/\/lot\/(\d+)/)?.[1] ||
+            ''
+          )
+            .toString()
+            .trim();
+          const normalizedLocation =
+            typeof row.normalized?.location === 'string' ? row.normalized.location : null;
+          const normalizedTitleCode =
+            typeof row.normalized?.titleCode === 'string' ? row.normalized.titleCode : null;
+          const normalizedOdometer =
+            typeof row.normalized?.odometer === 'string' ? row.normalized.odometer : null;
+          const damage = row.values['Damage'] || row.values['Primary Damage'] || null;
+          const estRetailMatch = (
+            row.values['Est. Retail Value'] ||
+            row.values['Retail Value'] ||
+            ''
+          ).match(/\$[\d,]+(?:\.\d{2})?/);
+          const estRetail = estRetailMatch
+            ? parseInt(estRetailMatch[0].replace(/[^0-9]/g, ''), 10)
+            : null;
+          const currentBidMatch = (row.values['Current Bid'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
+          const currentBid = currentBidMatch
+            ? parseInt(currentBidMatch[0].replace(/[^0-9]/g, ''), 10)
+            : null;
 
-        const lotInfo = row.values['Lot Info'] || row.values['Lot'] || null;
-        const vehicleInfo = row.values['Vehicle Info'] || row.values['Vehicle'] || (row.values['Make'] ? `${row.values['Year'] || ''} ${row.values['Make'] || ''} ${row.values['Model'] || ''}`.trim() : null);
-        const condition = row.values['Condition'] || row.values['Conditions'] || null;
-        const saleInfo = row.values['Sale Info'] || row.values['Sale Date'] || null;
+          const lotInfo = row.values['Lot Info'] || row.values['Lot'] || null;
+          const vehicleInfo =
+            row.values['Vehicle Info'] ||
+            row.values['Vehicle'] ||
+            (row.values['Make']
+              ? `${row.values['Year'] || ''} ${row.values['Make'] || ''} ${row.values['Model'] || ''}`.trim()
+              : null);
+          const condition = row.values['Condition'] || row.values['Conditions'] || null;
+          const saleInfo = row.values['Sale Info'] || row.values['Sale Date'] || null;
 
-        return {
-          lotNumber,
-          lotInfo,
-          vehicleInfo,
-          condition,
-          saleInfo,
-          location: normalizedLocation || row.values['Location'] || lotInfo,
-          year: parseInt(row.values['Year'] || '', 10) || null,
-          make: row.values['Make'] || null,
-          model: row.values['Model'] || null,
-          damage,
-          titleCode: normalizedTitleCode || row.values['Title'] || row.values['Title Type'] || null,
-          odometer: normalizedOdometer || row.values['Odometer'] || null,
-          estimatedRetailValue: estRetail,
-          currentBid,
-          primaryUrl: row.primaryUrl ?? (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
-          sourceUrl: row.primaryUrl ?? (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
-          imageUrl: row.imageUrl ?? (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
-        };
-      }).filter((entry) => Boolean(entry.lotNumber));
+          return {
+            lotNumber,
+            lotInfo,
+            vehicleInfo,
+            condition,
+            saleInfo,
+            location: normalizedLocation || row.values['Location'] || lotInfo,
+            year: parseInt(row.values['Year'] || '', 10) || null,
+            make: row.values['Make'] || null,
+            model: row.values['Model'] || null,
+            damage,
+            titleCode:
+              normalizedTitleCode || row.values['Title'] || row.values['Title Type'] || null,
+            odometer: normalizedOdometer || row.values['Odometer'] || null,
+            estimatedRetailValue: estRetail,
+            currentBid,
+            primaryUrl:
+              row.primaryUrl ??
+              (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
+            sourceUrl:
+              row.primaryUrl ??
+              (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
+            imageUrl:
+              row.imageUrl ??
+              (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
+          };
+        })
+        .filter((entry) => Boolean(entry.lotNumber));
 
       return {
         rowCount: enrichedSnapshots[0]?.rowCount ?? parsedRows.length,
@@ -387,98 +481,134 @@ export class CopartSessionService {
 
     try {
       await this.safeGoto(page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-      await page.waitForSelector('table.p-datatable-table tbody tr, h3', { timeout: 20000 }).catch(() => undefined);
+      await page
+        .waitForSelector('table.p-datatable-table tbody tr, h3', { timeout: 20000 })
+        .catch(() => undefined);
       await randomDelay(1200, 2200);
 
-      return await page.evaluate((searchQuery: string, rowLimit: number) => {
-        const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
-        const normalizeLines = (value: string | null | undefined) =>
-          String(value ?? '')
-            .split('\n')
-            .map((line) => normalize(line))
-            .filter(Boolean);
-        const toAbsoluteUrl = (value: string | null) => {
-          if (!value) {
-            return null;
-          }
+      return await page.evaluate(
+        (searchQuery: string, rowLimit: number) => {
+          const normalize = (value: unknown) =>
+            String(value ?? '')
+              .replace(/\s+/g, ' ')
+              .trim();
+          const normalizeLines = (value: string | null | undefined) =>
+            String(value ?? '')
+              .split('\n')
+              .map((line) => normalize(line))
+              .filter(Boolean);
+          const toAbsoluteUrl = (value: string | null) => {
+            if (!value) {
+              return null;
+            }
 
-          try {
-            return new URL(value, location.href).toString();
-          } catch {
-            return value;
-          }
-        };
-        const parseLotNumber = (value: string | null) => value?.match(/(\d{6,})/)?.[1] ?? null;
-        const parseMoney = (value: string | null) => {
-          if (!value) {
-            return null;
-          }
+            try {
+              return new URL(value, location.href).toString();
+            } catch {
+              return value;
+            }
+          };
+          const parseLotNumber = (value: string | null) => value?.match(/(\d{6,})/)?.[1] ?? null;
+          const parseMoney = (value: string | null) => {
+            if (!value) {
+              return null;
+            }
 
-          const match = value.replace(/,/g, '').match(/\$\s*([0-9]+(?:\.[0-9]+)?)/);
-          return match ? Number(match[1]) : null;
-        };
-        const readCellText = (cell: Element | undefined) => normalize((cell as HTMLElement | undefined)?.innerText ?? cell?.textContent ?? '');
-        const readCellLines = (cell: Element | undefined) => normalizeLines((cell as HTMLElement | undefined)?.innerText ?? cell?.textContent ?? '');
+            const match = value.replace(/,/g, '').match(/\$\s*([0-9]+(?:\.[0-9]+)?)/);
+            return match ? Number(match[1]) : null;
+          };
+          const readCellText = (cell: Element | undefined) =>
+            normalize((cell as HTMLElement | undefined)?.innerText ?? cell?.textContent ?? '');
+          const readCellLines = (cell: Element | undefined) =>
+            normalizeLines((cell as HTMLElement | undefined)?.innerText ?? cell?.textContent ?? '');
 
-        const headingText = Array.from(document.querySelectorAll('h1, h2, h3'))
-          .map((node) => normalize(node.textContent))
-          .find((text) => /search results for:/i.test(text)) ?? null;
-        const table = document.querySelector('table.p-datatable-table')
-          ?? Array.from(document.querySelectorAll('table')).find((candidate) => candidate.querySelectorAll('tbody tr td').length > 0)
-          ?? null;
-        const rows = table
-          ? Array.from(table.querySelectorAll('tbody tr')).filter((row) => row.querySelectorAll('td').length > 0)
-          : [];
+          const headingText =
+            Array.from(document.querySelectorAll('h1, h2, h3'))
+              .map((node) => normalize(node.textContent))
+              .find((text) => /search results for:/i.test(text)) ?? null;
+          const table =
+            document.querySelector('table.p-datatable-table') ??
+            Array.from(document.querySelectorAll('table')).find(
+              (candidate) => candidate.querySelectorAll('tbody tr td').length > 0,
+            ) ??
+            null;
+          const rows = table
+            ? Array.from(table.querySelectorAll('tbody tr')).filter(
+                (row) => row.querySelectorAll('td').length > 0,
+              )
+            : [];
 
-        const results = rows.slice(0, rowLimit).map((row) => {
-          const cells = Array.from(row.querySelectorAll('td'));
-          const imageCell = cells[0];
-          const lotInfoCell = cells[1];
-          const vehicleInfoCell = cells[2];
-          const conditionCell = cells[3];
-          const saleInfoCell = cells[4];
-          const bidsCell = cells[5];
+          const results = rows
+            .slice(0, rowLimit)
+            .map((row) => {
+              const cells = Array.from(row.querySelectorAll('td'));
+              const imageCell = cells[0];
+              const lotInfoCell = cells[1];
+              const vehicleInfoCell = cells[2];
+              const conditionCell = cells[3];
+              const saleInfoCell = cells[4];
+              const bidsCell = cells[5];
 
-          const lotLink = row.querySelector('a[href*="/lot/"]') as HTMLAnchorElement | null;
-          const detailLinks = Array.from(row.querySelectorAll('a[href*="/lot/"]')) as HTMLAnchorElement[];
-          const titleLink = detailLinks.find((link) => /^\d{4}\s+/i.test(normalize(link.textContent))) ?? lotLink;
-          const imageElement = row.querySelector('img') as HTMLImageElement | null;
+              const lotLink = row.querySelector('a[href*="/lot/"]') as HTMLAnchorElement | null;
+              const detailLinks = Array.from(
+                row.querySelectorAll('a[href*="/lot/"]'),
+              ) as HTMLAnchorElement[];
+              const titleLink =
+                detailLinks.find((link) => /^\d{4}\s+/i.test(normalize(link.textContent))) ??
+                lotLink;
+              const imageElement = row.querySelector('img') as HTMLImageElement | null;
 
-          const lotInfoLines = readCellLines(lotInfoCell);
-          const vehicleInfoLines = readCellLines(vehicleInfoCell);
-          const conditionLines = readCellLines(conditionCell);
-          const saleInfoLines = readCellLines(saleInfoCell);
-          const bidsText = readCellText(bidsCell);
-          const sourceUrl = toAbsoluteUrl(titleLink?.getAttribute('href') ?? lotLink?.getAttribute('href') ?? null);
-          const lotNumber = parseLotNumber(readCellText(lotInfoCell)) ?? parseLotNumber(sourceUrl);
-          const title = normalize(titleLink?.textContent) || lotInfoLines.find((line) => /^\d{4}\s+/i.test(line)) || null;
-          const titleType = conditionLines.find((line) => /title/i.test(line)) ?? null;
-          const damage = conditionLines.find((line) => /damage/i.test(line)) ?? null;
-          const odometer = vehicleInfoLines.find((line) => /odometer/i.test(line)) ?? null;
-          const estimatedRetailLine = vehicleInfoLines.find((line) => /estimated retail value/i.test(line)) ?? null;
-          const currentBidLine = /current bid/i.test(bidsText) ? bidsText : null;
+              const lotInfoLines = readCellLines(lotInfoCell);
+              const vehicleInfoLines = readCellLines(vehicleInfoCell);
+              const conditionLines = readCellLines(conditionCell);
+              const saleInfoLines = readCellLines(saleInfoCell);
+              const bidsText = readCellText(bidsCell);
+              const sourceUrl = toAbsoluteUrl(
+                titleLink?.getAttribute('href') ?? lotLink?.getAttribute('href') ?? null,
+              );
+              const lotNumber =
+                parseLotNumber(readCellText(lotInfoCell)) ?? parseLotNumber(sourceUrl);
+              const title =
+                normalize(titleLink?.textContent) ||
+                lotInfoLines.find((line) => /^\d{4}\s+/i.test(line)) ||
+                null;
+              const titleType = conditionLines.find((line) => /title/i.test(line)) ?? null;
+              const damage = conditionLines.find((line) => /damage/i.test(line)) ?? null;
+              const odometer = vehicleInfoLines.find((line) => /odometer/i.test(line)) ?? null;
+              const estimatedRetailLine =
+                vehicleInfoLines.find((line) => /estimated retail value/i.test(line)) ?? null;
+              const currentBidLine = /current bid/i.test(bidsText) ? bidsText : null;
+
+              return {
+                lotNumber: lotNumber ?? '',
+                title,
+                sourceUrl,
+                imageUrl: toAbsoluteUrl(
+                  imageElement?.getAttribute('src') ??
+                    imageElement?.getAttribute('data-src') ??
+                    imageElement?.getAttribute('srcset')?.split(',')[0]?.trim().split(' ')[0] ??
+                    null,
+                ),
+                location: saleInfoLines[0] ?? null,
+                saleInfo: saleInfoLines.length > 0 ? saleInfoLines.join(' | ') : null,
+                titleType,
+                damage,
+                odometer,
+                estimatedRetailValue: parseMoney(estimatedRetailLine),
+                currentBid: parseMoney(currentBidLine),
+              };
+            })
+            .filter((entry) => entry.lotNumber);
 
           return {
-            lotNumber: lotNumber ?? '',
-            title,
-            sourceUrl,
-            imageUrl: toAbsoluteUrl(imageElement?.getAttribute('src') ?? imageElement?.getAttribute('data-src') ?? imageElement?.getAttribute('srcset')?.split(',')[0]?.trim().split(' ')[0] ?? null),
-            location: saleInfoLines[0] ?? null,
-            saleInfo: saleInfoLines.length > 0 ? saleInfoLines.join(' | ') : null,
-            titleType,
-            damage,
-            odometer,
-            estimatedRetailValue: parseMoney(estimatedRetailLine),
-            currentBid: parseMoney(currentBidLine),
+            query: searchQuery,
+            searchResultsLabel: headingText,
+            results,
           };
-        }).filter((entry) => entry.lotNumber);
-
-        return {
-          query: searchQuery,
-          searchResultsLabel: headingText,
-          results,
-        };
-      }, trimmedQuery, safeLimit);
+        },
+        trimmedQuery,
+        safeLimit,
+      );
     } finally {
       await browser.close().catch(() => undefined);
     }
@@ -512,7 +642,9 @@ export class CopartSessionService {
           waitUntil: 'domcontentloaded',
           timeout: 60000,
         });
-        await this.waitForCopartGalleryReadiness(page, lotNumber, { requireStructuredImages: true });
+        await this.waitForCopartGalleryReadiness(page, lotNumber, {
+          requireStructuredImages: true,
+        });
         detail = await this.extractCopartLotDetail(page, lotNumber);
         imageUrls = this.collectLotDetailGalleryImages(detail);
       }
@@ -529,7 +661,10 @@ export class CopartSessionService {
   }
 
   async verifyAndStoreCookies(accountId: string, actor: AuthUser): Promise<void> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(accountId, actor);
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
       throw new BadRequestException('Verification is only supported for Copart accounts');
@@ -541,7 +676,9 @@ export class CopartSessionService {
 
     let session;
     try {
-      this.logger.log(`Allowing 120 seconds to complete any OTP or Captcha verification for ${account.email}...`);
+      this.logger.log(
+        `Allowing 120 seconds to complete any OTP or Captcha verification for ${account.email}...`,
+      );
       session = await this.createAuthenticatedSession(account, { isVerification: true });
       await this.collectAndPersistAccountSnapshot(account, session.page, {
         startedAt,
@@ -554,7 +691,9 @@ export class CopartSessionService {
       if (e instanceof Error) {
         this.logger.error(`Account Verification Failed: ${e.message}`, e.stack);
       }
-      throw new BadRequestException('Failed to verify account credentials. Please ensure they are correct.');
+      throw new BadRequestException(
+        'Failed to verify account credentials. Please ensure they are correct.',
+      );
     } finally {
       if (session?.browser) {
         try {
@@ -566,7 +705,10 @@ export class CopartSessionService {
     }
   }
 
-  async getMobileSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartMobileSessionResult> {
+  async getMobileSessionForActor(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<CopartMobileSessionResult> {
     const request = await this.resolveMobileSessionRequest(dto, actor);
     const prewarmKey = this.buildMobileSessionPrewarmKey(request.account.id, actor.id);
     const prewarmedSession = await this.consumePrewarmedMobileSession(prewarmKey, request);
@@ -576,11 +718,17 @@ export class CopartSessionService {
     }
 
     const session = await this.createMobileSessionForRequest(request);
-    void this.ensurePrewarmedMobileSession(prewarmKey, this.buildDefaultMobileSessionPrewarmRequest(request));
+    void this.ensurePrewarmedMobileSession(
+      prewarmKey,
+      this.buildDefaultMobileSessionPrewarmRequest(request),
+    );
     return session;
   }
 
-  async prewarmMobileSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartSessionPrewarmResult> {
+  async prewarmMobileSessionForActor(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<CopartSessionPrewarmResult> {
     const request = await this.resolveMobileSessionRequest(dto, actor);
     const prewarmKey = this.buildMobileSessionPrewarmKey(request.account.id, actor.id);
     const existingEntry = this.ensurePrewarmedMobileSession(prewarmKey, request);
@@ -592,11 +740,20 @@ export class CopartSessionService {
     return { status: 'warming' };
   }
 
-  async getBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartBrowserlessViewerSessionResult> {
+  async getBrowserlessViewerSessionForActor(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<CopartBrowserlessViewerSessionResult> {
     const request = await this.resolveBrowserlessViewerRequest(dto, actor);
     const prewarmKey = this.buildBrowserlessViewerPrewarmKey(request.account.id, actor.id);
-    this.activateContinuousBrowserlessViewerSessionLease(prewarmKey, this.buildDefaultBrowserlessViewerKeepWarmRequest(request));
-    const prewarmedSession = await this.consumePrewarmedBrowserlessViewerSession(prewarmKey, request);
+    this.activateContinuousBrowserlessViewerSessionLease(
+      prewarmKey,
+      this.buildDefaultBrowserlessViewerKeepWarmRequest(request),
+    );
+    const prewarmedSession = await this.consumePrewarmedBrowserlessViewerSession(
+      prewarmKey,
+      request,
+    );
 
     if (prewarmedSession) {
       return prewarmedSession;
@@ -607,7 +764,10 @@ export class CopartSessionService {
     return session;
   }
 
-  async prewarmBrowserlessViewerSessionForActor(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<CopartSessionPrewarmResult> {
+  async prewarmBrowserlessViewerSessionForActor(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<CopartSessionPrewarmResult> {
     const request = await this.resolveBrowserlessViewerRequest(dto, actor);
     const prewarmKey = this.buildBrowserlessViewerPrewarmKey(request.account.id, actor.id);
     this.activateContinuousBrowserlessViewerSessionLease(prewarmKey, request);
@@ -620,15 +780,25 @@ export class CopartSessionService {
     return { status: 'warming' };
   }
 
-  private async resolveBrowserlessViewerRequest(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<ResolvedBrowserlessViewerRequest> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+  private async resolveBrowserlessViewerRequest(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<ResolvedBrowserlessViewerRequest> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      dto.accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
-      throw new BadRequestException('Browserless live viewer is only available for Copart accounts today');
+      throw new BadRequestException(
+        'Browserless live viewer is only available for Copart accounts today',
+      );
     }
 
     if (!this.configService.browserlessUrl) {
-      throw new InternalServerErrorException('Browserless live viewer is not configured for this environment');
+      throw new InternalServerErrorException(
+        'Browserless live viewer is not configured for this environment',
+      );
     }
 
     const lotNumber = dto.lotNumber?.trim() || null;
@@ -638,14 +808,24 @@ export class CopartSessionService {
       lotNumber,
       requestedTargetUrl: this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber),
       vehicleId: dto.vehicleId ?? null,
+      yardNumber: null,
+      lane: null,
     };
   }
 
-  private async resolveMobileSessionRequest(dto: GetCopartWebviewSessionDto, actor: AuthUser): Promise<ResolvedBrowserlessViewerRequest> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+  private async resolveMobileSessionRequest(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<ResolvedBrowserlessViewerRequest> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      dto.accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
-      throw new BadRequestException('Secure mobile WebView is only available for Copart accounts today');
+      throw new BadRequestException(
+        'Secure mobile WebView is only available for Copart accounts today',
+      );
     }
 
     const lotNumber = dto.lotNumber?.trim() || null;
@@ -655,25 +835,43 @@ export class CopartSessionService {
       lotNumber,
       requestedTargetUrl: this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber),
       vehicleId: dto.vehicleId ?? null,
+      yardNumber: dto.yardNumber?.trim() || null,
+      lane: dto.lane?.trim() || null,
     };
   }
 
-  private async createMobileSessionForRequest(request: ResolvedBrowserlessViewerRequest): Promise<CopartMobileSessionResult> {
+  private async createMobileSessionForRequest(
+    request: ResolvedBrowserlessViewerRequest,
+  ): Promise<CopartMobileSessionResult> {
     const session = await this.createAuthenticatedSession(request.account);
 
     try {
-      if (this.normalizeUrlForComparison(session.page.url()) !== this.normalizeUrlForComparison(request.requestedTargetUrl)) {
-        await this.safeGoto(session.page, request.requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      if (
+        this.normalizeUrlForComparison(session.page.url()) !==
+        this.normalizeUrlForComparison(request.requestedTargetUrl)
+      ) {
+        await this.safeGoto(session.page, request.requestedTargetUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
       }
 
-      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, request.requestedTargetUrl);
-      const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(request.requestedTargetUrl, targetUrl);
+      const targetUrl = await this.resolvePreferredCopartAuctionUrl(
+        session.page,
+        request.requestedTargetUrl,
+      );
+      const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(
+        request.requestedTargetUrl,
+        targetUrl,
+      );
 
       const cookies = await session.page.cookies(targetUrl, this.configService.copartDashboardUrl);
       const cookieHeader = this.buildCookieHeader(cookies);
 
       if (!cookieHeader) {
-        throw new InternalServerErrorException('Authenticated Copart session is missing cookie state for the mobile auction view');
+        throw new InternalServerErrorException(
+          'Authenticated Copart session is missing cookie state for the mobile auction view',
+        );
       }
 
       const proxySessionId = this.copartLiveProxyService.createSession({
@@ -696,6 +894,8 @@ export class CopartSessionService {
         loginMode: session.usedCachedSession ? 'cached' : 'fresh',
         cookieExpiresAt: session.cookieExpiresAt,
         cookieHeader,
+        yardNumber: request.yardNumber,
+        lane: request.lane,
         cookies: cookies.map((cookie) => ({
           name: cookie.name,
           value: cookie.value,
@@ -712,7 +912,9 @@ export class CopartSessionService {
     }
   }
 
-  private async createBrowserlessViewerSessionForRequest(request: ResolvedBrowserlessViewerRequest): Promise<CopartBrowserlessViewerSessionResult> {
+  private async createBrowserlessViewerSessionForRequest(
+    request: ResolvedBrowserlessViewerRequest,
+  ): Promise<CopartBrowserlessViewerSessionResult> {
     const session = await this.createAuthenticatedSession(request.account, {
       requireBrowserless: true,
       targetUrl: request.requestedTargetUrl,
@@ -720,14 +922,26 @@ export class CopartSessionService {
     let viewerSession: BrowserlessViewerSessionResult | null = null;
 
     try {
-      if (this.normalizeUrlForComparison(session.page.url()) !== this.normalizeUrlForComparison(request.requestedTargetUrl)) {
-        await this.safeGoto(session.page, request.requestedTargetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      if (
+        this.normalizeUrlForComparison(session.page.url()) !==
+        this.normalizeUrlForComparison(request.requestedTargetUrl)
+      ) {
+        await this.safeGoto(session.page, request.requestedTargetUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
       }
 
-      const targetUrl = await this.resolvePreferredCopartAuctionUrl(session.page, request.requestedTargetUrl);
+      const targetUrl = await this.resolvePreferredCopartAuctionUrl(
+        session.page,
+        request.requestedTargetUrl,
+      );
 
       if (targetUrl !== session.page.url()) {
-        await this.safeGoto(session.page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await this.safeGoto(session.page, targetUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
       }
 
       viewerSession = await this.copartLiveBrowserlessViewerService.createSession({
@@ -771,12 +985,16 @@ export class CopartSessionService {
     return `mobile:${actorId}:${accountId}`;
   }
 
-  private buildDefaultMobileSessionPrewarmRequest(request: ResolvedBrowserlessViewerRequest): ResolvedBrowserlessViewerRequest {
+  private buildDefaultMobileSessionPrewarmRequest(
+    request: ResolvedBrowserlessViewerRequest,
+  ): ResolvedBrowserlessViewerRequest {
     return {
       account: request.account,
       lotNumber: null,
       requestedTargetUrl: this.resolveCopartWebviewTargetUrl(),
       vehicleId: null,
+      yardNumber: null,
+      lane: null,
     };
   }
 
@@ -804,7 +1022,10 @@ export class CopartSessionService {
     } catch {
       return null;
     } finally {
-      void this.ensurePrewarmedMobileSession(key, this.buildDefaultMobileSessionPrewarmRequest(request));
+      void this.ensurePrewarmedMobileSession(
+        key,
+        this.buildDefaultMobileSessionPrewarmRequest(request),
+      );
     }
   }
 
@@ -839,7 +1060,9 @@ export class CopartSessionService {
         }
 
         if (!entry.claimed) {
-          await this.copartLiveProxyService.disposeSession(session.proxySessionId).catch(() => undefined);
+          await this.copartLiveProxyService
+            .disposeSession(session.proxySessionId)
+            .catch(() => undefined);
         }
 
         return session;
@@ -851,7 +1074,9 @@ export class CopartSessionService {
           this.prewarmedMobileSessions.delete(key);
         }
 
-        this.logger.warn(`Failed to prewarm mobile Copart session for account ${request.account.id}: ${error instanceof Error ? error.message : error}`);
+        this.logger.warn(
+          `Failed to prewarm mobile Copart session for account ${request.account.id}: ${error instanceof Error ? error.message : error}`,
+        );
         throw error;
       });
 
@@ -868,13 +1093,18 @@ export class CopartSessionService {
     const targetUrl = request.requestedTargetUrl;
     const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(targetUrl, targetUrl);
 
-    if (this.normalizeUrlForComparison(session.targetUrl) === this.normalizeUrlForComparison(targetUrl)) {
+    if (
+      this.normalizeUrlForComparison(session.targetUrl) ===
+      this.normalizeUrlForComparison(targetUrl)
+    ) {
       return {
         ...session,
         targetUrl,
         upstreamReferer,
         lotNumber: request.lotNumber,
         vehicleId: request.vehicleId,
+        yardNumber: request.yardNumber,
+        lane: request.lane,
       };
     }
 
@@ -895,6 +1125,8 @@ export class CopartSessionService {
       proxySessionId,
       lotNumber: request.lotNumber,
       vehicleId: request.vehicleId,
+      yardNumber: request.yardNumber,
+      lane: request.lane,
     };
   }
 
@@ -909,17 +1141,23 @@ export class CopartSessionService {
       this.prewarmedMobileSessions.delete(key);
 
       if (!entry.claimed && entry.session) {
-        void this.copartLiveProxyService.disposeSession(entry.session.proxySessionId).catch(() => undefined);
+        void this.copartLiveProxyService
+          .disposeSession(entry.session.proxySessionId)
+          .catch(() => undefined);
       }
     }
   }
 
-  private buildDefaultBrowserlessViewerKeepWarmRequest(request: ResolvedBrowserlessViewerRequest): ResolvedBrowserlessViewerRequest {
+  private buildDefaultBrowserlessViewerKeepWarmRequest(
+    request: ResolvedBrowserlessViewerRequest,
+  ): ResolvedBrowserlessViewerRequest {
     return {
       account: request.account,
       lotNumber: null,
       requestedTargetUrl: this.resolveCopartWebviewTargetUrl(),
       vehicleId: null,
+      yardNumber: null,
+      lane: null,
     };
   }
 
@@ -957,7 +1195,10 @@ export class CopartSessionService {
     return this.prewarmedBrowserlessViewerSessions.get(key) ?? null;
   }
 
-  private ensurePrewarmedBrowserlessViewerSession(key: string, request: ResolvedBrowserlessViewerRequest) {
+  private ensurePrewarmedBrowserlessViewerSession(
+    key: string,
+    request: ResolvedBrowserlessViewerRequest,
+  ) {
     const existingEntry = this.getPrewarmedBrowserlessViewerSession(key);
 
     if (existingEntry) {
@@ -984,7 +1225,9 @@ export class CopartSessionService {
         }
 
         if (!entry.claimed) {
-          await this.copartLiveBrowserlessViewerService.disposeSession(session.viewerSessionId).catch(() => undefined);
+          await this.copartLiveBrowserlessViewerService
+            .disposeSession(session.viewerSessionId)
+            .catch(() => undefined);
         }
 
         return session;
@@ -996,7 +1239,9 @@ export class CopartSessionService {
           this.prewarmedBrowserlessViewerSessions.delete(key);
         }
 
-        this.logger.warn(`Failed to prewarm Browserless viewer session for account ${request.account.id}: ${error instanceof Error ? error.message : error}`);
+        this.logger.warn(
+          `Failed to prewarm Browserless viewer session for account ${request.account.id}: ${error instanceof Error ? error.message : error}`,
+        );
         throw error;
       });
 
@@ -1018,7 +1263,9 @@ export class CopartSessionService {
       this.clearContinuousBrowserlessViewerRefreshTimer(key);
 
       if (!entry.claimed && entry.session) {
-        void this.copartLiveBrowserlessViewerService.disposeSession(entry.session.viewerSessionId).catch(() => undefined);
+        void this.copartLiveBrowserlessViewerService
+          .disposeSession(entry.session.viewerSessionId)
+          .catch(() => undefined);
       }
     }
   }
@@ -1027,8 +1274,14 @@ export class CopartSessionService {
     session: CopartBrowserlessViewerSessionResult,
     request: ResolvedBrowserlessViewerRequest,
   ) {
-    if (this.normalizeUrlForComparison(session.targetUrl) !== this.normalizeUrlForComparison(request.requestedTargetUrl)) {
-      await this.copartLiveBrowserlessViewerService.navigateSession(session.viewerSessionId, request.requestedTargetUrl);
+    if (
+      this.normalizeUrlForComparison(session.targetUrl) !==
+      this.normalizeUrlForComparison(request.requestedTargetUrl)
+    ) {
+      await this.copartLiveBrowserlessViewerService.navigateSession(
+        session.viewerSessionId,
+        request.requestedTargetUrl,
+      );
     }
 
     return {
@@ -1039,7 +1292,10 @@ export class CopartSessionService {
     };
   }
 
-  private activateContinuousBrowserlessViewerSessionLease(key: string, request: ResolvedBrowserlessViewerRequest) {
+  private activateContinuousBrowserlessViewerSessionLease(
+    key: string,
+    request: ResolvedBrowserlessViewerRequest,
+  ) {
     this.cleanupContinuousBrowserlessViewerSessionLeases();
     this.continuousBrowserlessViewerSessionLeases.set(key, {
       key,
@@ -1073,7 +1329,10 @@ export class CopartSessionService {
 
     this.clearContinuousBrowserlessViewerRefreshTimer(key);
 
-    const delayMs = Math.max(5_000, expiresAtMs - Date.now() - BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS);
+    const delayMs = Math.max(
+      5_000,
+      expiresAtMs - Date.now() - BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS,
+    );
     const timer = setTimeout(() => {
       this.continuousBrowserlessViewerRefreshTimers.delete(key);
       void this.refreshContinuousBrowserlessViewerSession(key);
@@ -1120,7 +1379,9 @@ export class CopartSessionService {
       const activeEntry = this.prewarmedBrowserlessViewerSessions.get(key) ?? null;
 
       if (!activeLease || activeEntry !== currentEntry || currentEntry.claimed) {
-        await this.copartLiveBrowserlessViewerService.disposeSession(nextSession.viewerSessionId).catch(() => undefined);
+        await this.copartLiveBrowserlessViewerService
+          .disposeSession(nextSession.viewerSessionId)
+          .catch(() => undefined);
         return;
       }
 
@@ -1139,7 +1400,9 @@ export class CopartSessionService {
         await this.disposePrewarmedBrowserlessViewerSession(currentEntry);
       }
     } catch (error) {
-      this.logger.warn(`Failed to refresh Browserless keep-warm session for ${key}: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Failed to refresh Browserless keep-warm session for ${key}: ${error instanceof Error ? error.message : error}`,
+      );
 
       if (currentEntry?.session) {
         this.scheduleContinuousBrowserlessViewerRefresh(key, currentEntry.expiresAtMs);
@@ -1149,12 +1412,16 @@ export class CopartSessionService {
     }
   }
 
-  private async disposePrewarmedBrowserlessViewerSession(entry: PrewarmedBrowserlessViewerSessionEntry) {
+  private async disposePrewarmedBrowserlessViewerSession(
+    entry: PrewarmedBrowserlessViewerSessionEntry,
+  ) {
     try {
-      const session = entry.session ?? await entry.promise;
+      const session = entry.session ?? (await entry.promise);
 
       if (!entry.claimed) {
-        await this.copartLiveBrowserlessViewerService.disposeSession(session.viewerSessionId).catch(() => undefined);
+        await this.copartLiveBrowserlessViewerService
+          .disposeSession(session.viewerSessionId)
+          .catch(() => undefined);
       }
     } catch {
       // ignore rejected warm session cleanup
@@ -1202,17 +1469,30 @@ export class CopartSessionService {
     return Math.max(Date.now() + 30_000, Math.min(parsed, fallback));
   }
 
-  async validateMobileBidForActor(dto: ValidateCopartWebviewBidDto, actor: AuthUser): Promise<CopartMobileBidValidationResult> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+  async validateMobileBidForActor(
+    dto: ValidateCopartWebviewBidDto,
+    actor: AuthUser,
+  ): Promise<CopartMobileBidValidationResult> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      dto.accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
-      throw new BadRequestException('Secure mobile WebView bid validation is only available for Copart accounts today');
+      throw new BadRequestException(
+        'Secure mobile WebView bid validation is only available for Copart accounts today',
+      );
     }
 
     const lotNumber = dto.lotNumber.trim();
     const targetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
     const amount = Number(dto.amount);
-    const vehicle = await this.findTrackedVehicleForBid(account.dealerId, account.id, dto.vehicleId, lotNumber);
+    const vehicle = await this.findTrackedVehicleForBid(
+      account.dealerId,
+      account.id,
+      dto.vehicleId,
+      lotNumber,
+    );
 
     let allowed = true;
     let message = 'Bid approved for Copart handoff.';
@@ -1255,7 +1535,8 @@ export class CopartSessionService {
       }
 
       customerId = customer.id;
-      maxAllowedAmount = customer.policy?.maxBidAmount != null ? Number(customer.policy.maxBidAmount) : null;
+      maxAllowedAmount =
+        customer.policy?.maxBidAmount != null ? Number(customer.policy.maxBidAmount) : null;
 
       if (customer.policy && !customer.policy.allowLiveBidding) {
         allowed = false;
@@ -1321,25 +1602,44 @@ export class CopartSessionService {
     };
   }
 
-  async finalizeMobileBidForActor(dto: FinalizeCopartWebviewBidDto, actor: AuthUser): Promise<CopartBidExecutionResult> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+  async finalizeMobileBidForActor(
+    dto: FinalizeCopartWebviewBidDto,
+    actor: AuthUser,
+  ): Promise<CopartBidExecutionResult> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      dto.accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
-      throw new BadRequestException('Secure mobile WebView bid reconciliation is only available for Copart accounts today');
+      throw new BadRequestException(
+        'Secure mobile WebView bid reconciliation is only available for Copart accounts today',
+      );
     }
 
     const lotNumber = dto.lotNumber.trim();
     const targetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
-    const vehicle = await this.findTrackedVehicleForBid(account.dealerId, account.id, dto.vehicleId, lotNumber);
+    const vehicle = await this.findTrackedVehicleForBid(
+      account.dealerId,
+      account.id,
+      dto.vehicleId,
+      lotNumber,
+    );
 
     if (!vehicle) {
-      throw new BadRequestException('This Copart lot is not linked to a tracked vehicle yet. Refresh the live lane before recording a bid from the secure auction view.');
+      throw new BadRequestException(
+        'This Copart lot is not linked to a tracked vehicle yet. Refresh the live lane before recording a bid from the secure auction view.',
+      );
     }
 
     const startedAt = new Date();
     const session = await this.createAuthenticatedSession(account);
     const diagnostics: CopartBidDiagnosticEntry[] = [];
-    const pushDiagnostic = (step: string, status: CopartBidDiagnosticEntry['status'], message: string) => {
+    const pushDiagnostic = (
+      step: string,
+      status: CopartBidDiagnosticEntry['status'],
+      message: string,
+    ) => {
       diagnostics.push({
         step,
         status,
@@ -1349,9 +1649,22 @@ export class CopartSessionService {
     };
 
     try {
-      pushDiagnostic('session', 'success', session.usedCachedSession ? 'Reused cached Copart session for secure WebView reconciliation.' : 'Started fresh Copart session for secure WebView reconciliation.');
-      pushDiagnostic('callback', 'success', `Secure WebView reported a successful bid signal for lot ${lotNumber}.`);
-      await this.safeGoto(session.page, targetUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      pushDiagnostic(
+        'session',
+        'success',
+        session.usedCachedSession
+          ? 'Reused cached Copart session for secure WebView reconciliation.'
+          : 'Started fresh Copart session for secure WebView reconciliation.',
+      );
+      pushDiagnostic(
+        'callback',
+        'success',
+        `Secure WebView reported a successful bid signal for lot ${lotNumber}.`,
+      );
+      await this.safeGoto(session.page, targetUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
       await randomDelay(1200, 2000);
 
       const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
@@ -1363,16 +1676,27 @@ export class CopartSessionService {
 
       const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
       const matchingRow = myBidsLane?.rows.find((row) => {
-        const normalizedLotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+        const normalizedLotNumber =
+          typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
         return normalizedLotNumber === lotNumber;
       });
 
-      const liveCurrentBid = typeof matchingRow?.normalized?.currentBid === 'number' ? matchingRow.normalized.currentBid : null;
-      const liveMaxBid = typeof matchingRow?.normalized?.myMaxBid === 'number' ? matchingRow.normalized.myMaxBid : null;
-      const liveBidStatus = typeof matchingRow?.normalized?.bidStatus === 'string' ? matchingRow.normalized.bidStatus : null;
-      const confirmedStatus = liveBidStatus && Object.values(BidStatus).includes(liveBidStatus as BidStatus)
-        ? (liveBidStatus as BidStatus)
-        : BidStatus.submitted;
+      const liveCurrentBid =
+        typeof matchingRow?.normalized?.currentBid === 'number'
+          ? matchingRow.normalized.currentBid
+          : null;
+      const liveMaxBid =
+        typeof matchingRow?.normalized?.myMaxBid === 'number'
+          ? matchingRow.normalized.myMaxBid
+          : null;
+      const liveBidStatus =
+        typeof matchingRow?.normalized?.bidStatus === 'string'
+          ? matchingRow.normalized.bidStatus
+          : null;
+      const confirmedStatus =
+        liveBidStatus && Object.values(BidStatus).includes(liveBidStatus as BidStatus)
+          ? (liveBidStatus as BidStatus)
+          : BidStatus.submitted;
 
       pushDiagnostic(
         'snapshot',
@@ -1401,9 +1725,9 @@ export class CopartSessionService {
       );
 
       const message = matchingRow
-        ? (liveMaxBid
-            ? `Copart accepted the bid and now shows a tracked max bid of $${liveMaxBid.toLocaleString()}.`
-            : 'Copart accepted the bid and the lot is now visible in My Bids.')
+        ? liveMaxBid
+          ? `Copart accepted the bid and now shows a tracked max bid of $${liveMaxBid.toLocaleString()}.`
+          : 'Copart accepted the bid and the lot is now visible in My Bids.'
         : 'Copart confirmed the bid in the secure WebView. The workspace recorded it locally while My Bids catches up.';
 
       const bidAudit: CopartBidExecutionAudit = {
@@ -1419,7 +1743,13 @@ export class CopartSessionService {
         liveMaxBid,
         diagnostics,
       };
-      await this.persistBidExecutionAudit(account, snapshot.details, bidAudit, startedAt, session.cookieExpiresAt);
+      await this.persistBidExecutionAudit(
+        account,
+        snapshot.details,
+        bidAudit,
+        startedAt,
+        session.cookieExpiresAt,
+      );
 
       return {
         accountId: account.id,
@@ -1440,14 +1770,20 @@ export class CopartSessionService {
         details: snapshot.details,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown secure WebView bid reconciliation error';
+      const message =
+        error instanceof Error ? error.message : 'Unknown secure WebView bid reconciliation error';
       pushDiagnostic('failure', 'error', message);
-      await this.safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-secure-webview-${Date.now()}.png`);
+      await this.safeCaptureScreenshot(
+        session.page,
+        `${ERROR_SCREENSHOT_PREFIX}-secure-webview-${Date.now()}.png`,
+      );
       const details = this.auctionAccountsService.parseAuctionRunDetails(
-        await this.prisma.auctionAccount.findUnique({
-          where: { id: account.id },
-          select: { lastRunDetails: true },
-        }).then((entry) => entry?.lastRunDetails ?? null),
+        await this.prisma.auctionAccount
+          .findUnique({
+            where: { id: account.id },
+            select: { lastRunDetails: true },
+          })
+          .then((entry) => entry?.lastRunDetails ?? null),
       ) ?? {
         platform: 'copart',
         authenticated: false,
@@ -1471,7 +1807,13 @@ export class CopartSessionService {
         liveMaxBid: null,
         diagnostics,
       };
-      await this.persistBidExecutionAudit(account, details, bidAudit, startedAt, session.cookieExpiresAt);
+      await this.persistBidExecutionAudit(
+        account,
+        details,
+        bidAudit,
+        startedAt,
+        session.cookieExpiresAt,
+      );
       throw new InternalServerErrorException(message);
     } finally {
       await session.browser.close();
@@ -1525,12 +1867,17 @@ export class CopartSessionService {
           lastError = error instanceof Error ? error : new Error(String(error));
 
           if (session?.page) {
-            await this.safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-${Date.now()}.png`);
+            await this.safeCaptureScreenshot(
+              session.page,
+              `${ERROR_SCREENSHOT_PREFIX}-${Date.now()}.png`,
+            );
           }
 
           if (attempt < maxRetries) {
             const backoffMs = attempt * 10000;
-            this.logger.warn(`runForAccount attempt ${attempt}/${maxRetries} failed for ${account.id}: ${lastError.message}. Retrying in ${backoffMs}ms…`);
+            this.logger.warn(
+              `runForAccount attempt ${attempt}/${maxRetries} failed for ${account.id}: ${lastError.message}. Retrying in ${backoffMs}ms…`,
+            );
 
             if (session?.usedCachedSession) {
               await this.auctionAccountsService.clearSessionState(account.id);
@@ -1552,7 +1899,9 @@ export class CopartSessionService {
               lastRunStatus: 'failed',
               lastExtractedValue: lastError.message,
               lastRunDetails: failureDetails,
-              lastSessionExpiresAt: session?.cookieExpiresAt ? new Date(session.cookieExpiresAt) : null,
+              lastSessionExpiresAt: session?.cookieExpiresAt
+                ? new Date(session.cookieExpiresAt)
+                : null,
               lastRunAt: startedAt,
             });
 
@@ -1560,7 +1909,11 @@ export class CopartSessionService {
           }
         } finally {
           if (session?.browser) {
-            try { await session.browser.close(); } catch { /* ignore */ }
+            try {
+              await session.browser.close();
+            } catch {
+              /* ignore */
+            }
           }
         }
       }
@@ -1581,17 +1934,21 @@ export class CopartSessionService {
 
   private async acquireSyncLock(accountId: string): Promise<boolean> {
     try {
-      const result = await this.redisCache.getClient().set(
-        this.syncLockKey(accountId),
-        new Date().toISOString(),
-        'EX',
-        COPART_SYNC_LOCK_TTL_SECONDS,
-        'NX',
-      );
+      const result = await this.redisCache
+        .getClient()
+        .set(
+          this.syncLockKey(accountId),
+          new Date().toISOString(),
+          'EX',
+          COPART_SYNC_LOCK_TTL_SECONDS,
+          'NX',
+        );
 
       return result === 'OK';
     } catch (error) {
-      this.logger.warn(`Unable to acquire sync lock for ${accountId}: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Unable to acquire sync lock for ${accountId}: ${error instanceof Error ? error.message : error}`,
+      );
       return true;
     }
   }
@@ -1604,12 +1961,18 @@ export class CopartSessionService {
     }
   }
 
-  async placeBidForActor(dto: PlaceCopartBidDto, actor: AuthUser): Promise<CopartBidExecutionResult> {
+  async placeBidForActor(
+    dto: PlaceCopartBidDto,
+    actor: AuthUser,
+  ): Promise<CopartBidExecutionResult> {
     if (actor.role !== Role.BROKER) {
       throw new ForbiddenException('Only broker users can place remote Copart bids from mobile');
     }
 
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(dto.accountId, actor);
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      dto.accountId,
+      actor,
+    );
 
     if (account.platform !== 'copart') {
       throw new BadRequestException('Remote bidding is only available for Copart accounts');
@@ -1639,8 +2002,13 @@ export class CopartSessionService {
       throw new BadRequestException('Vehicle not found');
     }
 
-    if (vehicle.dealerId !== brokerProfile.dealerId || account.dealerId !== brokerProfile.dealerId) {
-      throw new ForbiddenException('Broker, vehicle, and Copart account must belong to the same dealer');
+    if (
+      vehicle.dealerId !== brokerProfile.dealerId ||
+      account.dealerId !== brokerProfile.dealerId
+    ) {
+      throw new ForbiddenException(
+        'Broker, vehicle, and Copart account must belong to the same dealer',
+      );
     }
 
     const startedAt = new Date();
@@ -1648,7 +2016,11 @@ export class CopartSessionService {
     const lotNumber = dto.lotNumber?.trim() || vehicle.lotNumber;
     const lotUrl = vehicle.sourceUrl?.trim() || this.buildCopartLotUrl(lotNumber);
     const diagnostics: CopartBidDiagnosticEntry[] = [];
-    const pushDiagnostic = (step: string, status: CopartBidDiagnosticEntry['status'], message: string) => {
+    const pushDiagnostic = (
+      step: string,
+      status: CopartBidDiagnosticEntry['status'],
+      message: string,
+    ) => {
       diagnostics.push({
         step,
         status,
@@ -1658,10 +2030,20 @@ export class CopartSessionService {
     };
 
     try {
-      pushDiagnostic('session', 'success', session.usedCachedSession ? 'Reused cached Copart session.' : 'Started fresh Copart session.');
+      pushDiagnostic(
+        'session',
+        'success',
+        session.usedCachedSession
+          ? 'Reused cached Copart session.'
+          : 'Started fresh Copart session.',
+      );
       pushDiagnostic('lot-open', 'info', `Opening lot ${lotNumber} on Copart.`);
       await this.openLotAndPrepareBidEntry(session.page, lotUrl, pushDiagnostic);
-      pushDiagnostic('bid-fill', 'info', `Submitting upstream bid for $${dto.amount.toLocaleString()}.`);
+      pushDiagnostic(
+        'bid-fill',
+        'info',
+        `Submitting upstream bid for $${dto.amount.toLocaleString()}.`,
+      );
       await this.submitBidOnLotPage(session.page, dto.amount, pushDiagnostic);
 
       const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
@@ -1673,17 +2055,28 @@ export class CopartSessionService {
 
       const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
       const matchingRow = myBidsLane?.rows.find((row) => {
-        const normalizedLotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+        const normalizedLotNumber =
+          typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
         return normalizedLotNumber === lotNumber;
       });
 
       const remoteAccepted = Boolean(matchingRow);
-      const liveCurrentBid = typeof matchingRow?.normalized?.currentBid === 'number' ? matchingRow.normalized.currentBid : null;
-      const liveMaxBid = typeof matchingRow?.normalized?.myMaxBid === 'number' ? matchingRow.normalized.myMaxBid : null;
-      const liveBidStatus = typeof matchingRow?.normalized?.bidStatus === 'string' ? matchingRow.normalized.bidStatus : null;
-      const confirmedStatus = liveBidStatus && Object.values(BidStatus).includes(liveBidStatus as BidStatus)
-        ? (liveBidStatus as BidStatus)
-        : BidStatus.submitted;
+      const liveCurrentBid =
+        typeof matchingRow?.normalized?.currentBid === 'number'
+          ? matchingRow.normalized.currentBid
+          : null;
+      const liveMaxBid =
+        typeof matchingRow?.normalized?.myMaxBid === 'number'
+          ? matchingRow.normalized.myMaxBid
+          : null;
+      const liveBidStatus =
+        typeof matchingRow?.normalized?.bidStatus === 'string'
+          ? matchingRow.normalized.bidStatus
+          : null;
+      const confirmedStatus =
+        liveBidStatus && Object.values(BidStatus).includes(liveBidStatus as BidStatus)
+          ? (liveBidStatus as BidStatus)
+          : BidStatus.submitted;
       pushDiagnostic(
         'snapshot',
         remoteAccepted ? 'success' : 'error',
@@ -1693,20 +2086,29 @@ export class CopartSessionService {
       );
 
       if (!remoteAccepted) {
-        await this.persistBidExecutionAudit(account, snapshot.details, {
-          lotNumber,
-          vehicleId: vehicle.id,
-          amount: dto.amount,
-          accepted: false,
-          message: 'Copart did not show the lot in My Bids after submission. The upstream bid could not be confirmed.',
-          checkedAt: snapshot.details.checkedAt,
-          currentUrl: snapshot.details.currentUrl,
-          liveBidStatus,
-          liveCurrentBid,
-          liveMaxBid,
-          diagnostics,
-        }, startedAt, session.cookieExpiresAt);
-        throw new Error('Copart did not show the lot in My Bids after submission. The upstream bid could not be confirmed.');
+        await this.persistBidExecutionAudit(
+          account,
+          snapshot.details,
+          {
+            lotNumber,
+            vehicleId: vehicle.id,
+            amount: dto.amount,
+            accepted: false,
+            message:
+              'Copart did not show the lot in My Bids after submission. The upstream bid could not be confirmed.',
+            checkedAt: snapshot.details.checkedAt,
+            currentUrl: snapshot.details.currentUrl,
+            liveBidStatus,
+            liveCurrentBid,
+            liveMaxBid,
+            diagnostics,
+          },
+          startedAt,
+          session.cookieExpiresAt,
+        );
+        throw new Error(
+          'Copart did not show the lot in My Bids after submission. The upstream bid could not be confirmed.',
+        );
       }
 
       const { bidId, created } = await this.createOrReuseTrackedLocalBid({
@@ -1742,7 +2144,13 @@ export class CopartSessionService {
         liveMaxBid,
         diagnostics,
       };
-      await this.persistBidExecutionAudit(account, snapshot.details, bidAudit, startedAt, session.cookieExpiresAt);
+      await this.persistBidExecutionAudit(
+        account,
+        snapshot.details,
+        bidAudit,
+        startedAt,
+        session.cookieExpiresAt,
+      );
 
       return {
         accountId: account.id,
@@ -1767,12 +2175,17 @@ export class CopartSessionService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown Copart bid placement error';
       pushDiagnostic('failure', 'error', message);
-      await this.safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-bid-${Date.now()}.png`);
+      await this.safeCaptureScreenshot(
+        session.page,
+        `${ERROR_SCREENSHOT_PREFIX}-bid-${Date.now()}.png`,
+      );
       const details = this.auctionAccountsService.parseAuctionRunDetails(
-        await this.prisma.auctionAccount.findUnique({
-          where: { id: account.id },
-          select: { lastRunDetails: true },
-        }).then((entry) => entry?.lastRunDetails ?? null),
+        await this.prisma.auctionAccount
+          .findUnique({
+            where: { id: account.id },
+            select: { lastRunDetails: true },
+          })
+          .then((entry) => entry?.lastRunDetails ?? null),
       ) ?? {
         platform: 'copart',
         authenticated: false,
@@ -1796,20 +2209,34 @@ export class CopartSessionService {
         liveMaxBid: null,
         diagnostics,
       };
-      await this.persistBidExecutionAudit(account, details, bidAudit, startedAt, session.cookieExpiresAt);
+      await this.persistBidExecutionAudit(
+        account,
+        details,
+        bidAudit,
+        startedAt,
+        session.cookieExpiresAt,
+      );
       throw new InternalServerErrorException(message);
     } finally {
       await session.browser.close();
     }
   }
 
-  async fetchLotImageGallery(auctionAccountId: string, lotNumber: string, sourceUrl?: string | null): Promise<string[]> {
+  async fetchLotImageGallery(
+    auctionAccountId: string,
+    lotNumber: string,
+    sourceUrl?: string | null,
+  ): Promise<string[]> {
     const detail = await this.fetchLotDetail(auctionAccountId, lotNumber, sourceUrl);
 
     return this.collectLotDetailGalleryImages(detail);
   }
 
-  async fetchLotDetail(auctionAccountId: string, lotNumber: string, sourceUrl?: string | null): Promise<CopartLotDetail> {
+  async fetchLotDetail(
+    auctionAccountId: string,
+    lotNumber: string,
+    sourceUrl?: string | null,
+  ): Promise<CopartLotDetail> {
     const account = await this.auctionAccountsService.getAutomationAccountById(auctionAccountId);
 
     if (account.platform !== 'copart') {
@@ -1831,13 +2258,17 @@ export class CopartSessionService {
       let imageUrls = this.collectLotDetailGalleryImages(detail);
 
       if (imageUrls.length <= 1) {
-        this.logger.warn(`Copart gallery for lot ${lotNumber} returned ${imageUrls.length} image on the first pass; retrying after stricter readiness wait.`);
+        this.logger.warn(
+          `Copart gallery for lot ${lotNumber} returned ${imageUrls.length} image on the first pass; retrying after stricter readiness wait.`,
+        );
 
         await this.safeGoto(session.page, targetUrl, {
           waitUntil: 'domcontentloaded',
           timeout: 60000,
         });
-        await this.waitForCopartGalleryReadiness(session.page, lotNumber, { requireStructuredImages: true });
+        await this.waitForCopartGalleryReadiness(session.page, lotNumber, {
+          requireStructuredImages: true,
+        });
         detail = await this.extractCopartLotDetail(session.page, lotNumber);
         imageUrls = this.collectLotDetailGalleryImages(detail);
       }
@@ -1923,11 +2354,18 @@ export class CopartSessionService {
     await page
       .waitForFunction(
         (currentLotNumber: string, requireStructuredImages: boolean) => {
-          const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+          const normalize = (value: unknown) =>
+            String(value ?? '')
+              .replace(/\s+/g, ' ')
+              .trim();
           const hasGalleryAssetUrls = (value: string) => {
             const normalizedValue = value.toLowerCase();
 
-            if (!normalizedValue || normalizedValue.includes('copart-logo') || normalizedValue.includes('cookielaw')) {
+            if (
+              !normalizedValue ||
+              normalizedValue.includes('copart-logo') ||
+              normalizedValue.includes('cookielaw')
+            ) {
               return false;
             }
 
@@ -1935,9 +2373,14 @@ export class CopartSessionService {
               return false;
             }
 
-            return normalizedValue.includes('copart')
-              && (normalizedValue.includes('/lotimages/') || normalizedValue.includes('/lpp/') || normalizedValue.includes('-lpp/') || normalizedValue.includes('pdoc'))
-              && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue);
+            return (
+              normalizedValue.includes('copart') &&
+              (normalizedValue.includes('/lotimages/') ||
+                normalizedValue.includes('/lpp/') ||
+                normalizedValue.includes('-lpp/') ||
+                normalizedValue.includes('pdoc')) &&
+              /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue)
+            );
           };
           const angularRef = (window as any).angular;
           const candidates = [
@@ -1969,12 +2412,17 @@ export class CopartSessionService {
                   return true;
                 }
 
-                hasStartupRestService = hasStartupRestService || Boolean(startupRestService?.getLotImages);
+                hasStartupRestService =
+                  hasStartupRestService || Boolean(startupRestService?.getLotImages);
               }
 
-              const structuredImages = Array.isArray(lotDetails?.imageList) ? lotDetails.imageList : [];
+              const structuredImages = Array.isArray(lotDetails?.imageList)
+                ? lotDetails.imageList
+                : [];
               const structuredImageCount = structuredImages
-                .map((entry: any) => normalize(entry?.fullUrl || entry?.highResUrl || entry?.image360Url))
+                .map((entry: any) =>
+                  normalize(entry?.fullUrl || entry?.highResUrl || entry?.image360Url),
+                )
                 .filter((value: string) => hasGalleryAssetUrls(value)).length;
 
               if (structuredImageCount > 1) {
@@ -1986,7 +2434,12 @@ export class CopartSessionService {
           }
 
           const imageCandidates = Array.from(document.images)
-            .flatMap((image) => [image.currentSrc, image.getAttribute('src'), image.getAttribute('data-src'), image.getAttribute('data-zoom-image')])
+            .flatMap((image) => [
+              image.currentSrc,
+              image.getAttribute('src'),
+              image.getAttribute('data-src'),
+              image.getAttribute('data-zoom-image'),
+            ])
             .map((value) => normalize(value))
             .filter((value) => hasGalleryAssetUrls(value));
           const uniqueImageCount = new Set(imageCandidates).size;
@@ -1997,7 +2450,10 @@ export class CopartSessionService {
             return (hasStartupRestService && uniqueImageCount > 1) || uniqueImageCount > 1;
           }
 
-          return (hasStartupRestService || urlLooksReady) && Boolean(lotTextPresent || uniqueImageCount > 0);
+          return (
+            (hasStartupRestService || urlLooksReady) &&
+            Boolean(lotTextPresent || uniqueImageCount > 0)
+          );
         },
         { timeout: 20000 },
         lotNumber,
@@ -2010,7 +2466,7 @@ export class CopartSessionService {
 
   private async createAuthenticatedSession(
     account: AuctionAutomationAccount,
-    options: { isVerification?: boolean; requireBrowserless?: boolean; targetUrl?: string } = {}
+    options: { isVerification?: boolean; requireBrowserless?: boolean; targetUrl?: string } = {},
   ): Promise<AuthenticatedCopartSession> {
     const targetLoginUrl = this.configService.copartLoginUrl;
     const dashboardUrl = this.configService.copartDashboardUrl;
@@ -2023,7 +2479,9 @@ export class CopartSessionService {
 
     const viewportWidth = Math.floor(Math.random() * (1920 - 1366 + 1)) + 1366;
     const viewportHeight = Math.floor(Math.random() * (1080 - 768 + 1)) + 768;
-    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight, { requireBrowserless: options.requireBrowserless });
+    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight, {
+      requireBrowserless: options.requireBrowserless,
+    });
     const page = await this.createConfiguredPage(browser, {
       viewportWidth,
       viewportHeight,
@@ -2035,14 +2493,18 @@ export class CopartSessionService {
     const browserlessSession = options.requireBrowserless;
     const sessionReadyWaitUntil = browserlessSession ? 'domcontentloaded' : 'networkidle2';
     const cachedSessionValidationUrl = dashboardUrl;
-    const authenticatedLandingUrl = browserlessSession && options.targetUrl ? options.targetUrl : dashboardUrl;
+    const authenticatedLandingUrl =
+      browserlessSession && options.targetUrl ? options.targetUrl : dashboardUrl;
 
     const savedSession = await this.auctionAccountsService.loadSessionState(account.id);
     if (savedSession && savedSession.cookies.length > 0 && !options.isVerification) {
       usedCachedSession = true;
       cookieExpiresAt = savedSession.expiresAt;
       await page.setCookie(...savedSession.cookies);
-      await this.safeGoto(page, cachedSessionValidationUrl, { waitUntil: sessionReadyWaitUntil, timeout: 60000 });
+      await this.safeGoto(page, cachedSessionValidationUrl, {
+        waitUntil: sessionReadyWaitUntil,
+        timeout: 60000,
+      });
 
       const loggedIn = await this.hasReachedAuthenticatedState(page, {
         loginUrl: targetLoginUrl,
@@ -2056,26 +2518,30 @@ export class CopartSessionService {
         cookieExpiresAt = null;
         await this.resetCopartPageState(page);
       } else if (authenticatedLandingUrl !== cachedSessionValidationUrl) {
-        await this.safeGoto(page, authenticatedLandingUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await this.safeGoto(page, authenticatedLandingUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
       }
     }
 
     if (!usedCachedSession) {
       await this.safeGoto(page, targetLoginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
 
-      const { usernameSelector, passwordSelector, loginButtonSelector } = await this.waitForLoginSurface(page, {
-        usernameSelectors,
-        passwordSelectors,
-        loginButtonSelectors,
-        cookieButtonSelectors,
-      });
+      const { usernameSelector, passwordSelector, loginButtonSelector } =
+        await this.waitForLoginSurface(page, {
+          usernameSelectors,
+          passwordSelectors,
+          loginButtonSelectors,
+          cookieButtonSelectors,
+        });
 
       await this.simulateHumanTyping(page, usernameSelector, account.email);
       await randomDelay(800, 1500);
       await this.simulateHumanTyping(page, passwordSelector, account.password);
       await randomDelay(500, 1200);
       await page.click(loginButtonSelector);
-      
+
       await this.waitForPostLoginState(page, options.isVerification);
 
       const loggedIn = await this.hasReachedAuthenticatedState(page, {
@@ -2086,7 +2552,9 @@ export class CopartSessionService {
       });
 
       if (!loggedIn) {
-        throw new Error('Login did not reach an authenticated state. Check the stored credentials or Copart verification requirements.');
+        throw new Error(
+          'Login did not reach an authenticated state. Check the stored credentials or Copart verification requirements.',
+        );
       }
 
       cookieExpiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
@@ -2104,7 +2572,10 @@ export class CopartSessionService {
           sameSite: cookie.sameSite,
         })),
       } satisfies AuctionSessionState);
-      await this.safeGoto(page, authenticatedLandingUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await this.safeGoto(page, authenticatedLandingUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
     }
 
     if (browserlessSession) {
@@ -2131,7 +2602,11 @@ export class CopartSessionService {
   ) {
     const page = await browser.newPage();
 
-    if (this.configService.useProxy && this.configService.proxyUsername && this.configService.proxyPassword) {
+    if (
+      this.configService.useProxy &&
+      this.configService.proxyUsername &&
+      this.configService.proxyPassword
+    ) {
       await page.authenticate({
         username: this.configService.proxyUsername,
         password: this.configService.proxyPassword,
@@ -2142,7 +2617,9 @@ export class CopartSessionService {
       width: options.viewportWidth ?? 1440,
       height: options.viewportHeight ?? 900,
     });
-    await page.setUserAgent(options.userAgent ?? (this.configService.scraperUserAgent || DEFAULT_USER_AGENT));
+    await page.setUserAgent(
+      options.userAgent ?? (this.configService.scraperUserAgent || DEFAULT_USER_AGENT),
+    );
 
     return page;
   }
@@ -2194,7 +2671,10 @@ export class CopartSessionService {
 
   private async extractCopartLotDetail(page: any, lotNumber: string): Promise<CopartLotDetail> {
     return page.evaluate(async (currentLotNumber: string) => {
-      const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+      const normalize = (value: unknown) =>
+        String(value ?? '')
+          .replace(/\s+/g, ' ')
+          .trim();
       const parseCurrencyValue = (value: string | null) => {
         if (!value) {
           return null;
@@ -2233,14 +2713,14 @@ export class CopartSessionService {
           return false;
         }
 
-        return normalizedValue.includes('copart')
-          && (
-            normalizedValue.includes('/lotimages/')
-            || normalizedValue.includes('/lpp/')
-            || normalizedValue.includes('-lpp/')
-            || normalizedValue.includes('pdoc')
-          )
-          && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue);
+        return (
+          normalizedValue.includes('copart') &&
+          (normalizedValue.includes('/lotimages/') ||
+            normalizedValue.includes('/lpp/') ||
+            normalizedValue.includes('-lpp/') ||
+            normalizedValue.includes('pdoc')) &&
+          /\.(jpg|jpeg|png|webp)(\?|$)/i.test(normalizedValue)
+        );
       };
 
       const isMeaningfulHighlight = (value: string) => {
@@ -2250,7 +2730,11 @@ export class CopartSessionService {
           return false;
         }
 
-        if (normalizedValue.includes('{{') || normalizedValue.includes('app.label') || normalizedValue.includes('locale.messages')) {
+        if (
+          normalizedValue.includes('{{') ||
+          normalizedValue.includes('app.label') ||
+          normalizedValue.includes('locale.messages')
+        ) {
           return false;
         }
 
@@ -2269,7 +2753,14 @@ export class CopartSessionService {
         }
       };
 
-      const bodyLines = Array.from(new Set(document.body.innerText.split('\n').map((line) => normalize(line)).filter(Boolean)));
+      const bodyLines = Array.from(
+        new Set(
+          document.body.innerText
+            .split('\n')
+            .map((line) => normalize(line))
+            .filter(Boolean),
+        ),
+      );
       const metadataLabels = [
         'VIN',
         'Lot number',
@@ -2301,7 +2792,10 @@ export class CopartSessionService {
           return normalizedValue === normalizedLabel || normalizedValue === `${normalizedLabel}:`;
         });
       };
-      const extractLabelValue = (labels: string[], options?: { includeContinuations?: boolean; maxContinuations?: number }) => {
+      const extractLabelValue = (
+        labels: string[],
+        options?: { includeContinuations?: boolean; maxContinuations?: number },
+      ) => {
         const includeContinuations = options?.includeContinuations ?? true;
         const maxContinuations = options?.maxContinuations ?? 2;
 
@@ -2311,7 +2805,11 @@ export class CopartSessionService {
             const normalizedLabel = label.toLowerCase();
             const normalizedLine = line.toLowerCase();
 
-            return normalizedLine === normalizedLabel || normalizedLine === `${normalizedLabel}:` || normalizedLine.startsWith(`${normalizedLabel}:`);
+            return (
+              normalizedLine === normalizedLabel ||
+              normalizedLine === `${normalizedLabel}:` ||
+              normalizedLine.startsWith(`${normalizedLabel}:`)
+            );
           });
 
           if (!matchingLabel) {
@@ -2326,7 +2824,12 @@ export class CopartSessionService {
           }
 
           if (includeContinuations) {
-            for (let nextIndex = index + 1; nextIndex < bodyLines.length && values.length < maxContinuations + (inlineValue ? 1 : 0); nextIndex += 1) {
+            for (
+              let nextIndex = index + 1;
+              nextIndex < bodyLines.length &&
+              values.length < maxContinuations + (inlineValue ? 1 : 0);
+              nextIndex += 1
+            ) {
               const nextLine = bodyLines[nextIndex];
 
               if (!nextLine || isMetadataLabel(nextLine)) {
@@ -2347,7 +2850,12 @@ export class CopartSessionService {
         try {
           const angularRef = (window as any).angular;
           if (!angularRef?.element) {
-            return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+            return [] as Array<{
+              imageTypeCode: string | null;
+              fullUrl: string | null;
+              highResUrl: string | null;
+              image360Url: string | null;
+            }>;
           }
 
           const candidates = [
@@ -2375,7 +2883,12 @@ export class CopartSessionService {
           }
 
           if (!startupRestService?.getLotImages) {
-            return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+            return [] as Array<{
+              imageTypeCode: string | null;
+              fullUrl: string | null;
+              highResUrl: string | null;
+              image360Url: string | null;
+            }>;
           }
 
           const payload = await new Promise<any>((resolve) => {
@@ -2392,16 +2905,24 @@ export class CopartSessionService {
             window.setTimeout(() => finish(null), 8000);
 
             try {
-              startupRestService.getLotImages(currentLotNumber, (response: any) => finish(response));
+              startupRestService.getLotImages(currentLotNumber, (response: any) =>
+                finish(response),
+              );
             } catch {
               finish(null);
             }
           });
 
-          const content = payload?.data?.imagesList?.content ?? payload?.data?.data?.imagesList?.content;
+          const content =
+            payload?.data?.imagesList?.content ?? payload?.data?.data?.imagesList?.content;
 
           if (!Array.isArray(content)) {
-            return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+            return [] as Array<{
+              imageTypeCode: string | null;
+              fullUrl: string | null;
+              highResUrl: string | null;
+              image360Url: string | null;
+            }>;
           }
 
           return content.map((entry) => ({
@@ -2411,18 +2932,25 @@ export class CopartSessionService {
             image360Url: toAbsoluteUrl(normalize(entry?.image360Url)) ?? null,
           }));
         } catch {
-          return [] as Array<{ imageTypeCode: string | null; fullUrl: string | null; highResUrl: string | null; image360Url: string | null }>;
+          return [] as Array<{
+            imageTypeCode: string | null;
+            fullUrl: string | null;
+            highResUrl: string | null;
+            image360Url: string | null;
+          }>;
         }
       };
 
       const structuredImagesList = await collectStructuredImages();
       const structuredPrimaryImage =
-        structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.fullUrl)?.fullUrl
-        ?? structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.highResUrl)?.highResUrl
-        ?? structuredImagesList.find((entry) => entry.fullUrl)?.fullUrl
-        ?? structuredImagesList.find((entry) => entry.highResUrl)?.highResUrl
-        ?? structuredImagesList.find((entry) => entry.image360Url)?.image360Url
-        ?? null;
+        structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.fullUrl)
+          ?.fullUrl ??
+        structuredImagesList.find((entry) => entry.imageTypeCode === 'IMG' && entry.highResUrl)
+          ?.highResUrl ??
+        structuredImagesList.find((entry) => entry.fullUrl)?.fullUrl ??
+        structuredImagesList.find((entry) => entry.highResUrl)?.highResUrl ??
+        structuredImagesList.find((entry) => entry.image360Url)?.image360Url ??
+        null;
       const structuredImageUrls = structuredImagesList
         .map((entry) => entry.fullUrl ?? entry.highResUrl ?? entry.image360Url)
         .filter((value): value is string => Boolean(value));
@@ -2450,10 +2978,10 @@ export class CopartSessionService {
         .filter((value) => isLikelyPhotoUrl(value));
 
       const extractUrlMatches = (value: string) => {
-        const decoded = value
-          .replace(/\\u002F/g, '/')
-          .replace(/\\\//g, '/');
-        const matches = decoded.match(/https?:\/\/[^"'\s]+?(?:lotimages|\/lpp\/)[^"'\s]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s]*)?/gi);
+        const decoded = value.replace(/\\u002F/g, '/').replace(/\\\//g, '/');
+        const matches = decoded.match(
+          /https?:\/\/[^"'\s]+?(?:lotimages|\/lpp\/)[^"'\s]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s]*)?/gi,
+        );
 
         return matches ?? [];
       };
@@ -2489,7 +3017,7 @@ export class CopartSessionService {
         .flatMap((node) => node.getAttributeNames().map((name) => node.getAttribute(name)))
         .map((value) => normalize(value))
         .filter(Boolean)
-        .flatMap((value) => value.includes('http') ? [value] : extractUrlMatches(value))
+        .flatMap((value) => (value.includes('http') ? [value] : extractUrlMatches(value)))
         .map((value) => normalize(value))
         .filter(Boolean)
         .map((value) => toAbsoluteUrl(value))
@@ -2523,21 +3051,37 @@ export class CopartSessionService {
         normalize(document.querySelector('meta[property="og:title"]')?.getAttribute('content')),
         normalize(document.title),
       ].filter(Boolean);
-      const title = titleCandidates.find((value) => !value.startsWith('Online Car Auctions')) ?? null;
-      const sellerIndex = bodyLines.findIndex((line) => /^seller$/i.test(line) || /^seller:/i.test(line));
-      const sellerName = sellerIndex >= 0
-        ? bodyLines.slice(sellerIndex + 1).find((line) => line && !/^seller$/i.test(line) && !/^lot #/i.test(line)) ?? null
-        : null;
+      const title =
+        titleCandidates.find((value) => !value.startsWith('Online Car Auctions')) ?? null;
+      const sellerIndex = bodyLines.findIndex(
+        (line) => /^seller$/i.test(line) || /^seller:/i.test(line),
+      );
+      const sellerName =
+        sellerIndex >= 0
+          ? (bodyLines
+              .slice(sellerIndex + 1)
+              .find((line) => line && !/^seller$/i.test(line) && !/^lot #/i.test(line)) ?? null)
+          : null;
       const titleMatch = (displayTitle || title || '').match(/^(\d{4})\s+([^\s]+)\s*(.*)$/i);
       const year = titleMatch ? Number(titleMatch[1]) : null;
       const make = titleMatch ? normalize(titleMatch[2]) || null : null;
       const model = titleMatch ? normalize(titleMatch[3]) || null : null;
       const vin = extractLabelValue(['VIN'], { includeContinuations: false, maxContinuations: 0 });
-      const extractedLotNumber = extractLabelValue(['Lot number'], { includeContinuations: false, maxContinuations: 0 })?.replace(/\D/g, '') || currentLotNumber;
-      const saleLocation = extractLabelValue(['Location'], { includeContinuations: false, maxContinuations: 0 });
+      const extractedLotNumber =
+        extractLabelValue(['Lot number'], {
+          includeContinuations: false,
+          maxContinuations: 0,
+        })?.replace(/\D/g, '') || currentLotNumber;
+      const saleLocation = extractLabelValue(['Location'], {
+        includeContinuations: false,
+        maxContinuations: 0,
+      });
       const titleCode = extractLabelValue(['Title code']);
-      const damage = extractLabelValue(['Primary damage'], { includeContinuations: false, maxContinuations: 0 })
-        ?? extractLabelValue(['Damage'], { includeContinuations: false, maxContinuations: 0 });
+      const damage =
+        extractLabelValue(['Primary damage'], {
+          includeContinuations: false,
+          maxContinuations: 0,
+        }) ?? extractLabelValue(['Damage'], { includeContinuations: false, maxContinuations: 0 });
       const odometer = extractLabelValue(['Odometer']);
       const estimatedValueText = extractLabelValue(['Est. Retail value', 'Actual cash value']);
       const saleDateText = extractLabelValue(['Sale date', 'Sale Date']);
@@ -2565,7 +3109,9 @@ export class CopartSessionService {
       ];
 
       const selectorHighlights = Array.from(
-        document.querySelectorAll('[class*="highlight"], [class*="badge"], [class*="chip"], [class*="flag"], [data-uname*="highlight"]'),
+        document.querySelectorAll(
+          '[class*="highlight"], [class*="badge"], [class*="chip"], [class*="flag"], [data-uname*="highlight"]',
+        ),
       )
         .map((node) => normalize(node.textContent))
         .filter((value) => isMeaningfulHighlight(value));
@@ -2574,7 +3120,9 @@ export class CopartSessionService {
         bodyLines.some((line) => line.toLowerCase().includes(highlight.toLowerCase())),
       );
 
-      const sellerHighlights = Array.from(new Set([...selectorHighlights, ...keywordHighlights])).filter((value) => isMeaningfulHighlight(value)).slice(0, 8);
+      const sellerHighlights = Array.from(new Set([...selectorHighlights, ...keywordHighlights]))
+        .filter((value) => isMeaningfulHighlight(value))
+        .slice(0, 8);
 
       return {
         lotNumber: extractedLotNumber,
@@ -2609,8 +3157,13 @@ export class CopartSessionService {
       syncVehiclesAndBids: boolean;
     },
   ): Promise<CopartSnapshotResult> {
-    const extraction = await this.extractDashboardData(page, this.configService.scraperExtractionSelectors);
-    const pageSnapshots = this.normalizePageSnapshots(await this.extractPageSnapshots(page, COPART_PAGE_TARGETS));
+    const extraction = await this.extractDashboardData(
+      page,
+      this.configService.scraperExtractionSelectors,
+    );
+    const pageSnapshots = this.normalizePageSnapshots(
+      await this.extractPageSnapshots(page, COPART_PAGE_TARGETS),
+    );
     this.logCopartSnapshotMetrics(account.id, pageSnapshots);
     const syncSummary = options.syncVehiclesAndBids
       ? await this.syncCopartSnapshots(account.dealerId, account.id, pageSnapshots)
@@ -2660,7 +3213,8 @@ export class CopartSessionService {
       let missingLotCount = 0;
 
       for (const row of snapshot.rows) {
-        const lotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+        const lotNumber =
+          typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
 
         if (!lotNumber) {
           missingLotCount += 1;
@@ -2689,7 +3243,9 @@ export class CopartSessionService {
 
     const myBidsLots = lotsByPage.get('my-bids') ?? new Set<string>();
     const lotsWonLots = lotsByPage.get('lots-won') ?? new Set<string>();
-    const overlappingLots = Array.from(lotsWonLots).filter((lotNumber) => myBidsLots.has(lotNumber));
+    const overlappingLots = Array.from(lotsWonLots).filter((lotNumber) =>
+      myBidsLots.has(lotNumber),
+    );
 
     this.logger.log(
       `Copart snapshot metrics for ${accountId}: ${JSON.stringify({
@@ -2730,24 +3286,36 @@ export class CopartSessionService {
   private async openLotAndPrepareBidEntry(
     page: any,
     lotUrl: string,
-    pushDiagnostic?: (step: string, status: CopartBidDiagnosticEntry['status'], message: string) => void,
+    pushDiagnostic?: (
+      step: string,
+      status: CopartBidDiagnosticEntry['status'],
+      message: string,
+    ) => void,
   ): Promise<void> {
     await this.safeGoto(page, lotUrl, { waitUntil: 'networkidle2', timeout: 60000 });
     await randomDelay(1500, 2500);
     pushDiagnostic?.('lot-open', 'success', `Loaded lot page ${lotUrl}.`);
 
-    const cookieButtonSelector = await this.findFirstVisibleSelector(page, this.configService.scraperCookieButtonSelectors, 1200).catch(() => null);
+    const cookieButtonSelector = await this.findFirstVisibleSelector(
+      page,
+      this.configService.scraperCookieButtonSelectors,
+      1200,
+    ).catch(() => null);
     if (cookieButtonSelector) {
       await page.click(cookieButtonSelector);
       await randomDelay(400, 900);
       pushDiagnostic?.('cookies', 'info', 'Accepted Copart cookie prompt on lot page.');
     }
 
-    const triggered = await this.clickButtonByText(page, COPART_BID_TRIGGER_TEXT_PATTERNS).catch(() => false);
+    const triggered = await this.clickButtonByText(page, COPART_BID_TRIGGER_TEXT_PATTERNS).catch(
+      () => false,
+    );
     pushDiagnostic?.(
       'bid-entry',
       triggered ? 'success' : 'info',
-      triggered ? 'Opened the Copart bid entry controls.' : 'Bid entry controls were already visible or did not require an extra click.',
+      triggered
+        ? 'Opened the Copart bid entry controls.'
+        : 'Bid entry controls were already visible or did not require an extra click.',
     );
     await randomDelay(700, 1400);
   }
@@ -2755,15 +3323,27 @@ export class CopartSessionService {
   private async submitBidOnLotPage(
     page: any,
     amount: number,
-    pushDiagnostic?: (step: string, status: CopartBidDiagnosticEntry['status'], message: string) => void,
+    pushDiagnostic?: (
+      step: string,
+      status: CopartBidDiagnosticEntry['status'],
+      message: string,
+    ) => void,
   ): Promise<void> {
     const typed = await this.fillBidAmountField(page, amount);
 
     if (!typed) {
-      pushDiagnostic?.('bid-fill', 'error', 'Could not find a Copart bid amount field on the lot page.');
+      pushDiagnostic?.(
+        'bid-fill',
+        'error',
+        'Could not find a Copart bid amount field on the lot page.',
+      );
       throw new Error('Unable to find the Copart bid amount field on the lot page.');
     }
-    pushDiagnostic?.('bid-fill', 'success', `Entered $${amount.toLocaleString()} into the Copart bid amount field.`);
+    pushDiagnostic?.(
+      'bid-fill',
+      'success',
+      `Entered $${amount.toLocaleString()} into the Copart bid amount field.`,
+    );
 
     await randomDelay(500, 900);
 
@@ -2776,11 +3356,15 @@ export class CopartSessionService {
     pushDiagnostic?.('bid-submit', 'success', 'Clicked the Copart bid submission button.');
 
     await randomDelay(900, 1600);
-    const confirmed = await this.clickButtonByText(page, COPART_BID_CONFIRM_TEXT_PATTERNS).catch(() => false);
+    const confirmed = await this.clickButtonByText(page, COPART_BID_CONFIRM_TEXT_PATTERNS).catch(
+      () => false,
+    );
     pushDiagnostic?.(
       'bid-confirm',
       confirmed ? 'success' : 'info',
-      confirmed ? 'Confirmed the Copart bid in the follow-up prompt.' : 'No explicit follow-up confirmation prompt was detected.',
+      confirmed
+        ? 'Confirmed the Copart bid in the follow-up prompt.'
+        : 'No explicit follow-up confirmation prompt was detected.',
     );
     await randomDelay(2000, 3000);
 
@@ -2796,7 +3380,9 @@ export class CopartSessionService {
     );
 
     if (outcome === 'error') {
-      throw new Error('Copart rejected the bid on the lot page. Check the bid amount or account bidding eligibility.');
+      throw new Error(
+        'Copart rejected the bid on the lot page. Check the bid amount or account bidding eligibility.',
+      );
     }
   }
 
@@ -2830,20 +3416,29 @@ export class CopartSessionService {
       for (let attempt = 0; attempt <= BROWSERLESS_RETRY_DELAYS_MS.length; attempt += 1) {
         try {
           const browser = await puppeteerCore.default.connect({ browserWSEndpoint: wsEndpoint });
-          this.logger.log(`Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`);
+          this.logger.log(
+            `Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`,
+          );
           return browser;
         } catch (error) {
           browserlessError = error;
           const errorMessage = this.describeBrowserlessError(error);
 
-          if (this.isBrowserlessRateLimitError(error) && attempt < BROWSERLESS_RETRY_DELAYS_MS.length) {
+          if (
+            this.isBrowserlessRateLimitError(error) &&
+            attempt < BROWSERLESS_RETRY_DELAYS_MS.length
+          ) {
             const delayMs = BROWSERLESS_RETRY_DELAYS_MS[attempt];
-            this.logger.warn(`Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`);
+            this.logger.warn(
+              `Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`,
+            );
             await new Promise((resolve) => setTimeout(resolve, delayMs));
             continue;
           }
 
-          this.logger.warn(`Browserless connection failed, falling back to local browser: ${errorMessage}`);
+          this.logger.warn(
+            `Browserless connection failed, falling back to local browser: ${errorMessage}`,
+          );
           break;
         }
       }
@@ -2855,12 +3450,16 @@ export class CopartSessionService {
           );
         }
 
-        throw new InternalServerErrorException(`Browserless live viewer connection failed. ${this.describeBrowserlessError(browserlessError)}`);
+        throw new InternalServerErrorException(
+          `Browserless live viewer connection failed. ${this.describeBrowserlessError(browserlessError)}`,
+        );
       }
     }
 
     if (options.requireBrowserless) {
-      throw new InternalServerErrorException('Browserless live viewer is unavailable because BROWSERLESS_URL is not configured.');
+      throw new InternalServerErrorException(
+        'Browserless live viewer is unavailable because BROWSERLESS_URL is not configured.',
+      );
     }
 
     // Fallback to local Puppeteer
@@ -2868,7 +3467,12 @@ export class CopartSessionService {
       return await puppeteer.launch({
         headless: this.configService.scraperHeadless,
         ...(executablePath ? { executablePath } : {}),
-        args: ['--no-sandbox', '--disable-setuid-sandbox', `--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs],
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          `--window-size=${viewportWidth},${viewportHeight}`,
+          ...proxyArgs,
+        ],
       });
     } catch (error) {
       if (error instanceof Error && error.message.includes('Could not find Chrome')) {
@@ -2884,7 +3488,9 @@ export class CopartSessionService {
           );
         }
 
-        throw new InternalServerErrorException('No supported browser executable was found. Set BROWSERLESS_URL for remote browser or SCRAPER_EXECUTABLE_PATH for local.');
+        throw new InternalServerErrorException(
+          'No supported browser executable was found. Set BROWSERLESS_URL for remote browser or SCRAPER_EXECUTABLE_PATH for local.',
+        );
       }
 
       throw error;
@@ -2923,13 +3529,23 @@ export class CopartSessionService {
     return FALLBACK_BROWSER_PATHS.find((candidatePath) => existsSync(candidatePath));
   }
 
-  private resolveCopartWebviewTargetUrl(targetUrl?: string | null, lotNumber?: string | null): string {
+  private resolveCopartWebviewTargetUrl(
+    targetUrl?: string | null,
+    lotNumber?: string | null,
+  ): string {
     if (targetUrl?.trim()) {
       const parsed = new URL(targetUrl);
       const hostname = parsed.hostname.toLowerCase();
 
-      if (parsed.protocol !== 'https:' || (hostname !== 'copart.com' && hostname !== 'www.copart.com' && !hostname.endsWith('.copart.com'))) {
-        throw new BadRequestException('Only https Copart URLs can be loaded inside the secure mobile auction view');
+      if (
+        parsed.protocol !== 'https:' ||
+        (hostname !== 'copart.com' &&
+          hostname !== 'www.copart.com' &&
+          !hostname.endsWith('.copart.com'))
+      ) {
+        throw new BadRequestException(
+          'Only https Copart URLs can be loaded inside the secure mobile auction view',
+        );
       }
 
       return parsed.toString();
@@ -2942,7 +3558,10 @@ export class CopartSessionService {
     return this.configService.copartDashboardUrl;
   }
 
-  private resolveCopartWebviewUpstreamReferer(requestedTargetUrl: string, resolvedTargetUrl: string) {
+  private resolveCopartWebviewUpstreamReferer(
+    requestedTargetUrl: string,
+    resolvedTargetUrl: string,
+  ) {
     if (resolvedTargetUrl.includes('/auctionWidget/')) {
       return requestedTargetUrl;
     }
@@ -2957,7 +3576,9 @@ export class CopartSessionService {
 
     try {
       const widgetUrl = await page.evaluate(() => {
-        const candidates = Array.from(document.querySelectorAll('iframe[src*="/auctionWidget/"], a[href*="/auctionWidget/"]'))
+        const candidates = Array.from(
+          document.querySelectorAll('iframe[src*="/auctionWidget/"], a[href*="/auctionWidget/"]'),
+        )
           .map((element) => {
             if (element instanceof HTMLIFrameElement) {
               return element.src;
@@ -3142,12 +3763,16 @@ export class CopartSessionService {
         return await page.goto(url, options);
       } catch (error) {
         if (error instanceof Error && error.message.includes('ERR_NAME_NOT_RESOLVED')) {
-          throw new Error(`Unable to resolve host for ${url}. Check DNS or network access from the app server.`);
+          throw new Error(
+            `Unable to resolve host for ${url}. Check DNS or network access from the app server.`,
+          );
         }
 
         if (attempt < retries) {
           const backoffMs = attempt * 5000;
-          this.logger.warn(`safeGoto attempt ${attempt}/${retries} failed for ${url}: ${error instanceof Error ? error.message : error}. Retrying in ${backoffMs}ms…`);
+          this.logger.warn(
+            `safeGoto attempt ${attempt}/${retries} failed for ${url}: ${error instanceof Error ? error.message : error}. Retrying in ${backoffMs}ms…`,
+          );
           await new Promise((resolve) => setTimeout(resolve, backoffMs));
           continue;
         }
@@ -3160,7 +3785,9 @@ export class CopartSessionService {
   private isRecoverablePageNavigationError(error: unknown): boolean {
     const message = error instanceof Error ? error.message : String(error);
 
-    return /detached frame|frame was detached|target closed|session closed|cannot find context with specified id/i.test(message);
+    return /detached frame|frame was detached|target closed|session closed|cannot find context with specified id/i.test(
+      message,
+    );
   }
 
   private async safeCaptureScreenshot(page: any, filePath: string) {
@@ -3197,7 +3824,12 @@ export class CopartSessionService {
 
   private async hasReachedAuthenticatedState(
     page: any,
-    options: { loginUrl: string; dashboardUrl: string; usernameSelectors: string[]; passwordSelectors: string[] },
+    options: {
+      loginUrl: string;
+      dashboardUrl: string;
+      usernameSelectors: string[];
+      passwordSelectors: string[];
+    },
   ): Promise<boolean> {
     if (await page.$(LOGIN_SUCCESS_SELECTOR)) {
       return true;
@@ -3207,12 +3839,18 @@ export class CopartSessionService {
     const normalizedLoginUrl = this.normalizeUrlForComparison(options.loginUrl);
     const normalizedDashboardUrl = this.normalizeUrlForComparison(options.dashboardUrl);
 
-    if (currentUrl === normalizedDashboardUrl || currentUrl.startsWith(`${normalizedDashboardUrl}/`)) {
+    if (
+      currentUrl === normalizedDashboardUrl ||
+      currentUrl.startsWith(`${normalizedDashboardUrl}/`)
+    ) {
       return true;
     }
 
     if (currentUrl !== normalizedLoginUrl && !currentUrl.includes('/login')) {
-      const loginFieldsStillVisible = await this.hasAnyMatchingSelector(page, [...options.usernameSelectors, ...options.passwordSelectors]);
+      const loginFieldsStillVisible = await this.hasAnyMatchingSelector(page, [
+        ...options.usernameSelectors,
+        ...options.passwordSelectors,
+      ]);
       if (!loginFieldsStillVisible) {
         return true;
       }
@@ -3245,17 +3883,33 @@ export class CopartSessionService {
     const timeoutAt = Date.now() + 90000;
 
     while (Date.now() < timeoutAt) {
-      const cookieButtonSelector = await this.findFirstVisibleSelector(page, options.cookieButtonSelectors, 1000).catch(() => null);
+      const cookieButtonSelector = await this.findFirstVisibleSelector(
+        page,
+        options.cookieButtonSelectors,
+        1000,
+      ).catch(() => null);
       if (cookieButtonSelector) {
         await page.click(cookieButtonSelector).catch(() => undefined);
         await randomDelay(400, 900);
       }
 
-      const usernameSelector = await this.findFirstVisibleSelector(page, options.usernameSelectors, 1500).catch(() => null);
-      const passwordSelector = await this.findFirstVisibleSelector(page, options.passwordSelectors, 1500).catch(() => null);
+      const usernameSelector = await this.findFirstVisibleSelector(
+        page,
+        options.usernameSelectors,
+        1500,
+      ).catch(() => null);
+      const passwordSelector = await this.findFirstVisibleSelector(
+        page,
+        options.passwordSelectors,
+        1500,
+      ).catch(() => null);
 
       if (usernameSelector && passwordSelector) {
-        const loginButtonSelector = await this.findFirstVisibleSelector(page, options.loginButtonSelectors, 3000).catch(() => null);
+        const loginButtonSelector = await this.findFirstVisibleSelector(
+          page,
+          options.loginButtonSelectors,
+          3000,
+        ).catch(() => null);
         if (loginButtonSelector) {
           return {
             usernameSelector,
@@ -3271,17 +3925,25 @@ export class CopartSessionService {
 
     const currentUrl = page.url();
 
-    if (currentUrl === 'chrome-error://chromewebdata/' && this.configService.browserlessUrl && this.configService.useProxy) {
+    if (
+      currentUrl === 'chrome-error://chromewebdata/' &&
+      this.configService.browserlessUrl &&
+      this.configService.useProxy
+    ) {
       throw new Error(
-        'Copart login form did not become ready because the Browserless session hit Chrome\'s error page before Copart loaded. '
-        + 'In this Docker stack that indicates the upstream proxy challenged the request before navigation completed, typically an HTTP 407 proxy-auth failure.',
+        "Copart login form did not become ready because the Browserless session hit Chrome's error page before Copart loaded. " +
+          'In this Docker stack that indicates the upstream proxy challenged the request before navigation completed, typically an HTTP 407 proxy-auth failure.',
       );
     }
 
     throw new Error(`Copart login form did not become ready at ${currentUrl}`);
   }
 
-  private async findFirstVisibleSelector(page: any, selectors: string[], timeout = 5000): Promise<string> {
+  private async findFirstVisibleSelector(
+    page: any,
+    selectors: string[],
+    timeout = 5000,
+  ): Promise<string> {
     for (const selector of selectors) {
       try {
         await page.waitForSelector(selector, { visible: true, timeout });
@@ -3305,12 +3967,19 @@ export class CopartSessionService {
   private async clickButtonByText(page: any, patterns: string[]): Promise<boolean> {
     return page.evaluate((inputPatterns: string[]) => {
       const normalizedPatterns = inputPatterns.map((pattern) => pattern.toLowerCase());
-      const elements = Array.from(document.querySelectorAll('button, a, [role="button"], input[type="submit"], input[type="button"]'));
+      const elements = Array.from(
+        document.querySelectorAll(
+          'button, a, [role="button"], input[type="submit"], input[type="button"]',
+        ),
+      );
 
       const candidate = elements.find((element) => {
         const htmlElement = element as HTMLElement;
         const style = window.getComputedStyle(htmlElement);
-        const visible = style.display !== 'none' && style.visibility !== 'hidden' && htmlElement.offsetParent !== null;
+        const visible =
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          htmlElement.offsetParent !== null;
 
         if (!visible) {
           return false;
@@ -3341,82 +4010,99 @@ export class CopartSessionService {
   }
 
   private async fillBidAmountField(page: any, amount: number): Promise<boolean> {
-    return page.evaluate((inputPatterns: string[], numericAmount: number) => {
-      const patterns = inputPatterns.map((pattern) => pattern.toLowerCase());
-      const inputs = Array.from(document.querySelectorAll('input, textarea'));
+    return page.evaluate(
+      (inputPatterns: string[], numericAmount: number) => {
+        const patterns = inputPatterns.map((pattern) => pattern.toLowerCase());
+        const inputs = Array.from(document.querySelectorAll('input, textarea'));
 
-      const candidate = inputs.find((element) => {
-        const htmlElement = element as HTMLInputElement | HTMLTextAreaElement;
-        const style = window.getComputedStyle(htmlElement);
-        const visible = style.display !== 'none' && style.visibility !== 'hidden' && (htmlElement as HTMLElement).offsetParent !== null;
+        const candidate = inputs.find((element) => {
+          const htmlElement = element as HTMLInputElement | HTMLTextAreaElement;
+          const style = window.getComputedStyle(htmlElement);
+          const visible =
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            (htmlElement as HTMLElement).offsetParent !== null;
 
-        if (!visible || htmlElement.disabled || htmlElement.readOnly) {
+          if (!visible || htmlElement.disabled || htmlElement.readOnly) {
+            return false;
+          }
+
+          const haystack = [
+            htmlElement.name,
+            htmlElement.id,
+            htmlElement.placeholder,
+            htmlElement.getAttribute('aria-label'),
+            htmlElement.getAttribute('data-uname'),
+            htmlElement.getAttribute('title'),
+            htmlElement.type,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+
+          return (
+            patterns.some((pattern) => haystack.includes(pattern)) ||
+            (htmlElement.type === 'number' && haystack.includes('bid')) ||
+            haystack.includes('max') ||
+            haystack.includes('prebid')
+          );
+        });
+
+        if (!candidate) {
           return false;
         }
 
-        const haystack = [
-          htmlElement.name,
-          htmlElement.id,
-          htmlElement.placeholder,
-          htmlElement.getAttribute('aria-label'),
-          htmlElement.getAttribute('data-uname'),
-          htmlElement.getAttribute('title'),
-          htmlElement.type,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-
-        return patterns.some((pattern) => haystack.includes(pattern))
-          || (htmlElement.type === 'number' && haystack.includes('bid'))
-          || haystack.includes('max')
-          || haystack.includes('prebid');
-      });
-
-      if (!candidate) {
-        return false;
-      }
-
-      const input = candidate as HTMLInputElement | HTMLTextAreaElement;
-      const value = String(numericAmount);
-      input.focus();
-      input.value = '';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      input.blur();
-      return true;
-    }, COPART_BID_AMOUNT_PATTERNS, amount);
+        const input = candidate as HTMLInputElement | HTMLTextAreaElement;
+        const value = String(numericAmount);
+        input.focus();
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        input.blur();
+        return true;
+      },
+      COPART_BID_AMOUNT_PATTERNS,
+      amount,
+    );
   }
 
   private async readBidSubmissionOutcome(page: any): Promise<'success' | 'error' | 'unknown'> {
-    return page.evaluate((successPatterns: string[], errorPatterns: string[]) => {
-      const text = (document.body.innerText || '').replace(/\s+/g, ' ').toLowerCase();
+    return page.evaluate(
+      (successPatterns: string[], errorPatterns: string[]) => {
+        const text = (document.body.innerText || '').replace(/\s+/g, ' ').toLowerCase();
 
-      if (errorPatterns.some((pattern) => text.includes(pattern))) {
-        return 'error';
-      }
+        if (errorPatterns.some((pattern) => text.includes(pattern))) {
+          return 'error';
+        }
 
-      if (successPatterns.some((pattern) => text.includes(pattern))) {
-        return 'success';
-      }
+        if (successPatterns.some((pattern) => text.includes(pattern))) {
+          return 'success';
+        }
 
-      return 'unknown';
-    }, COPART_BID_SUCCESS_PATTERNS, COPART_BID_ERROR_PATTERNS);
+        return 'unknown';
+      },
+      COPART_BID_SUCCESS_PATTERNS,
+      COPART_BID_ERROR_PATTERNS,
+    );
   }
 
   private normalizeExtractedData(value: string): string {
     return value.replace(/\s+/g, ' ').trim();
   }
 
-  private async extractDashboardData(page: any, extractionSelectors: string[]): Promise<CopartExtractionSnapshot> {
+  private async extractDashboardData(
+    page: any,
+    extractionSelectors: string[],
+  ): Promise<CopartExtractionSnapshot> {
     const extractedDataRaw = await page.evaluate((selectors: string[]) => {
-      const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+      const normalize = (value: unknown) =>
+        String(value ?? '')
+          .replace(/\s+/g, ' ')
+          .trim();
       const collectText = (nodes: Element[]) =>
-        nodes
-          .map((node) => normalize(node.textContent))
-          .filter(Boolean);
+        nodes.map((node) => normalize(node.textContent)).filter(Boolean);
       const isUsefulName = (value: string) => {
         const normalized = value.toLowerCase();
 
@@ -3452,36 +4138,101 @@ export class CopartSessionService {
         aria: normalize(anchor.getAttribute('aria-label')).toLowerCase(),
       }));
 
-      const headings = collectText(Array.from(document.querySelectorAll('h1, h2, h3, [role="heading"]')));
+      const headings = collectText(
+        Array.from(document.querySelectorAll('h1, h2, h3, [role="heading"]')),
+      );
       const bodyText = normalize(document.body.innerText).toLowerCase();
       const greeting = headings.find((heading) => heading.startsWith('Hi,'));
       const greetingName = greeting ? normalize(greeting.replace(/^Hi,\s*/i, '')) : null;
-      const accountNameCandidates = Array.from(new Set([
-        ...collectText(Array.from(document.querySelectorAll('button[data-uname="userMenuDropdown"], a[data-uname="userMenuDropdown"]'))),
-        ...collectText(Array.from(document.querySelectorAll('[class*="user-name"], [class*="username"], [class*="account-name"], [class*="profile-name"]'))),
-        ...collectText(Array.from(document.querySelectorAll('.ng-star-inserted'))),
-      ]));
-      const accountName = accountNameCandidates.find((value) => isUsefulName(value)) ?? (greetingName && isUsefulName(greetingName) ? greetingName : null);
+      const accountNameCandidates = Array.from(
+        new Set([
+          ...collectText(
+            Array.from(
+              document.querySelectorAll(
+                'button[data-uname="userMenuDropdown"], a[data-uname="userMenuDropdown"]',
+              ),
+            ),
+          ),
+          ...collectText(
+            Array.from(
+              document.querySelectorAll(
+                '[class*="user-name"], [class*="username"], [class*="account-name"], [class*="profile-name"]',
+              ),
+            ),
+          ),
+          ...collectText(Array.from(document.querySelectorAll('.ng-star-inserted'))),
+        ]),
+      );
+      const accountName =
+        accountNameCandidates.find((value) => isUsefulName(value)) ??
+        (greetingName && isUsefulName(greetingName) ? greetingName : null);
 
       const hasFeature = (patterns: string[]) =>
-        anchors.some((anchor) => patterns.some((pattern) => anchor.text.toLowerCase().includes(pattern) || anchor.href.toLowerCase().includes(pattern) || anchor.aria.includes(pattern)))
-        || patterns.some((pattern) => bodyText.includes(pattern));
+        anchors.some((anchor) =>
+          patterns.some(
+            (pattern) =>
+              anchor.text.toLowerCase().includes(pattern) ||
+              anchor.href.toLowerCase().includes(pattern) ||
+              anchor.aria.includes(pattern),
+          ),
+        ) || patterns.some((pattern) => bodyText.includes(pattern));
 
       const findUrl = (patterns: string[]) => {
-        const matches = anchors.filter((anchor) => patterns.some((pattern) => anchor.text.toLowerCase().includes(pattern) || anchor.href.toLowerCase().includes(pattern) || anchor.aria.includes(pattern)));
+        const matches = anchors.filter((anchor) =>
+          patterns.some(
+            (pattern) =>
+              anchor.text.toLowerCase().includes(pattern) ||
+              anchor.href.toLowerCase().includes(pattern) ||
+              anchor.aria.includes(pattern),
+          ),
+        );
         const directMatch = matches.find((anchor) => Boolean(anchor.href));
         return directMatch?.href || matches[0]?.href || null;
       };
 
       const featureChecks = [
         { key: 'dashboard', label: 'Dashboard', patterns: ['/dashboard', 'dashboard'] },
-        { key: 'vehicle-search', label: 'Vehicle Search', patterns: ['vehicle finder', 'search vehicles', '/vehiclefinder'] },
-        { key: 'auctions', label: 'Auctions', patterns: ['today\'s auctions', 'auction calendar', 'join auctions', '/todaysauction', '/auctioncalendar', '/auctiondashboard'] },
+        {
+          key: 'vehicle-search',
+          label: 'Vehicle Search',
+          patterns: ['vehicle finder', 'search vehicles', '/vehiclefinder'],
+        },
+        {
+          key: 'auctions',
+          label: 'Auctions',
+          patterns: [
+            "today's auctions",
+            'auction calendar',
+            'join auctions',
+            '/todaysauction',
+            '/auctioncalendar',
+            '/auctiondashboard',
+          ],
+        },
         { key: 'bids', label: 'Bids', patterns: ['my bids', 'bid status', '/mybids'] },
-        { key: 'lots', label: 'Lots', patterns: ['lots won', 'lots lost', 'driver\'s seat', '/lotswon', '/lotslost', '/driverseat/mylots'] },
+        {
+          key: 'lots',
+          label: 'Lots',
+          patterns: [
+            'lots won',
+            'lots lost',
+            "driver's seat",
+            '/lotswon',
+            '/lotslost',
+            '/driverseat/mylots',
+          ],
+        },
         { key: 'watchlist', label: 'Watchlist', patterns: ['watchlist', '/watchlist'] },
-        { key: 'saved-searches', label: 'Saved Searches', patterns: ['saved searches', '/savedsearch'] },
-        { key: 'payments', label: 'Payments', patterns: ['payments due', 'payment history', '/member-payments'] },
+        {
+          key: 'saved-searches',
+          label: 'Saved Searches',
+          patterns: ['saved searches', '/savedsearch'],
+        },
+        {
+          key: 'payments',
+          label: 'Payments',
+          patterns: ['payments due', 'payment history', '/member-payments'],
+        },
       ];
 
       const modules = featureChecks.map((feature) => ({
@@ -3492,7 +4243,12 @@ export class CopartSessionService {
       }));
 
       const dashboardCounters = anchors
-        .filter((anchor) => /\b(open items|outbid|winning|won|lost|today|tomorrow|this week|later)\b/i.test(anchor.text) && /\([^)]*\)/.test(anchor.text))
+        .filter(
+          (anchor) =>
+            /\b(open items|outbid|winning|won|lost|today|tomorrow|this week|later)\b/i.test(
+              anchor.text,
+            ) && /\([^)]*\)/.test(anchor.text),
+        )
         .slice(0, 8)
         .map((anchor) => {
           const match = anchor.text.match(/^(.*?)\s*\((.*?)\)$/);
@@ -3504,7 +4260,16 @@ export class CopartSessionService {
         });
 
       const highlightedSections = headings
-        .filter((heading) => ['Finances', 'Auctions', 'To do list', 'Recommended for you', 'Bids', 'Watchlist'].includes(heading))
+        .filter((heading) =>
+          [
+            'Finances',
+            'Auctions',
+            'To do list',
+            'Recommended for you',
+            'Bids',
+            'Watchlist',
+          ].includes(heading),
+        )
         .slice(0, 6);
 
       const summaryParts = [] as string[];
@@ -3518,16 +4283,22 @@ export class CopartSessionService {
       }
 
       if (selectorHits.length > 0) {
-        summaryParts.push(`Key metrics: ${selectorHits.map((entry) => `${entry.selector}=${entry.value}`).join(', ')}`);
+        summaryParts.push(
+          `Key metrics: ${selectorHits.map((entry) => `${entry.selector}=${entry.value}`).join(', ')}`,
+        );
       }
 
-      const enabledFeatures = modules.filter((module) => module.available).map((module) => module.label.toLowerCase());
+      const enabledFeatures = modules
+        .filter((module) => module.available)
+        .map((module) => module.label.toLowerCase());
       if (enabledFeatures.length > 0) {
         summaryParts.push(`Access confirmed: ${enabledFeatures.join(', ')}`);
       }
 
       if (dashboardCounters.length > 0) {
-        summaryParts.push(`Dashboard stats: ${dashboardCounters.map((counter) => `${counter.label} (${counter.value})`).join(', ')}`);
+        summaryParts.push(
+          `Dashboard stats: ${dashboardCounters.map((counter) => `${counter.label} (${counter.value})`).join(', ')}`,
+        );
       }
 
       if (highlightedSections.length > 0) {
@@ -3535,9 +4306,10 @@ export class CopartSessionService {
       }
 
       return {
-        summary: summaryParts.length > 0
-          ? summaryParts.join(' | ')
-          : 'Authenticated dashboard loaded, but no known auction, lot, bid, or search modules were detected.',
+        summary:
+          summaryParts.length > 0
+            ? summaryParts.join(' | ')
+            : 'Authenticated dashboard loaded, but no known auction, lot, bid, or search modules were detected.',
         accountName,
         greeting: greeting ?? null,
         selectorHits,
@@ -3558,14 +4330,19 @@ export class CopartSessionService {
     };
   }
 
-  private async extractPageSnapshots(page: any, pageTargets: CopartPageTarget[]): Promise<CopartPageSnapshot[]> {
+  private async extractPageSnapshots(
+    page: any,
+    pageTargets: CopartPageTarget[],
+  ): Promise<CopartPageSnapshot[]> {
     const snapshots: CopartPageSnapshot[] = [];
 
     for (const target of pageTargets) {
       // Skip duplicate keys if we already got rows for this key
       const existingWithRows = snapshots.find((s) => s.key === target.key && s.rows.length > 0);
       if (existingWithRows) {
-        this.logger.debug(`Skipping ${target.url} — already have ${existingWithRows.rows.length} rows for key "${target.key}"`);
+        this.logger.debug(
+          `Skipping ${target.url} — already have ${existingWithRows.rows.length} rows for key "${target.key}"`,
+        );
         continue;
       }
 
@@ -3578,22 +4355,30 @@ export class CopartSessionService {
           await page.waitForFunction(
             () => {
               const body = document.body?.innerText?.toLowerCase() ?? '';
-              return body.includes('lane') || body.includes('auction') || body.includes('lot')
-                || document.querySelectorAll('table tr').length > 1
-                || document.querySelectorAll('a[href*="/lot/"]').length > 0
-                || body.includes('no auctions available');
+              return (
+                body.includes('lane') ||
+                body.includes('auction') ||
+                body.includes('lot') ||
+                document.querySelectorAll('table tr').length > 1 ||
+                document.querySelectorAll('a[href*="/lot/"]').length > 0 ||
+                body.includes('no auctions available')
+              );
             },
             { timeout: 15000 },
           );
           await randomDelay(2000, 3000);
         } catch {
-          this.logger.warn(`Today's auctions page at ${target.url} did not render expected content within timeout`);
+          this.logger.warn(
+            `Today's auctions page at ${target.url} did not render expected content within timeout`,
+          );
         }
       }
 
       const snapshot = await this.extractPaginatedPageSnapshot(page, target);
 
-      this.logger.log(`Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`);
+      this.logger.log(
+        `Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`,
+      );
       snapshots.push(snapshot);
     }
 
@@ -3620,7 +4405,10 @@ export class CopartSessionService {
     return Array.from(mergedMap.values());
   }
 
-  private async extractPaginatedPageSnapshot(page: any, target: CopartPageTarget): Promise<CopartPageSnapshot> {
+  private async extractPaginatedPageSnapshot(
+    page: any,
+    target: CopartPageTarget,
+  ): Promise<CopartPageSnapshot> {
     let mergedSnapshot: CopartPageSnapshot | null = null;
     const seenRows = new Set<string>();
     const mergedRows: CopartPageRow[] = [];
@@ -3634,19 +4422,28 @@ export class CopartSessionService {
           key: previousSnapshot.key,
           label: previousSnapshot.label,
           url: snapshot.url,
-          headers: snapshot.headers.length >= previousSnapshot.headers.length ? snapshot.headers : previousSnapshot.headers,
+          headers:
+            snapshot.headers.length >= previousSnapshot.headers.length
+              ? snapshot.headers
+              : previousSnapshot.headers,
           rows: previousSnapshot.rows,
           rowCount: Math.max(previousSnapshot.rowCount, snapshot.rowCount),
-          emptyMessage: mergedRows.length > 0 || snapshot.rows.length > 0
-            ? null
-            : (previousSnapshot.emptyMessage ?? snapshot.emptyMessage),
+          emptyMessage:
+            mergedRows.length > 0 || snapshot.rows.length > 0
+              ? null
+              : (previousSnapshot.emptyMessage ?? snapshot.emptyMessage),
         };
       } else {
         mergedSnapshot = snapshot;
       }
 
       for (const row of snapshot.rows) {
-        const fingerprint = JSON.stringify([row.values, row.primaryUrl ?? null, row.viewListUrl ?? null, row.imageUrl ?? null]);
+        const fingerprint = JSON.stringify([
+          row.values,
+          row.primaryUrl ?? null,
+          row.viewListUrl ?? null,
+          row.imageUrl ?? null,
+        ]);
         if (seenRows.has(fingerprint)) {
           continue;
         }
@@ -3678,7 +4475,9 @@ export class CopartSessionService {
       await randomDelay(1200, 2200);
     }
 
-    this.logger.warn(`Reached Copart pagination safety cap for "${target.key}" at ${COPART_MAX_TABLE_PAGES} pages.`);
+    this.logger.warn(
+      `Reached Copart pagination safety cap for "${target.key}" at ${COPART_MAX_TABLE_PAGES} pages.`,
+    );
 
     return mergedSnapshot
       ? {
@@ -3698,15 +4497,24 @@ export class CopartSessionService {
         };
   }
 
-  private shouldContinueCopartPagination(targetKey: string, snapshot: CopartPageSnapshot, collectedRowCount: number): boolean {
-    return COPART_PAGINATED_PAGE_KEYS.has(targetKey)
-      && snapshot.rows.length > 0
-      && snapshot.rowCount > collectedRowCount;
+  private shouldContinueCopartPagination(
+    targetKey: string,
+    snapshot: CopartPageSnapshot,
+    collectedRowCount: number,
+  ): boolean {
+    return (
+      COPART_PAGINATED_PAGE_KEYS.has(targetKey) &&
+      snapshot.rows.length > 0 &&
+      snapshot.rowCount > collectedRowCount
+    );
   }
 
   private async advanceCopartPagination(page: any, snapshot: CopartPageSnapshot): Promise<boolean> {
     const result = await page.evaluate((currentSnapshot: CopartPageSnapshot) => {
-      const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+      const normalize = (value: unknown) =>
+        String(value ?? '')
+          .replace(/\s+/g, ' ')
+          .trim();
       const signature = currentSnapshot.rows
         .slice(0, 3)
         .map((row) => JSON.stringify(row.values))
@@ -3718,15 +4526,21 @@ export class CopartSessionService {
       const isVisible = (element: Element) => {
         const htmlElement = element as HTMLElement;
         const style = window.getComputedStyle(htmlElement);
-        return style.display !== 'none' && style.visibility !== 'hidden' && htmlElement.offsetParent !== null;
+        return (
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          htmlElement.offsetParent !== null
+        );
       };
 
       const isDisabled = (element: Element) => {
         const htmlElement = element as HTMLElement;
         const className = normalize(htmlElement.className).toLowerCase();
-        return htmlElement.hasAttribute('disabled')
-          || htmlElement.getAttribute('aria-disabled') === 'true'
-          || className.includes('disabled');
+        return (
+          htmlElement.hasAttribute('disabled') ||
+          htmlElement.getAttribute('aria-disabled') === 'true' ||
+          className.includes('disabled')
+        );
       };
 
       const candidates = Array.from(document.querySelectorAll('button, a, [role="button"], li'))
@@ -3752,7 +4566,12 @@ export class CopartSessionService {
             haystack,
           };
         })
-        .filter(({ haystack }) => haystack.includes('next') || haystack.includes('paginate_button next') || haystack.includes('pagination-next'));
+        .filter(
+          ({ haystack }) =>
+            haystack.includes('next') ||
+            haystack.includes('paginate_button next') ||
+            haystack.includes('pagination-next'),
+        );
 
       const candidate = candidates.find(({ element }) => !isDisabled(element));
       if (!candidate) {
@@ -3760,8 +4579,8 @@ export class CopartSessionService {
       }
 
       const clickable = candidate.element.matches('button, a, [role="button"]')
-        ? candidate.element as HTMLElement
-        : candidate.element.querySelector('button, a, [role="button"]') as HTMLElement | null;
+        ? (candidate.element as HTMLElement)
+        : (candidate.element.querySelector('button, a, [role="button"]') as HTMLElement | null);
 
       if (!clickable || isDisabled(clickable)) {
         return { clicked: false, currentStart, signature };
@@ -3778,9 +4597,14 @@ export class CopartSessionService {
     try {
       await page.waitForFunction(
         (previousStart: string | null, previousSignature: string) => {
-          const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+          const normalize = (value: unknown) =>
+            String(value ?? '')
+              .replace(/\s+/g, ' ')
+              .trim();
           const bodyText = normalize(document.body.innerText);
-          const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
+          const showingMatch = bodyText.match(
+            /Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i,
+          );
           const currentStart = showingMatch?.[1] ?? null;
 
           if (previousStart && currentStart && previousStart !== currentStart) {
@@ -3805,138 +4629,171 @@ export class CopartSessionService {
     }
   }
 
-  private async extractSinglePageSnapshot(page: any, target: CopartPageTarget): Promise<CopartPageSnapshot> {
+  private async extractSinglePageSnapshot(
+    page: any,
+    target: CopartPageTarget,
+  ): Promise<CopartPageSnapshot> {
     return page.evaluate((pageTarget: CopartPageTarget) => {
-        const normalize = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+      const normalize = (value: unknown) =>
+        String(value ?? '')
+          .replace(/\s+/g, ' ')
+          .trim();
 
-        const tableCandidates = Array.from(document.querySelectorAll('table')).map((table) => {
-          const headers = Array.from(table.querySelectorAll('th')).map((th) => normalize(th.textContent)).filter(Boolean);
-          const rowElements = Array.from(table.querySelectorAll('tr')).filter((tr) => tr.querySelectorAll('td').length > 0);
-          const rows = rowElements.map((tr) => {
-            const cells = Array.from(tr.querySelectorAll('td')).map((td) => normalize(td.textContent));
-            const rowLinks = Array.from(tr.querySelectorAll('a'))
-              .map((anchor) => (anchor as HTMLAnchorElement).href)
-              .filter(Boolean);
-            const rowImages = Array.from(tr.querySelectorAll('img'))
-              .map((image) => image.getAttribute('src') || image.getAttribute('data-src') || '')
-              .map((value) => normalize(value))
-              .filter(Boolean);
-            const values: Record<string, string> = {};
+      const tableCandidates = Array.from(document.querySelectorAll('table')).map((table) => {
+        const headers = Array.from(table.querySelectorAll('th'))
+          .map((th) => normalize(th.textContent))
+          .filter(Boolean);
+        const rowElements = Array.from(table.querySelectorAll('tr')).filter(
+          (tr) => tr.querySelectorAll('td').length > 0,
+        );
+        const rows = rowElements.map((tr) => {
+          const cells = Array.from(tr.querySelectorAll('td')).map((td) =>
+            normalize(td.textContent),
+          );
+          const rowLinks = Array.from(tr.querySelectorAll('a'))
+            .map((anchor) => (anchor as HTMLAnchorElement).href)
+            .filter(Boolean);
+          const rowImages = Array.from(tr.querySelectorAll('img'))
+            .map((image) => image.getAttribute('src') || image.getAttribute('data-src') || '')
+            .map((value) => normalize(value))
+            .filter(Boolean);
+          const values: Record<string, string> = {};
 
-            cells.forEach((cell, index) => {
-              const header = headers[index] || `Column ${index + 1}`;
-              values[header] = cell;
-            });
-
-            const joinLink = rowLinks.find((l) => l.includes('/auctionWidget/'))
-              || rowLinks.find((l) => l.includes('auctionDashboard'));
-            const lotLink = rowLinks.find((l) => l.includes('/lot/'));
-            const viewListUrl = rowLinks.find((l) => l.includes('saleListResult')) || null;
-
-            return {
-              values,
-              primaryUrl: joinLink || lotLink || rowLinks[0] || null,
-              viewListUrl,
-              imageUrl: rowImages[0] || null,
-            };
+          cells.forEach((cell, index) => {
+            const header = headers[index] || `Column ${index + 1}`;
+            values[header] = cell;
           });
 
+          const joinLink =
+            rowLinks.find((l) => l.includes('/auctionWidget/')) ||
+            rowLinks.find((l) => l.includes('auctionDashboard'));
+          const lotLink = rowLinks.find((l) => l.includes('/lot/'));
+          const viewListUrl = rowLinks.find((l) => l.includes('saleListResult')) || null;
+
           return {
-            headers,
-            rows,
+            values,
+            primaryUrl: joinLink || lotLink || rowLinks[0] || null,
+            viewListUrl,
+            imageUrl: rowImages[0] || null,
           };
         });
 
-        const bestTable = (() => {
-          if (pageTarget.key === 'todays-auctions') {
-            const auctionTables = tableCandidates.filter((t) => t.headers.length >= 4 && t.headers.some((h) => /^sale time$/i.test(h)));
-            if (auctionTables.length > 0) {
-              return {
-                headers: auctionTables[0].headers,
-                rows: auctionTables.flatMap((t) => t.rows),
-              };
+        return {
+          headers,
+          rows,
+        };
+      });
+
+      const bestTable = (() => {
+        if (pageTarget.key === 'todays-auctions') {
+          const auctionTables = tableCandidates.filter(
+            (t) => t.headers.length >= 4 && t.headers.some((h) => /^sale time$/i.test(h)),
+          );
+          if (auctionTables.length > 0) {
+            return {
+              headers: auctionTables[0].headers,
+              rows: auctionTables.flatMap((t) => t.rows),
+            };
+          }
+        }
+        return tableCandidates.sort((left, right) => {
+          if (right.rows.length !== left.rows.length) {
+            return right.rows.length - left.rows.length;
+          }
+          return right.headers.length - left.headers.length;
+        })[0];
+      })();
+
+      // Fallback: extract auction lane cards/sections when no table rows are found.
+      // Copart's Today's Auctions page renders lanes as card/div-based layouts.
+      let cardRows: Array<{
+        values: Record<string, string>;
+        primaryUrl: string | null;
+        imageUrl: string | null;
+      }> = [];
+      let cardHeaders: string[] = [];
+
+      const isInvalidTable =
+        !bestTable ||
+        bestTable.rows.length === 0 ||
+        !bestTable.headers.some((h: string) => /lot|lane/i.test(h));
+
+      if (isInvalidTable && pageTarget.key === 'todays-auctions') {
+        // Strategy 1: Look for auction lane sections with structured data
+        const laneSelectors = [
+          '[data-uname="todaysAuctionLaneContent"]',
+          '[data-uname="auctionLaneRow"]',
+          '.auction-lane-row',
+          '.lane-content-row',
+          '.auction-row',
+          '.lot-row',
+          '[class*="auction"][class*="lane"]',
+          '[class*="auction"][class*="row"]',
+          '[class*="lane"][class*="item"]',
+        ];
+
+        let laneElements: Element[] = [];
+        for (const selector of laneSelectors) {
+          laneElements = Array.from(document.querySelectorAll(selector));
+          if (laneElements.length > 0) break;
+        }
+
+        // Strategy 2: Look for card-like containers with lot numbers or vehicle info
+        if (laneElements.length === 0) {
+          const allLinks = Array.from(document.querySelectorAll('a[href*="/lot/"]'));
+          const cardContainers = new Set<Element>();
+          for (const link of allLinks) {
+            // Walk up to find a meaningful card container
+            let el: Element | null = link;
+            for (let i = 0; i < 5 && el; i++) {
+              el = el.parentElement;
+              if (el && el.children.length >= 2 && el.getBoundingClientRect().height > 30) {
+                cardContainers.add(el);
+                break;
+              }
             }
           }
-          return tableCandidates.sort((left, right) => {
-            if (right.rows.length !== left.rows.length) {
-              return right.rows.length - left.rows.length;
+          laneElements = Array.from(cardContainers);
+        }
+
+        // Strategy 3: Generic section-based extraction – look for repeating sibling
+        // elements that contain lot-like data (lot numbers, bid amounts, vehicle text).
+        if (laneElements.length === 0) {
+          const candidates: Element[] = [];
+          const containers = document.querySelectorAll('div, section, ul');
+          for (const container of Array.from(containers)) {
+            const children = Array.from(container.children);
+            if (children.length >= 2 && children.length <= 200) {
+              const withLotInfo = children.filter((child) => {
+                const text = (child.textContent || '').toLowerCase();
+                return (
+                  /lot\s*#?\s*\d{5,}/.test(text) ||
+                  /\$[\d,]+/.test(text) ||
+                  /(lane|auction|bid|join)/i.test(text)
+                );
+              });
+              if (withLotInfo.length >= 2) {
+                candidates.push(...withLotInfo);
+                break;
+              }
             }
-            return right.headers.length - left.headers.length;
-          })[0];
-        })();
+          }
+          laneElements = candidates;
+        }
 
-        // Fallback: extract auction lane cards/sections when no table rows are found.
-        // Copart's Today's Auctions page renders lanes as card/div-based layouts.
-        let cardRows: Array<{ values: Record<string, string>; primaryUrl: string | null; imageUrl: string | null }> = [];
-        let cardHeaders: string[] = [];
-
-        const isInvalidTable = !bestTable || bestTable.rows.length === 0 || !bestTable.headers.some((h: string) => /lot|lane/i.test(h));
-
-        if (isInvalidTable && pageTarget.key === 'todays-auctions') {
-          // Strategy 1: Look for auction lane sections with structured data
-          const laneSelectors = [
-            '[data-uname="todaysAuctionLaneContent"]',
-            '[data-uname="auctionLaneRow"]',
-            '.auction-lane-row',
-            '.lane-content-row',
-            '.auction-row',
-            '.lot-row',
-            '[class*="auction"][class*="lane"]',
-            '[class*="auction"][class*="row"]',
-            '[class*="lane"][class*="item"]',
+        if (laneElements.length > 0) {
+          cardHeaders = [
+            'Lot #',
+            'Vehicle',
+            'Conditions',
+            'Lane',
+            'Location',
+            'Sale Time',
+            'Current Bid',
           ];
 
-          let laneElements: Element[] = [];
-          for (const selector of laneSelectors) {
-            laneElements = Array.from(document.querySelectorAll(selector));
-            if (laneElements.length > 0) break;
-          }
-
-          // Strategy 2: Look for card-like containers with lot numbers or vehicle info
-          if (laneElements.length === 0) {
-            const allLinks = Array.from(document.querySelectorAll('a[href*="/lot/"]'));
-            const cardContainers = new Set<Element>();
-            for (const link of allLinks) {
-              // Walk up to find a meaningful card container
-              let el: Element | null = link;
-              for (let i = 0; i < 5 && el; i++) {
-                el = el.parentElement;
-                if (el && el.children.length >= 2 && el.getBoundingClientRect().height > 30) {
-                  cardContainers.add(el);
-                  break;
-                }
-              }
-            }
-            laneElements = Array.from(cardContainers);
-          }
-
-          // Strategy 3: Generic section-based extraction – look for repeating sibling
-          // elements that contain lot-like data (lot numbers, bid amounts, vehicle text).
-          if (laneElements.length === 0) {
-            const candidates: Element[] = [];
-            const containers = document.querySelectorAll('div, section, ul');
-            for (const container of Array.from(containers)) {
-              const children = Array.from(container.children);
-              if (children.length >= 2 && children.length <= 200) {
-                const withLotInfo = children.filter((child) => {
-                  const text = (child.textContent || '').toLowerCase();
-                  return /lot\s*#?\s*\d{5,}/.test(text)
-                    || /\$[\d,]+/.test(text)
-                    || /(lane|auction|bid|join)/i.test(text);
-                });
-                if (withLotInfo.length >= 2) {
-                  candidates.push(...withLotInfo);
-                  break;
-                }
-              }
-            }
-            laneElements = candidates;
-          }
-
-          if (laneElements.length > 0) {
-            cardHeaders = ['Lot #', 'Vehicle', 'Conditions', 'Lane', 'Location', 'Sale Time', 'Current Bid'];
-
-            cardRows = laneElements.map((element) => {
+          cardRows = laneElements
+            .map((element) => {
               const text = normalize(element.textContent);
               const links = Array.from(element.querySelectorAll('a'))
                 .map((a) => (a as HTMLAnchorElement).href)
@@ -3945,8 +4802,9 @@ export class CopartSessionService {
                 .map((img) => img.getAttribute('src') || img.getAttribute('data-src') || '')
                 .map((v) => normalize(v))
                 .filter(Boolean);
-              const joinLink = links.find((l) => l.includes('/auctionWidget/'))
-                || links.find((l) => l.includes('auctionDashboard'));
+              const joinLink =
+                links.find((l) => l.includes('/auctionWidget/')) ||
+                links.find((l) => l.includes('auctionDashboard'));
               const lotLink = links.find((l) => l.includes('/lot/')) || links[0] || null;
               const viewListUrl = links.find((l) => l.includes('saleListResult')) || null;
 
@@ -3962,7 +4820,11 @@ export class CopartSessionService {
               // Detect auction state keywords
               const lowerText = text.toLowerCase();
               let condition = '';
-              if (/live\s*(right)?\s*now|join\s*auction|bid\s*now|running\s*now|on\s*block/i.test(lowerText)) {
+              if (
+                /live\s*(right)?\s*now|join\s*auction|bid\s*now|running\s*now|on\s*block/i.test(
+                  lowerText,
+                )
+              ) {
                 condition = 'Live Right Now';
               } else if (/later\s*today|upcoming|starts\s*later|preview/i.test(lowerText)) {
                 condition = 'Later Today';
@@ -3973,7 +4835,9 @@ export class CopartSessionService {
               const lane = laneMatch ? laneMatch[1] : '';
 
               // Extract time
-              const timeMatch = text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?)\b/);
+              const timeMatch = text.match(
+                /\b(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?)\b/,
+              );
               const saleTime = timeMatch ? timeMatch[1] : '';
 
               // Extract location (city, ST pattern)
@@ -3985,7 +4849,10 @@ export class CopartSessionService {
                 .replace(/lot\s*#?\s*\d+/gi, '')
                 .replace(/\$[\d,]+(?:\.\d{2})?/g, '')
                 .replace(/lane\s*[:#]?\s*\w+/gi, '')
-                .replace(/live\s*(right)?\s*now|join\s*auction|bid\s*now|running\s*now|on\s*block/gi, '')
+                .replace(
+                  /live\s*(right)?\s*now|join\s*auction|bid\s*now|running\s*now|on\s*block/gi,
+                  '',
+                )
                 .replace(/later\s*today|upcoming|starts\s*later|preview/gi, '')
                 .replace(/\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?/g, '')
                 .replace(/\s{2,}/g, ' ')
@@ -3995,10 +4862,10 @@ export class CopartSessionService {
               return {
                 values: {
                   'Lot #': lotNumber,
-                  'Vehicle': vehicle,
-                  'Conditions': condition,
-                  'Lane': lane,
-                  'Location': location,
+                  Vehicle: vehicle,
+                  Conditions: condition,
+                  Lane: lane,
+                  Location: location,
                   'Sale Time': saleTime,
                   'Current Bid': currentBid,
                 },
@@ -4006,32 +4873,39 @@ export class CopartSessionService {
                 viewListUrl,
                 imageUrl: images[0] || null,
               };
-            }).filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));
-          }
+            })
+            .filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));
         }
+      }
 
-        const finalRows = cardRows.length > 0 ? cardRows : (bestTable?.rows ?? []);
-        const finalHeaders = cardHeaders.length > 0 ? cardHeaders : (bestTable?.headers ?? []);
+      const finalRows = cardRows.length > 0 ? cardRows : (bestTable?.rows ?? []);
+      const finalHeaders = cardHeaders.length > 0 ? cardHeaders : (bestTable?.headers ?? []);
 
-        const bodyText = normalize(document.body.innerText);
-        const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
-        const noAuctionsAvailable = bodyText.includes('There are no auctions available at this time.') && finalRows.length === 0;
-        const emptyMessage = noAuctionsAvailable
-          ? 'There are no auctions available at this time.'
-          : finalRows.length
-            ? null
-            : null;
+      const bodyText = normalize(document.body.innerText);
+      const showingMatch = bodyText.match(/Showing\s+(\d+)\s+to\s+(\d+)\s+of\s+(\d+)\s+entries/i);
+      const noAuctionsAvailable =
+        bodyText.includes('There are no auctions available at this time.') &&
+        finalRows.length === 0;
+      const emptyMessage = noAuctionsAvailable
+        ? 'There are no auctions available at this time.'
+        : finalRows.length
+          ? null
+          : null;
 
-        return {
-          key: pageTarget.key,
-          label: pageTarget.label,
-          url: location.href,
-          headers: finalHeaders,
-          rows: noAuctionsAvailable ? [] : finalRows,
-          rowCount: noAuctionsAvailable ? 0 : (showingMatch ? Number(showingMatch[3]) : finalRows.length),
-          emptyMessage,
-        };
-      }, target);
+      return {
+        key: pageTarget.key,
+        label: pageTarget.label,
+        url: location.href,
+        headers: finalHeaders,
+        rows: noAuctionsAvailable ? [] : finalRows,
+        rowCount: noAuctionsAvailable
+          ? 0
+          : showingMatch
+            ? Number(showingMatch[3])
+            : finalRows.length,
+        emptyMessage,
+      };
+    }, target);
   }
 
   private normalizePageSnapshots(pageSnapshots: CopartPageSnapshot[]): CopartPageSnapshot[] {
@@ -4054,16 +4928,19 @@ export class CopartSessionService {
         pageSnapshots
           .flatMap((snapshot) => snapshot.rows)
           .map((row) => {
-            const lotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
-            const currentImageUrl = typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : row.imageUrl;
+            const lotNumber =
+              typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+            const currentImageUrl =
+              typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : row.imageUrl;
 
             if (!lotNumber || (options.onlyWhenMissingImage && currentImageUrl)) {
               return null;
             }
 
-            const sourceUrl = typeof row.normalized?.sourceUrl === 'string' && row.normalized.sourceUrl
-              ? row.normalized.sourceUrl
-              : this.buildCopartLotUrl(lotNumber);
+            const sourceUrl =
+              typeof row.normalized?.sourceUrl === 'string' && row.normalized.sourceUrl
+                ? row.normalized.sourceUrl
+                : this.buildCopartLotUrl(lotNumber);
 
             return [lotNumber, { lotNumber, sourceUrl }] as const;
           })
@@ -4077,7 +4954,10 @@ export class CopartSessionService {
     for (const target of lotTargets) {
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
-          await this.safeGoto(detailPage, target.sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          await this.safeGoto(detailPage, target.sourceUrl, {
+            waitUntil: 'domcontentloaded',
+            timeout: 60000,
+          });
           await randomDelay(1200, 2200);
 
           const detail = await this.extractCopartLotDetail(detailPage, target.lotNumber);
@@ -4086,7 +4966,8 @@ export class CopartSessionService {
           break;
         } catch (error) {
           if (attempt < 2 && this.isRecoverablePageNavigationError(error)) {
-            const viewport = typeof detailPage?.viewport === 'function' ? detailPage.viewport() : null;
+            const viewport =
+              typeof detailPage?.viewport === 'function' ? detailPage.viewport() : null;
 
             this.logger.warn(
               `Recovering Copart lot-detail page after navigation failure for ${target.sourceUrl}: ${error instanceof Error ? error.message : error}`,
@@ -4107,7 +4988,8 @@ export class CopartSessionService {
     return pageSnapshots.map((snapshot) => ({
       ...snapshot,
       rows: snapshot.rows.map((row) => {
-        const lotNumber = typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
+        const lotNumber =
+          typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
 
         if (!lotNumber) {
           return row;
@@ -4123,7 +5005,8 @@ export class CopartSessionService {
           year: typeof row.normalized?.year === 'number' ? row.normalized.year : null,
           make: typeof row.normalized?.make === 'string' ? row.normalized.make : null,
           model: typeof row.normalized?.model === 'string' ? row.normalized.model : null,
-          auctionDate: typeof row.normalized?.auctionDate === 'string' ? row.normalized.auctionDate : null,
+          auctionDate:
+            typeof row.normalized?.auctionDate === 'string' ? row.normalized.auctionDate : null,
           location: typeof row.normalized?.location === 'string' ? row.normalized.location : null,
         });
 
@@ -4135,9 +5018,12 @@ export class CopartSessionService {
             ...(row.normalized ?? {}),
             sourceUrl: detail.sourceUrl ?? row.normalized?.sourceUrl ?? row.primaryUrl,
             imageUrl: detail.imageUrl ?? row.normalized?.imageUrl ?? row.imageUrl ?? null,
-            imageUrls: detail.imageUrls.length > 0
-              ? detail.imageUrls
-              : [detail.imageUrl ?? row.imageUrl ?? row.normalized?.imageUrl].filter((value): value is string => typeof value === 'string' && Boolean(value)),
+            imageUrls:
+              detail.imageUrls.length > 0
+                ? detail.imageUrls
+                : [detail.imageUrl ?? row.imageUrl ?? row.normalized?.imageUrl].filter(
+                    (value): value is string => typeof value === 'string' && Boolean(value),
+                  ),
             sellerName: detail.sellerName,
             saleTitle: detail.saleTitle ?? fallbackSaleTitle,
             sellerHighlights: detail.sellerHighlights,
@@ -4147,7 +5033,10 @@ export class CopartSessionService {
     }));
   }
 
-  private normalizeCopartRow(pageKey: string, row: CopartPageRow): Record<string, string | number | string[] | null> {
+  private normalizeCopartRow(
+    pageKey: string,
+    row: CopartPageRow,
+  ): Record<string, string | number | string[] | null> {
     const values = row.values;
 
     if (pageKey === 'my-bids') {
@@ -4211,32 +5100,62 @@ export class CopartSessionService {
       const location = values['Location'] ?? values['Yard'] ?? values['Sale name'] ?? null;
       const label = this.buildTodaysAuctionLabel(values);
 
-      const stableHash = Buffer.from(combinedText).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 10).toLowerCase();
+      const stableHash = Buffer.from(combinedText)
+        .toString('base64')
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .substring(0, 10)
+        .toLowerCase();
 
       return {
-        lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item #'] ?? values['Item'] ?? values['Item Numbers'] ?? values['Items'] ?? combinedText),
+        lotNumber: this.parseLotNumber(
+          values['Lot #'] ??
+            values['Lot'] ??
+            values['Item #'] ??
+            values['Item'] ??
+            values['Item Numbers'] ??
+            values['Items'] ??
+            combinedText,
+        ),
         label,
-        itemNumbers: values['Item #'] ?? values['Item'] ?? values['Item Numbers'] ?? values['Items'] ?? null,
+        itemNumbers:
+          values['Item #'] ?? values['Item'] ?? values['Item Numbers'] ?? values['Items'] ?? null,
         condition,
         lane,
         yardNumber,
         location,
-        auctionDate: this.parseDate(values['Sale Date'] ?? values['Auction Date'] ?? values['Sale Time'] ?? values['Sale time'] ?? values['Time']),
-        rawSaleTime: values['Sale time'] ?? values['Sale Time'] ?? values['Sale Date'] ?? values['Auction Date'] ?? values['Time'] ?? null,
+        auctionDate: this.parseDate(
+          values['Sale Date'] ??
+            values['Auction Date'] ??
+            values['Sale Time'] ??
+            values['Sale time'] ??
+            values['Time'],
+        ),
+        rawSaleTime:
+          values['Sale time'] ??
+          values['Sale Time'] ??
+          values['Sale Date'] ??
+          values['Auction Date'] ??
+          values['Time'] ??
+          null,
         saleName: values['Sale name'] ?? values['Location'] ?? values['Yard'] ?? null,
         region: values['Region'] ?? null,
         saleType: values['Sale type'] ?? null,
         saleHighlights: values['Sale highlights'] ?? null,
-        currentBid: this.parseCurrency(values['Current Bid'] ?? values['Current bid'] ?? values['Bid'] ?? combinedText),
+        currentBid: this.parseCurrency(
+          values['Current Bid'] ?? values['Current bid'] ?? values['Bid'] ?? combinedText,
+        ),
         sourceUrl: row.primaryUrl,
         viewListUrl: row.viewListUrl ?? null,
         imageUrl: row.imageUrl ?? null,
-        auctionState: this.determineTodaysAuctionState([condition, lane, combinedText].filter(Boolean).join(' | ')),
+        auctionState: this.determineTodaysAuctionState(
+          [condition, lane, combinedText].filter(Boolean).join(' | '),
+        ),
       };
     }
 
     if (pageKey === 'sale-list') {
-      const lotSource = values['Lot #'] ?? values['Lot'] ?? values['Item #'] ?? row.primaryUrl ?? '';
+      const lotSource =
+        values['Lot #'] ?? values['Lot'] ?? values['Item #'] ?? row.primaryUrl ?? '';
       const location = values['Location'] ?? values['Lot Info'] ?? values['Lot'] ?? null;
       const saleInfo = values['Sale Info'] ?? values['Sale Date'] ?? null;
 
@@ -4249,7 +5168,12 @@ export class CopartSessionService {
         auctionDate: this.parseDate(saleInfo ?? undefined),
         odometer: values['Odometer'] ?? null,
         titleCode: values['Title'] ?? values['Title Type'] ?? null,
-        damage: values['Damage'] ?? values['Primary Damage'] ?? values['Condition'] ?? values['Conditions'] ?? null,
+        damage:
+          values['Damage'] ??
+          values['Primary Damage'] ??
+          values['Condition'] ??
+          values['Conditions'] ??
+          null,
         estimatedValue: this.parseCurrency(values['Est. Retail Value'] ?? values['Retail Value']),
         currentBid: this.parseCurrency(values['Current Bid']),
         sourceUrl: row.primaryUrl,
@@ -4257,7 +5181,11 @@ export class CopartSessionService {
         description: this.buildVehicleDescription({
           location,
           titleCode: values['Title'] ?? values['Title Type'],
-          damage: values['Damage'] ?? values['Primary Damage'] ?? values['Condition'] ?? values['Conditions'],
+          damage:
+            values['Damage'] ??
+            values['Primary Damage'] ??
+            values['Condition'] ??
+            values['Conditions'],
           bidStatus: saleInfo ?? undefined,
         }),
       };
@@ -4279,7 +5207,8 @@ export class CopartSessionService {
     const year = values['Year'];
     const make = values['Make'];
     const model = values['Model'];
-    const directLabel = values['Vehicle'] ?? values['Description'] ?? values['Sale Title'] ?? values['Title'];
+    const directLabel =
+      values['Vehicle'] ?? values['Description'] ?? values['Sale Title'] ?? values['Title'];
 
     const joinedVehicleLabel = [year, make, model]
       .filter((value): value is string => Boolean(value && value.trim()))
@@ -4297,32 +5226,32 @@ export class CopartSessionService {
     }
 
     if (
-      normalized.includes('live right now')
-      || normalized.includes('in progress')
-      || normalized.includes('live now')
-      || normalized.includes('join auction')
-      || normalized.includes('running now')
-      || normalized.includes('on block')
+      normalized.includes('live right now') ||
+      normalized.includes('in progress') ||
+      normalized.includes('live now') ||
+      normalized.includes('join auction') ||
+      normalized.includes('running now') ||
+      normalized.includes('on block')
     ) {
       return 'live-now';
     }
 
     if (
-      normalized.includes('later today')
-      || normalized.includes('upcoming')
-      || normalized.includes('waiting')
-      || normalized.includes('starts later')
-      || normalized.includes('today at')
-      || normalized.includes('preview')
-      || normalized.includes('later')
-      || normalized.includes('bid now')
-      || normalized.includes('schedule')
-      || normalized.includes('scheduled')
-      || normalized.includes('today')
-      || normalized.includes('am')
-      || normalized.includes('pm')
-      || /\b\d{1,2}:\d{2}\b/.test(normalized)
-      || /\b(?:est|cst|mst|pst|edt|cdt|mdt|pdt|gmt|utc)\b/.test(normalized)
+      normalized.includes('later today') ||
+      normalized.includes('upcoming') ||
+      normalized.includes('waiting') ||
+      normalized.includes('starts later') ||
+      normalized.includes('today at') ||
+      normalized.includes('preview') ||
+      normalized.includes('later') ||
+      normalized.includes('bid now') ||
+      normalized.includes('schedule') ||
+      normalized.includes('scheduled') ||
+      normalized.includes('today') ||
+      normalized.includes('am') ||
+      normalized.includes('pm') ||
+      /\b\d{1,2}:\d{2}\b/.test(normalized) ||
+      /\b(?:est|cst|mst|pst|edt|cdt|mdt|pdt|gmt|utc)\b/.test(normalized)
     ) {
       return 'later-today';
     }
@@ -4418,11 +5347,19 @@ export class CopartSessionService {
     location?: string | null;
   }): string | null {
     const vehicleName = [parts.year, parts.make, parts.model]
-      .filter((value): value is string | number => value !== null && value !== undefined && String(value).trim().length > 0)
+      .filter(
+        (value): value is string | number =>
+          value !== null && value !== undefined && String(value).trim().length > 0,
+      )
       .map((value) => String(value).trim())
       .join(' ');
-    const formattedAuctionDate = parts.auctionDate ? this.formatCopartSaleDate(parts.auctionDate) : null;
-    const detailParts = [formattedAuctionDate ? `Sale ${formattedAuctionDate}` : null, parts.location?.trim()].filter((value): value is string => Boolean(value));
+    const formattedAuctionDate = parts.auctionDate
+      ? this.formatCopartSaleDate(parts.auctionDate)
+      : null;
+    const detailParts = [
+      formattedAuctionDate ? `Sale ${formattedAuctionDate}` : null,
+      parts.location?.trim(),
+    ].filter((value): value is string => Boolean(value));
 
     if (!vehicleName && detailParts.length === 0) {
       return null;
@@ -4457,7 +5394,11 @@ export class CopartSessionService {
     return `https://www.copart.com/lot/${lotNumber}`;
   }
 
-  private async syncCopartSnapshots(dealerId: string, auctionAccountId: string, pageSnapshots: CopartPageSnapshot[]): Promise<CopartSyncSummary> {
+  private async syncCopartSnapshots(
+    dealerId: string,
+    auctionAccountId: string,
+    pageSnapshots: CopartPageSnapshot[],
+  ): Promise<CopartSyncSummary> {
     const warnings: string[] = [];
     const assignments = await this.ensureSyncAssignments(dealerId);
     let vehiclesCreated = 0;
@@ -4502,7 +5443,8 @@ export class CopartSessionService {
       pageKeysForLot.add(entry.pageKey);
       seenPageKeysByLot.set(lotNumber, pageKeysForLot);
 
-      const vehicleStatus = entry.pageKey === 'lots-won' ? VehicleStatus.won : VehicleStatus.bidding;
+      const vehicleStatus =
+        entry.pageKey === 'lots-won' ? VehicleStatus.won : VehicleStatus.bidding;
       const existingVehicle = await this.prisma.vehicle.findFirst({
         where: {
           dealerId,
@@ -4521,21 +5463,59 @@ export class CopartSessionService {
               platform: 'copart',
               year: typeof normalized.year === 'number' ? normalized.year : existingVehicle.year,
               make: typeof normalized.make === 'string' ? normalized.make : existingVehicle.make,
-              model: typeof normalized.model === 'string' ? normalized.model : existingVehicle.model,
+              model:
+                typeof normalized.model === 'string' ? normalized.model : existingVehicle.model,
               vin: typeof normalized.vin === 'string' ? normalized.vin : existingVehicle.vin,
-              location: typeof normalized.location === 'string' ? normalized.location : existingVehicle.location,
-              titleCode: typeof normalized.titleCode === 'string' ? normalized.titleCode : existingVehicle.titleCode,
-              damage: typeof normalized.damage === 'string' ? normalized.damage : existingVehicle.damage,
-              odometer: typeof normalized.odometer === 'string' ? normalized.odometer : existingVehicle.odometer,
-              estimatedValue: typeof normalized.estimatedValue === 'number' ? normalized.estimatedValue : existingVehicle.estimatedValue,
-              auctionDate: typeof normalized.auctionDate === 'string' ? new Date(normalized.auctionDate) : existingVehicle.auctionDate,
-              description: typeof normalized.description === 'string' ? normalized.description : existingVehicle.description,
-              sourceUrl: typeof normalized.sourceUrl === 'string' ? normalized.sourceUrl : existingVehicle.sourceUrl,
-              imageUrl: typeof normalized.imageUrl === 'string' ? normalized.imageUrl : existingVehicle.imageUrl,
-              imageUrls: Array.isArray(normalized.imageUrls) ? normalized.imageUrls.filter((value): value is string => typeof value === 'string') : existingVehicle.imageUrls,
-              sellerName: typeof normalized.sellerName === 'string' ? normalized.sellerName : existingVehicle.sellerName,
-              saleTitle: typeof normalized.saleTitle === 'string' ? normalized.saleTitle : existingVehicle.saleTitle,
-              sellerHighlights: Array.isArray(normalized.sellerHighlights) ? normalized.sellerHighlights.filter((value): value is string => typeof value === 'string') : existingVehicle.sellerHighlights,
+              location:
+                typeof normalized.location === 'string'
+                  ? normalized.location
+                  : existingVehicle.location,
+              titleCode:
+                typeof normalized.titleCode === 'string'
+                  ? normalized.titleCode
+                  : existingVehicle.titleCode,
+              damage:
+                typeof normalized.damage === 'string' ? normalized.damage : existingVehicle.damage,
+              odometer:
+                typeof normalized.odometer === 'string'
+                  ? normalized.odometer
+                  : existingVehicle.odometer,
+              estimatedValue:
+                typeof normalized.estimatedValue === 'number'
+                  ? normalized.estimatedValue
+                  : existingVehicle.estimatedValue,
+              auctionDate:
+                typeof normalized.auctionDate === 'string'
+                  ? new Date(normalized.auctionDate)
+                  : existingVehicle.auctionDate,
+              description:
+                typeof normalized.description === 'string'
+                  ? normalized.description
+                  : existingVehicle.description,
+              sourceUrl:
+                typeof normalized.sourceUrl === 'string'
+                  ? normalized.sourceUrl
+                  : existingVehicle.sourceUrl,
+              imageUrl:
+                typeof normalized.imageUrl === 'string'
+                  ? normalized.imageUrl
+                  : existingVehicle.imageUrl,
+              imageUrls: Array.isArray(normalized.imageUrls)
+                ? normalized.imageUrls.filter((value): value is string => typeof value === 'string')
+                : existingVehicle.imageUrls,
+              sellerName:
+                typeof normalized.sellerName === 'string'
+                  ? normalized.sellerName
+                  : existingVehicle.sellerName,
+              saleTitle:
+                typeof normalized.saleTitle === 'string'
+                  ? normalized.saleTitle
+                  : existingVehicle.saleTitle,
+              sellerHighlights: Array.isArray(normalized.sellerHighlights)
+                ? normalized.sellerHighlights.filter(
+                    (value): value is string => typeof value === 'string',
+                  )
+                : existingVehicle.sellerHighlights,
             },
           })
         : await this.prisma.vehicle.create({
@@ -4555,15 +5535,26 @@ export class CopartSessionService {
               titleCode: typeof normalized.titleCode === 'string' ? normalized.titleCode : null,
               damage: typeof normalized.damage === 'string' ? normalized.damage : null,
               odometer: typeof normalized.odometer === 'string' ? normalized.odometer : null,
-              estimatedValue: typeof normalized.estimatedValue === 'number' ? normalized.estimatedValue : null,
-              auctionDate: typeof normalized.auctionDate === 'string' ? new Date(normalized.auctionDate) : null,
-              description: typeof normalized.description === 'string' ? normalized.description : null,
+              estimatedValue:
+                typeof normalized.estimatedValue === 'number' ? normalized.estimatedValue : null,
+              auctionDate:
+                typeof normalized.auctionDate === 'string'
+                  ? new Date(normalized.auctionDate)
+                  : null,
+              description:
+                typeof normalized.description === 'string' ? normalized.description : null,
               sourceUrl: typeof normalized.sourceUrl === 'string' ? normalized.sourceUrl : null,
               imageUrl: typeof normalized.imageUrl === 'string' ? normalized.imageUrl : null,
-              imageUrls: Array.isArray(normalized.imageUrls) ? normalized.imageUrls.filter((value): value is string => typeof value === 'string') : [],
+              imageUrls: Array.isArray(normalized.imageUrls)
+                ? normalized.imageUrls.filter((value): value is string => typeof value === 'string')
+                : [],
               sellerName: typeof normalized.sellerName === 'string' ? normalized.sellerName : null,
               saleTitle: typeof normalized.saleTitle === 'string' ? normalized.saleTitle : null,
-              sellerHighlights: Array.isArray(normalized.sellerHighlights) ? normalized.sellerHighlights.filter((value): value is string => typeof value === 'string') : [],
+              sellerHighlights: Array.isArray(normalized.sellerHighlights)
+                ? normalized.sellerHighlights.filter(
+                    (value): value is string => typeof value === 'string',
+                  )
+                : [],
             },
           });
 
@@ -4573,13 +5564,14 @@ export class CopartSessionService {
         vehiclesCreated += 1;
       }
 
-      const amount = typeof normalized.currentBid === 'number'
-        ? normalized.currentBid
-        : typeof normalized.invoiceAmount === 'number'
-          ? normalized.invoiceAmount
-          : typeof normalized.myMaxBid === 'number'
-            ? normalized.myMaxBid
-            : null;
+      const amount =
+        typeof normalized.currentBid === 'number'
+          ? normalized.currentBid
+          : typeof normalized.invoiceAmount === 'number'
+            ? normalized.invoiceAmount
+            : typeof normalized.myMaxBid === 'number'
+              ? normalized.myMaxBid
+              : null;
 
       if (amount === null) {
         bidsSkipped += 1;
@@ -4587,9 +5579,12 @@ export class CopartSessionService {
         continue;
       }
 
-      const status = entry.pageKey === 'lots-won'
-        ? BidStatus.won
-        : this.mapBidStatus(typeof normalized.bidStatus === 'string' ? normalized.bidStatus : undefined);
+      const status =
+        entry.pageKey === 'lots-won'
+          ? BidStatus.won
+          : this.mapBidStatus(
+              typeof normalized.bidStatus === 'string' ? normalized.bidStatus : undefined,
+            );
 
       const existingBid = await this.prisma.bid.findFirst({
         where: {
@@ -4604,7 +5599,10 @@ export class CopartSessionService {
       });
 
       if (existingBid && Number(existingBid.amount) === amount && existingBid.status === status) {
-        if (existingBid.brokerId !== assignments.brokerId || existingBid.customerId !== assignments.customerId) {
+        if (
+          existingBid.brokerId !== assignments.brokerId ||
+          existingBid.customerId !== assignments.customerId
+        ) {
           await this.prisma.bid.update({
             data: {
               brokerId: assignments.brokerId,
@@ -4725,18 +5723,27 @@ export class CopartSessionService {
       orderBy: { createdAt: 'asc' },
     });
 
-    const existingBroker = existingBrokers.find((broker) => !this.isSyncBrokerProfile(broker.user.name, broker.user.email))
-      ?? existingBrokers[0]
-      ?? null;
+    const existingBroker =
+      existingBrokers.find(
+        (broker) => !this.isSyncBrokerProfile(broker.user.name, broker.user.email),
+      ) ??
+      existingBrokers[0] ??
+      null;
 
-    const broker = existingBroker ?? await this.createSyncBroker(dealerId);
-    const existingCustomer = existingCustomers.find((customer) => !this.isSyncCustomerProfile(customer.user.name, customer.user.email))
-      ?? existingCustomers[0]
-      ?? null;
+    const broker = existingBroker ?? (await this.createSyncBroker(dealerId));
+    const existingCustomer =
+      existingCustomers.find(
+        (customer) => !this.isSyncCustomerProfile(customer.user.name, customer.user.email),
+      ) ??
+      existingCustomers[0] ??
+      null;
 
-    const customer = existingCustomer ?? await this.createSyncCustomer(dealerId);
+    const customer = existingCustomer ?? (await this.createSyncCustomer(dealerId));
     const legacySyncCustomerIds = existingCustomers
-      .filter((entry) => entry.id !== customer.id && this.isSyncCustomerProfile(entry.user.name, entry.user.email))
+      .filter(
+        (entry) =>
+          entry.id !== customer.id && this.isSyncCustomerProfile(entry.user.name, entry.user.email),
+      )
       .map((entry) => entry.id);
 
     return {

@@ -1,193 +1,349 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
-import { WebView } from 'react-native-webview';
+import React, { forwardRef, useCallback, useImperativeHandle, useMemo, useRef } from 'react';
+
+import { WebViewMessageType } from '../../hooks/useWebViewMessage';
+
+import {
+  ProxyAuctionJoinTarget,
+  ProxyAuctionWebView,
+  ProxyAuctionWebViewRef,
+} from './ProxyAuctionWebView';
+
+const BID_BUTTON_SELECTOR = 'button.place-bid-btn, button[data-uname="placeBidButton"]';
+
+export type CopartBidAttempt = {
+  attemptId: string;
+  amount: number;
+  lotNumber: string;
+  currentUrl: string;
+  vehicleId: string | null;
+};
+
+export interface CopartBidAttemptControls {
+  continueBid: () => boolean;
+  cancelBid: () => boolean;
+}
+
+export interface CopartWebViewRef {
+  continueBid: (attemptId?: string) => boolean;
+  cancelBid: (attemptId?: string) => boolean;
+  triggerJoin: (target?: ProxyAuctionJoinTarget) => boolean;
+}
 
 export interface CopartWebViewProps {
   initialUrl: string;
-  cookies: Array<{
+  cookies: {
     name: string;
     value: string;
-    domain: string;
-    path: string;
-    secure: boolean;
-  }>;
-  onBidAttempt?: (amount: number, lotNumber: string) => void;
+    domain?: string;
+    path?: string;
+    secure?: boolean;
+  }[];
+  lotNumber?: string;
+  vehicleId?: string | null;
+  onBidAttempt?: (attempt: CopartBidAttempt, controls: CopartBidAttemptControls) => void;
+  onJoinAuction?: (auctionId: string, lane: string, continueJoin: () => void) => void;
+  onWebSocketMessage?: (url: string, data: string) => void;
   onError?: (error: string) => void;
+  blockedWsEvents?: string[];
+  messageHandlers?: Partial<Record<WebViewMessageType, (payload: any) => void>>;
 }
 
 const INJECTED_JS_SPY = `
   (function() {
-    // Override console.log temporarily so we don't spam RN if not needed
     if (window.CopartSpyInjected) return;
     window.CopartSpyInjected = true;
 
-    var meta = document.createElement('meta');
-    meta.name = 'viewport';
-    meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes';
-
-    // Hide everything except the bidding section
-    var style = document.createElement('style');
-    style.textContent = \`
-      /* Hide ONLY the main site header/footers, not the auction layout */
-      header, #header, .header-wrapper, [data-uname="header"],
-      footer, #footer, .footer-wrapper, [data-uname="footer"],
-      .cookie-consent-banner, #cookie-consent, .cookie-banner,
-      .smart-banner, .app-banner
-      {
-        display: none !important;
-      }
-
-      /* Allow the native mobile view to take full proportions */
-      html, body, #root, #app, .auction-app {
-        width: 100% !important;
-        height: 100% !important;
-        overflow-x: hidden !important;
-      }
-    \`;
-
-    function doInject() {
-      if (document.head) {
-        document.head.appendChild(meta);
-        document.head.appendChild(style);
-      }
-    }
-
-    if (document.head) {
-      doInject();
-    } else {
-      document.addEventListener('DOMContentLoaded', doInject);
-    }
-
-    // 1. Cookie Injection Fallback
-    // Sometimes RN WebView cookies don't stick immediately, we can force document cookies
-    // (Injected dynamically below before this script)
-
-    // 2. Intercept Bidding Actions
-    // Copart uses an iframe or dynamic React DOM for live bidding.
-    // We attach a mutation observer to catch when the bid button renders.
-    
     function notifyReactNative(type, payload) {
-      window.ReactNativeWebView.postMessage(JSON.stringify({ type, payload }));
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: type, payload: payload }));
+      }
     }
 
-    const observer = new MutationObserver((mutations) => {
-      // Find the Copart bid button - their class names often change, but often contain "bid-button" or "place-bid"
-      // or we look for the submit button inside the bidding block.
-      const bidButtons = document.querySelectorAll('button.place-bid-btn, button[data-uname="placeBidButton"]');
-      
-      bidButtons.forEach(btn => {
-        if (!btn.dataset.spyAttached) {
-          btn.dataset.spyAttached = 'true';
-          
-          const clone = btn.cloneNode(true);
-          btn.parentNode.replaceChild(clone, btn); // Replace to strip original listeners
-          
-          clone.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            
-            // Extract the bid amount from the UI (often next to the button or via data attr)
-            const amountEl = document.querySelector('.current-bid-amount, [data-uname="bidAmount"]');
-            const amountExtracted = amountEl ? parseFloat(amountEl.innerText.replace(/[^0-9.]/g, '')) : 0;
-            
-            notifyReactNative('BID_ATTEMPT_BLOCKED', { amount: amountExtracted });
-            
-            // In a real flow, the app verifies and then could call back: 
-            // window.executeRealBid() -> which we would programmatically click the original btn.
-            // For now, let's keep the original around hidden, or rely on a global hook.
-          });
+    function normalizeText(value) {
+      return String(value || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function createAttemptId() {
+      return 'bid-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function getBidContext() {
+      return window.__JXB_BID_CONTEXT__ || {};
+    }
+
+    function extractLotNumber() {
+      var context = getBidContext();
+      if (context.lotNumber) {
+        return normalizeText(context.lotNumber);
+      }
+
+      var urlMatch = window.location.href.match(/(?:\/lot\/|[?&]lotNumber=)(\d{6,})/i);
+      if (urlMatch) {
+        return urlMatch[1];
+      }
+
+      var lotText = normalizeText(document.body ? document.body.innerText : '');
+      var lotMatch = lotText.match(/lot\s*#?\s*(\d{6,})/i);
+      if (lotMatch) {
+        return lotMatch[1];
+      }
+
+      return 'UNKNOWN';
+    }
+
+    function findPendingButton(attemptId) {
+      var buttons = document.querySelectorAll('${BID_BUTTON_SELECTOR}');
+      for (var index = 0; index < buttons.length; index += 1) {
+        var button = buttons[index];
+        if (!attemptId || button.dataset.jxbPendingAttemptId === attemptId) {
+          return button;
         }
-      });
+      }
+
+      return null;
+    }
+
+    function attachSpy(button) {
+      if (!button || button.dataset.spyAttached) {
+        return;
+      }
+
+      button.dataset.spyAttached = 'true';
+
+      button.addEventListener('click', function(event) {
+        if (button.dataset.jxbBidApproved === 'true') {
+          delete button.dataset.jxbBidApproved;
+          delete button.dataset.jxbPendingAttemptId;
+          window.__JXB_PENDING_BID_ATTEMPT__ = null;
+          return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        if (typeof event.stopImmediatePropagation === 'function') {
+          event.stopImmediatePropagation();
+        }
+
+        var amountEl = document.querySelector('.current-bid-amount, [data-uname="bidAmount"]');
+        var amountText = amountEl ? amountEl.textContent || amountEl.innerText || '' : '';
+        var amountExtracted = amountText ? parseFloat(amountText.replace(/[^0-9.]/g, '')) : 0;
+        var context = getBidContext();
+        var attemptId = createAttemptId();
+
+        button.dataset.jxbPendingAttemptId = attemptId;
+        window.__JXB_PENDING_BID_ATTEMPT__ = {
+          attemptId: attemptId,
+          lotNumber: extractLotNumber(),
+          vehicleId: context.vehicleId || null,
+        };
+
+        notifyReactNative('BID_ATTEMPT_BLOCKED', {
+          attemptId: attemptId,
+          amount: amountExtracted,
+          lotNumber: extractLotNumber(),
+          currentUrl: window.location.href,
+          vehicleId: context.vehicleId || null,
+        });
+
+        return false;
+      }, true);
+    }
+
+    window.__JXB_CONTINUE_BLOCKED_BID__ = function(attemptId) {
+      var button = findPendingButton(attemptId);
+      if (!button) {
+        return false;
+      }
+
+      button.dataset.jxbBidApproved = 'true';
+      button.click();
+      return true;
+    };
+
+    window.__JXB_CANCEL_BLOCKED_BID__ = function(attemptId) {
+      var button = findPendingButton(attemptId);
+      if (button) {
+        delete button.dataset.jxbPendingAttemptId;
+      }
+
+      window.__JXB_PENDING_BID_ATTEMPT__ = null;
+      return !!button;
+    };
+
+    var observer = new MutationObserver(function() {
+      var bidButtons = document.querySelectorAll('${BID_BUTTON_SELECTOR}');
+      Array.prototype.forEach.call(bidButtons, attachSpy);
     });
 
-    observer.observe(document.body, { childList: true, subtree: true });
+    function observeButtons() {
+      if (!document.body) {
+        window.requestAnimationFrame(observeButtons);
+        return;
+      }
 
-    // Let the React Native App know we are alive and spying
-    notifyReactNative('SPY_READY', {});
+      observer.observe(document.body, { childList: true, subtree: true });
+
+  var initialButtons = document.querySelectorAll('${BID_BUTTON_SELECTOR}');
+      Array.prototype.forEach.call(initialButtons, attachSpy);
+
+      notifyReactNative('SPY_READY', {});
+    }
+
+    observeButtons();
   })();
   true;
 `;
 
-export function CopartWebView({ initialUrl, cookies, onBidAttempt, onError }: CopartWebViewProps) {
-  const webviewRef = useRef<WebView>(null);
-  const [isInjecting, setIsInjecting] = useState(true);
+export const CopartWebView = forwardRef<CopartWebViewRef, CopartWebViewProps>(
+  function CopartWebView(
+    {
+      initialUrl,
+      cookies,
+      lotNumber,
+      vehicleId,
+      onBidAttempt,
+      onJoinAuction,
+      onWebSocketMessage,
+      onError,
+      blockedWsEvents,
+      messageHandlers,
+    },
+    ref,
+  ) {
+    const proxyAuctionWebViewRef = useRef<ProxyAuctionWebViewRef>(null);
 
-  // Note: we don't filter out httpOnly cookies here because adding them via JS is the only way
-  // to get the WebView to send them on subsequent cross-domain requests without a native module.
-  const cookieInjectionScript =
-    cookies
-      .map(
-        (c) =>
-          `document.cookie = "${c.name}=${c.value}; domain=${c.domain || '.copart.com'}; path=${c.path || '/'}; ${c.secure ? 'secure;' : ''}";`,
-      )
-      .join('\\n') +
-    '\\n' +
-    INJECTED_JS_SPY;
-
-  const handleMessage = (event: any) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      if (data.type === 'SPY_READY') {
-        console.log('[CopartWebView] Spy script successfully injected and running.');
-      } else if (data.type === 'BID_ATTEMPT_BLOCKED') {
-        console.log('[CopartWebView] Intercepted Bid Attempt: $', data.payload.amount);
-        if (onBidAttempt) {
-          // Pass the lot number - we can expand the spy to extract lot number from the DOM
-          // but we usually know it from the route.
-          onBidAttempt(data.payload.amount, 'UNKNOWN');
-        }
+    const continueBid = useCallback((attemptId?: string) => {
+      if (!proxyAuctionWebViewRef.current) {
+        return false;
       }
-    } catch (e) {
-      console.warn('Unknown message from WebView', event.nativeEvent.data);
-    }
-  };
 
-  return (
-    <View style={styles.container}>
-      <WebView
-        ref={webviewRef}
-        source={{ uri: initialUrl }}
-        sharedCookiesEnabled={true}
-        javaScriptEnabled={true}
-        userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
-        scalesPageToFit={false}
-        injectedJavaScriptBeforeContentLoaded={cookieInjectionScript}
-        onMessage={handleMessage}
-        startInLoadingState={true}
-        renderLoading={() => (
-          <View style={styles.loader}>
-            <ActivityIndicator size="large" color="#0066cc" />
-            <Text style={styles.loaderText}>Securing Auction Connection...</Text>
-          </View>
-        )}
-        onError={(syntheticEvent) => {
-          const { nativeEvent } = syntheticEvent;
-          if (onError) onError(nativeEvent.description);
-        }}
+      proxyAuctionWebViewRef.current.injectJavaScript(`
+      (function() {
+        if (typeof window.__JXB_CONTINUE_BLOCKED_BID__ === 'function') {
+          window.__JXB_CONTINUE_BLOCKED_BID__(${attemptId ? JSON.stringify(attemptId) : 'undefined'});
+        }
+        true;
+      })();
+    `);
+
+      return true;
+    }, []);
+
+    const cancelBid = useCallback((attemptId?: string) => {
+      if (!proxyAuctionWebViewRef.current) {
+        return false;
+      }
+
+      proxyAuctionWebViewRef.current.injectJavaScript(`
+      (function() {
+        if (typeof window.__JXB_CANCEL_BLOCKED_BID__ === 'function') {
+          window.__JXB_CANCEL_BLOCKED_BID__(${attemptId ? JSON.stringify(attemptId) : 'undefined'});
+        }
+        true;
+      })();
+    `);
+
+      return true;
+    }, []);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        continueBid,
+        cancelBid,
+        triggerJoin: (target) => {
+          if (!proxyAuctionWebViewRef.current) {
+            return false;
+          }
+
+          proxyAuctionWebViewRef.current.triggerJoin(target);
+          return true;
+        },
+      }),
+      [cancelBid, continueBid],
+    );
+
+    const bidContextInjection = useMemo(
+      () => `
+      window.__JXB_BID_CONTEXT__ = {
+        lotNumber: ${JSON.stringify(lotNumber || '')},
+        vehicleId: ${JSON.stringify(vehicleId || '')}
+      };
+    `,
+      [lotNumber, vehicleId],
+    );
+
+    const builtInHandlers = useMemo(
+      () => ({
+        SPY_READY: () => {
+          console.log('[CopartWebView] Spy script successfully injected and running.');
+        },
+        BID_ATTEMPT_BLOCKED: (payload: any) => {
+          const attempt: CopartBidAttempt = {
+            attemptId: typeof payload?.attemptId === 'string' ? payload.attemptId : '',
+            amount: Number(payload?.amount ?? 0),
+            lotNumber:
+              typeof payload?.lotNumber === 'string' && payload.lotNumber.trim()
+                ? payload.lotNumber.trim()
+                : lotNumber || 'UNKNOWN',
+            currentUrl:
+              typeof payload?.currentUrl === 'string' && payload.currentUrl.trim()
+                ? payload.currentUrl
+                : initialUrl,
+            vehicleId:
+              typeof payload?.vehicleId === 'string' && payload.vehicleId.trim()
+                ? payload.vehicleId
+                : vehicleId || null,
+          };
+
+          console.log('[CopartWebView] Intercepted Bid Attempt:', attempt);
+          if (onBidAttempt) {
+            onBidAttempt(attempt, {
+              continueBid: () => continueBid(attempt.attemptId),
+              cancelBid: () => cancelBid(attempt.attemptId),
+            });
+          }
+        },
+      }),
+      [cancelBid, continueBid, initialUrl, lotNumber, onBidAttempt, vehicleId],
+    );
+
+    const mergedMessageHandlers = useMemo(() => {
+      if (!messageHandlers) {
+        return builtInHandlers;
+      }
+
+      const handlers: Partial<Record<WebViewMessageType, (payload: any) => void>> = {
+        ...messageHandlers,
+      };
+
+      (Object.entries(builtInHandlers) as [WebViewMessageType, (payload: any) => void][]).forEach(
+        ([type, builtInHandler]) => {
+          const customHandler = messageHandlers[type];
+          handlers[type] = (payload) => {
+            builtInHandler(payload);
+            customHandler?.(payload);
+          };
+        },
+      );
+
+      return handlers;
+    }, [builtInHandlers, messageHandlers]);
+
+    return (
+      <ProxyAuctionWebView
+        ref={proxyAuctionWebViewRef}
+        url={initialUrl}
+        cookies={cookies}
+        extraInjectedScript={`${bidContextInjection}\n${INJECTED_JS_SPY}`}
+        onJoinAuction={onJoinAuction}
+        onWebSocketMessage={onWebSocketMessage}
+        messageHandlers={mergedMessageHandlers}
+        onError={onError}
+        blockedWsEvents={blockedWsEvents}
       />
-    </View>
-  );
-}
+    );
+  },
+);
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  loader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-  },
-  loaderText: {
-    marginTop: 10,
-    color: '#666',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-});
+CopartWebView.displayName = 'CopartWebView';
