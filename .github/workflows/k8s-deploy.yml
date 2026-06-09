@@ -180,59 +180,10 @@ jobs:
       - name: Apply rollout capacity settings
         run: |
           set -euo pipefail
-          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${BACKEND_DEPLOYMENT}" --type strategic \
-            --patch "$(cat <<'EOF'
-          spec:
-            replicas: 2
-            strategy:
-              type: RollingUpdate
-              rollingUpdate:
-                maxUnavailable: 1
-                maxSurge: 0
-            template:
-              spec:
-                initContainers:
-                  - name: prisma-migrate
-                    resources:
-                      requests:
-                        cpu: 100m
-                        memory: 192Mi
-                      limits:
-                        cpu: 500m
-                        memory: 384Mi
-                containers:
-                  - name: backend
-                    resources:
-                      requests:
-                        cpu: 150m
-                        memory: 384Mi
-                      limits:
-                        cpu: '1'
-                        memory: 1Gi
-          EOF
-          )"
-          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${FRONTEND_DEPLOYMENT}" --type strategic \
-            --patch "$(cat <<'EOF'
-          spec:
-            replicas: 2
-            strategy:
-              type: RollingUpdate
-              rollingUpdate:
-                maxUnavailable: 1
-                maxSurge: 0
-            template:
-              spec:
-                containers:
-                  - name: frontend
-                    resources:
-                      requests:
-                        cpu: 100m
-                        memory: 192Mi
-                      limits:
-                        cpu: 500m
-                        memory: 512Mi
-          EOF
-          )"
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${BACKEND_DEPLOYMENT}" --type merge \
+            -p '{"spec":{"replicas":2,"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":1,"maxSurge":0}}}}'
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${FRONTEND_DEPLOYMENT}" --type merge \
+            -p '{"spec":{"replicas":2,"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":1,"maxSurge":0}}}}'
           kubectl -n "${K8S_NAMESPACE}" patch deployment/browserless --type strategic \
             --patch "$(cat <<'EOF'
           spec:
@@ -251,27 +202,78 @@ jobs:
           BACKEND_IMAGE: ${{ needs.build-and-push.outputs.backend_image }}
         run: |
           set -euo pipefail
-          kubectl -n "${K8S_NAMESPACE}" set image \
-            "deployment/${BACKEND_DEPLOYMENT}" \
-            "${BACKEND_CONTAINER}=${BACKEND_IMAGE}"
-          # If the backend deployment has a prisma-migrate init container,
-          # update its image too so migrations run against the new build.
           if kubectl -n "${K8S_NAMESPACE}" get "deployment/${BACKEND_DEPLOYMENT}" \
                 -o jsonpath='{.spec.template.spec.initContainers[*].name}' \
                 | tr ' ' '\n' | grep -qx 'prisma-migrate'; then
-            kubectl -n "${K8S_NAMESPACE}" set image \
-              "deployment/${BACKEND_DEPLOYMENT}" \
-              "prisma-migrate=${BACKEND_IMAGE}"
+            backend_patch="$(cat <<EOF
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: prisma-migrate
+                    image: ${BACKEND_IMAGE}
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 192Mi
+                      limits:
+                        cpu: 500m
+                        memory: 384Mi
+                containers:
+                  - name: ${BACKEND_CONTAINER}
+                    image: ${BACKEND_IMAGE}
+                    resources:
+                      requests:
+                        cpu: 150m
+                        memory: 384Mi
+                      limits:
+                        cpu: '1'
+                        memory: 1Gi
+          EOF
+          )"
+          else
+            backend_patch="$(cat <<EOF
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: ${BACKEND_CONTAINER}
+                    image: ${BACKEND_IMAGE}
+                    resources:
+                      requests:
+                        cpu: 150m
+                        memory: 384Mi
+                      limits:
+                        cpu: '1'
+                        memory: 1Gi
+          EOF
+          )"
           fi
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${BACKEND_DEPLOYMENT}" --type strategic \
+            --patch "$backend_patch"
 
       - name: Update frontend image
         env:
           FRONTEND_IMAGE: ${{ needs.build-and-push.outputs.frontend_image }}
         run: |
           set -euo pipefail
-          kubectl -n "${K8S_NAMESPACE}" set image \
-            "deployment/${FRONTEND_DEPLOYMENT}" \
-            "${FRONTEND_CONTAINER}=${FRONTEND_IMAGE}"
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${FRONTEND_DEPLOYMENT}" --type strategic \
+            --patch "$(cat <<EOF
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: ${FRONTEND_CONTAINER}
+                    image: ${FRONTEND_IMAGE}
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 192Mi
+                      limits:
+                        cpu: 500m
+                        memory: 512Mi
+          EOF
+          )"
 
       - name: Annotate rollout with commit metadata
         env:
