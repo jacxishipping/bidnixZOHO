@@ -1,0 +1,95 @@
+name: Preview namespace garbage collection
+
+# Deletes stale preview namespaces when their PR is no longer open.
+# This backstops the PR-close teardown path in pr-preview.yml so broken or
+# missed preview cleanups do not keep reserving production cluster capacity.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  CLUSTER_ID: aa48f1b4-902b-422f-b493-d1edbbd7278c
+  PREVIEW_PREFIX: jxbidding-pr-
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - run: doctl kubernetes cluster kubeconfig save "${CLUSTER_ID}" --expiry-seconds 1200
+
+      - name: Delete preview namespaces whose PR is no longer open
+        uses: actions/github-script@v8
+        env:
+          PREVIEW_PREFIX: ${{ env.PREVIEW_PREFIX }}
+        with:
+          script: |
+            const { execSync } = require('node:child_process');
+
+            const prefix = process.env.PREVIEW_PREFIX;
+            const namespaceData = JSON.parse(
+              execSync('kubectl get namespaces -o json', { encoding: 'utf8' })
+            );
+
+            const previewNamespaces = namespaceData.items
+              .map((item) => item.metadata.name)
+              .filter((name) => name.startsWith(prefix));
+
+            if (previewNamespaces.length === 0) {
+              core.info('No preview namespaces found.');
+              return;
+            }
+
+            const openPrs = await github.paginate(github.rest.pulls.list, {
+              ...context.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const openPrNumbers = new Set(openPrs.map((pr) => pr.number));
+
+            const deletedNamespaces = [];
+            const keptNamespaces = [];
+
+            for (const namespace of previewNamespaces) {
+              const match = namespace.match(/^jxbidding-pr-(\d+)$/);
+              if (!match) {
+                keptNamespaces.push(`${namespace} (skipped: unexpected name)`);
+                continue;
+              }
+
+              const prNumber = Number(match[1]);
+              if (openPrNumbers.has(prNumber)) {
+                keptNamespaces.push(`${namespace} (kept: PR #${prNumber} still open)`);
+                continue;
+              }
+
+              execSync(`kubectl delete namespace ${namespace} --ignore-not-found --wait=false`, {
+                stdio: 'inherit',
+              });
+              deletedNamespaces.push(`${namespace} (deleted: PR #${prNumber} is not open)`);
+            }
+
+            await core.summary
+              .addHeading('Preview namespace garbage collection')
+              .addRaw(
+                deletedNamespaces.length > 0
+                  ? `Deleted ${deletedNamespaces.length} namespace(s).`
+                  : 'No stale preview namespaces were deleted.'
+              )
+              .addEOL()
+              .addList(deletedNamespaces.length > 0 ? deletedNamespaces : ['none'])
+              .addEOL()
+              .addRaw('Namespaces kept:')
+              .addEOL()
+              .addList(keptNamespaces.length > 0 ? keptNamespaces : ['none'])
+              .write();
