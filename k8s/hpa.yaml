@@ -2,7 +2,7 @@
 # Horizontal Pod Autoscaler: Auto-scale based on CPU/memory
 # ─────────────────────────────────────────────────────────────
 
-# Frontend HPA: Scale 3-6 pods based on CPU
+# Frontend HPA: Scale 2-6 pods based on CPU
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -13,7 +13,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: frontend
-  minReplicas: 3
+  minReplicas: 2
   maxReplicas: 6
   metrics:
     - type: Resource
@@ -85,7 +85,7 @@ spec:
           periodSeconds: 120
 
 ---
-# Browserless HPA: Scale 3-5 pods
+# Browserless HPA: Scale 2-5 pods
 # Scraper pods are heavy — scale conservatively
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -97,7 +97,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: browserless
-  minReplicas: 3
+  minReplicas: 2
   maxReplicas: 5
   metrics:
     - type: Resource

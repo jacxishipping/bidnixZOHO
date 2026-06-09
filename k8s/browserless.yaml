@@ -12,7 +12,7 @@ metadata:
     app: browserless
     app.kubernetes.io/part-of: jxbidding
 spec:
-  replicas: 3
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -65,17 +65,17 @@ spec:
                   name: jxbidding-config
                   key: BROWSERLESS_TOKEN
             - name: CONCURRENT
-              value: "5"
+              value: '5'
             - name: QUEUED
-              value: "10"
+              value: '10'
             - name: TIMEOUT
-              value: "120000"
+              value: '120000'
           resources:
             requests:
               cpu: 500m
               memory: 1Gi
             limits:
-              cpu: "2"
+              cpu: '2'
               memory: 2Gi
           readinessProbe:
             exec:

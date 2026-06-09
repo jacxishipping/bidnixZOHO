@@ -85,10 +85,10 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 192Mi
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 384Mi
       containers:
         - name: backend
           image: registry.digitalocean.com/bidnix/backend:k8s-sync-1779145610
@@ -130,8 +130,8 @@ spec:
                   key: AUCTION_CREDENTIALS_ENCRYPTION_KEY
           resources:
             requests:
-              cpu: 200m
-              memory: 512Mi
+              cpu: 150m
+              memory: 384Mi
             limits:
               cpu: '1'
               memory: 1Gi

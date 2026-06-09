@@ -73,6 +73,44 @@ const buildProxySessionUrl = (
   return proxyUrl.toString();
 };
 
+const buildSessionRequestPayload = ({
+  accountId,
+  vehicleId,
+  lotNumber,
+  targetUrl,
+  yardNumber,
+  lane,
+  includeAutoJoinFields,
+}: {
+  accountId: string;
+  vehicleId?: string;
+  lotNumber?: string;
+  targetUrl?: string;
+  yardNumber?: string;
+  lane?: string;
+  includeAutoJoinFields: boolean;
+}) => ({
+  accountId,
+  ...(vehicleId ? { vehicleId } : {}),
+  ...(lotNumber ? { lotNumber } : {}),
+  ...(targetUrl ? { targetUrl } : {}),
+  ...(includeAutoJoinFields && yardNumber ? { yardNumber } : {}),
+  ...(includeAutoJoinFields && lane ? { lane } : {}),
+});
+
+const shouldRetryWithoutAutoJoinFields = (error: unknown) => {
+  const message =
+    typeof error === 'object' && error && 'message' in error
+      ? String((error as { message?: unknown }).message ?? '')
+      : '';
+  const details =
+    typeof error === 'object' && error && 'details' in error
+      ? JSON.stringify((error as { details?: unknown }).details ?? '')
+      : '';
+
+  return /property\s+(lane|yardNumber)\s+should\s+not\s+exist/i.test(`${message} ${details}`);
+};
+
 export function useCopartWebviewSession({
   accountId,
   vehicleId,
@@ -121,27 +159,66 @@ export function useCopartWebviewSession({
         setLoading(true);
         setError('');
 
-        const response = await post<
-          CopartWebviewSession,
-          {
-            accountId: string;
-            vehicleId?: string;
-            lotNumber?: string;
-            targetUrl?: string;
-            yardNumber?: string;
-            lane?: string;
-          }
-        >('/auction-accounts/copart-live/webview-session', {
+        const requestArgs = {
           accountId: normalizedAccountId,
-          ...(normalizedVehicleId ? { vehicleId: normalizedVehicleId } : {}),
-          ...(normalizedLotNumber ? { lotNumber: normalizedLotNumber } : {}),
-          ...(normalizedTargetUrl ? { targetUrl: normalizedTargetUrl } : {}),
-          ...(normalizedYardNumber ? { yardNumber: normalizedYardNumber } : {}),
-          ...(normalizedLane ? { lane: normalizedLane } : {}),
-        });
+          vehicleId: normalizedVehicleId,
+          lotNumber: normalizedLotNumber,
+          targetUrl: normalizedTargetUrl,
+          yardNumber: normalizedYardNumber,
+          lane: normalizedLane,
+        };
+
+        let response: CopartWebviewSession;
+
+        try {
+          response = await post<
+            CopartWebviewSession,
+            {
+              accountId: string;
+              vehicleId?: string;
+              lotNumber?: string;
+              targetUrl?: string;
+              yardNumber?: string;
+              lane?: string;
+            }
+          >(
+            '/auction-accounts/copart-live/webview-session',
+            buildSessionRequestPayload({
+              ...requestArgs,
+              includeAutoJoinFields: true,
+            }),
+          );
+        } catch (sessionError) {
+          if (
+            (!normalizedYardNumber && !normalizedLane) ||
+            !shouldRetryWithoutAutoJoinFields(sessionError)
+          ) {
+            throw sessionError;
+          }
+
+          response = await post<
+            CopartWebviewSession,
+            {
+              accountId: string;
+              vehicleId?: string;
+              lotNumber?: string;
+              targetUrl?: string;
+              yardNumber?: string;
+              lane?: string;
+            }
+          >(
+            '/auction-accounts/copart-live/webview-session',
+            buildSessionRequestPayload({
+              ...requestArgs,
+              includeAutoJoinFields: false,
+            }),
+          );
+        }
 
         const hydratedResponse: CopartWebviewSession = {
           ...response,
+          yardNumber: response.yardNumber ?? normalizedYardNumber ?? null,
+          lane: response.lane ?? normalizedLane ?? null,
           proxyUrl: buildProxySessionUrl(
             response.proxySessionId,
             response.targetUrl,

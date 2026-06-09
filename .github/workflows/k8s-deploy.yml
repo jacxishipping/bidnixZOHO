@@ -180,11 +180,70 @@ jobs:
       - name: Apply rollout capacity settings
         run: |
           set -euo pipefail
-          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${BACKEND_DEPLOYMENT}" --type merge \
-            -p '{"spec":{"replicas":2,"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":1,"maxSurge":0}}}}'
-          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${FRONTEND_DEPLOYMENT}" --type merge \
-            -p '{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":1,"maxSurge":0}}}}'
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${BACKEND_DEPLOYMENT}" --type strategic \
+            --patch "$(cat <<'EOF'
+          spec:
+            replicas: 2
+            strategy:
+              type: RollingUpdate
+              rollingUpdate:
+                maxUnavailable: 1
+                maxSurge: 0
+            template:
+              spec:
+                initContainers:
+                  - name: prisma-migrate
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 192Mi
+                      limits:
+                        cpu: 500m
+                        memory: 384Mi
+                containers:
+                  - name: backend
+                    resources:
+                      requests:
+                        cpu: 150m
+                        memory: 384Mi
+                      limits:
+                        cpu: '1'
+                        memory: 1Gi
+          EOF
+          )"
+          kubectl -n "${K8S_NAMESPACE}" patch "deployment/${FRONTEND_DEPLOYMENT}" --type strategic \
+            --patch "$(cat <<'EOF'
+          spec:
+            replicas: 2
+            strategy:
+              type: RollingUpdate
+              rollingUpdate:
+                maxUnavailable: 1
+                maxSurge: 0
+            template:
+              spec:
+                containers:
+                  - name: frontend
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 192Mi
+                      limits:
+                        cpu: 500m
+                        memory: 512Mi
+          EOF
+          )"
+          kubectl -n "${K8S_NAMESPACE}" patch deployment/browserless --type strategic \
+            --patch "$(cat <<'EOF'
+          spec:
+            replicas: 2
+          EOF
+          )"
           kubectl -n "${K8S_NAMESPACE}" patch hpa/backend-hpa --type merge \
+            -p '{"spec":{"minReplicas":2}}'
+          kubectl -n "${K8S_NAMESPACE}" patch hpa/frontend-hpa --type merge \
+            -p '{"spec":{"minReplicas":2}}'
+          kubectl -n "${K8S_NAMESPACE}" patch hpa/browserless-hpa --type merge \
             -p '{"spec":{"minReplicas":2}}'
 
       - name: Update backend image
@@ -241,8 +300,20 @@ jobs:
         run: |
           kubectl -n "${K8S_NAMESPACE}" describe "deployment/${BACKEND_DEPLOYMENT}" || true
           kubectl -n "${K8S_NAMESPACE}" describe "deployment/${FRONTEND_DEPLOYMENT}" || true
+          kubectl -n "${K8S_NAMESPACE}" describe deployment/browserless || true
           kubectl -n "${K8S_NAMESPACE}" describe pods -l app=backend || true
           kubectl -n "${K8S_NAMESPACE}" describe pods -l app=frontend || true
+          kubectl -n "${K8S_NAMESPACE}" describe pods -l app=browserless || true
+          kubectl -n "${K8S_NAMESPACE}" get hpa || true
+          kubectl -n "${K8S_NAMESPACE}" describe hpa backend-hpa || true
+          kubectl -n "${K8S_NAMESPACE}" describe hpa frontend-hpa || true
+          kubectl -n "${K8S_NAMESPACE}" describe hpa browserless-hpa || true
+          kubectl get nodes -L doks.digitalocean.com/node-pool || true
+          kubectl top nodes || true
+          kubectl -n "${K8S_NAMESPACE}" top pods || true
+          kubectl describe apiservice v1beta1.metrics.k8s.io || true
+          kubectl -n kube-system get deployment metrics-server || true
+          kubectl -n kube-system get pods -l k8s-app=metrics-server -o wide || true
           kubectl -n "${K8S_NAMESPACE}" get events --sort-by=.lastTimestamp | tail -n 100 || true
 
       - name: Auto-rollback on failure
