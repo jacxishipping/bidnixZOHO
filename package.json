@@ -9,7 +9,7 @@
     "format:check": "prettier --check .",
     "dev": "next dev --webpack",
     "dev:all": "concurrently \"npm run dev\" \"npm run backend:dev\"",
-    "build": "next build",
+    "build": "node scripts/run-next-build.mjs",
     "start": "next start",
     "smoke:docker": "node scripts/docker-smoke-test.js --env-file .env",
     "smoke:docker:live": "node scripts/docker-smoke-test.js --env-file .env --live-copart",

@@ -23,6 +23,7 @@ COPY prisma.config.ts ./
 RUN npm ci
 
 # Copy app source
+COPY scripts/run-next-build.mjs ./scripts/run-next-build.mjs
 COPY components/app ./app
 COPY components ./components
 COPY hooks ./hooks
