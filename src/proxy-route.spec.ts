@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 
-import { GET } from '../app/api/v1/proxy/route';
+import { GET } from '../components/app/api/v1/proxy/route';
 
 describe('Reverse proxy route', () => {
   const originalFetch = global.fetch;
@@ -49,9 +49,15 @@ describe('Reverse proxy route', () => {
     expect(response.headers.get('x-frame-options')).toBeNull();
     expect(response.headers.get('content-security-policy')).toBeNull();
 
-    expect(body).toContain('/api/v1/proxy?url=https%3A%2F%2Fexample.com%2Fdist%2Fapp.css&session=foo%3Dbar&upstreamReferer=https%3A%2F%2Fexample.com%2F');
-    expect(body).toContain('/api/v1/proxy?url=https%3A%2F%2Fexample.com%2Fdist%2Fapp.js&session=foo%3Dbar&upstreamReferer=https%3A%2F%2Fexample.com%2F');
-    expect(body).toContain('/api/v1/proxy?url=https%3A%2F%2Fexample.com%2Flogin&session=foo%3Dbar&upstreamReferer=https%3A%2F%2Fexample.com%2F');
+    expect(body).toContain(
+      '/api/v1/proxy?url=https%3A%2F%2Fexample.com%2Fdist%2Fapp.css&session=foo%3Dbar&upstreamReferer=https%3A%2F%2Fexample.com%2F',
+    );
+    expect(body).toContain(
+      '/api/v1/proxy?url=https%3A%2F%2Fexample.com%2Fdist%2Fapp.js&session=foo%3Dbar&upstreamReferer=https%3A%2F%2Fexample.com%2F',
+    );
+    expect(body).toContain(
+      '/api/v1/proxy?url=https%3A%2F%2Fexample.com%2Flogin&session=foo%3Dbar&upstreamReferer=https%3A%2F%2Fexample.com%2F',
+    );
     expect(response.headers.get('set-cookie')).toContain('proxySession=abc123');
     expect(response.headers.get('set-cookie')).not.toContain('Domain=');
     expect(response.headers.get('set-cookie')).toContain('SameSite=None');
