@@ -43,7 +43,7 @@ export default function LiveAuctionScreen() {
   const normalizedLaneName = (laneName || '').trim();
   const shouldShowJoinButton =
     isBiddingActive === '1' && Boolean(normalizedYardNumber || normalizedLaneName);
-  const { sessionData, loading, error } = useCopartWebviewSession({
+  const { sessionData, loading, error, recoverExpiredProxySession } = useCopartWebviewSession({
     accountId: normalizedAccountId,
     vehicleId: normalizedVehicleId,
     lotNumber: normalizedLotNumber,
@@ -156,6 +156,17 @@ export default function LiveAuctionScreen() {
     [moveToErrorState],
   );
 
+  const handleProxySessionExpired = useCallback(() => {
+    clearJoinTimers();
+    const recovered = recoverExpiredProxySession();
+
+    if (!recovered) {
+      setJoinState('error');
+    }
+
+    return recovered;
+  }, [clearJoinTimers, recoverExpiredProxySession]);
+
   const joinButtonText = useMemo(() => {
     if (joinState === 'joining') {
       return 'Joining...';
@@ -226,6 +237,7 @@ export default function LiveAuctionScreen() {
           onWebSocketMessage={handleWebSocketReceive}
           onJoinAuction={handleJoinAuction}
           onError={handleWebViewError}
+          onProxySessionExpired={handleProxySessionExpired}
           messageHandlers={{
             JOIN_AUCTION_CLICK: () => {
               moveToJoinedState();

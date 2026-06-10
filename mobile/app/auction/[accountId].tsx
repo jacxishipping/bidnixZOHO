@@ -44,7 +44,7 @@ export default function LiveAuctionScreen() {
     () => (normalizedLotNumber ? `https://www.copart.com/lot/${normalizedLotNumber}` : undefined),
     [normalizedLotNumber],
   );
-  const { sessionData, loading, error } = useCopartWebviewSession({
+  const { sessionData, loading, error, recoverExpiredProxySession } = useCopartWebviewSession({
     accountId: normalizedAccountId,
     vehicleId: normalizedVehicleId,
     lotNumber: normalizedLotNumber,
@@ -189,6 +189,7 @@ export default function LiveAuctionScreen() {
         vehicleId={normalizedVehicleId ?? null}
         onBidAttempt={handleBidAttempt}
         onError={(err) => Alert.alert('WebView Error', err)}
+        onProxySessionExpired={recoverExpiredProxySession}
       />
     </View>
   );

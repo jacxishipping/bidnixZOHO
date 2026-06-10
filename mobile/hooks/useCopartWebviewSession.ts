@@ -53,6 +53,43 @@ const normalizeValue = (value?: string | null) => {
   return trimmedValue ? trimmedValue : undefined;
 };
 
+const parseCopartAuctionTarget = (targetUrl?: string | null) => {
+  if (!targetUrl) {
+    return {
+      yardNumber: undefined,
+      lane: undefined,
+    };
+  }
+
+  try {
+    const parsedUrl = new URL(targetUrl);
+    const auctionId = normalizeValue(parsedUrl.searchParams.get('auctionId'));
+    const lane = normalizeValue(parsedUrl.searchParams.get('lane'));
+    const auctionDetails = normalizeValue(parsedUrl.searchParams.get('auctionDetails'));
+
+    if (auctionDetails && (!auctionId || !lane)) {
+      const separatorIndex = auctionDetails.indexOf('-');
+
+      if (separatorIndex >= 0) {
+        return {
+          yardNumber: auctionId || normalizeValue(auctionDetails.slice(0, separatorIndex)),
+          lane: lane || normalizeValue(auctionDetails.slice(separatorIndex + 1)),
+        };
+      }
+    }
+
+    return {
+      yardNumber: auctionId,
+      lane,
+    };
+  } catch {
+    return {
+      yardNumber: undefined,
+      lane: undefined,
+    };
+  }
+};
+
 const getApiOrigin = () => API_BASE_URL.replace(/\/api\/?$/, '');
 
 const buildProxySessionUrl = (
@@ -111,6 +148,16 @@ const shouldRetryWithoutAutoJoinFields = (error: unknown) => {
   return /property\s+(lane|yardNumber)\s+should\s+not\s+exist/i.test(`${message} ${details}`);
 };
 
+const AUTO_RECOVER_RELOAD_COOLDOWN_MS = 10_000;
+
+const logCopartSessionDebug = (label: string, details: Record<string, unknown>) => {
+  if (!__DEV__) {
+    return;
+  }
+
+  console.log(`[CopartSession] ${label}`, details);
+};
+
 export function useCopartWebviewSession({
   accountId,
   vehicleId,
@@ -125,11 +172,13 @@ export function useCopartWebviewSession({
   const normalizedVehicleId = normalizeValue(vehicleId);
   const normalizedLotNumber = normalizeValue(lotNumber);
   const normalizedTargetUrl = normalizeValue(targetUrl);
-  const normalizedYardNumber = normalizeValue(yardNumber);
-  const normalizedLane = normalizeValue(lane);
+  const parsedTarget = parseCopartAuctionTarget(normalizedTargetUrl);
+  const normalizedYardNumber = normalizeValue(yardNumber) ?? parsedTarget.yardNumber;
+  const normalizedLane = normalizeValue(lane) ?? parsedTarget.lane;
   const canLoad =
     enabled && Boolean(normalizedAccountId && (normalizedLotNumber || normalizedTargetUrl));
   const autoJoinTriggeredRef = useRef(false);
+  const lastAutoRecoverAtRef = useRef(0);
 
   const [sessionData, setSessionData] = useState<CopartWebviewSession | null>(null);
   const [loading, setLoading] = useState<boolean>(canLoad);
@@ -139,6 +188,48 @@ export function useCopartWebviewSession({
   const reload = useCallback(() => {
     setReloadNonce((currentValue) => currentValue + 1);
   }, []);
+
+  const recoverExpiredProxySession = useCallback(() => {
+    if (!canLoad || loading) {
+      logCopartSessionDebug('recover:skipped', {
+        canLoad,
+        loading,
+      });
+      return false;
+    }
+
+    const now = Date.now();
+
+    if (now - lastAutoRecoverAtRef.current < AUTO_RECOVER_RELOAD_COOLDOWN_MS) {
+      logCopartSessionDebug('recover:cooldown', {
+        remainingMs: AUTO_RECOVER_RELOAD_COOLDOWN_MS - (now - lastAutoRecoverAtRef.current),
+      });
+      return false;
+    }
+
+    lastAutoRecoverAtRef.current = now;
+    setError('');
+    setLoading(true);
+    setReloadNonce((currentValue) => currentValue + 1);
+    logCopartSessionDebug('recover:triggered', {
+      accountId: normalizedAccountId,
+      lotNumber: normalizedLotNumber,
+      vehicleId: normalizedVehicleId,
+      yardNumber: normalizedYardNumber,
+      lane: normalizedLane,
+      targetUrl: normalizedTargetUrl,
+    });
+    return true;
+  }, [
+    canLoad,
+    loading,
+    normalizedAccountId,
+    normalizedLane,
+    normalizedLotNumber,
+    normalizedTargetUrl,
+    normalizedVehicleId,
+    normalizedYardNumber,
+  ]);
 
   useEffect(() => {
     if (!canLoad || !normalizedAccountId) {
@@ -167,6 +258,8 @@ export function useCopartWebviewSession({
           yardNumber: normalizedYardNumber,
           lane: normalizedLane,
         };
+
+        logCopartSessionDebug('request:start', requestArgs);
 
         let response: CopartWebviewSession;
 
@@ -217,8 +310,16 @@ export function useCopartWebviewSession({
 
         const hydratedResponse: CopartWebviewSession = {
           ...response,
-          yardNumber: response.yardNumber ?? normalizedYardNumber ?? null,
-          lane: response.lane ?? normalizedLane ?? null,
+          yardNumber:
+            response.yardNumber ??
+            parseCopartAuctionTarget(response.targetUrl).yardNumber ??
+            normalizedYardNumber ??
+            null,
+          lane:
+            response.lane ??
+            parseCopartAuctionTarget(response.targetUrl).lane ??
+            normalizedLane ??
+            null,
           proxyUrl: buildProxySessionUrl(
             response.proxySessionId,
             response.targetUrl,
@@ -226,10 +327,34 @@ export function useCopartWebviewSession({
           ),
         };
 
+        logCopartSessionDebug('request:success', {
+          accountId: hydratedResponse.accountId,
+          lotNumber: hydratedResponse.lotNumber,
+          vehicleId: hydratedResponse.vehicleId,
+          yardNumber: hydratedResponse.yardNumber,
+          lane: hydratedResponse.lane,
+          loginMode: hydratedResponse.loginMode,
+          cookieExpiresAt: hydratedResponse.cookieExpiresAt,
+          targetUrl: hydratedResponse.targetUrl,
+          upstreamReferer: hydratedResponse.upstreamReferer,
+          proxySessionId: hydratedResponse.proxySessionId,
+          proxyUrl: hydratedResponse.proxyUrl,
+        });
+
         if (!isCancelled) {
           setSessionData(hydratedResponse);
         }
       } catch (sessionError: any) {
+        logCopartSessionDebug('request:error', {
+          accountId: normalizedAccountId,
+          lotNumber: normalizedLotNumber,
+          vehicleId: normalizedVehicleId,
+          yardNumber: normalizedYardNumber,
+          lane: normalizedLane,
+          targetUrl: normalizedTargetUrl,
+          error: sessionError?.message || String(sessionError),
+        });
+
         if (!isCancelled) {
           setSessionData(null);
           setError(sessionError?.message || 'Failed to prepare a secure Copart session.');
@@ -282,6 +407,7 @@ export function useCopartWebviewSession({
     loading,
     error,
     reload,
+    recoverExpiredProxySession,
     handleCopartAdapterReady,
   };
 }

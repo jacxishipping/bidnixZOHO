@@ -14,8 +14,6 @@ const isCopartHost = (hostname: string) => {
   );
 };
 
-const isCopartG2Host = (hostname: string) => hostname.toLowerCase() === 'g2auction.copart.com';
-
 export const buildCopartLotUrl = (lotNumber: string) => {
   const normalizedLotNumber = lotNumber.replace(/\D/g, '');
   return `${COPART_ORIGIN}/lot/${normalizedLotNumber}`;
@@ -31,23 +29,58 @@ export const buildCopartAuctionDashboardUrl = (yardNumber: string, laneName: str
   return url.toString();
 };
 
-export const buildCopartG2Url = (auctionDetails?: string | null) => {
+const parseAuctionDetails = (auctionDetails?: string | null) => {
+  const normalizedAuctionDetails = auctionDetails ? normalizeText(auctionDetails) : '';
+
+  if (!normalizedAuctionDetails) {
+    return {
+      yardNumber: '',
+      laneName: '',
+    };
+  }
+
+  const separatorIndex = normalizedAuctionDetails.indexOf('-');
+
+  if (separatorIndex < 0) {
+    return {
+      yardNumber: normalizedAuctionDetails,
+      laneName: '',
+    };
+  }
+
+  return {
+    yardNumber: normalizedAuctionDetails.slice(0, separatorIndex).trim(),
+    laneName: normalizedAuctionDetails.slice(separatorIndex + 1).trim(),
+  };
+};
+
+export const buildCopartG2Url = (
+  yardNumber?: string | null,
+  laneName?: string | null,
+  auctionDetails?: string | null,
+) => {
   const url = new URL(COPART_G2_PATH, COPART_G2_ORIGIN);
 
   url.searchParams.set('siteLanguage', 'en');
   url.searchParams.set('appId', 'g2');
 
-  const normalizedAuctionDetails = auctionDetails ? normalizeText(auctionDetails) : '';
-  if (normalizedAuctionDetails) {
-    url.searchParams.set('auctionDetails', normalizedAuctionDetails);
+  const parsedAuctionDetails = parseAuctionDetails(auctionDetails);
+  const normalizedYardNumber = normalizeText(yardNumber || parsedAuctionDetails.yardNumber);
+  const normalizedLaneName = normalizeText(laneName || parsedAuctionDetails.laneName);
+
+  if (normalizedYardNumber) {
+    url.searchParams.set('auctionId', normalizedYardNumber);
+  }
+
+  if (normalizedLaneName) {
+    url.searchParams.set('lane', normalizedLaneName);
   }
 
   return url.toString();
 };
 
 export const buildCopartLiveAuctionUrl = (yardNumber?: string | null, laneName?: string | null) => {
-  const auctionDetails = yardNumber && laneName ? `${yardNumber}-${laneName}` : null;
-  return buildCopartG2Url(auctionDetails);
+  return buildCopartG2Url(yardNumber, laneName);
 };
 
 type NormalizeCopartTargetUrlOptions = {
@@ -73,7 +106,11 @@ export const normalizeCopartTargetUrl = (
       trimmedTargetUrl.includes('auctionDetails=')
     ) {
       const searchParams = new URLSearchParams(trimmedTargetUrl.replace(/^\?/, ''));
-      return buildCopartG2Url(searchParams.get('auctionDetails'));
+      return buildCopartG2Url(
+        options.yardNumber,
+        options.laneName,
+        searchParams.get('auctionDetails'),
+      );
     }
 
     if (/^\d{6,}$/.test(trimmedTargetUrl)) {
@@ -87,7 +124,11 @@ export const normalizeCopartTargetUrl = (
     if (/^\/(auctionDashboard|auctionWidget)\b/i.test(trimmedTargetUrl)) {
       if (options?.preferG2Auction) {
         const parsed = new URL(trimmedTargetUrl, COPART_ORIGIN);
-        return buildCopartG2Url(parsed.searchParams.get('auctionDetails'));
+        return buildCopartG2Url(
+          options.yardNumber,
+          options.laneName,
+          parsed.searchParams.get('auctionDetails'),
+        );
       }
 
       return new URL(trimmedTargetUrl, COPART_ORIGIN).toString();
@@ -96,13 +137,19 @@ export const normalizeCopartTargetUrl = (
     if (/^(auctionDashboard|auctionWidget)\b/i.test(trimmedTargetUrl)) {
       const parsed = new URL(`/${trimmedTargetUrl.replace(/^\/+/, '')}`, COPART_ORIGIN);
       return options?.preferG2Auction
-        ? buildCopartG2Url(parsed.searchParams.get('auctionDetails'))
+        ? buildCopartG2Url(
+            options.yardNumber,
+            options.laneName,
+            parsed.searchParams.get('auctionDetails'),
+          )
         : parsed.toString();
     }
 
     if (trimmedTargetUrl.includes('auctionDetails=') && !trimmedTargetUrl.includes('://')) {
       return options?.preferG2Auction
         ? buildCopartG2Url(
+            options.yardNumber,
+            options.laneName,
             new URLSearchParams(trimmedTargetUrl.replace(/^\?/, '')).get('auctionDetails'),
           )
         : new URL(
@@ -123,8 +170,12 @@ export const normalizeCopartTargetUrl = (
         );
       }
 
-      if (options?.preferG2Auction && !isCopartG2Host(parsed.hostname)) {
-        return buildCopartG2Url(parsed.searchParams.get('auctionDetails'));
+      if (options?.preferG2Auction) {
+        return buildCopartG2Url(
+          options.yardNumber || parsed.searchParams.get('auctionId'),
+          options.laneName || parsed.searchParams.get('lane'),
+          parsed.searchParams.get('auctionDetails'),
+        );
       }
 
       parsed.protocol = 'https:';

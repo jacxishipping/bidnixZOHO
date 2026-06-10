@@ -282,6 +282,7 @@ export default function LiveBiddingScreen() {
     loading: secureAuctionLoading,
     error: secureAuctionError,
     reload: reloadSecureAuction,
+    recoverExpiredProxySession,
     handleCopartAdapterReady,
   } = useCopartWebviewSession({
     accountId: data?.accountId,
@@ -861,6 +862,7 @@ export default function LiveBiddingScreen() {
                 onJoinAuction={handleJoinAuction}
                 onWebSocketMessage={handleWebSocketReceive}
                 onError={(message) => Alert.alert('WebView Error', message)}
+                onProxySessionExpired={recoverExpiredProxySession}
                 messageHandlers={{
                   COPART_ADAPTER_READY: handleCopartAdapterReady,
                 }}

@@ -22,6 +22,7 @@ export type WebViewMessageType =
   | 'COPART_ADAPTER_READY'
   | 'JOIN_AUCTION_CLICK'
   | 'AUTO_JOIN_DONE'
+  | 'COPART_PAGE_DEBUG'
   | 'error_detected';
 
 export interface ParsedWebViewMessage {

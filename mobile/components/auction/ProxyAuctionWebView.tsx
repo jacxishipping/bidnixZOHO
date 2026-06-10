@@ -45,12 +45,23 @@ export interface ProxyAuctionWebViewProps {
   >;
   onWebSocketMessage?: (url: string, data: string) => void;
   onError?: (error: string) => void;
+  onProxySessionExpired?: () => boolean | void;
   blockedWsEvents?: string[];
   messageHandlers?: Partial<Record<WebViewMessageType, (payload: any) => void>>;
 }
 
 const MOBILE_SAFARI_USER_AGENT =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1';
+const PROXY_SESSION_EXPIRED_MESSAGE =
+  'The secure Copart session expired. Refresh the auction session and try again.';
+
+const logCopartProxyDebug = (label: string, details: Record<string, unknown>) => {
+  if (!__DEV__) {
+    return;
+  }
+
+  console.log(`[CopartProxyWebView] ${label}`, details);
+};
 
 const buildCookieInjectionScript = (cookies: ProxyAuctionWebViewProps['cookies'] = []): string =>
   cookies
@@ -131,6 +142,90 @@ const buildTriggerJoinScript = (target?: ProxyAuctionJoinTarget) => {
   `;
 };
 
+const buildCopartPageDebugScript = () => `
+  (function() {
+    if (!window.ReactNativeWebView || !window.ReactNativeWebView.postMessage) {
+      return true;
+    }
+
+    try {
+      var laneRows = Array.prototype.slice.call(
+        document.querySelectorAll('.list-view__row, .auction-lane-container, .widget-container, .lane-widget')
+      ).slice(0, 5).map(function(container) {
+        var text = String(container.textContent || '').replace(/\s+/g, ' ').trim();
+        var laneNode =
+          container.querySelector('[data-bind*="Lane" i]') ||
+          container.querySelector('[data-uname*="lane" i]') ||
+          container.querySelector('[class*="lane" i]') ||
+          container.querySelector('.lane-name');
+        var branchNode =
+          container.querySelector('.event__name') ||
+          container.querySelector('[data-uname*="branch" i]') ||
+          container.querySelector('[class*="branch" i]') ||
+          container.querySelector('[class*="yard" i]') ||
+          container.querySelector('.location') ||
+          container.querySelector('.branch-name');
+        var joinNode =
+          container.querySelector('.js-add-item') ||
+          container.querySelector('button[data-uname*="join" i]') ||
+          container.querySelector('button[class*="join" i]') ||
+          container.querySelector('[role="button"][data-uname*="join" i]') ||
+          container.querySelector('a[href*="join" i]');
+
+        return {
+          auctionId: (container.getAttribute('data-auction-id') || container.getAttribute('data-sale-id') || '').trim(),
+          lane: String((laneNode && (laneNode.textContent || laneNode.innerText)) || '').replace(/\s+/g, ' ').trim(),
+          branchName: String((branchNode && (branchNode.textContent || branchNode.innerText)) || '').replace(/\s+/g, ' ').trim(),
+          hasJoinButton: !!joinNode,
+          textSample: text.slice(0, 180)
+        };
+      });
+
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'COPART_PAGE_DEBUG',
+        payload: {
+          href: window.location.href,
+          title: document.title,
+          readyState: document.readyState,
+          joinButtonCount: document.querySelectorAll('.js-add-item, button[data-uname*="join" i], button[class*="join" i], [role="button"][data-uname*="join" i], a[href*="join" i]').length,
+          visibleLaneRows: laneRows
+        }
+      }));
+    } catch (error) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'COPART_PAGE_DEBUG',
+        payload: {
+          href: window.location.href,
+          title: document.title,
+          readyState: document.readyState,
+          error: error instanceof Error ? error.message : String(error)
+        }
+      }));
+    }
+
+    return true;
+  })();
+`;
+
+const isExpiredProxySessionHttpError = ({
+  statusCode,
+  url,
+  description,
+}: {
+  statusCode?: number;
+  url?: string;
+  description?: string;
+}) => {
+  if (statusCode !== 410) {
+    return false;
+  }
+
+  return (
+    url?.includes('/api/auction-accounts/copart-live/proxy/') ||
+    /copart live proxy session expired/i.test(description ?? '')
+  );
+};
+
 export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAuctionWebViewProps>(
   function ProxyAuctionWebView(
     {
@@ -141,6 +236,7 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
       onNetworkRequest,
       onWebSocketMessage,
       onError,
+      onProxySessionExpired,
       blockedWsEvents = ['LeaveAuctionEvent', 'LeaveVCBEvent'],
       messageHandlers,
     },
@@ -263,6 +359,9 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
             onWebSocketMessage(payload.url, payload.data);
           }
         },
+        COPART_PAGE_DEBUG: (payload) => {
+          logCopartProxyDebug('page:debug', payload || {});
+        },
         error_detected: () => {
           if (onError) {
             onError('An error or block was detected within the WebView session.');
@@ -298,6 +397,43 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
 
     const { onMessage } = useWebViewMessage(mergedHandlers);
 
+    const handleHttpError = useCallback(
+      (event: { nativeEvent: { description?: string; statusCode?: number; url?: string } }) => {
+        const { description, statusCode, url: failedUrl } = event.nativeEvent;
+
+        logCopartProxyDebug('http:error', {
+          sourceUrl: url,
+          failedUrl,
+          statusCode,
+          description,
+        });
+
+        if (
+          isExpiredProxySessionHttpError({
+            statusCode,
+            url: failedUrl,
+            description,
+          })
+        ) {
+          const recovered = onProxySessionExpired?.() === true;
+
+          if (recovered) {
+            return;
+          }
+
+          onError?.(PROXY_SESSION_EXPIRED_MESSAGE);
+          return;
+        }
+
+        if (onError) {
+          onError(
+            description || `HTTP ${statusCode ?? 'unknown'} while loading secure auction view.`,
+          );
+        }
+      },
+      [onError, onProxySessionExpired, url],
+    );
+
     return (
       <View style={styles.container}>
         <WebView
@@ -316,6 +452,33 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
           scalesPageToFit={false}
           injectedJavaScriptBeforeContentLoaded={combinedInjectionScript}
           onMessage={onMessage}
+          onHttpError={handleHttpError}
+          onLoadStart={(event) => {
+            logCopartProxyDebug('load:start', {
+              sourceUrl: url,
+              currentUrl: event.nativeEvent.url,
+            });
+          }}
+          onLoadEnd={(event) => {
+            logCopartProxyDebug('load:end', {
+              sourceUrl: url,
+              currentUrl: event.nativeEvent.url,
+            });
+
+            if (__DEV__) {
+              injectJavaScript(buildCopartPageDebugScript());
+            }
+          }}
+          onNavigationStateChange={(navState) => {
+            logCopartProxyDebug('nav:change', {
+              sourceUrl: url,
+              currentUrl: navState.url,
+              title: navState.title,
+              loading: navState.loading,
+              canGoBack: navState.canGoBack,
+              canGoForward: navState.canGoForward,
+            });
+          }}
           startInLoadingState={true}
           renderLoading={() => (
             <View style={styles.loader}>
@@ -323,6 +486,12 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
             </View>
           )}
           onError={(syntheticEvent) => {
+            logCopartProxyDebug('load:error', {
+              sourceUrl: url,
+              currentUrl: syntheticEvent.nativeEvent.url,
+              description: syntheticEvent.nativeEvent.description,
+            });
+
             if (onError) {
               onError(syntheticEvent.nativeEvent.description);
             }

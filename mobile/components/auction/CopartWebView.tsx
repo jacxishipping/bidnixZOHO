@@ -44,6 +44,7 @@ export interface CopartWebViewProps {
   onJoinAuction?: (auctionId: string, lane: string, continueJoin: () => void) => void;
   onWebSocketMessage?: (url: string, data: string) => void;
   onError?: (error: string) => void;
+  onProxySessionExpired?: () => boolean | void;
   blockedWsEvents?: string[];
   messageHandlers?: Partial<Record<WebViewMessageType, (payload: any) => void>>;
 }
@@ -205,6 +206,7 @@ export const CopartWebView = forwardRef<CopartWebViewRef, CopartWebViewProps>(
       onJoinAuction,
       onWebSocketMessage,
       onError,
+      onProxySessionExpired,
       blockedWsEvents,
       messageHandlers,
     },
@@ -340,6 +342,7 @@ export const CopartWebView = forwardRef<CopartWebViewRef, CopartWebViewProps>(
         onWebSocketMessage={onWebSocketMessage}
         messageHandlers={mergedMessageHandlers}
         onError={onError}
+        onProxySessionExpired={onProxySessionExpired}
         blockedWsEvents={blockedWsEvents}
       />
     );

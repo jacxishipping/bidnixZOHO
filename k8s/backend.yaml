@@ -160,6 +160,10 @@ metadata:
 spec:
   selector:
     app: backend
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 900
   ports:
     - port: 4000
       targetPort: 4000
