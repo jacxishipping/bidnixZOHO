@@ -187,6 +187,14 @@ const buildCopartPageDebugScript = () => `
           href: window.location.href,
           title: document.title,
           readyState: document.readyState,
+          bodyTextLength: document.body ? String(document.body.innerText || document.body.textContent || '').trim().length : 0,
+          bodyHtmlLength: document.body ? String(document.body.innerHTML || '').length : 0,
+          scriptCount: document.scripts ? document.scripts.length : 0,
+          stylesheetCount: document.styleSheets ? document.styleSheets.length : 0,
+          iframeCount: document.querySelectorAll('iframe').length,
+          rootSample: String(
+            (document.querySelector('#root, #app, app-root, main, body') || document.documentElement).textContent || ''
+          ).replace(/\s+/g, ' ').trim().slice(0, 240),
           joinButtonCount: document.querySelectorAll('.js-add-item, button[data-uname*="join" i], button[class*="join" i], [role="button"][data-uname*="join" i], a[href*="join" i]').length,
           visibleLaneRows: laneRows
         }

@@ -8,7 +8,8 @@ import * as httpProxy from 'http-proxy';
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const CHALLENGE_SCRIPT_PREFIX = '/vpwarding-';
-const PROXY_SESSION_TTL_MS = 15 * 60 * 1000;
+const PROXY_SESSION_IDLE_TTL_MS = 30 * 60 * 1000;
+const PROXY_SESSION_MAX_TTL_MS = 6 * 60 * 60 * 1000;
 const PROXY_HTTP_PATH_PREFIX = '/api/auction-accounts/copart-live/proxy/';
 const PROXY_WS_PATH_PREFIX = '/api/auction-accounts/copart-live/proxy-ws/';
 
@@ -19,6 +20,7 @@ type CopartLiveProxySession = {
   upstreamReferer: string | null;
   cookieHeader: string;
   expiresAtMs: number;
+  maxExpiresAtMs: number;
 };
 
 type CreateCopartLiveProxySessionInput = {
@@ -50,8 +52,8 @@ function isSpecialPassthroughResponse(target: URL) {
   );
 }
 
-function normalizeSessionExpiry(cookieExpiresAt: string | null) {
-  const fallback = Date.now() + PROXY_SESSION_TTL_MS;
+function normalizeSessionMaxExpiry(cookieExpiresAt: string | null) {
+  const fallback = Date.now() + PROXY_SESSION_MAX_TTL_MS;
 
   if (!cookieExpiresAt) {
     return fallback;
@@ -64,6 +66,10 @@ function normalizeSessionExpiry(cookieExpiresAt: string | null) {
   }
 
   return Math.max(Date.now() + 60_000, Math.min(parsed, fallback));
+}
+
+function buildSessionLeaseExpiry(maxExpiresAtMs: number) {
+  return Math.min(Date.now() + PROXY_SESSION_IDLE_TTL_MS, maxExpiresAtMs);
 }
 
 function mergeCookieHeaders(primary: string | null | undefined, secondary: string | null | undefined) {
@@ -874,13 +880,16 @@ export class CopartLiveProxyService {
     this.cleanupExpiredSessions();
 
     const id = randomUUID();
+    const maxExpiresAtMs = normalizeSessionMaxExpiry(input.cookieExpiresAt);
+
     this.sessions.set(id, {
       id,
       accountId: input.accountId,
       targetUrl: input.targetUrl,
       upstreamReferer: input.upstreamReferer,
       cookieHeader: input.cookieHeader,
-      expiresAtMs: normalizeSessionExpiry(input.cookieExpiresAt),
+      expiresAtMs: buildSessionLeaseExpiry(maxExpiresAtMs),
+      maxExpiresAtMs,
     });
 
     return id;
@@ -1000,10 +1009,14 @@ export class CopartLiveProxyService {
       return null;
     }
 
-    if (session.expiresAtMs <= Date.now()) {
+    const now = Date.now();
+
+    if (session.expiresAtMs <= now || session.maxExpiresAtMs <= now) {
       this.sessions.delete(sessionId);
       return null;
     }
+
+    session.expiresAtMs = buildSessionLeaseExpiry(session.maxExpiresAtMs);
 
     return session;
   }
@@ -1012,7 +1025,7 @@ export class CopartLiveProxyService {
     const now = Date.now();
 
     for (const [sessionId, session] of this.sessions.entries()) {
-      if (session.expiresAtMs <= now) {
+      if (session.expiresAtMs <= now || session.maxExpiresAtMs <= now) {
         this.sessions.delete(sessionId);
       }
     }
@@ -1073,7 +1086,7 @@ export class CopartLiveProxyService {
 
   private buildFetchOptions(req: ExpressRequest, targetUrl: string, upstreamReferer: string, cookieHeader: string): RequestInit {
     const headers = new Headers();
-    headers.set('User-Agent', req.header('user-agent') || BROWSER_USER_AGENT);
+    headers.set('User-Agent', BROWSER_USER_AGENT);
     headers.set('Accept', this.resolveAcceptHeader(req, new URL(targetUrl)));
     headers.set('Accept-Language', 'en-US,en;q=0.9');
     headers.set('Referer', upstreamReferer);
