@@ -41,18 +41,18 @@ domain.
 Use `render.env.example` as a checklist for values that Render cannot safely
 store in Git:
 
-| Variable                                | Example                                  | Notes                                                      |
-| --------------------------------------- | ---------------------------------------- | ---------------------------------------------------------- |
-| `DATABASE_URL`                          | `postgres://...`                         | Required by Prisma and backend startup.                    |
-| `POSTGRES_URL`                          | `postgres://...`                         | Optional alias for platforms/tools that expect this name.  |
-| `PRISMA_DATABASE_URL`                   | `postgres://...`                         | Optional Prisma/Prisma Postgres alias.                     |
-| `APP_BASE_URL`                          | `https://your-vercel-project.vercel.app` | Used for backend-generated links and auth flows.           |
-| `CORS_ORIGINS`                          | `https://your-vercel-project.vercel.app` | Add every Vercel/custom web origin that can call the API.  |
-| `BROWSERLESS_URL`                       | `wss://browserless.example.com`          | Use a private/internal Browserless endpoint when possible. |
-| `BROWSERLESS_TOKEN`                     | secret                                   | Required when Browserless is token-protected.              |
-| `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                                 | Only needed if Oxylabs scraping is enabled.                |
-| `PROXY_*`                               | optional                                 | Only needed when upstream scraper proxying is enabled.     |
-| `SENTRY_DSN`                            | optional                                 | Enables backend Sentry reporting.                          |
+| Variable                                | Example                         | Notes                                                      |
+| --------------------------------------- | ------------------------------- | ---------------------------------------------------------- |
+| `DATABASE_URL`                          | `postgres://...`                | Required by Prisma and backend startup.                    |
+| `POSTGRES_URL`                          | `postgres://...`                | Optional alias for platforms/tools that expect this name.  |
+| `PRISMA_DATABASE_URL`                   | `postgres://...`                | Optional Prisma/Prisma Postgres alias.                     |
+| `APP_BASE_URL`                          | `https://j-xbidding.vercel.app` | Used for backend-generated links and auth flows.           |
+| `CORS_ORIGINS`                          | `https://j-xbidding.vercel.app` | Add every Vercel/custom web origin that can call the API.  |
+| `BROWSERLESS_URL`                       | `wss://browserless.example.com` | Use a private/internal Browserless endpoint when possible. |
+| `BROWSERLESS_TOKEN`                     | secret                          | Required when Browserless is token-protected.              |
+| `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                        | Only needed if Oxylabs scraping is enabled.                |
+| `PROXY_*`                               | optional                        | Only needed when upstream scraper proxying is enabled.     |
+| `SENTRY_DSN`                            | optional                        | Enables backend Sentry reporting.                          |
 
 ## Generated and linked values
 
@@ -93,8 +93,8 @@ INTERNAL_API_URL="https://jxbidding-backend.onrender.com/api"
 The backend must allow the Vercel origin:
 
 ```bash
-APP_BASE_URL="https://your-vercel-project.vercel.app"
-CORS_ORIGINS="https://your-vercel-project.vercel.app"
+APP_BASE_URL="https://j-xbidding.vercel.app"
+CORS_ORIGINS="https://j-xbidding.vercel.app"
 ```
 
 If you add a custom domain, add the exact custom web origin to both Render and

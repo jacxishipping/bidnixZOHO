@@ -39,8 +39,8 @@ Your external NestJS backend must allow the Vercel site origin in CORS. Set the
 backend environment similar to:
 
 ```bash
-APP_BASE_URL="https://your-vercel-project.vercel.app"
-CORS_ORIGINS="https://your-vercel-project.vercel.app"
+APP_BASE_URL="https://j-xbidding.vercel.app"
+CORS_ORIGINS="https://j-xbidding.vercel.app"
 ```
 
 If you use a custom production domain, add that exact domain as well.
