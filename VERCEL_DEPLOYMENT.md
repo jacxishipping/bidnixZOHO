@@ -25,14 +25,14 @@ The committed `vercel.json` sets those commands for you.
 
 Copy `vercel.env.example` into the Vercel dashboard and replace placeholders:
 
-| Variable                                            | Required                            | Purpose                                                                                                                       |
-| --------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL`                               | Yes                                 | Browser API base. Use `/api` when Vercel should proxy to the backend.                                                         |
-| `INTERNAL_API_URL`                                  | Yes when `NEXT_PUBLIC_API_URL=/api` | Absolute backend API origin including `/api`, for example `https://jxbidding-backend.onrender.com/api`.                       |
-| `VIEWER_INTERNAL_API_URL`                           | Recommended                         | Dedicated Render viewer origin including `/api`; Browserless viewer routes are rewritten here before the generic API rewrite. |
-| `NEXT_PUBLIC_WEB_URL`                               | Recommended                         | Public Vercel web origin for links/redirects.                                                                                 |
-| `SENTRY_DSN`                                        | Optional                            | Client-side Sentry reporting.                                                                                                 |
-| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional                            | Source-map upload during Vercel builds.                                                                                       |
+| Variable                                            | Required                            | Purpose                                                                                                                            |
+| --------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`                               | Yes                                 | Browser API base. Use `/api` when Vercel should proxy to the backend.                                                              |
+| `INTERNAL_API_URL`                                  | Yes when `NEXT_PUBLIC_API_URL=/api` | Absolute backend API origin including `/api`, for example `https://jxbidding-backend.onrender.com/api`.                            |
+| `VIEWER_INTERNAL_API_URL`                           | Optional                            | Dedicated Render viewer origin including `/api`; set only after creating a viewer service with the same shared backend env values. |
+| `NEXT_PUBLIC_WEB_URL`                               | Recommended                         | Public Vercel web origin for links/redirects.                                                                                      |
+| `SENTRY_DSN`                                        | Optional                            | Client-side Sentry reporting.                                                                                                      |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional                            | Source-map upload during Vercel builds.                                                                                            |
 
 ## Backend requirements
 
@@ -57,10 +57,10 @@ VIEWER_INTERNAL_API_URL="https://jxbidding-backend-viewer.onrender.com/api"
 ```
 
 The browser calls `/api/...` on the Vercel domain, and Vercel rewrites normal API
-traffic to the backend. Browserless viewer paths are rewritten to
-`VIEWER_INTERNAL_API_URL` first when that variable is set. This avoids exposing a
-separate API origin to frontend code and keeps cookies same-site from the browser
-perspective.
+traffic to the backend. Browserless viewer paths are also handled by the backend
+by default; they are rewritten to `VIEWER_INTERNAL_API_URL` first only when that
+optional variable is set. This avoids exposing a separate API origin to frontend
+code and keeps cookies same-site from the browser perspective.
 
 ### Direct API mode
 
