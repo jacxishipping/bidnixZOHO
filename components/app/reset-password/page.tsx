@@ -7,6 +7,7 @@ import { ApiError, getApiBaseUrl, post } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 
 const getPasswordResetErrorMessage = (
   error: unknown,
@@ -178,9 +179,8 @@ export default function ResetPasswordPage() {
               <label className="text-sm font-medium text-textPrimary" htmlFor="newPassword">
                 New password
               </label>
-              <Input
+              <PasswordInput
                 id="newPassword"
-                type="password"
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
@@ -192,9 +192,8 @@ export default function ResetPasswordPage() {
               <label className="text-sm font-medium text-textPrimary" htmlFor="confirmPassword">
                 Confirm new password
               </label>
-              <Input
+              <PasswordInput
                 id="confirmPassword"
-                type="password"
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}

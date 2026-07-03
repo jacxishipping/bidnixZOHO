@@ -3,13 +3,13 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff } from 'lucide-react';
 import { ApiError, getApiBaseUrl, post } from '@/lib/api';
 import { getDefaultRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { PasswordInput } from '@/components/ui/password-input';
 
 const getLoginErrorMessage = (
   error: unknown,
@@ -66,7 +66,6 @@ export default function LoginPage() {
   const [mode, setMode] = useState<'account' | 'broker'>('account');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [brokerCode, setBrokerCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -236,25 +235,13 @@ export default function LoginPage() {
                 <label className="text-sm font-medium text-textPrimary" htmlFor="password">
                   Password
                 </label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    className="pr-10"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-textSecondary hover:text-textPrimary focus:outline-none focus:ring-2 focus:ring-gold"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
                 {passwordHasEdgeWhitespace ? (
                   <p className="text-xs text-amber-700">
                     Your password includes leading or trailing spaces.
