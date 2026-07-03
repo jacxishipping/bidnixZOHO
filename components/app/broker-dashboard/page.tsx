@@ -366,11 +366,6 @@ export default function BrokerControlCenterPage() {
                 My Watchlist
               </Button>
             </Link>
-            <Link href="/live-lanes">
-              <Button variant="outline" size="sm">
-                Live Lanes
-              </Button>
-            </Link>
             <Link href="/invoices">
               <Button variant="outline" size="sm">
                 Invoices

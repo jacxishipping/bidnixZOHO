@@ -2,6 +2,33 @@ import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs';
 
 const isDev = process.env.NODE_ENV !== 'production';
+const isVercel = process.env.VERCEL === '1';
+
+const getAbsoluteUrlOrigin = (value: string | undefined) => {
+  if (!value || value.startsWith('/')) {
+    return null;
+  }
+
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+};
+
+const apiRewriteBaseUrl =
+  process.env.INTERNAL_API_URL?.trim() ||
+  process.env.NEXT_PUBLIC_API_URL?.trim() ||
+  (isDev ? 'http://localhost:4000/api' : '');
+const apiRewriteOrigin = getAbsoluteUrlOrigin(apiRewriteBaseUrl);
+const cspConnectOrigins = Array.from(
+  new Set(
+    [
+      getAbsoluteUrlOrigin(process.env.NEXT_PUBLIC_API_URL),
+      getAbsoluteUrlOrigin(process.env.INTERNAL_API_URL),
+    ].filter((origin): origin is string => Boolean(origin)),
+  ),
+);
 
 // Pragmatic CSP: Next App Router emits inline bootstrap scripts/styles, so
 // 'unsafe-inline' is unavoidable without a nonce middleware. Everything else
@@ -21,6 +48,7 @@ const cspDirectives: Record<string, string[]> = {
   'connect-src': [
     "'self'",
     ...(isDev ? ['ws:', 'http:'] : []),
+    ...cspConnectOrigins,
     'https://*.sentry.io',
     'https://*.ingest.sentry.io',
   ],
@@ -49,11 +77,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // Produces a self-contained .next/standalone server with only the
-  // minimal node_modules needed at runtime. Cuts the production image
-  // size dramatically and is the recommended deploy target for Docker.
-  // https://nextjs.org/docs/app/api-reference/config/next-config-js/output
-  output: 'standalone',
+  // Vercel manages the Next.js runtime itself. Keep standalone output for
+  // Docker/self-hosted builds only so Vercel can use its native Next adapter.
+  ...(isVercel ? {} : { output: 'standalone' as const }),
   async headers() {
     return [
       {
@@ -76,10 +102,14 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
+    if (!apiRewriteBaseUrl || !apiRewriteOrigin) {
+      return [];
+    }
+
     return [
       {
         source: '/api/:path*',
-        destination: `${process.env.INTERNAL_API_URL ?? 'http://backend:4000/api'}/:path*`,
+        destination: `${apiRewriteBaseUrl.replace(/\/$/, '')}/:path*`,
       },
     ];
   },
