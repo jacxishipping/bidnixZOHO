@@ -19,7 +19,7 @@
     "lint": "eslint .",
     "test": "prisma generate && jest --config jest.config.cjs --runInBand",
     "scrape:copart": "node scraper.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.backend.json",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json && tsc --noEmit -p tsconfig.backend.json",
     "backend:typecheck": "tsc --noEmit -p tsconfig.backend.json",
     "backend:dev": "nest start --watch",
     "backend:start": "node dist/src/main.js",
