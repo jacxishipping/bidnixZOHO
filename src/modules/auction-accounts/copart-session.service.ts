@@ -3401,14 +3401,21 @@ export class CopartSessionService {
 
     if (browserlessUrl) {
       const token = this.configService.browserlessToken;
-      const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`];
+      const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs];
+      const launchOptions: { args: string[]; stealth?: boolean } = { args: launchArgs };
       const wsUrl = new URL(browserlessUrl);
       wsUrl.searchParams.set('token', token);
-      wsUrl.searchParams.set('launch', JSON.stringify({ args: launchArgs }));
+      wsUrl.searchParams.set('timeout', String(this.configService.browserlessTimeoutMs));
 
-      if (proxyArgs.length > 0) {
-        wsUrl.searchParams.set('launch', JSON.stringify({ args: [...launchArgs, ...proxyArgs] }));
+      if (this.configService.browserlessBlockAdsEnabled) {
+        wsUrl.searchParams.set('blockAds', 'true');
       }
+
+      if (this.configService.browserlessStealthEnabled) {
+        launchOptions.stealth = true;
+      }
+
+      wsUrl.searchParams.set('launch', JSON.stringify(launchOptions));
 
       const wsEndpoint = wsUrl.toString();
       const puppeteerCore = await import('puppeteer-core');

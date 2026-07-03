@@ -11,6 +11,9 @@ import { CopartBidProcessor } from './copart-bid.processor';
 import { AuctionSyncProcessor } from './auction-sync.processor';
 import { QueueService } from './queue.service';
 
+const queueProcessorProviders =
+  process.env.QUEUE_WORKERS_ENABLED === 'false' ? [] : [CopartBidProcessor, AuctionSyncProcessor];
+
 @Module({
   imports: [
     BullModule.registerQueue({ name: QUEUE_NAMES.COPART_BID }),
@@ -20,7 +23,7 @@ import { QueueService } from './queue.service';
     NotificationsModule,
     DatabaseModule,
   ],
-  providers: [CopartBidProcessor, AuctionSyncProcessor, QueueService],
+  providers: [...queueProcessorProviders, QueueService],
   exports: [QueueService],
 })
 export class QueueModule {}

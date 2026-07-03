@@ -19,8 +19,25 @@ const DEFAULT_PASSWORD_SELECTORS = [
   'input[type="password"]',
   'input[autocomplete="current-password"]',
 ];
-const DEFAULT_LOGIN_BUTTON_SELECTORS = ['button[data-uname="loginSigninmemberbutton"]', 'button[type="submit"]', 'input[type="submit"]'];
-const DEFAULT_COOKIE_BUTTON_SELECTORS = ['button#onetrust-accept-btn-handler', 'button[aria-label="Accept"]', 'button[mode="primary"]'];
+const DEFAULT_LOGIN_BUTTON_SELECTORS = [
+  'button[data-uname="loginSigninmemberbutton"]',
+  'button[type="submit"]',
+  'input[type="submit"]',
+];
+const DEFAULT_COOKIE_BUTTON_SELECTORS = [
+  'button#onetrust-accept-btn-handler',
+  'button[aria-label="Accept"]',
+  'button[mode="primary"]',
+];
+
+const parsePositiveIntegerEnv = (value: string | undefined, fallback: number): number => {
+  if (!value) {
+    return fallback;
+  }
+
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
 
 const parseBooleanEnv = (value: string | undefined, fallback = false): boolean => {
   if (!value) {
@@ -70,7 +87,10 @@ export class AppConfigService {
   }
 
   get appRelease(): string {
-    return getOptionalEnv('APP_RELEASE', getOptionalEnv('APP_GIT_SHA', 'unknown') ?? 'unknown') ?? 'unknown';
+    return (
+      getOptionalEnv('APP_RELEASE', getOptionalEnv('APP_GIT_SHA', 'unknown') ?? 'unknown') ??
+      'unknown'
+    );
   }
 
   get appGitSha(): string | undefined {
@@ -104,11 +124,18 @@ export class AppConfigService {
   }
 
   get jwtExpiresIn(): NonNullable<SignOptions['expiresIn']> {
-    return (getOptionalEnv('JWT_EXPIRES_IN', '1d') ?? '1d') as NonNullable<SignOptions['expiresIn']>;
+    return (getOptionalEnv('JWT_EXPIRES_IN', '1d') ?? '1d') as NonNullable<
+      SignOptions['expiresIn']
+    >;
   }
 
   get appBaseUrl(): string {
-    return getOptionalEnv('APP_BASE_URL', getOptionalEnv('NEXT_PUBLIC_WEB_URL', 'http://localhost:3000') ?? 'http://localhost:3000') ?? 'http://localhost:3000';
+    return (
+      getOptionalEnv(
+        'APP_BASE_URL',
+        getOptionalEnv('NEXT_PUBLIC_WEB_URL', 'http://localhost:3000') ?? 'http://localhost:3000',
+      ) ?? 'http://localhost:3000'
+    );
   }
 
   get authCookieSecure(): boolean {
@@ -144,27 +171,44 @@ export class AppConfigService {
   }
 
   get scraperExtractionSelector(): string {
-    return getOptionalEnv('SCRAPER_EXTRACTION_SELECTOR', '.amount-due-class-placeholder') ?? '.amount-due-class-placeholder';
+    return (
+      getOptionalEnv('SCRAPER_EXTRACTION_SELECTOR', '.amount-due-class-placeholder') ??
+      '.amount-due-class-placeholder'
+    );
   }
 
   get scraperExtractionSelectors(): string[] {
-    return parseSelectorList(getOptionalEnv('SCRAPER_EXTRACTION_SELECTOR'), ['.amount-due-class-placeholder']);
+    return parseSelectorList(getOptionalEnv('SCRAPER_EXTRACTION_SELECTOR'), [
+      '.amount-due-class-placeholder',
+    ]);
   }
 
   get scraperUsernameSelectors(): string[] {
-    return parseSelectorList(getOptionalEnv('SCRAPER_USERNAME_SELECTOR'), DEFAULT_USERNAME_SELECTORS);
+    return parseSelectorList(
+      getOptionalEnv('SCRAPER_USERNAME_SELECTOR'),
+      DEFAULT_USERNAME_SELECTORS,
+    );
   }
 
   get scraperPasswordSelectors(): string[] {
-    return parseSelectorList(getOptionalEnv('SCRAPER_PASSWORD_SELECTOR'), DEFAULT_PASSWORD_SELECTORS);
+    return parseSelectorList(
+      getOptionalEnv('SCRAPER_PASSWORD_SELECTOR'),
+      DEFAULT_PASSWORD_SELECTORS,
+    );
   }
 
   get scraperLoginButtonSelectors(): string[] {
-    return parseSelectorList(getOptionalEnv('SCRAPER_LOGIN_BUTTON_SELECTOR'), DEFAULT_LOGIN_BUTTON_SELECTORS);
+    return parseSelectorList(
+      getOptionalEnv('SCRAPER_LOGIN_BUTTON_SELECTOR'),
+      DEFAULT_LOGIN_BUTTON_SELECTORS,
+    );
   }
 
   get scraperCookieButtonSelectors(): string[] {
-    return parseSelectorList(getOptionalEnv('SCRAPER_COOKIE_BUTTON_SELECTOR'), DEFAULT_COOKIE_BUTTON_SELECTORS);
+    return parseSelectorList(
+      getOptionalEnv('SCRAPER_COOKIE_BUTTON_SELECTOR'),
+      DEFAULT_COOKIE_BUTTON_SELECTORS,
+    );
   }
 
   get corsOrigins(): string[] | true {
@@ -173,7 +217,10 @@ export class AppConfigService {
       return true;
     }
 
-    return raw.split(',').map((origin) => origin.trim()).filter(Boolean);
+    return raw
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
   }
 
   get databaseUrl(): string {
@@ -224,11 +271,24 @@ export class AppConfigService {
 
   // ── Browserless ────────────────────────────────────────────────────
   get browserlessUrl(): string | undefined {
-    return getOptionalEnv('BROWSERLESS_URL', 'ws://localhost:3100')?.trim() || undefined;
+    const defaultUrl = this.nodeEnv === 'production' ? undefined : 'ws://localhost:3100';
+    return getOptionalEnv('BROWSERLESS_URL', defaultUrl)?.trim() || undefined;
   }
 
   get browserlessToken(): string {
     return getOptionalEnv('BROWSERLESS_TOKEN', 'jxbidding-scraper') ?? 'jxbidding-scraper';
+  }
+
+  get browserlessTimeoutMs(): number {
+    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 15 * 60 * 1000);
+  }
+
+  get browserlessStealthEnabled(): boolean {
+    return parseBooleanEnv(getOptionalEnv('BROWSERLESS_STEALTH'), false);
+  }
+
+  get browserlessBlockAdsEnabled(): boolean {
+    return parseBooleanEnv(getOptionalEnv('BROWSERLESS_BLOCK_ADS'), false);
   }
 
   // ── Proxy ──────────────────────────────────────────────────────────

@@ -18,6 +18,11 @@ export class AuctionCronService {
   ) {}
 
   onModuleInit() {
+    if (process.env.SCHEDULER_ENABLED === 'false') {
+      this.logger.warn('Auction sync cron is disabled (SCHEDULER_ENABLED=false)');
+      return;
+    }
+
     if (!this.config.auctionSyncEnabled) {
       this.logger.warn('Auction sync cron is disabled (AUCTION_SYNC_ENABLED=false)');
       return;
@@ -72,7 +77,11 @@ export class AuctionCronService {
       let actor: { id: string; email: string; role: string } | null = null;
 
       if (account.dealer?.owner) {
-        actor = { id: account.dealer.owner.id, email: account.dealer.owner.email ?? '', role: account.dealer.owner.role };
+        actor = {
+          id: account.dealer.owner.id,
+          email: account.dealer.owner.email ?? '',
+          role: account.dealer.owner.role,
+        };
       } else {
         const broker = account.dealer?.brokers?.[0];
         if (broker) {
@@ -81,7 +90,9 @@ export class AuctionCronService {
       }
 
       if (!actor) {
-        this.logger.warn(`Cron: skipping account ${account.id} — no valid actor found for dealer ${account.dealerId}`);
+        this.logger.warn(
+          `Cron: skipping account ${account.id} — no valid actor found for dealer ${account.dealerId}`,
+        );
         continue;
       }
 
@@ -97,7 +108,9 @@ export class AuctionCronService {
         });
         queued++;
       } catch (error) {
-        this.logger.error(`Cron: failed to enqueue sync for account ${account.id}: ${error instanceof Error ? error.message : error}`);
+        this.logger.error(
+          `Cron: failed to enqueue sync for account ${account.id}: ${error instanceof Error ? error.message : error}`,
+        );
       }
     }
 

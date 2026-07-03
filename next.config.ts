@@ -21,11 +21,14 @@ const apiRewriteBaseUrl =
   process.env.NEXT_PUBLIC_API_URL?.trim() ||
   (isDev ? 'http://localhost:4000/api' : '');
 const apiRewriteOrigin = getAbsoluteUrlOrigin(apiRewriteBaseUrl);
+const viewerRewriteBaseUrl = process.env.VIEWER_INTERNAL_API_URL?.trim() || '';
+const viewerRewriteOrigin = getAbsoluteUrlOrigin(viewerRewriteBaseUrl);
 const cspConnectOrigins = Array.from(
   new Set(
     [
       getAbsoluteUrlOrigin(process.env.NEXT_PUBLIC_API_URL),
       getAbsoluteUrlOrigin(process.env.INTERNAL_API_URL),
+      getAbsoluteUrlOrigin(process.env.VIEWER_INTERNAL_API_URL),
     ].filter((origin): origin is string => Boolean(origin)),
   ),
 );
@@ -106,12 +109,44 @@ const nextConfig: NextConfig = {
       return [];
     }
 
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${apiRewriteBaseUrl.replace(/\/$/, '')}/:path*`,
-      },
-    ];
+    const rewrites = [];
+
+    if (viewerRewriteBaseUrl && viewerRewriteOrigin) {
+      const viewerBase = viewerRewriteBaseUrl.replace(/\/$/, '');
+      rewrites.push(
+        {
+          source: '/api/auction-accounts/copart-live/browserless-viewer-session/:path*',
+          destination: `${viewerBase}/auction-accounts/copart-live/browserless-viewer-session/:path*`,
+        },
+        {
+          source: '/api/auction-accounts/copart-live/browserless-viewer-frame/:path*',
+          destination: `${viewerBase}/auction-accounts/copart-live/browserless-viewer-frame/:path*`,
+        },
+        {
+          source: '/api/auction-accounts/copart-live/browserless-viewer-status/:path*',
+          destination: `${viewerBase}/auction-accounts/copart-live/browserless-viewer-status/:path*`,
+        },
+        {
+          source: '/api/auction-accounts/copart-live/browserless-viewer-interaction/:path*',
+          destination: `${viewerBase}/auction-accounts/copart-live/browserless-viewer-interaction/:path*`,
+        },
+        {
+          source: '/api/auction-accounts/copart-live/browserless-viewer-ws/:path*',
+          destination: `${viewerBase}/auction-accounts/copart-live/browserless-viewer-ws/:path*`,
+        },
+        {
+          source: '/api/auction-accounts/copart-live/browserless-viewer/:path*',
+          destination: `${viewerBase}/auction-accounts/copart-live/browserless-viewer/:path*`,
+        },
+      );
+    }
+
+    rewrites.push({
+      source: '/api/:path*',
+      destination: `${apiRewriteBaseUrl.replace(/\/$/, '')}/:path*`,
+    });
+
+    return rewrites;
   },
 };
 
