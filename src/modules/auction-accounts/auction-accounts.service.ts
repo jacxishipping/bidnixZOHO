@@ -680,14 +680,7 @@ export class AuctionAccountsService {
       throw new ForbiddenException('Dealer can only access auction accounts for owned dealers');
     }
 
-    return {
-      id: account.id,
-      dealerId: account.dealerId,
-      platform: account.platform,
-      status: account.status,
-      email: this.decrypt(account.email),
-      password: this.decrypt(account.password),
-    };
+    return this.toAutomationAccount(account);
   }
 
   async getAutomationAccountById(id: string): Promise<AuctionAutomationAccount> {
@@ -699,14 +692,7 @@ export class AuctionAccountsService {
       throw new NotFoundException('Auction account not found');
     }
 
-    return {
-      id: account.id,
-      dealerId: account.dealerId,
-      platform: account.platform,
-      status: account.status,
-      email: this.decrypt(account.email),
-      password: this.decrypt(account.password),
-    };
+    return this.toAutomationAccount(account);
   }
 
   async getAccessibleAutomationAccount(
@@ -746,14 +732,7 @@ export class AuctionAccountsService {
       }
     }
 
-    return {
-      id: account.id,
-      dealerId: account.dealerId,
-      platform: account.platform,
-      status: account.status,
-      email: this.decrypt(account.email),
-      password: this.decrypt(account.password),
-    };
+    return this.toAutomationAccount(account);
   }
 
   async updateRunMetadata(
@@ -1108,6 +1087,28 @@ export class AuctionAccountsService {
     decipher.setAuthTag(tag);
 
     return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+  }
+
+  private toAutomationAccount(
+    account: Pick<AuctionAccount, 'id' | 'dealerId' | 'platform' | 'status' | 'email' | 'password'>,
+  ): AuctionAutomationAccount {
+    try {
+      return {
+        id: account.id,
+        dealerId: account.dealerId,
+        platform: account.platform,
+        status: account.status,
+        email: this.decrypt(account.email),
+        password: this.decrypt(account.password),
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Auction account ${account.id} has stored credentials that could not be decrypted for automation: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+      throw new BadRequestException(
+        'Auction account credentials are unreadable. Update the account email and password, then try refreshing the session again.',
+      );
+    }
   }
 
   private toPublic(account: AuctionAccount, isDefault = false): PublicAuctionAccount {

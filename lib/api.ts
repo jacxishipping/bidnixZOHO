@@ -14,6 +14,7 @@ type RequestOptions = {
 
 const TRANSIENT_RETRY_DELAYS_MS = [300, 900] as const;
 const TRANSIENT_STATUS_CODES = new Set([500, 502, 503, 504]);
+const TRANSIENT_OUTAGE_STATUS_CODES = new Set([502, 503, 504]);
 
 export class ApiError extends Error {
   status: number;
@@ -130,7 +131,9 @@ const isTransientNetworkError = (error: unknown) => {
     return false;
   }
 
-  return /failed to fetch|fetch failed|networkerror|load failed|econnreset|socket hang up/i.test(error.message);
+  return /failed to fetch|fetch failed|networkerror|load failed|econnreset|socket hang up/i.test(
+    error.message,
+  );
 };
 
 const getTransientBackendMessage = () =>
@@ -221,9 +224,9 @@ const executeRequest = async (url: string, method: HttpMethod, data?: unknown) =
       });
 
       if (
-        isRetryableMethod(method)
-        && TRANSIENT_STATUS_CODES.has(response.status)
-        && attempt < TRANSIENT_RETRY_DELAYS_MS.length
+        isRetryableMethod(method) &&
+        TRANSIENT_STATUS_CODES.has(response.status) &&
+        attempt < TRANSIENT_RETRY_DELAYS_MS.length
       ) {
         await wait(TRANSIENT_RETRY_DELAYS_MS[attempt]);
         continue;
@@ -232,9 +235,9 @@ const executeRequest = async (url: string, method: HttpMethod, data?: unknown) =
       return response;
     } catch (error) {
       if (
-        isRetryableMethod(method)
-        && isTransientNetworkError(error)
-        && attempt < TRANSIENT_RETRY_DELAYS_MS.length
+        isRetryableMethod(method) &&
+        isTransientNetworkError(error) &&
+        attempt < TRANSIENT_RETRY_DELAYS_MS.length
       ) {
         await wait(TRANSIENT_RETRY_DELAYS_MS[attempt]);
         continue;
@@ -257,7 +260,9 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
   if (response.status === 401 && url !== '/auth/refresh' && url !== '/auth/login') {
     // Deduplicate concurrent refresh attempts.
     if (!refreshPromise) {
-      refreshPromise = tryRefreshToken().finally(() => { refreshPromise = null; });
+      refreshPromise = tryRefreshToken().finally(() => {
+        refreshPromise = null;
+      });
     }
 
     const refreshed = await refreshPromise;
@@ -272,7 +277,11 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
         if (retryResponse.status === 401) {
           notifyAuthExpired();
         }
-        throw new ApiError(getErrorMessage(retryPayload, retryResponse.status), retryResponse.status, retryPayload);
+        throw new ApiError(
+          getErrorMessage(retryPayload, retryResponse.status),
+          retryResponse.status,
+          retryPayload,
+        );
       }
 
       return retryPayload as T;
@@ -282,7 +291,7 @@ const request = async <T>(url: string, { method, data }: RequestOptions): Promis
   }
 
   if (!response.ok) {
-    const message = TRANSIENT_STATUS_CODES.has(response.status)
+    const message = TRANSIENT_OUTAGE_STATUS_CODES.has(response.status)
       ? getTransientBackendMessage()
       : getErrorMessage(payload, response.status);
     throw new ApiError(message, response.status, payload);

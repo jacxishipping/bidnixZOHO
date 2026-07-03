@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import { PrismaService } from '../../database/prisma.service';
 import { AppConfigService } from '../../config/app-config.service';
@@ -314,6 +314,28 @@ describe('AuctionAccountsService', () => {
         role: Role.CUSTOMER,
       }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('returns a clear error when automation credentials are unreadable', async () => {
+    prisma.auctionAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      dealerId: 'dealer-1',
+      platform: 'copart',
+      email: 'legacy-plain-email@example.com',
+      password: (service as any).encrypt('password123'),
+      status: 'connected',
+      dealer: {
+        ownerId: 'dealer-owner-1',
+      },
+    });
+
+    await expect(
+      service.getAutomationAccount('account-1', {
+        id: 'dealer-owner-1',
+        email: 'dealer@example.com',
+        role: Role.DEALER,
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('removes account-scoped saved data when unlinking an auction account', async () => {
