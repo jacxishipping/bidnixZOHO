@@ -1,10 +1,19 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { AccessGrantStatus, AuctionAccount, Prisma } from '@prisma/client';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -275,7 +284,10 @@ export class AuctionAccountsService {
     return this.toPublic(created.account, created.isDefault);
   }
 
-  async findAll(query: AuctionAccountQueryDto, actor: AuthUser): Promise<PaginatedResponse<PublicAuctionAccount>> {
+  async findAll(
+    query: AuctionAccountQueryDto,
+    actor: AuthUser,
+  ): Promise<PaginatedResponse<PublicAuctionAccount>> {
     const { limit, offset } = normalizePagination(query);
     const dealerIds = await this.resolveDealerIdsForActor(actor);
 
@@ -317,11 +329,28 @@ export class AuctionAccountsService {
       this.prisma.auctionAccount.count({ where }),
     ]);
 
+    const visibleAccounts = accounts.map((account) => {
+      try {
+        return {
+          ...this.toPublic(account, account.dealer.defaultAuctionAccountId === account.id),
+          accessGrants: account.accessGrants,
+        };
+      } catch (error) {
+        this.logger.warn(
+          `Auction account ${account.id} has stored credentials that could not be decrypted: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        );
+        const { password, email, sessionPayload, ...rest } = account;
+        return {
+          ...rest,
+          email: 'Unreadable credentials',
+          isDefault: account.dealer.defaultAuctionAccountId === account.id,
+          accessGrants: account.accessGrants,
+        };
+      }
+    });
+
     return {
-      data: accounts.map((account) => ({
-        ...this.toPublic(account, account.dealer.defaultAuctionAccountId === account.id),
-        accessGrants: account.accessGrants,
-      })),
+      data: visibleAccounts,
       total,
       limit,
       offset,
@@ -371,23 +400,26 @@ export class AuctionAccountsService {
       ),
     );
 
-    const vehicles = lotNumbers.length > 0
-      ? await this.prisma.vehicle.findMany({
-          where: {
-            dealerId: account.dealerId,
-            auctionAccountId: account.id,
-            lotNumber: { in: lotNumbers },
-          },
-          include: {
-            bids: {
-              orderBy: { createdAt: 'desc' },
-              take: 1,
+    const vehicles =
+      lotNumbers.length > 0
+        ? await this.prisma.vehicle.findMany({
+            where: {
+              dealerId: account.dealerId,
+              auctionAccountId: account.id,
+              lotNumber: { in: lotNumbers },
             },
-          },
-        })
-      : [];
+            include: {
+              bids: {
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+              },
+            },
+          })
+        : [];
 
-    const vehiclesByLotNumber = new Map(vehicles.map((vehicle) => [vehicle.lotNumber, vehicle] as const));
+    const vehiclesByLotNumber = new Map(
+      vehicles.map((vehicle) => [vehicle.lotNumber, vehicle] as const),
+    );
 
     const baseLanes = pageSnapshots.map((snapshot) => {
       const rows = snapshot.rows
@@ -413,7 +445,8 @@ export class AuctionAccountsService {
       accountName: details?.accountName ?? null,
       lastRunStatus: account.lastRunStatus,
       checkedAt: details?.checkedAt ?? account.lastRunAt?.toISOString() ?? null,
-      cookieExpiresAt: details?.cookieExpiresAt ?? account.lastSessionExpiresAt?.toISOString() ?? null,
+      cookieExpiresAt:
+        details?.cookieExpiresAt ?? account.lastSessionExpiresAt?.toISOString() ?? null,
       loginMode: details?.loginMode ?? null,
       extractedData: details?.extractedData ?? account.lastExtractedValue ?? null,
       dashboardCounters: details?.dashboardCounters ?? [],
@@ -438,7 +471,9 @@ export class AuctionAccountsService {
           this.logger.debug(`Session cache hit for account ${accountId}`);
           return parsed;
         }
-      } catch { /* fall through to DB */ }
+      } catch {
+        /* fall through to DB */
+      }
     }
 
     // Fall back to DB
@@ -454,7 +489,12 @@ export class AuctionAccountsService {
     try {
       const parsed = JSON.parse(this.decrypt(account.sessionPayload)) as AuctionSessionState;
 
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.cookies) || typeof parsed.expiresAt !== 'string') {
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        !Array.isArray(parsed.cookies) ||
+        typeof parsed.expiresAt !== 'string'
+      ) {
         return null;
       }
 
@@ -466,7 +506,11 @@ export class AuctionAccountsService {
       // Populate Redis cache from DB
       const ttlSeconds = Math.floor((Date.parse(parsed.expiresAt) - Date.now()) / 1000);
       if (ttlSeconds > 0) {
-        await this.redisCache.set(this.sessionCacheKey(accountId), JSON.stringify(parsed), ttlSeconds);
+        await this.redisCache.set(
+          this.sessionCacheKey(accountId),
+          JSON.stringify(parsed),
+          ttlSeconds,
+        );
       }
 
       return parsed;
@@ -487,7 +531,11 @@ export class AuctionAccountsService {
     // Cache in Redis
     const ttlSeconds = Math.floor((Date.parse(sessionState.expiresAt) - Date.now()) / 1000);
     if (ttlSeconds > 0) {
-      await this.redisCache.set(this.sessionCacheKey(accountId), JSON.stringify(sessionState), ttlSeconds);
+      await this.redisCache.set(
+        this.sessionCacheKey(accountId),
+        JSON.stringify(sessionState),
+        ttlSeconds,
+      );
     }
   }
 
@@ -529,10 +577,7 @@ export class AuctionAccountsService {
         }),
         tx.bid.findMany({
           where: {
-            OR: [
-              { auctionAccountId: id },
-              { vehicle: { auctionAccountId: id } },
-            ],
+            OR: [{ auctionAccountId: id }, { vehicle: { auctionAccountId: id } }],
           },
           select: { id: true },
         }),
@@ -596,11 +641,7 @@ export class AuctionAccountsService {
           id: { not: id },
           deletedAt: null,
         },
-        orderBy: [
-          { lastRunAt: 'desc' },
-          { updatedAt: 'desc' },
-          { createdAt: 'desc' },
-        ],
+        orderBy: [{ lastRunAt: 'desc' }, { updatedAt: 'desc' }, { createdAt: 'desc' }],
         select: { id: true },
       });
 
@@ -615,7 +656,9 @@ export class AuctionAccountsService {
 
   async getAutomationAccount(id: string, actor: AuthUser): Promise<AuctionAutomationAccount> {
     if (actor.role !== Role.ADMIN && actor.role !== Role.DEALER && actor.role !== Role.BROKER) {
-      throw new ForbiddenException('Only admin, dealer, and broker users can run auction automation');
+      throw new ForbiddenException(
+        'Only admin, dealer, and broker users can run auction automation',
+      );
     }
 
     const account = await this.prisma.auctionAccount.findFirst({
@@ -666,7 +709,10 @@ export class AuctionAccountsService {
     };
   }
 
-  async getAccessibleAutomationAccount(id: string, actor: AuthUser): Promise<AuctionAutomationAccount> {
+  async getAccessibleAutomationAccount(
+    id: string,
+    actor: AuthUser,
+  ): Promise<AuctionAutomationAccount> {
     const dealerIds = await this.resolveDealerIdsForActor(actor);
 
     if (dealerIds.length === 0) {
@@ -686,10 +732,17 @@ export class AuctionAccountsService {
     }
 
     if (actor.role === Role.BROKER || actor.role === Role.CUSTOMER) {
-      const grant = await this.resolveAccountGrantForActor(account.id, account.dealerId, actor, true);
+      const grant = await this.resolveAccountGrantForActor(
+        account.id,
+        account.dealerId,
+        actor,
+        true,
+      );
 
       if (!grant || !grant.canPlaceLiveBids) {
-        throw new ForbiddenException('You do not have live bidding access for this auction account');
+        throw new ForbiddenException(
+          'You do not have live bidding access for this auction account',
+        );
       }
     }
 
@@ -788,7 +841,8 @@ export class AuctionAccountsService {
     visibility?: AccountGrantVisibility,
   ): CopartLiveLaneRow | null {
     const normalized = this.getNormalizedRow(row);
-    const rawLotNumber = typeof normalized.lotNumber === 'string' ? normalized.lotNumber.trim() : '';
+    const rawLotNumber =
+      typeof normalized.lotNumber === 'string' ? normalized.lotNumber.trim() : '';
     const laneName = typeof normalized.lane === 'string' ? normalized.lane : null;
     const yardNumber = typeof normalized.yardNumber === 'string' ? normalized.yardNumber : null;
     const condition = typeof normalized.condition === 'string' ? normalized.condition : null;
@@ -799,70 +853,108 @@ export class AuctionAccountsService {
       return null;
     }
 
-    const lotNumber = rawLotNumber || [laneName, itemNumbers, condition, String(row.values?.['Sale name'] ?? row.values?.['Location'] ?? '').replace(/[^a-zA-Z]/g, '').substring(0, 5)]
-      .filter((value): value is string => Boolean(value && value.trim()))
-      .join('-')
-      .replace(/\s+/g, '-')
-      .toLowerCase();
+    const lotNumber =
+      rawLotNumber ||
+      [
+        laneName,
+        itemNumbers,
+        condition,
+        String(row.values?.['Sale name'] ?? row.values?.['Location'] ?? '')
+          .replace(/[^a-zA-Z]/g, '')
+          .substring(0, 5),
+      ]
+        .filter((value): value is string => Boolean(value && value.trim()))
+        .join('-')
+        .replace(/\s+/g, '-')
+        .toLowerCase();
     const vehicle = vehiclesByLotNumber.get(lotNumber);
     const latestTrackedBid = vehicle?.bids[0] ? Number(vehicle.bids[0].amount) : null;
-    const year = typeof normalized.year === 'number' ? normalized.year : vehicle?.year ?? null;
-    const make = typeof normalized.make === 'string' ? normalized.make : vehicle?.make ?? null;
-    const model = typeof normalized.model === 'string' ? normalized.model : vehicle?.model ?? null;
-    const saleTitle = typeof normalized.saleTitle === 'string' ? normalized.saleTitle : vehicle?.saleTitle ?? null;
+    const year = typeof normalized.year === 'number' ? normalized.year : (vehicle?.year ?? null);
+    const make = typeof normalized.make === 'string' ? normalized.make : (vehicle?.make ?? null);
+    const model =
+      typeof normalized.model === 'string' ? normalized.model : (vehicle?.model ?? null);
+    const saleTitle =
+      typeof normalized.saleTitle === 'string'
+        ? normalized.saleTitle
+        : (vehicle?.saleTitle ?? null);
     const normalizedLabel = typeof normalized.label === 'string' ? normalized.label.trim() : '';
 
-    const saleNameFromNormalized = typeof normalized.saleName === 'string' ? normalized.saleName.trim() : null;
-    const itemNumbersStr = typeof normalized.itemNumbers === 'string' ? normalized.itemNumbers : (itemNumbers ?? null);
+    const saleNameFromNormalized =
+      typeof normalized.saleName === 'string' ? normalized.saleName.trim() : null;
+    const itemNumbersStr =
+      typeof normalized.itemNumbers === 'string' ? normalized.itemNumbers : (itemNumbers ?? null);
 
     const summaryLabel = [
       saleNameFromNormalized,
-      condition, 
-      itemNumbersStr ? `${itemNumbersStr} Items` : null
+      condition,
+      itemNumbersStr ? `${itemNumbersStr} Items` : null,
     ]
       .filter((value): value is string => Boolean(value && value.trim()))
       .join(' · ');
 
-    const label = [year, make, model]
-      .filter((value): value is string | number => value !== null && value !== undefined && String(value).trim().length > 0)
-      .map((value) => String(value).trim())
-      .join(' ')
-      || saleTitle
-      || normalizedLabel
-      || summaryLabel
-      || `Lot ${lotNumber}`;
-    const referenceLabel = rawLotNumber ? `Lot #${rawLotNumber}` : summaryLabel || 'Auction Summary';
+    const label =
+      [year, make, model]
+        .filter(
+          (value): value is string | number =>
+            value !== null && value !== undefined && String(value).trim().length > 0,
+        )
+        .map((value) => String(value).trim())
+        .join(' ') ||
+      saleTitle ||
+      normalizedLabel ||
+      summaryLabel ||
+      `Lot ${lotNumber}`;
+    const referenceLabel = rawLotNumber
+      ? `Lot #${rawLotNumber}`
+      : summaryLabel || 'Auction Summary';
 
     const rawSaleTime = typeof normalized.rawSaleTime === 'string' ? normalized.rawSaleTime : null;
-    const auctionDate = rawSaleTime || (typeof normalized.auctionDate === 'string'
-      ? normalized.auctionDate
-      : vehicle?.auctionDate?.toISOString() ?? null);
+    const auctionDate =
+      rawSaleTime ||
+      (typeof normalized.auctionDate === 'string'
+        ? normalized.auctionDate
+        : (vehicle?.auctionDate?.toISOString() ?? null));
 
     if (visibility && !visibility.canSeeUnscheduledVehicles && !auctionDate) {
       return null;
     }
 
-    const sellerName = visibility && !visibility.canSeeSellerName
-      ? null
-      : typeof normalized.sellerName === 'string' ? normalized.sellerName : vehicle?.sellerName ?? null;
+    const sellerName =
+      visibility && !visibility.canSeeSellerName
+        ? null
+        : typeof normalized.sellerName === 'string'
+          ? normalized.sellerName
+          : (vehicle?.sellerName ?? null);
 
-    const sellerHighlights = visibility && !visibility.canSeeSellerName
-      ? []
-      : Array.isArray(normalized.sellerHighlights)
-        ? normalized.sellerHighlights.filter((value): value is string => typeof value === 'string')
-        : vehicle?.sellerHighlights ?? [];
+    const sellerHighlights =
+      visibility && !visibility.canSeeSellerName
+        ? []
+        : Array.isArray(normalized.sellerHighlights)
+          ? normalized.sellerHighlights.filter(
+              (value): value is string => typeof value === 'string',
+            )
+          : (vehicle?.sellerHighlights ?? []);
 
-    const myMaxBid = visibility && !visibility.canSeeMaxBid
-      ? null
-      : typeof normalized.myMaxBid === 'number' ? normalized.myMaxBid : latestTrackedBid;
+    const myMaxBid =
+      visibility && !visibility.canSeeMaxBid
+        ? null
+        : typeof normalized.myMaxBid === 'number'
+          ? normalized.myMaxBid
+          : latestTrackedBid;
 
-    const invoiceAmount = visibility && (!visibility.canViewInvoices || !visibility.canSeeExactFees)
-      ? null
-      : typeof normalized.invoiceAmount === 'number' ? normalized.invoiceAmount : null;
+    const invoiceAmount =
+      visibility && (!visibility.canViewInvoices || !visibility.canSeeExactFees)
+        ? null
+        : typeof normalized.invoiceAmount === 'number'
+          ? normalized.invoiceAmount
+          : null;
 
-    const paymentStatus = visibility && !visibility.canViewPayments
-      ? null
-      : typeof normalized.paymentStatus === 'string' ? normalized.paymentStatus : null;
+    const paymentStatus =
+      visibility && !visibility.canViewPayments
+        ? null
+        : typeof normalized.paymentStatus === 'string'
+          ? normalized.paymentStatus
+          : null;
 
     const visibleSaleTitle = visibility && !visibility.canSeeAuctionName ? null : saleTitle;
     const auctionState = this.resolveAuctionState(normalized.auctionState);
@@ -873,22 +965,37 @@ export class AuctionAccountsService {
       vehicleId: vehicle?.id ?? null,
       label: visibility && !visibility.canSeeAuctionName ? referenceLabel : label,
       auctionState,
-      location: typeof normalized.location === 'string' ? normalized.location : vehicle?.location ?? null,
+      location:
+        typeof normalized.location === 'string' ? normalized.location : (vehicle?.location ?? null),
       auctionDate,
-      imageUrl: typeof normalized.imageUrl === 'string' ? normalized.imageUrl : vehicle?.imageUrl ?? row.imageUrl ?? null,
-      sourceUrl: typeof normalized.sourceUrl === 'string' ? normalized.sourceUrl : row.primaryUrl ?? vehicle?.sourceUrl ?? null,
-      viewListUrl: typeof normalized.viewListUrl === 'string' ? normalized.viewListUrl : row.viewListUrl ?? null,
-      currentBid: typeof normalized.currentBid === 'number' ? normalized.currentBid : latestTrackedBid,
+      imageUrl:
+        typeof normalized.imageUrl === 'string'
+          ? normalized.imageUrl
+          : (vehicle?.imageUrl ?? row.imageUrl ?? null),
+      sourceUrl:
+        typeof normalized.sourceUrl === 'string'
+          ? normalized.sourceUrl
+          : (row.primaryUrl ?? vehicle?.sourceUrl ?? null),
+      viewListUrl:
+        typeof normalized.viewListUrl === 'string'
+          ? normalized.viewListUrl
+          : (row.viewListUrl ?? null),
+      currentBid:
+        typeof normalized.currentBid === 'number' ? normalized.currentBid : latestTrackedBid,
       myMaxBid,
       invoiceAmount,
       bidStatus: typeof normalized.bidStatus === 'string' ? normalized.bidStatus : null,
       paymentStatus,
-      status: vehicle?.status ?? (typeof normalized.bidStatus === 'string' ? normalized.bidStatus : null),
+      status:
+        vehicle?.status ?? (typeof normalized.bidStatus === 'string' ? normalized.bidStatus : null),
       year,
       make,
       model,
-      damage: typeof normalized.damage === 'string' ? normalized.damage : vehicle?.damage ?? null,
-      titleCode: typeof normalized.titleCode === 'string' ? normalized.titleCode : vehicle?.titleCode ?? null,
+      damage: typeof normalized.damage === 'string' ? normalized.damage : (vehicle?.damage ?? null),
+      titleCode:
+        typeof normalized.titleCode === 'string'
+          ? normalized.titleCode
+          : (vehicle?.titleCode ?? null),
       saleTitle: visibleSaleTitle,
       laneName,
       yardNumber,
@@ -896,7 +1003,10 @@ export class AuctionAccountsService {
       itemNumbers,
       sellerName,
       sellerHighlights,
-      estimatedValue: typeof normalized.estimatedValue === 'number' ? normalized.estimatedValue : vehicle?.estimatedValue ?? null,
+      estimatedValue:
+        typeof normalized.estimatedValue === 'number'
+          ? normalized.estimatedValue
+          : (vehicle?.estimatedValue ?? null),
       localStatus: vehicle?.status ?? null,
       latestTrackedBid,
     };
@@ -928,7 +1038,8 @@ export class AuctionAccountsService {
           key: 'later-today',
           label: 'Later Today',
           rowCount: laterTodayRows.length,
-          emptyMessage: laterTodayRows.length > 0 ? null : 'No later Copart auctions were detected for today.',
+          emptyMessage:
+            laterTodayRows.length > 0 ? null : 'No later Copart auctions were detected for today.',
           rows: laterTodayRows,
         },
       ];
@@ -956,7 +1067,7 @@ export class AuctionAccountsService {
     const todaysAuctionLane = lanes.find((lane) => lane.key === 'todays-auctions');
 
     if (todaysAuctionLane?.rows.length) {
-      return todaysAuctionLane.rows.filter(row => row.auctionState === 'live-now');
+      return todaysAuctionLane.rows.filter((row) => row.auctionState === 'live-now');
     }
 
     return [];
@@ -966,7 +1077,9 @@ export class AuctionAccountsService {
     return lanes.find((lane) => lane.key === 'later-today')?.rows ?? [];
   }
 
-  private resolveAuctionState(value: CopartNormalizedRow[string]): 'live-now' | 'later-today' | 'unknown' {
+  private resolveAuctionState(
+    value: CopartNormalizedRow[string],
+  ): 'live-now' | 'later-today' | 'unknown' {
     return value === 'live-now' || value === 'later-today' ? value : 'unknown';
   }
 
@@ -1016,25 +1129,28 @@ export class AuctionAccountsService {
     ];
 
     if (actor.role !== Role.BROKER && actor.role !== Role.CUSTOMER) {
-      const defaultAccount = defaultAccountIds.length > 0
-        ? await this.prisma.auctionAccount.findFirst({
-            where: {
-              id: { in: defaultAccountIds },
-              platform: 'copart',
-              deletedAt: null,
-            },
-            orderBy: baseOrderBy,
-          })
-        : null;
+      const defaultAccount =
+        defaultAccountIds.length > 0
+          ? await this.prisma.auctionAccount.findFirst({
+              where: {
+                id: { in: defaultAccountIds },
+                platform: 'copart',
+                deletedAt: null,
+              },
+              orderBy: baseOrderBy,
+            })
+          : null;
 
-      const account = defaultAccount ?? await this.prisma.auctionAccount.findFirst({
-        where: {
-          dealerId: { in: dealerIds },
-          platform: 'copart',
-          deletedAt: null,
-        },
-        orderBy: baseOrderBy,
-      });
+      const account =
+        defaultAccount ??
+        (await this.prisma.auctionAccount.findFirst({
+          where: {
+            dealerId: { in: dealerIds },
+            platform: 'copart',
+            deletedAt: null,
+          },
+          orderBy: baseOrderBy,
+        }));
 
       return { account, visibility };
     }
@@ -1053,20 +1169,23 @@ export class AuctionAccountsService {
       },
     };
 
-    const defaultAccount = defaultAccountIds.length > 0
-      ? await this.prisma.auctionAccount.findFirst({
-          where: {
-            ...accessibleWhere,
-            id: { in: defaultAccountIds },
-          },
-          orderBy: baseOrderBy,
-        })
-      : null;
+    const defaultAccount =
+      defaultAccountIds.length > 0
+        ? await this.prisma.auctionAccount.findFirst({
+            where: {
+              ...accessibleWhere,
+              id: { in: defaultAccountIds },
+            },
+            orderBy: baseOrderBy,
+          })
+        : null;
 
-    const account = defaultAccount ?? await this.prisma.auctionAccount.findFirst({
-      where: accessibleWhere,
-      orderBy: baseOrderBy,
-    });
+    const account =
+      defaultAccount ??
+      (await this.prisma.auctionAccount.findFirst({
+        where: accessibleWhere,
+        orderBy: baseOrderBy,
+      }));
 
     return { account, visibility };
   }
@@ -1086,7 +1205,12 @@ export class AuctionAccountsService {
       .filter((accountId): accountId is string => Boolean(accountId));
   }
 
-  private async resolveAccountGrantForActor(accountId: string, dealerId: string, actor: AuthUser, requireLiveBidAccess: boolean) {
+  private async resolveAccountGrantForActor(
+    accountId: string,
+    dealerId: string,
+    actor: AuthUser,
+    requireLiveBidAccess: boolean,
+  ) {
     if (actor.role !== Role.BROKER && actor.role !== Role.CUSTOMER) {
       return null;
     }
@@ -1106,7 +1230,9 @@ export class AuctionAccountsService {
     });
   }
 
-  private async buildActorGrantWhere(actor: AuthUser): Promise<Prisma.AuctionAccountAccessGrantWhereInput> {
+  private async buildActorGrantWhere(
+    actor: AuthUser,
+  ): Promise<Prisma.AuctionAccountAccessGrantWhereInput> {
     const now = new Date();
 
     if (actor.role === Role.BROKER) {
@@ -1129,10 +1255,7 @@ export class AuctionAccountsService {
             OR: [{ endsAt: null }, { endsAt: { gt: now } }],
           },
         ],
-        OR: [
-          { brokerId: broker.id },
-          { brokerId: null, customerId: null },
-        ],
+        OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
       };
     }
 
@@ -1156,10 +1279,7 @@ export class AuctionAccountsService {
             OR: [{ endsAt: null }, { endsAt: { gt: now } }],
           },
         ],
-        OR: [
-          { customerId: customer.id },
-          { brokerId: null, customerId: null },
-        ],
+        OR: [{ customerId: customer.id }, { brokerId: null, customerId: null }],
       };
     }
 
@@ -1221,7 +1341,9 @@ export class AuctionAccountsService {
       canSeeAuctionName: customer.policy?.canSeeAuctionName ?? true,
       canSeeSellerName: customer.policy?.canSeeSellerName ?? true,
       canSeeExactFees: customer.policy?.canSeeExactFees ?? false,
-      canSeeMaxBid: grant?.hideMaxBidFromCustomer ? false : customer.policy?.canSeeMaxBid ?? false,
+      canSeeMaxBid: grant?.hideMaxBidFromCustomer
+        ? false
+        : (customer.policy?.canSeeMaxBid ?? false),
       canSeeUnscheduledVehicles: customer.policy?.canSeeUnscheduledVehicles ?? false,
       canPlaceLiveBids: grant?.canPlaceLiveBids ?? false,
     };
@@ -1335,7 +1457,9 @@ export class AuctionAccountsService {
   }
 
   async removeAccessGrant(accountId: string, grantId: string, actor: AuthUser) {
-    const grant = await this.prisma.auctionAccountAccessGrant.findUnique({ where: { id: grantId } });
+    const grant = await this.prisma.auctionAccountAccessGrant.findUnique({
+      where: { id: grantId },
+    });
     if (!grant || grant.auctionAccountId !== accountId) {
       throw new NotFoundException('Access grant not found');
     }
