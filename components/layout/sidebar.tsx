@@ -3,8 +3,35 @@
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { usePathname } from 'next/navigation';
-import { Activity, BarChart3, Bell, CarFront, ChevronDown, ChevronLeft, ChevronRight, CreditCard, FileText, Gavel, Heart, Key, LayoutDashboard, Radio, Settings, ShieldCheck, Store, UserRound, Users, X } from 'lucide-react';
-import { getSidebarRoutesForRole, NAV_GROUP_LABELS, type AppRoute, type AppRouteIcon, type NavGroup } from '@/lib/app-routes';
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  CarFront,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  FileText,
+  Gavel,
+  Heart,
+  Key,
+  LayoutDashboard,
+  Radio,
+  Settings,
+  ShieldCheck,
+  Store,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  getSidebarRoutesForRole,
+  NAV_GROUP_LABELS,
+  type AppRoute,
+  type AppRouteIcon,
+  type NavGroup,
+} from '@/lib/app-routes';
 import { useUiStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/button';
@@ -20,7 +47,6 @@ const iconMap: Record<AppRouteIcon, ComponentType<{ size?: number; className?: s
   dashboard: LayoutDashboard,
   dealers: Store,
   invoices: FileText,
-  liveLanes: Radio,
   notifications: Bell,
   operations: ShieldCheck,
   payments: CreditCard,
@@ -45,7 +71,17 @@ type SidebarContentProps = {
   mobile?: boolean;
 };
 
-function NavItem({ route, pathname, collapsed, onLinkClick }: { route: AppRoute; pathname: string; collapsed: boolean; onLinkClick?: () => void }) {
+function NavItem({
+  route,
+  pathname,
+  collapsed,
+  onLinkClick,
+}: {
+  route: AppRoute;
+  pathname: string;
+  collapsed: boolean;
+  onLinkClick?: () => void;
+}) {
   const Icon = route.navIcon ? iconMap[route.navIcon] : LayoutDashboard;
   const href = route.path;
   const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -58,9 +94,9 @@ function NavItem({ route, pathname, collapsed, onLinkClick }: { route: AppRoute;
       className={cn(
         'group relative flex w-full items-center overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
         isActive
-          ? 'border border-gold/20 bg-primaryLight text-textPrimary shadow-[0_10px_24px_rgba(212,160,23,0.12)]'
+          ? 'bg-primaryLight border border-gold/20 text-textPrimary shadow-[0_10px_24px_rgba(212,160,23,0.12)]'
           : 'border-transparent bg-transparent text-textSecondary hover:border-border hover:bg-card hover:text-textPrimary',
-        collapsed ? 'justify-center' : 'gap-3'
+        collapsed ? 'justify-center' : 'gap-3',
       )}
     >
       {isActive ? (
@@ -75,18 +111,39 @@ function NavItem({ route, pathname, collapsed, onLinkClick }: { route: AppRoute;
             : 'border-border/70 bg-background text-textSecondary group-hover:border-gold/20 group-hover:bg-card group-hover:text-textPrimary',
         )}
       >
-        <Icon size={18} className={cn('transition-transform duration-200', isActive && 'scale-110')} />
+        <Icon
+          size={18}
+          className={cn('transition-transform duration-200', isActive && 'scale-110')}
+        />
       </span>
 
       <span className={cn(collapsed && 'hidden', 'min-w-0 flex-1 truncate')}>{route.label}</span>
-      {!collapsed && isActive ? <span className="h-2 w-2 rounded-full bg-gold shadow-[0_0_10px_rgba(212,160,23,0.45)]" /> : null}
+      {!collapsed && isActive ? (
+        <span className="h-2 w-2 rounded-full bg-gold shadow-[0_0_10px_rgba(212,160,23,0.45)]" />
+      ) : null}
     </Link>
   );
 }
 
-function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBranding = true, mobile = false }: SidebarContentProps) {
-  const allItems = getSidebarRoutesForRole(userRole as Parameters<typeof getSidebarRoutesForRole>[0]);
-  const groupOrder: NavGroup[] = ['monitoring', 'transactions', 'users', 'accounts', 'personal', 'admin'];
+function SidebarContent({
+  pathname,
+  collapsed,
+  userRole,
+  onLinkClick,
+  showBranding = true,
+  mobile = false,
+}: SidebarContentProps) {
+  const allItems = getSidebarRoutesForRole(
+    userRole as Parameters<typeof getSidebarRoutesForRole>[0],
+  );
+  const groupOrder: NavGroup[] = [
+    'monitoring',
+    'transactions',
+    'users',
+    'accounts',
+    'personal',
+    'admin',
+  ];
   const orderedGroups = useMemo(() => {
     const grouped = new Map<NavGroup, AppRoute[]>();
 
@@ -129,7 +186,9 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
           changed = true;
         }
 
-        const hasActiveRoute = group.routes.some((route) => (route.path === '/' ? pathname === '/' : pathname.startsWith(route.path)));
+        const hasActiveRoute = group.routes.some((route) =>
+          route.path === '/' ? pathname === '/' : pathname.startsWith(route.path),
+        );
         if (hasActiveRoute && !next[group.key]) {
           next[group.key] = true;
           changed = true;
@@ -155,22 +214,34 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
               </div>
               <div>
                 JX<span className="text-gold">bidding</span>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-textSecondary">Command Center</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-textSecondary">
+                  Command Center
+                </p>
               </div>
             </div>
           </div>
         ) : null}
 
-        <nav className="sidebar-scrollbar flex-1 space-y-1.5 overflow-y-auto pr-1" aria-label="Primary navigation">
+        <nav
+          className="sidebar-scrollbar flex-1 space-y-1.5 overflow-y-auto pr-1"
+          aria-label="Primary navigation"
+        >
           {priorityItems.length > 0 ? (
             <>
               <div className="mb-2 flex items-center gap-3 px-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-textSecondary">Quick Access</span>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-textSecondary">
+                  Quick Access
+                </span>
                 <span className="h-px flex-1 bg-border" />
               </div>
               {priorityItems.map((route) => (
                 <Fragment key={route.path}>
-                  <NavItem route={route} pathname={pathname} collapsed={false} onLinkClick={onLinkClick} />
+                  <NavItem
+                    route={route}
+                    pathname={pathname}
+                    collapsed={false}
+                    onLinkClick={onLinkClick}
+                  />
                 </Fragment>
               ))}
               {otherItems.length > 0 ? <div className="my-3 border-t border-border" /> : null}
@@ -178,7 +249,12 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
           ) : null}
           {otherItems.map((route) => (
             <Fragment key={route.path}>
-              <NavItem route={route} pathname={pathname} collapsed={false} onLinkClick={onLinkClick} />
+              <NavItem
+                route={route}
+                pathname={pathname}
+                collapsed={false}
+                onLinkClick={onLinkClick}
+              />
             </Fragment>
           ))}
         </nav>
@@ -189,7 +265,12 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
   return (
     <>
       {showBranding ? (
-        <div className={cn('mb-5 rounded-2xl border border-border bg-card p-3 shadow-sm', collapsed && 'px-2 py-3')}>
+        <div
+          className={cn(
+            'mb-5 rounded-2xl border border-border bg-card p-3 shadow-sm',
+            collapsed && 'px-2 py-3',
+          )}
+        >
           <div className={cn('flex items-center gap-3', collapsed && 'justify-center')}>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
               <Radio size={16} className="font-bold" />
@@ -199,14 +280,19 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
                 <div className="text-lg font-bold tracking-tight text-textPrimary">
                   JX<span className="text-gold">bidding</span>
                 </div>
-                <p className="text-[11px] uppercase tracking-[0.24em] text-textSecondary">Command Center</p>
+                <p className="text-[11px] uppercase tracking-[0.24em] text-textSecondary">
+                  Command Center
+                </p>
               </div>
             ) : null}
           </div>
         </div>
       ) : null}
 
-      <nav className="sidebar-scrollbar flex-1 space-y-5 overflow-y-auto overflow-x-hidden pr-2" aria-label="Primary navigation">
+      <nav
+        className="sidebar-scrollbar flex-1 space-y-5 overflow-y-auto overflow-x-hidden pr-2"
+        aria-label="Primary navigation"
+      >
         {orderedGroups.map(({ key, label, routes }) => (
           <div key={key} className={cn('space-y-1.5', !collapsed && 'pb-1')}>
             {!collapsed ? (
@@ -217,7 +303,12 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
                 aria-expanded={openGroups[key] !== false}
               >
                 <span className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className={cn('text-[10px] font-semibold uppercase tracking-[0.24em]', openGroups[key] === false ? 'text-textMuted' : 'text-textSecondary')}>
+                  <span
+                    className={cn(
+                      'text-[10px] font-semibold uppercase tracking-[0.24em]',
+                      openGroups[key] === false ? 'text-textMuted' : 'text-textSecondary',
+                    )}
+                  >
                     {label}
                   </span>
                   <span className="h-px flex-1 bg-border" />
@@ -228,7 +319,10 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
                   </span>
                   <ChevronDown
                     size={14}
-                    className={cn('text-textSecondary transition-transform duration-200', openGroups[key] === false && '-rotate-90')}
+                    className={cn(
+                      'text-textSecondary transition-transform duration-200',
+                      openGroups[key] === false && '-rotate-90',
+                    )}
                   />
                 </span>
               </button>
@@ -239,7 +333,12 @@ function SidebarContent({ pathname, collapsed, userRole, onLinkClick, showBrandi
               <div className={cn('space-y-1.5', !collapsed && 'pl-1')}>
                 {routes.map((route) => (
                   <Fragment key={route.path}>
-                    <NavItem route={route} pathname={pathname} collapsed={collapsed} onLinkClick={onLinkClick} />
+                    <NavItem
+                      route={route}
+                      pathname={pathname}
+                      collapsed={collapsed}
+                      onLinkClick={onLinkClick}
+                    />
                   </Fragment>
                 ))}
               </div>
@@ -261,7 +360,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
       <div
         className={cn(
           'fixed inset-0 z-40 bg-black/20 backdrop-blur-sm transition-opacity duration-200 md:hidden',
-          mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+          mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         aria-hidden={!mobileOpen}
         onClick={onMobileClose}
@@ -270,7 +369,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border bg-background p-4 shadow-[18px_0_60px_rgba(15,23,42,0.16)] transition-transform duration-300 md:hidden',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-hidden={!mobileOpen}
       >
@@ -281,7 +380,9 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
             </div>
             <div>
               JX<span className="text-gold">bidding</span>
-              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-textSecondary">Command Center</p>
+              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-textSecondary">
+                Command Center
+              </p>
             </div>
           </div>
           <Button
@@ -294,23 +395,41 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           </Button>
         </div>
 
-        <SidebarContent pathname={pathname} collapsed={false} userRole={userRole} onLinkClick={onMobileClose} showBranding={false} mobile={true} />
+        <SidebarContent
+          pathname={pathname}
+          collapsed={false}
+          userRole={userRole}
+          onLinkClick={onMobileClose}
+          showBranding={false}
+          mobile={true}
+        />
       </aside>
 
       <aside
         className={cn(
           'sticky top-0 hidden h-screen shrink-0 border-r border-border bg-background p-4 shadow-[12px_0_30px_rgba(15,23,42,0.06)] transition-all duration-300 md:flex md:flex-col',
-          sidebarCollapsed ? 'w-[92px]' : 'w-[278px]'
+          sidebarCollapsed ? 'w-[92px]' : 'w-[278px]',
         )}
       >
-        <div className={cn('mb-5 flex items-center justify-between rounded-2xl border border-border bg-card p-3 shadow-sm', sidebarCollapsed && 'justify-center px-2')}>
-          <div className={cn('flex items-center gap-3 text-textPrimary', sidebarCollapsed && 'hidden')}>
+        <div
+          className={cn(
+            'mb-5 flex items-center justify-between rounded-2xl border border-border bg-card p-3 shadow-sm',
+            sidebarCollapsed && 'justify-center px-2',
+          )}
+        >
+          <div
+            className={cn('flex items-center gap-3 text-textPrimary', sidebarCollapsed && 'hidden')}
+          >
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
               <Radio size={16} className="font-bold" />
             </div>
             <div>
-              <div className="text-lg font-bold tracking-tight">JX<span className="text-gold">bidding</span></div>
-              <p className="text-[11px] uppercase tracking-[0.24em] text-textSecondary">Command Center</p>
+              <div className="text-lg font-bold tracking-tight">
+                JX<span className="text-gold">bidding</span>
+              </div>
+              <p className="text-[11px] uppercase tracking-[0.24em] text-textSecondary">
+                Command Center
+              </p>
             </div>
           </div>
           {sidebarCollapsed ? (
@@ -320,7 +439,10 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           ) : null}
           <Button
             variant="ghost"
-            className={cn('h-9 w-9 rounded-xl p-0 text-textSecondary hover:bg-background hover:text-textPrimary', sidebarCollapsed && 'absolute opacity-0 pointer-events-none')}
+            className={cn(
+              'h-9 w-9 rounded-xl p-0 text-textSecondary hover:bg-background hover:text-textPrimary',
+              sidebarCollapsed && 'pointer-events-none absolute opacity-0',
+            )}
             onClick={toggleSidebar}
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -331,7 +453,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
         {sidebarCollapsed ? (
           <Button
             variant="ghost"
-            className="mb-4 h-10 w-full rounded-xl border border-border bg-background p-0 text-textSecondary hover:bg-cardAlt hover:text-textPrimary"
+            className="hover:bg-cardAlt mb-4 h-10 w-full rounded-xl border border-border bg-background p-0 text-textSecondary hover:text-textPrimary"
             onClick={toggleSidebar}
             title="Expand sidebar"
           >
@@ -339,7 +461,12 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           </Button>
         ) : null}
 
-        <SidebarContent pathname={pathname} collapsed={sidebarCollapsed} userRole={userRole} showBranding={false} />
+        <SidebarContent
+          pathname={pathname}
+          collapsed={sidebarCollapsed}
+          userRole={userRole}
+          showBranding={false}
+        />
       </aside>
     </>
   );
