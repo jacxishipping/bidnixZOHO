@@ -280,7 +280,7 @@ export class AppConfigService {
   }
 
   get browserlessTimeoutMs(): number {
-    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 15 * 60 * 1000);
+    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 60 * 1000);
   }
 
   get browserlessStealthEnabled(): boolean {

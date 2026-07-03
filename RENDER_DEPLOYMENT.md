@@ -48,21 +48,21 @@ domain.
 Use `render.env.example` as a checklist for values that Render cannot safely
 store in Git:
 
-| Variable                                | Example                                       | Notes                                                                                       |
-| --------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                          | `postgres://...`                              | Required by Prisma and backend startup.                                                     |
-| `POSTGRES_URL`                          | `postgres://...`                              | Optional alias for platforms/tools that expect this name.                                   |
-| `PRISMA_DATABASE_URL`                   | `postgres://...`                              | Optional Prisma/Prisma Postgres alias.                                                      |
-| `APP_BASE_URL`                          | `https://j-xbidding.vercel.app`               | Used for backend-generated links and auth flows.                                            |
-| `CORS_ORIGINS`                          | `https://j-xbidding.vercel.app`               | Add every Vercel/custom web origin that can call the API.                                   |
-| `BROWSERLESS_URL`                       | `wss://production-sfo.browserless.io/stealth` | Browserless.io websocket endpoint. Test default and stealth paths for Copart.               |
-| `BROWSERLESS_TOKEN`                     | secret                                        | Required when Browserless is token-protected.                                               |
-| `BROWSERLESS_TIMEOUT_MS`                | `900000`                                      | Browserless.io BaaS defaults to 60s; set a live-viewer-safe timeout within your plan limit. |
-| `BROWSERLESS_STEALTH`                   | `false`                                       | Optional launch-object stealth flag. Prefer the `/stealth` URL path first.                  |
-| `BROWSERLESS_BLOCK_ADS`                 | `true`                                        | Optional Browserless query flag to reduce noisy ads/trackers.                               |
-| `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                                      | Only needed if Oxylabs scraping is enabled.                                                 |
-| `PROXY_*`                               | optional                                      | Only needed when upstream scraper proxying is enabled.                                      |
-| `SENTRY_DSN`                            | optional                                      | Enables backend Sentry reporting.                                                           |
+| Variable                                | Example                                       | Notes                                                                                      |
+| --------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                          | `postgres://...`                              | Required by Prisma and backend startup.                                                    |
+| `POSTGRES_URL`                          | `postgres://...`                              | Optional alias for platforms/tools that expect this name.                                  |
+| `PRISMA_DATABASE_URL`                   | `postgres://...`                              | Optional Prisma/Prisma Postgres alias.                                                     |
+| `APP_BASE_URL`                          | `https://j-xbidding.vercel.app`               | Used for backend-generated links and auth flows.                                           |
+| `CORS_ORIGINS`                          | `https://j-xbidding.vercel.app`               | Add every Vercel/custom web origin that can call the API.                                  |
+| `BROWSERLESS_URL`                       | `wss://production-sfo.browserless.io/stealth` | Browserless.io websocket endpoint. Test default and stealth paths for Copart.              |
+| `BROWSERLESS_TOKEN`                     | secret                                        | Required when Browserless is token-protected.                                              |
+| `BROWSERLESS_TIMEOUT_MS`                | `60000`                                       | Browserless.io BaaS defaults to 60s; raise this only if your plan accepts longer sessions. |
+| `BROWSERLESS_STEALTH`                   | `false`                                       | Optional launch-object stealth flag. Prefer the `/stealth` URL path first.                 |
+| `BROWSERLESS_BLOCK_ADS`                 | `true`                                        | Optional Browserless query flag to reduce noisy ads/trackers.                              |
+| `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                                      | Only needed if Oxylabs scraping is enabled.                                                |
+| `PROXY_*`                               | optional                                      | Only needed when upstream scraper proxying is enabled.                                     |
+| `SENTRY_DSN`                            | optional                                      | Enables backend Sentry reporting.                                                          |
 
 ## Generated and linked values
 
@@ -93,7 +93,7 @@ the browser (`/chromium`, `/chrome`) or stealth mode (`/stealth`,
 `blockAds`, and a JSON `launch` parameter, so configure `BROWSERLESS_URL` as the
 base websocket endpoint without a token, for example
 `wss://production-sfo.browserless.io/stealth`. Set `BROWSERLESS_TIMEOUT_MS` to a
-value supported by your Browserless.io plan; the live viewer defaults to 15 minutes.
+value supported by your Browserless.io plan; the tested default is 60 seconds.
 
 ## Vercel connection
 
