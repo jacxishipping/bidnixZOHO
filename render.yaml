@@ -1,7 +1,7 @@
 # Render Blueprint for the JXBidding production stack.
-# Safe default: one long-running NestJS service runs REST, Socket.IO, queues,
-# schedulers, and Browserless viewer proxy traffic. Split viewer/worker roles only
-# after duplicating the required shared env values into those services.
+# The API service handles REST, Socket.IO, and Browserless viewer proxy traffic.
+# The worker service handles BullMQ processors and scheduled jobs. Keep shared
+# database, JWT, encryption, CORS, and Browserless values in sync across both.
 services:
   - type: web
     name: jxbidding-backend
@@ -23,8 +23,84 @@ services:
       - key: AUTH_COOKIE_SECURE
         value: 'true'
       - key: QUEUE_WORKERS_ENABLED
+        value: 'false'
+      - key: SCHEDULER_ENABLED
+        value: 'false'
+      - key: DATABASE_URL
+        sync: false
+      - key: POSTGRES_URL
+        sync: false
+      - key: PRISMA_DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: jxbidding-redis
+          property: connectionString
+      - key: JWT_SECRET
+        sync: false
+      - key: AUCTION_CREDENTIALS_ENCRYPTION_KEY
+        sync: false
+      - key: TARGET_LOGIN_URL
+        value: https://www.copart.com/login
+      - key: DASHBOARD_URL
+        value: https://www.copart.com/dashboard
+      - key: APP_BASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: BROWSERLESS_URL
+        sync: false
+      - key: BROWSERLESS_TOKEN
+        sync: false
+      - key: BROWSERLESS_TIMEOUT_MS
+        value: '900000'
+      - key: BROWSERLESS_STEALTH
+        value: 'false'
+      - key: BROWSERLESS_BLOCK_ADS
+        value: 'true'
+      - key: SCRAPER_USE_PROXY
+        value: 'false'
+      - key: PROXY_SERVER
+        sync: false
+      - key: PROXY_USERNAME
+        sync: false
+      - key: PROXY_PASSWORD
+        sync: false
+      - key: OXYLABS_USERNAME
+        sync: false
+      - key: OXYLABS_PASSWORD
+        sync: false
+      - key: AUCTION_SYNC_ENABLED
+        value: 'true'
+      - key: AUCTION_SYNC_CRON
+        value: '*/5 * * * *'
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+      - key: SENTRY_TRACES_SAMPLE_RATE
+        value: '0.1'
+
+  - type: worker
+    name: jxbidding-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    plan: starter
+    region: oregon
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENTRY
+        value: worker
+      - key: LOG_LEVEL
+        value: info
+      - key: QUEUE_WORKERS_ENABLED
         value: 'true'
       - key: SCHEDULER_ENABLED
+        value: 'true'
+      - key: SKIP_STARTUP_MIGRATIONS
         value: 'true'
       - key: DATABASE_URL
         sync: false

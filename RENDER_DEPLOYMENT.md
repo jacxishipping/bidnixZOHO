@@ -7,9 +7,10 @@ Browserless automation, scheduled jobs, and WebSocket upgrade handling.
 
 ## What this Blueprint creates
 
-The root `render.yaml` defines the safe production default:
+The root `render.yaml` defines the production backend stack:
 
-- `jxbidding-backend`: Docker web service built from `Dockerfile.backend`. It runs REST, Socket.IO, BullMQ processors, scheduled jobs, and Browserless viewer proxy traffic in one process so existing backend env values are not accidentally split across new services.
+- `jxbidding-backend`: Docker web service built from `Dockerfile.backend`. It runs REST, Socket.IO, and Browserless viewer proxy traffic.
+- `jxbidding-worker`: Docker background worker built from `Dockerfile.backend`. It runs BullMQ processors and scheduled jobs with `APP_ENTRY=worker`.
 - `jxbidding-redis`: Render Key Value instance used by BullMQ, Socket.IO pub/sub, and idempotency/cache flows.
 
 The backend uses an external Prisma/Postgres database URL supplied in the Render
@@ -17,20 +18,19 @@ dashboard. The backend container already runs `npx prisma migrate deploy` before
 starting, through `docker/start-backend.sh`, so Render deploys apply pending
 migrations against that configured database on startup.
 
-> Optional scale-out: the Docker image still supports `APP_ENTRY=viewer` and
-> `APP_ENTRY=worker`, but do not add those Render services until the shared
-> database, JWT, encryption, CORS, and Browserless env values have been copied
-> into them. Missing shared env values will fail fast at startup.
+The API and worker services both validate the shared database, JWT, encryption,
+and Browserless env values at startup. Missing shared env values will fail fast.
 
 ## First deploy
 
 1. Push this repo to GitHub/GitLab/Bitbucket.
 2. In Render, create a new Blueprint from the repo and select `render.yaml`.
 3. Before the first deploy finishes, fill the `sync: false` environment variables
-   in the Render dashboard for `jxbidding-backend`: `DATABASE_URL`,
-   `POSTGRES_URL`, `PRISMA_DATABASE_URL`, `JWT_SECRET`,
-   `AUCTION_CREDENTIALS_ENCRYPTION_KEY`, `BROWSERLESS_URL`, and
-   `BROWSERLESS_TOKEN`.
+   in the Render dashboard for both `jxbidding-backend` and `jxbidding-worker`:
+   `DATABASE_URL`, `POSTGRES_URL`, `PRISMA_DATABASE_URL`, `JWT_SECRET`,
+   `AUCTION_CREDENTIALS_ENCRYPTION_KEY`, `APP_BASE_URL`, `CORS_ORIGINS`,
+   `BROWSERLESS_URL`, and `BROWSERLESS_TOKEN`. Prefer a shared Render
+   environment group for these values so the two services cannot drift.
 4. Deploy the Blueprint.
 5. Copy the backend public URL into Vercel:
 
@@ -70,9 +70,10 @@ The Blueprint supplies these automatically:
 
 - `REDIS_URL` from `jxbidding-redis`.
 
-You must paste the database URL values and shared secrets into the Render dashboard manually. Do not
-commit real database credentials. Rotate/revoke leaked database credentials as
-soon as the replacement values are deployed.
+You must paste the database URL values and shared secrets into the Render dashboard manually for both
+`jxbidding-backend` and `jxbidding-worker`, or attach the same shared Render environment group to both.
+Do not commit real database credentials. Rotate/revoke leaked database credentials as soon as the
+replacement values are deployed.
 
 ## Moving to Render Postgres later
 
@@ -126,22 +127,18 @@ npm run smoke:prod-topology
 
 This verifies the Vercel page, backend readiness, and Browserless health dependency before deeper authenticated live-viewer checks. If you later add a dedicated viewer service, include `VIEWER_ORIGIN="https://jxbidding-backend-viewer.onrender.com"`.
 
-## Optional viewer/worker scale-out
+## Optional viewer scale-out
 
-Only add separate Render services after the single-service deploy is healthy. Each
+Only add a separate viewer service after the API and worker deploys are healthy. Each
 additional service must receive the same `DATABASE_URL`, `JWT_SECRET`,
 `AUCTION_CREDENTIALS_ENCRYPTION_KEY`, `APP_BASE_URL`, `CORS_ORIGINS`,
 `BROWSERLESS_URL`, and `BROWSERLESS_TOKEN` values as `jxbidding-backend`.
 
 Suggested role settings when you are ready:
 
-- API service: `APP_ENTRY=backend`, `QUEUE_WORKERS_ENABLED=false`,
-  `SCHEDULER_ENABLED=false`.
 - Viewer service: `APP_ENTRY=viewer`, `QUEUE_WORKERS_ENABLED=false`,
   `SCHEDULER_ENABLED=false`, `SKIP_STARTUP_MIGRATIONS=true`. Keep this
   single-instance unless you add sticky routing or external viewer-session state.
-- Worker service: `APP_ENTRY=worker`, `QUEUE_WORKERS_ENABLED=true`,
-  `SCHEDULER_ENABLED=true`, `SKIP_STARTUP_MIGRATIONS=true`.
 
 When the viewer service exists, set this in Vercel:
 
