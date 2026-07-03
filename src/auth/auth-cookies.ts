@@ -35,24 +35,53 @@ const parseCookieHeader = (cookieHeader: string | undefined) => {
 
 const buildCookieOptions = (secure: boolean, maxAge: number): CookieOptions => ({
   httpOnly: true,
-  sameSite: 'lax',
+  // SameSite=None is required when the browser calls the backend directly from a
+  // different origin (e.g. NEXT_PUBLIC_API_URL set to the Render service URL instead
+  // of going through the Next.js /api proxy).  SameSite=None requires Secure, so we
+  // fall back to Lax in plain-HTTP (development) environments where Secure is false.
+  sameSite: secure ? 'none' : 'lax',
   secure,
   path: '/',
   maxAge,
 });
 
-export const getCookieValue = (request: Request | { headers?: Record<string, string | string[] | undefined> }, name: string) => {
+export const getCookieValue = (
+  request: Request | { headers?: Record<string, string | string[] | undefined> },
+  name: string,
+) => {
   const cookieHeader = request.headers?.cookie;
   const normalizedCookieHeader = Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader;
   return parseCookieHeader(normalizedCookieHeader)[name] ?? null;
 };
 
-export const setAuthCookies = (response: Response, tokens: { accessToken: string; refreshToken: string }, secure: boolean) => {
-  response.cookie(ACCESS_TOKEN_COOKIE_NAME, tokens.accessToken, buildCookieOptions(secure, ACCESS_TOKEN_COOKIE_MAX_AGE_MS));
-  response.cookie(REFRESH_TOKEN_COOKIE_NAME, tokens.refreshToken, buildCookieOptions(secure, REFRESH_TOKEN_COOKIE_MAX_AGE_MS));
+export const setAuthCookies = (
+  response: Response,
+  tokens: { accessToken: string; refreshToken: string },
+  secure: boolean,
+) => {
+  response.cookie(
+    ACCESS_TOKEN_COOKIE_NAME,
+    tokens.accessToken,
+    buildCookieOptions(secure, ACCESS_TOKEN_COOKIE_MAX_AGE_MS),
+  );
+  response.cookie(
+    REFRESH_TOKEN_COOKIE_NAME,
+    tokens.refreshToken,
+    buildCookieOptions(secure, REFRESH_TOKEN_COOKIE_MAX_AGE_MS),
+  );
 };
 
 export const clearAuthCookies = (response: Response, secure: boolean) => {
-  response.clearCookie(ACCESS_TOKEN_COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure, path: '/' });
-  response.clearCookie(REFRESH_TOKEN_COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure, path: '/' });
+  response.clearCookie(ACCESS_TOKEN_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: secure ? 'none' : 'lax',
+    secure,
+    path: '/',
+  });
+  response.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: secure ? 'none' : 'lax',
+    secure,
+    path: '/',
+  });
 };
