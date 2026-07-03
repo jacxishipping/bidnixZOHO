@@ -19,7 +19,7 @@ const getAbsoluteUrlOrigin = (value: string | undefined) => {
 const apiRewriteBaseUrl =
   process.env.INTERNAL_API_URL?.trim() ||
   process.env.NEXT_PUBLIC_API_URL?.trim() ||
-  (isDev ? 'http://localhost:4000/api' : '');
+  (isDev ? 'http://localhost:4000/api' : 'http://backend:4000/api');
 const apiRewriteOrigin = getAbsoluteUrlOrigin(apiRewriteBaseUrl);
 const cspConnectOrigins = Array.from(
   new Set(
