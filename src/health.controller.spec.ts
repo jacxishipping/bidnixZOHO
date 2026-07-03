@@ -45,17 +45,28 @@ describe('HealthController', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('keeps the root health check as a full dependency check', async () => {
+  it('reports Browserless failures as degraded health without failing the admin health request', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new Error('browserless unavailable'));
     const { controller, response } = createController(true);
 
     const result = await controller.check(response as never);
 
-    expect(response.status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.OK);
     expect(result.status).toBe('degraded');
     expect(result.dependencies).toEqual({
       redis: expect.objectContaining({ status: 'ok' }),
       browserless: { status: 'error' },
     });
+  });
+
+  it('still fails root health when Redis is unavailable', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true } as Response);
+    const { controller, response } = createController(false);
+
+    const result = await controller.check(response as never);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(result.status).toBe('degraded');
+    expect(result.dependencies.redis).toEqual({ status: 'error' });
   });
 });

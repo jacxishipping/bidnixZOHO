@@ -66,12 +66,16 @@ export class HealthController {
     const redis = await this.checkRedis();
     const browserless = await this.checkBrowserless();
 
-    const isHealthy = redis.status === 'ok' && browserless.status !== 'error';
+    const isAvailable = redis.status === 'ok';
+    const isFullyHealthy = isAvailable && browserless.status !== 'error';
 
-    response.status(isHealthy ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
+    // Browserless is required for scraper/live-viewer workflows, but it should not
+    // make the whole admin API look unavailable. Keep Redis as the hard backend
+    // availability gate and surface Browserless failures as degraded health data.
+    response.status(isAvailable ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
 
     return {
-      status: isHealthy ? 'ok' : 'degraded',
+      status: isFullyHealthy ? 'ok' : 'degraded',
       service: 'backend',
       environment: this.config.nodeEnv,
       release: this.getReleaseMetadata(),
