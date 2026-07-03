@@ -1,0 +1,41 @@
+# Vercel hosts the web frontend only. Keep obviously unrelated deployment,
+# backend, mobile, and bulky root-level artifacts out of the upload.
+# Do NOT ignore any generic `ui/` pattern: the app imports components/ui/*.
+/mobile/
+/src/
+/prisma/
+/ai/
+/argocd/
+/k8s/
+/docker/
+/storage/
+/coverage/
+/dist/
+/Dockerfile*
+/docker-compose.yml
+/DOCKER_README.md
+/RUNBOOK.md
+/*.jpg
+/*.jpeg
+/*.png
+/*.jpe
+/*.html
+/clean-dump.json
+/dump.json
+/live-feed.json
+/webview_resp.json
+
+# Explicitly preserve frontend source required by Next imports.
+!components/**
+!hooks/**
+!lib/**
+!shared/**
+!store/**
+!scripts/run-next-build.mjs
+!package.json
+!package-lock.json
+!tsconfig.json
+!next.config.ts
+!tailwind.config.ts
+!postcss.config.mjs
+!vercel.json
