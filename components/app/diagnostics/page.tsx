@@ -45,7 +45,7 @@ type ReadyHealthResponse = LiveHealthResponse & {
   status: 'ok' | 'degraded';
   dependencies: {
     redis: HealthDependency;
-    browserless: HealthDependency;
+    browserless?: HealthDependency;
   };
 };
 
@@ -207,7 +207,7 @@ export default function DiagnosticsPage() {
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState<number>(30);
   const [copiedSnapshot, setCopiedSnapshot] = useState(false);
   const liveUrl = `/health/live?refresh=${refreshToken}`;
-  const readyUrl = `/health/ready?refresh=${refreshToken}`;
+  const readyUrl = `/health?refresh=${refreshToken}`;
   const loginFailureUrl = `/auth/login-failure-bursts?refresh=${refreshToken}`;
   const infrastructureUrl = `/admin-operations/infrastructure?refresh=${refreshToken}`;
   const {
@@ -283,8 +283,8 @@ export default function DiagnosticsPage() {
     `Git SHA: ${release?.gitSha ?? 'Unavailable'}`,
     `Build timestamp: ${formatDateTime(release?.buildTimestamp ?? null)}`,
     `Last updated: ${formatDateTime(lastUpdated)}`,
-    `Redis: ${dependencies?.redis.status ?? 'not_configured'}${dependencies?.redis.latencyMs !== undefined ? ` (${dependencies.redis.latencyMs} ms)` : ''}`,
-    `Browserless: ${dependencies?.browserless.status ?? 'not_configured'}${dependencies?.browserless.latencyMs !== undefined ? ` (${dependencies.browserless.latencyMs} ms)` : ''}`,
+    `Redis: ${dependencies?.redis?.status ?? 'not_configured'}${dependencies?.redis?.latencyMs !== undefined ? ` (${dependencies.redis.latencyMs} ms)` : ''}`,
+    `Browserless: ${dependencies?.browserless?.status ?? 'not_configured'}${dependencies?.browserless?.latencyMs !== undefined ? ` (${dependencies.browserless.latencyMs} ms)` : ''}`,
     `Kubernetes: ${infrastructure?.available ? `${infrastructure.summary.readyNodes}/${infrastructure.summary.nodeCount} nodes ready, ${infrastructure.summary.healthyWorkloads}/${infrastructure.summary.workloadCount} workloads healthy, ${infrastructure.summary.runningPods}/${infrastructure.summary.podCount} pods running` : (infrastructure?.message ?? (infrastructureLoading ? 'Loading infrastructure...' : 'Unavailable'))}`,
     `Failed login attempts (${loginFailureSummary?.windowHours ?? 24}h): ${loginFailureSummary?.totalFailedAttempts ?? 'Unavailable'}`,
   ].join('\n');
