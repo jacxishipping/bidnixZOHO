@@ -1,0 +1,33 @@
+# Vercel hosts the web frontend only. Keep backend, mobile, infra, and
+# bulky scraper artifacts out of the deployment upload.
+mobile/
+src/
+prisma/
+ai/
+argocd/
+k8s/
+docker/
+storage/
+ui/
+coverage/
+dist/
+Dockerfile*
+docker-compose.yml
+DOCKER_README.md
+RUNBOOK.md
+*.jpg
+*.jpeg
+*.png
+*.jpe
+*.html
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!next.config.ts
+!tailwind.config.ts
+!postcss.config.mjs
+!components/**/*.json
+!shared/**/*.json
+
+!vercel.json
