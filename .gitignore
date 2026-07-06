@@ -13,6 +13,7 @@ dist
 session-cookies.json
 storage/auction-sessions/
 error-copart-*.png
+extracted_app/
 
 # ── Secrets / credentials ───────────────────────────────────────
 # Any .env variant in any subdirectory
