@@ -27,7 +27,19 @@ By default the app opens:
 https://j-xbidding.vercel.app
 ```
 
-To point the shell at a local or staging frontend:
+To point the shell at a local or staging frontend, create `desktop/.env`:
+
+```dotenv
+JXBIDDING_DESKTOP_URL=http://localhost:3000
+```
+
+Then run:
+
+```powershell
+npm run start
+```
+
+You can also use a one-off environment override from PowerShell:
 
 ```powershell
 $env:JXBIDDING_DESKTOP_URL="http://localhost:3000"

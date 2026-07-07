@@ -228,6 +228,8 @@ type ResolvedBrowserlessViewerRequest = {
   vehicleId: string | null;
   yardNumber: string | null;
   lane: string | null;
+  linkedByUserId: string;
+  linkedByUserEmail: string;
 };
 
 export type CopartMobileBidValidationResult = {
@@ -352,7 +354,9 @@ export class CopartSessionService {
       throw new BadRequestException('Sale list scraping is only supported for Copart accounts');
     }
 
-    const session = await this.createAuthenticatedSession(account);
+    const session = await this.createAuthenticatedSession(account, {
+      linkedByUser: { id: actor.id, email: actor.email },
+    });
 
     try {
       this.logger.log(`Extracting sale list data from: ${url}`);
@@ -679,12 +683,17 @@ export class CopartSessionService {
       this.logger.log(
         `Allowing 120 seconds to complete any OTP or Captcha verification for ${account.email}...`,
       );
-      session = await this.createAuthenticatedSession(account, { isVerification: true });
+      session = await this.createAuthenticatedSession(account, {
+        isVerification: true,
+        linkedByUser: { id: actor.id, email: actor.email },
+      });
       await this.collectAndPersistAccountSnapshot(account, session.page, {
         startedAt,
         usedCachedSession: session.usedCachedSession,
         cookieExpiresAt: session.cookieExpiresAt,
         syncVehiclesAndBids: true,
+        linkedByUserId: actor.id,
+        linkedByUserEmail: actor.email,
       });
       this.logger.log(`Successfully verified Copart account ${account.id}`);
     } catch (e) {
@@ -810,6 +819,8 @@ export class CopartSessionService {
       vehicleId: dto.vehicleId ?? null,
       yardNumber: null,
       lane: null,
+      linkedByUserId: actor.id,
+      linkedByUserEmail: actor.email,
     };
   }
 
@@ -837,13 +848,20 @@ export class CopartSessionService {
       vehicleId: dto.vehicleId ?? null,
       yardNumber: dto.yardNumber?.trim() || null,
       lane: dto.lane?.trim() || null,
+      linkedByUserId: actor.id,
+      linkedByUserEmail: actor.email,
     };
   }
 
   private async createMobileSessionForRequest(
     request: ResolvedBrowserlessViewerRequest,
   ): Promise<CopartMobileSessionResult> {
-    const session = await this.createAuthenticatedSession(request.account);
+    const session = await this.createAuthenticatedSession(request.account, {
+      linkedByUser: {
+        id: request.linkedByUserId,
+        email: request.linkedByUserEmail,
+      },
+    });
 
     try {
       if (
@@ -918,6 +936,10 @@ export class CopartSessionService {
     const session = await this.createAuthenticatedSession(request.account, {
       requireBrowserless: true,
       targetUrl: request.requestedTargetUrl,
+      linkedByUser: {
+        id: request.linkedByUserId,
+        email: request.linkedByUserEmail,
+      },
     });
     let viewerSession: BrowserlessViewerSessionResult | null = null;
 
@@ -995,6 +1017,8 @@ export class CopartSessionService {
       vehicleId: null,
       yardNumber: null,
       lane: null,
+      linkedByUserId: request.linkedByUserId,
+      linkedByUserEmail: request.linkedByUserEmail,
     };
   }
 
@@ -1158,6 +1182,8 @@ export class CopartSessionService {
       vehicleId: null,
       yardNumber: null,
       lane: null,
+      linkedByUserId: request.linkedByUserId,
+      linkedByUserEmail: request.linkedByUserEmail,
     };
   }
 
@@ -1638,7 +1664,9 @@ export class CopartSessionService {
     }
 
     const startedAt = new Date();
-    const session = await this.createAuthenticatedSession(account);
+    const session = await this.createAuthenticatedSession(account, {
+      linkedByUser: { id: actor.id, email: actor.email },
+    });
     const diagnostics: CopartBidDiagnosticEntry[] = [];
     const pushDiagnostic = (
       step: string,
@@ -1677,6 +1705,8 @@ export class CopartSessionService {
         usedCachedSession: session.usedCachedSession,
         cookieExpiresAt: session.cookieExpiresAt,
         syncVehiclesAndBids: false,
+        linkedByUserId: actor.id,
+        linkedByUserEmail: actor.email,
       });
 
       const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
@@ -1847,13 +1877,17 @@ export class CopartSessionService {
         let session: AuthenticatedCopartSession | null = null;
 
         try {
-          session = await this.createAuthenticatedSession(account);
+          session = await this.createAuthenticatedSession(account, {
+            linkedByUser: { id: actor.id, email: actor.email },
+          });
 
           const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
             startedAt,
             usedCachedSession: session.usedCachedSession,
             cookieExpiresAt: session.cookieExpiresAt,
             syncVehiclesAndBids: true,
+            linkedByUserId: actor.id,
+            linkedByUserEmail: actor.email,
           });
 
           return {
@@ -2017,7 +2051,9 @@ export class CopartSessionService {
     }
 
     const startedAt = new Date();
-    const session = await this.createAuthenticatedSession(account);
+    const session = await this.createAuthenticatedSession(account, {
+      linkedByUser: { id: actor.id, email: actor.email },
+    });
     const lotNumber = dto.lotNumber?.trim() || vehicle.lotNumber;
     const lotUrl = vehicle.sourceUrl?.trim() || this.buildCopartLotUrl(lotNumber);
     const diagnostics: CopartBidDiagnosticEntry[] = [];
@@ -2056,6 +2092,8 @@ export class CopartSessionService {
         usedCachedSession: session.usedCachedSession,
         cookieExpiresAt: session.cookieExpiresAt,
         syncVehiclesAndBids: false,
+        linkedByUserId: actor.id,
+        linkedByUserEmail: actor.email,
       });
 
       const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
@@ -2471,7 +2509,12 @@ export class CopartSessionService {
 
   private async createAuthenticatedSession(
     account: AuctionAutomationAccount,
-    options: { isVerification?: boolean; requireBrowserless?: boolean; targetUrl?: string } = {},
+    options: {
+      isVerification?: boolean;
+      requireBrowserless?: boolean;
+      targetUrl?: string;
+      linkedByUser?: { id: string; email: string };
+    } = {},
   ): Promise<AuthenticatedCopartSession> {
     const targetLoginUrl = this.configService.copartLoginUrl;
     const dashboardUrl = this.configService.copartDashboardUrl;
@@ -2563,20 +2606,37 @@ export class CopartSessionService {
       }
 
       cookieExpiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-      await this.auctionAccountsService.saveSessionState(account.id, {
-        savedAt: new Date().toISOString(),
-        expiresAt: cookieExpiresAt,
-        cookies: (await page.cookies()).map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
-      } satisfies AuctionSessionState);
+      await this.auctionAccountsService.saveSessionState(
+        account.id,
+        {
+          savedAt: new Date().toISOString(),
+          expiresAt: cookieExpiresAt,
+          cookies: (await page.cookies()).map((cookie) => ({
+            name: cookie.name,
+            value: cookie.value,
+            domain: cookie.domain,
+            path: cookie.path,
+            expires: cookie.expires,
+            secure: cookie.secure,
+            httpOnly: cookie.httpOnly,
+            sameSite: cookie.sameSite,
+          })),
+          ...(options.linkedByUser
+            ? {
+                linkedByUserId: options.linkedByUser.id,
+                linkedByUserEmail: options.linkedByUser.email,
+                linkedAt: new Date().toISOString(),
+              }
+            : {}),
+          copartEmail: account.email,
+        } satisfies AuctionSessionState,
+        {
+          copartEmail: account.email,
+          copartPassword: account.password,
+          linkedByUserId: options.linkedByUser?.id,
+          linkedByUserEmail: options.linkedByUser?.email,
+        },
+      );
       await this.safeGoto(page, authenticatedLandingUrl, {
         waitUntil: 'domcontentloaded',
         timeout: 60000,
@@ -3160,6 +3220,8 @@ export class CopartSessionService {
       usedCachedSession: boolean;
       cookieExpiresAt: string | null;
       syncVehiclesAndBids: boolean;
+      linkedByUserId?: string;
+      linkedByUserEmail?: string;
     },
   ): Promise<CopartSnapshotResult> {
     const extraction = await this.extractDashboardData(
@@ -3193,6 +3255,8 @@ export class CopartSessionService {
       visibleSections: extraction.visibleSections,
       pageSnapshots: enrichedPageSnapshots,
       ...(syncSummary ? { syncSummary } : {}),
+      ...(options.linkedByUserId ? { linkedByUserId: options.linkedByUserId } : {}),
+      ...(options.linkedByUserEmail ? { linkedByUserEmail: options.linkedByUserEmail } : {}),
     };
 
     await this.auctionAccountsService.updateRunMetadata(account.id, {

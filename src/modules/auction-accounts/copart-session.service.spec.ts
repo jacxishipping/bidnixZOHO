@@ -17,7 +17,10 @@ describe('CopartSessionService', () => {
     vehicle: { findFirst: jest.Mock };
     activityEvent: { count: jest.Mock };
   };
-  let auctionAccountsService: { getAccessibleAutomationAccount: jest.Mock; getAutomationAccountById: jest.Mock };
+  let auctionAccountsService: {
+    getAccessibleAutomationAccount: jest.Mock;
+    getAutomationAccountById: jest.Mock;
+  };
   let activityService: { record: jest.Mock };
   let configService: { browserlessUrl: string; copartDashboardUrl: string };
   let copartLiveBrowserlessViewerService: {
@@ -121,10 +124,12 @@ describe('CopartSessionService', () => {
     expect(result.allowed).toBe(false);
     expect(result.message).toContain('configured customer limit');
     expect(result.maxAllowedAmount).toBe(5000);
-    expect(activityService.record).toHaveBeenCalledWith(expect.objectContaining({
-      customerId: 'customer-1',
-      title: 'Secure WebView bid blocked',
-    }));
+    expect(activityService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: 'customer-1',
+        title: 'Secure WebView bid blocked',
+      }),
+    );
   });
 
   it('blocks customer bids when the daily limit is exhausted', async () => {
@@ -236,7 +241,9 @@ describe('CopartSessionService', () => {
       saleTitle: '2014 TOYOTA CAMRY',
       sellerHighlights: ['Run and Drive'],
     });
-    jest.spyOn(service as any, 'collectLotDetailGalleryImages').mockReturnValue(['https://images.example.com/1.jpg']);
+    jest
+      .spyOn(service as any, 'collectLotDetailGalleryImages')
+      .mockReturnValue(['https://images.example.com/1.jpg']);
 
     const result = await service.fetchLotDetail(
       'account-1',
@@ -264,7 +271,8 @@ describe('CopartSessionService', () => {
           {
             lotNumber: '74029845',
             title: '2018 TOYOTA CAMRY XSE',
-            sourceUrl: 'https://www.copart.com/lot/74029845/clean-title-2018-toyota-camry-xse-tx-houston',
+            sourceUrl:
+              'https://www.copart.com/lot/74029845/clean-title-2018-toyota-camry-xse-tx-houston',
             imageUrl: 'https://example.com/lot.jpg',
             location: 'TX - HOUSTON D / 4309',
             saleInfo: 'TX - HOUSTON D / 4309 | Item#: 4309 | Auction in 0D 10H 20min',
@@ -289,14 +297,18 @@ describe('CopartSessionService', () => {
       'https://www.copart.com/lotSearchResults?free=true&query=toyota',
       expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
     );
-    expect(page.waitForSelector).toHaveBeenCalledWith('table.p-datatable-table tbody tr, h3', { timeout: 20000 });
+    expect(page.waitForSelector).toHaveBeenCalledWith('table.p-datatable-table tbody tr, h3', {
+      timeout: 20000,
+    });
     expect(result.searchResultsLabel).toBe('10,000+ Search results for: toyota');
     expect(result.results[0]?.lotNumber).toBe('74029845');
     expect(close).toHaveBeenCalled();
   });
 
   it('reuses the authenticated target page for browserless viewer sessions', async () => {
-    jest.spyOn(service as any, 'ensureContinuousBrowserlessViewerSession').mockResolvedValue(undefined);
+    jest
+      .spyOn(service as any, 'ensureContinuousBrowserlessViewerSession')
+      .mockResolvedValue(undefined);
 
     const close = jest.fn().mockResolvedValue(undefined);
     const page = {
@@ -310,26 +322,37 @@ describe('CopartSessionService', () => {
       cookieExpiresAt: null,
     });
     const safeGotoSpy = jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
-    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/');
-    const createSessionSpy = jest.spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession').mockResolvedValue({
-      viewerSessionId: 'viewer-1',
-      viewerDevtoolsPath: '/devtools/viewer-1',
-      viewerWebSocketPath: '/ws/viewer-1',
-      viewerFramePath: '/frame/viewer-1',
-      viewerInteractionPath: '/interaction/viewer-1',
-      viewerStatusPath: '/status/viewer-1',
-      viewerDebuggerVersion: '1.3',
-    });
+    jest
+      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
+      .mockResolvedValue('https://www.copart.com/');
+    const createSessionSpy = jest
+      .spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession')
+      .mockResolvedValue({
+        viewerSessionId: 'viewer-1',
+        viewerDevtoolsPath: '/devtools/viewer-1',
+        viewerWebSocketPath: '/ws/viewer-1',
+        viewerFramePath: '/frame/viewer-1',
+        viewerInteractionPath: '/interaction/viewer-1',
+        viewerStatusPath: '/status/viewer-1',
+        viewerDebuggerVersion: '1.3',
+      });
 
     const result = await service.getBrowserlessViewerSessionForActor(
       { accountId: 'account-1', targetUrl: 'https://www.copart.com/' },
       { id: 'user-2', email: 'broker@example.com', role: Role.BROKER },
     );
 
-    expect((service as any).createAuthenticatedSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'account-1' }), {
-      requireBrowserless: true,
-      targetUrl: 'https://www.copart.com/',
-    });
+    expect((service as any).createAuthenticatedSession).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'account-1' }),
+      {
+        requireBrowserless: true,
+        targetUrl: 'https://www.copart.com/',
+        linkedByUser: {
+          id: 'user-2',
+          email: 'broker@example.com',
+        },
+      },
+    );
     expect(safeGotoSpy).not.toHaveBeenCalled();
     expect(createSessionSpy).toHaveBeenCalledWith(expect.objectContaining({ page }));
     expect(result.viewerSessionId).toBe('viewer-1');
@@ -337,30 +360,38 @@ describe('CopartSessionService', () => {
   });
 
   it('reuses a prewarmed browserless viewer session for the same account', async () => {
-    jest.spyOn(service as any, 'ensureContinuousBrowserlessViewerSession').mockResolvedValue(undefined);
+    jest
+      .spyOn(service as any, 'ensureContinuousBrowserlessViewerSession')
+      .mockResolvedValue(undefined);
 
     const close = jest.fn().mockResolvedValue(undefined);
     const page = {
       url: jest.fn().mockReturnValue('https://www.copart.com/'),
     };
 
-    const createAuthenticatedSessionSpy = jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
-      browser: { close },
-      page,
-      usedCachedSession: true,
-      cookieExpiresAt: null,
-    });
+    const createAuthenticatedSessionSpy = jest
+      .spyOn(service as any, 'createAuthenticatedSession')
+      .mockResolvedValue({
+        browser: { close },
+        page,
+        usedCachedSession: true,
+        cookieExpiresAt: null,
+      });
     const safeGotoSpy = jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
-    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/');
-    const createSessionSpy = jest.spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession').mockResolvedValue({
-      viewerSessionId: 'viewer-prewarmed',
-      viewerDevtoolsPath: '/devtools/viewer-prewarmed',
-      viewerWebSocketPath: '/ws/viewer-prewarmed',
-      viewerFramePath: '/frame/viewer-prewarmed',
-      viewerInteractionPath: '/interaction/viewer-prewarmed',
-      viewerStatusPath: '/status/viewer-prewarmed',
-      viewerDebuggerVersion: '1.3',
-    });
+    jest
+      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
+      .mockResolvedValue('https://www.copart.com/');
+    const createSessionSpy = jest
+      .spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession')
+      .mockResolvedValue({
+        viewerSessionId: 'viewer-prewarmed',
+        viewerDevtoolsPath: '/devtools/viewer-prewarmed',
+        viewerWebSocketPath: '/ws/viewer-prewarmed',
+        viewerFramePath: '/frame/viewer-prewarmed',
+        viewerInteractionPath: '/interaction/viewer-prewarmed',
+        viewerStatusPath: '/status/viewer-prewarmed',
+        viewerDebuggerVersion: '1.3',
+      });
 
     const prewarmResult = await service.prewarmBrowserlessViewerSessionForActor(
       { accountId: 'account-1', targetUrl: 'https://www.copart.com/' },
@@ -382,18 +413,32 @@ describe('CopartSessionService', () => {
   it('reuses a prewarmed mobile session for the same account', async () => {
     const page = {
       url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
-      cookies: jest.fn().mockResolvedValue([
-        { name: 'token', value: 'abc', domain: '.copart.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
-      ]),
+      cookies: jest
+        .fn()
+        .mockResolvedValue([
+          {
+            name: 'token',
+            value: 'abc',
+            domain: '.copart.com',
+            path: '/',
+            secure: true,
+            httpOnly: true,
+            sameSite: 'Lax',
+          },
+        ]),
     };
 
-    const createAuthenticatedSessionSpy = jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
-      browser: { close: jest.fn().mockResolvedValue(undefined) },
-      page,
-      usedCachedSession: true,
-      cookieExpiresAt: null,
-    });
-    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/auctionDashboard');
+    const createAuthenticatedSessionSpy = jest
+      .spyOn(service as any, 'createAuthenticatedSession')
+      .mockResolvedValue({
+        browser: { close: jest.fn().mockResolvedValue(undefined) },
+        page,
+        usedCachedSession: true,
+        cookieExpiresAt: null,
+      });
+    jest
+      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
+      .mockResolvedValue('https://www.copart.com/auctionDashboard');
 
     await service.prewarmMobileSessionForActor(
       { accountId: 'account-1' },
@@ -416,22 +461,36 @@ describe('CopartSessionService', () => {
   it('retargets a prewarmed mobile session without creating a fresh authenticated session', async () => {
     const page = {
       url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
-      cookies: jest.fn().mockResolvedValue([
-        { name: 'token', value: 'abc', domain: '.copart.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
-      ]),
+      cookies: jest
+        .fn()
+        .mockResolvedValue([
+          {
+            name: 'token',
+            value: 'abc',
+            domain: '.copart.com',
+            path: '/',
+            secure: true,
+            httpOnly: true,
+            sameSite: 'Lax',
+          },
+        ]),
     };
 
     copartLiveProxyService.createSession
       .mockReturnValueOnce('proxy-prewarmed')
       .mockReturnValueOnce('proxy-retargeted');
 
-    const createAuthenticatedSessionSpy = jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
-      browser: { close: jest.fn().mockResolvedValue(undefined) },
-      page,
-      usedCachedSession: true,
-      cookieExpiresAt: null,
-    });
-    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/auctionDashboard');
+    const createAuthenticatedSessionSpy = jest
+      .spyOn(service as any, 'createAuthenticatedSession')
+      .mockResolvedValue({
+        browser: { close: jest.fn().mockResolvedValue(undefined) },
+        page,
+        usedCachedSession: true,
+        cookieExpiresAt: null,
+      });
+    jest
+      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
+      .mockResolvedValue('https://www.copart.com/auctionDashboard');
 
     await service.prewarmMobileSessionForActor(
       { accountId: 'account-1' },
@@ -453,7 +512,9 @@ describe('CopartSessionService', () => {
   });
 
   it('retargets a claimed prewarmed browserless viewer session before returning it', async () => {
-    jest.spyOn(service as any, 'ensureContinuousBrowserlessViewerSession').mockResolvedValue(undefined);
+    jest
+      .spyOn(service as any, 'ensureContinuousBrowserlessViewerSession')
+      .mockResolvedValue(undefined);
 
     const close = jest.fn().mockResolvedValue(undefined);
     const page = {
@@ -466,16 +527,20 @@ describe('CopartSessionService', () => {
       usedCachedSession: true,
       cookieExpiresAt: null,
     });
-    jest.spyOn(service as any, 'resolvePreferredCopartAuctionUrl').mockResolvedValue('https://www.copart.com/auctionDashboard');
-    jest.spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession').mockResolvedValue({
-      viewerSessionId: 'viewer-prewarmed',
-      viewerDevtoolsPath: '/devtools/viewer-prewarmed',
-      viewerWebSocketPath: '/ws/viewer-prewarmed',
-      viewerFramePath: '/frame/viewer-prewarmed',
-      viewerInteractionPath: '/interaction/viewer-prewarmed',
-      viewerStatusPath: '/status/viewer-prewarmed',
-      viewerDebuggerVersion: '1.3',
-    });
+    jest
+      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
+      .mockResolvedValue('https://www.copart.com/auctionDashboard');
+    jest
+      .spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession')
+      .mockResolvedValue({
+        viewerSessionId: 'viewer-prewarmed',
+        viewerDevtoolsPath: '/devtools/viewer-prewarmed',
+        viewerWebSocketPath: '/ws/viewer-prewarmed',
+        viewerFramePath: '/frame/viewer-prewarmed',
+        viewerInteractionPath: '/interaction/viewer-prewarmed',
+        viewerStatusPath: '/status/viewer-prewarmed',
+        viewerDebuggerVersion: '1.3',
+      });
 
     await service.prewarmBrowserlessViewerSessionForActor(
       { accountId: 'account-1' },
@@ -487,7 +552,10 @@ describe('CopartSessionService', () => {
       { id: 'user-2', email: 'dealer@example.com', role: Role.DEALER },
     );
 
-    expect(copartLiveBrowserlessViewerService.navigateSession).toHaveBeenCalledWith('viewer-prewarmed', 'https://www.copart.com/lot/123');
+    expect(copartLiveBrowserlessViewerService.navigateSession).toHaveBeenCalledWith(
+      'viewer-prewarmed',
+      'https://www.copart.com/lot/123',
+    );
     expect(result.targetUrl).toBe('https://www.copart.com/lot/123');
     expect(result.viewerSessionId).toBe('viewer-prewarmed');
   });

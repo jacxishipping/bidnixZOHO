@@ -41,7 +41,7 @@ type AuthState = {
   hydrated: boolean;
   setUser: (user: AuthUser | null) => void;
   login: (payload: LoginPayload) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
 };
 
@@ -76,8 +76,18 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ token: 'cookie-session', user: response.user, hydrated: true });
   },
 
-  logout: () => {
-    void post('/auth/logout', {}).catch(() => {});
+  logout: async () => {
+    try {
+      await Promise.race([
+        post('/auth/logout', {}),
+        new Promise<null>((resolve) => {
+          setTimeout(() => resolve(null), 1200);
+        }),
+      ]);
+    } catch {
+      // Ignore logout API failures and continue local sign-out.
+    }
+
     clearSession();
     set({ user: null, token: null });
 
@@ -102,5 +112,5 @@ export const useAuthStore = create<AuthState>((set) => ({
         logAuthError('Failed to restore session.', error);
       }
     }
-  }
+  },
 }));

@@ -44,6 +44,10 @@ export type AuctionSessionState = {
   savedAt: string;
   expiresAt: string;
   cookies: AuctionSessionCookie[];
+  copartEmail?: string;
+  linkedByUserId?: string;
+  linkedByUserEmail?: string;
+  linkedAt?: string;
 };
 
 export type AuctionAutomationAccount = {
@@ -145,6 +149,8 @@ export type AuctionRunDetails = {
   pageSnapshots?: CopartPageSnapshot[];
   syncSummary?: CopartSyncSummary;
   lastBidExecution?: CopartBidExecutionAudit;
+  linkedByUserId?: string;
+  linkedByUserEmail?: string;
 };
 
 type LiveVehicleRecord = Prisma.VehicleGetPayload<{
@@ -519,21 +525,50 @@ export class AuctionAccountsService {
     }
   }
 
-  async saveSessionState(accountId: string, sessionState: AuctionSessionState): Promise<void> {
+  async saveSessionState(
+    accountId: string,
+    sessionState: AuctionSessionState,
+    options?: {
+      copartEmail?: string;
+      copartPassword?: string;
+      linkedByUserId?: string;
+      linkedByUserEmail?: string;
+    },
+  ): Promise<void> {
+    const nextSessionState: AuctionSessionState = {
+      ...sessionState,
+      ...(options?.copartEmail ? { copartEmail: options.copartEmail } : {}),
+      ...(options?.linkedByUserId ? { linkedByUserId: options.linkedByUserId } : {}),
+      ...(options?.linkedByUserEmail ? { linkedByUserEmail: options.linkedByUserEmail } : {}),
+      ...(options?.linkedByUserId || options?.linkedByUserEmail
+        ? { linkedAt: new Date().toISOString() }
+        : {}),
+    };
+
+    const dataToUpdate: Prisma.AuctionAccountUpdateInput = {
+      sessionPayload: this.encrypt(JSON.stringify(nextSessionState)),
+    };
+
+    if (options?.copartEmail) {
+      dataToUpdate.email = this.encrypt(options.copartEmail);
+    }
+
+    if (options?.copartPassword) {
+      dataToUpdate.password = this.encrypt(options.copartPassword);
+    }
+
     // Save to DB (encrypted)
     await this.prisma.auctionAccount.update({
       where: { id: accountId },
-      data: {
-        sessionPayload: this.encrypt(JSON.stringify(sessionState)),
-      },
+      data: dataToUpdate,
     });
 
     // Cache in Redis
-    const ttlSeconds = Math.floor((Date.parse(sessionState.expiresAt) - Date.now()) / 1000);
+    const ttlSeconds = Math.floor((Date.parse(nextSessionState.expiresAt) - Date.now()) / 1000);
     if (ttlSeconds > 0) {
       await this.redisCache.set(
         this.sessionCacheKey(accountId),
-        JSON.stringify(sessionState),
+        JSON.stringify(nextSessionState),
         ttlSeconds,
       );
     }

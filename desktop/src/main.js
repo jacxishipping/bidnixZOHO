@@ -2,6 +2,7 @@
 
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('node:path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const DEFAULT_APP_URL = 'https://j-xbidding.vercel.app';
 const APP_URL = process.env.JXBIDDING_DESKTOP_URL || DEFAULT_APP_URL;
