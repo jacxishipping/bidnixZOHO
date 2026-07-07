@@ -413,19 +413,17 @@ describe('CopartSessionService', () => {
   it('reuses a prewarmed mobile session for the same account', async () => {
     const page = {
       url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
-      cookies: jest
-        .fn()
-        .mockResolvedValue([
-          {
-            name: 'token',
-            value: 'abc',
-            domain: '.copart.com',
-            path: '/',
-            secure: true,
-            httpOnly: true,
-            sameSite: 'Lax',
-          },
-        ]),
+      cookies: jest.fn().mockResolvedValue([
+        {
+          name: 'token',
+          value: 'abc',
+          domain: '.copart.com',
+          path: '/',
+          secure: true,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]),
     };
 
     const createAuthenticatedSessionSpy = jest
@@ -461,19 +459,17 @@ describe('CopartSessionService', () => {
   it('retargets a prewarmed mobile session without creating a fresh authenticated session', async () => {
     const page = {
       url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
-      cookies: jest
-        .fn()
-        .mockResolvedValue([
-          {
-            name: 'token',
-            value: 'abc',
-            domain: '.copart.com',
-            path: '/',
-            secure: true,
-            httpOnly: true,
-            sameSite: 'Lax',
-          },
-        ]),
+      cookies: jest.fn().mockResolvedValue([
+        {
+          name: 'token',
+          value: 'abc',
+          domain: '.copart.com',
+          path: '/',
+          secure: true,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]),
     };
 
     copartLiveProxyService.createSession
@@ -558,5 +554,47 @@ describe('CopartSessionService', () => {
     );
     expect(result.targetUrl).toBe('https://www.copart.com/lot/123');
     expect(result.viewerSessionId).toBe('viewer-prewarmed');
+  });
+
+  it('derives auction dashboard fallback from a g2 buyer login token', () => {
+    const fallbackUrl = (service as any).resolveCopartAuctionDashboardFallbackUrl(
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
+    );
+
+    expect(fallbackUrl).toBe('https://www.copart.com/auctionDashboard?auctionDetails=881-A');
+  });
+
+  it('navigates directly to auction dashboard for g2 buyer login endpoint URLs', async () => {
+    const page = {};
+    const safeGotoSpy = jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
+
+    const resolvedUrl = await (service as any).safeGotoWithAuctionDashboardFallback(
+      page,
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
+      {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      },
+    );
+
+    expect(safeGotoSpy).toHaveBeenCalledTimes(1);
+    expect(safeGotoSpy).toHaveBeenCalledWith(
+      page,
+      'https://www.copart.com/auctionDashboard?auctionDetails=881-A',
+      expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+    );
+    expect(resolvedUrl).toBe('https://www.copart.com/auctionDashboard?auctionDetails=881-A');
+  });
+
+  it('normalizes g2 buyer login URLs to COPART{yard}{lane} token format', () => {
+    const normalizedUrl = (service as any).resolveCopartWebviewTargetUrl(
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/copart881a?language=en',
+    );
+
+    const parsed = new URL(normalizedUrl);
+    expect(parsed.origin).toBe('https://g2auction.copart.com');
+    expect(parsed.pathname).toBe('/g2/api/v1/buyer/login/COPART881A');
+    expect(parsed.searchParams.get('language')).toBe('en');
+    expect(parsed.searchParams.get('siteCode')).toBe('');
   });
 });

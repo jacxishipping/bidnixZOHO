@@ -864,22 +864,30 @@ export class CopartSessionService {
     });
 
     try {
+      let effectiveRequestedTargetUrl = request.requestedTargetUrl;
+
       if (
         this.normalizeUrlForComparison(session.page.url()) !==
         this.normalizeUrlForComparison(request.requestedTargetUrl)
       ) {
-        await this.safeGoto(session.page, request.requestedTargetUrl, {
-          waitUntil: 'domcontentloaded',
-          timeout: 60000,
-        });
+        effectiveRequestedTargetUrl = await this.safeGotoWithAuctionDashboardFallback(
+          session.page,
+          request.requestedTargetUrl,
+          {
+            waitUntil: 'domcontentloaded',
+            timeout: 60000,
+          },
+          request.yardNumber,
+          request.lane,
+        );
       }
 
       const targetUrl = await this.resolvePreferredCopartAuctionUrl(
         session.page,
-        request.requestedTargetUrl,
+        effectiveRequestedTargetUrl,
       );
       const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(
-        request.requestedTargetUrl,
+        effectiveRequestedTargetUrl,
         targetUrl,
       );
 
@@ -944,19 +952,27 @@ export class CopartSessionService {
     let viewerSession: BrowserlessViewerSessionResult | null = null;
 
     try {
+      let effectiveRequestedTargetUrl = request.requestedTargetUrl;
+
       if (
         this.normalizeUrlForComparison(session.page.url()) !==
         this.normalizeUrlForComparison(request.requestedTargetUrl)
       ) {
-        await this.safeGoto(session.page, request.requestedTargetUrl, {
-          waitUntil: 'domcontentloaded',
-          timeout: 60000,
-        });
+        effectiveRequestedTargetUrl = await this.safeGotoWithAuctionDashboardFallback(
+          session.page,
+          request.requestedTargetUrl,
+          {
+            waitUntil: 'domcontentloaded',
+            timeout: 60000,
+          },
+          request.yardNumber,
+          request.lane,
+        );
       }
 
       const targetUrl = await this.resolvePreferredCopartAuctionUrl(
         session.page,
-        request.requestedTargetUrl,
+        effectiveRequestedTargetUrl,
       );
 
       if (targetUrl !== session.page.url()) {
@@ -1300,19 +1316,43 @@ export class CopartSessionService {
     session: CopartBrowserlessViewerSessionResult,
     request: ResolvedBrowserlessViewerRequest,
   ) {
+    let effectiveTargetUrl = request.requestedTargetUrl;
+
     if (
       this.normalizeUrlForComparison(session.targetUrl) !==
       this.normalizeUrlForComparison(request.requestedTargetUrl)
     ) {
-      await this.copartLiveBrowserlessViewerService.navigateSession(
-        session.viewerSessionId,
-        request.requestedTargetUrl,
-      );
+      try {
+        await this.copartLiveBrowserlessViewerService.navigateSession(
+          session.viewerSessionId,
+          request.requestedTargetUrl,
+        );
+      } catch (error) {
+        const fallbackUrl = this.resolveCopartAuctionDashboardFallbackUrl(
+          request.requestedTargetUrl,
+          request.yardNumber,
+          request.lane,
+        );
+
+        if (!fallbackUrl) {
+          throw error;
+        }
+
+        this.logger.warn(
+          `Browserless navigation to ${request.requestedTargetUrl} failed: ${error instanceof Error ? error.message : error}. Retrying with ${fallbackUrl}.`,
+        );
+
+        await this.copartLiveBrowserlessViewerService.navigateSession(
+          session.viewerSessionId,
+          fallbackUrl,
+        );
+        effectiveTargetUrl = fallbackUrl;
+      }
     }
 
     return {
       ...session,
-      targetUrl: request.requestedTargetUrl,
+      targetUrl: effectiveTargetUrl,
       lotNumber: request.lotNumber,
       vehicleId: request.vehicleId,
     };
@@ -2566,7 +2606,7 @@ export class CopartSessionService {
         cookieExpiresAt = null;
         await this.resetCopartPageState(page);
       } else if (authenticatedLandingUrl !== cachedSessionValidationUrl) {
-        await this.safeGoto(page, authenticatedLandingUrl, {
+        await this.safeGotoWithAuctionDashboardFallback(page, authenticatedLandingUrl, {
           waitUntil: 'domcontentloaded',
           timeout: 60000,
         });
@@ -2637,7 +2677,7 @@ export class CopartSessionService {
           linkedByUserEmail: options.linkedByUser?.email,
         },
       );
-      await this.safeGoto(page, authenticatedLandingUrl, {
+      await this.safeGotoWithAuctionDashboardFallback(page, authenticatedLandingUrl, {
         waitUntil: 'domcontentloaded',
         timeout: 60000,
       });
@@ -3624,7 +3664,7 @@ export class CopartSessionService {
         );
       }
 
-      return parsed.toString();
+      return this.normalizeCopartG2BuyerLoginUrl(parsed.toString());
     }
 
     if (lotNumber) {
@@ -3632,6 +3672,45 @@ export class CopartSessionService {
     }
 
     return this.configService.copartDashboardUrl;
+  }
+
+  private normalizeCopartG2BuyerLoginUrl(targetUrl: string): string {
+    try {
+      const parsedUrl = new URL(targetUrl);
+
+      if (!this.isCopartG2BuyerLoginUrl(targetUrl)) {
+        return parsedUrl.toString();
+      }
+
+      const loginTokenMatch = parsedUrl.pathname.match(/\/g2\/api\/v1\/buyer\/login\/([^/?#]+)/i);
+
+      if (!loginTokenMatch) {
+        return parsedUrl.toString();
+      }
+
+      const token = decodeURIComponent(loginTokenMatch[1] ?? '').trim();
+      const parsedToken = token.match(/^COPART(\d+)([A-Za-z][A-Za-z0-9-]*)$/i);
+
+      if (!parsedToken) {
+        return parsedUrl.toString();
+      }
+
+      const normalizedYard = parsedToken[1];
+      const normalizedLane = parsedToken[2].toUpperCase();
+      parsedUrl.pathname = `/g2/api/v1/buyer/login/COPART${normalizedYard}${normalizedLane}`;
+
+      if (!parsedUrl.searchParams.has('siteCode')) {
+        parsedUrl.searchParams.set('siteCode', '');
+      }
+
+      if (!parsedUrl.searchParams.has('language')) {
+        parsedUrl.searchParams.set('language', 'en');
+      }
+
+      return parsedUrl.toString();
+    } catch {
+      return targetUrl;
+    }
   }
 
   private resolveCopartWebviewUpstreamReferer(
@@ -3679,6 +3758,141 @@ export class CopartSessionService {
     }
 
     return targetUrl;
+  }
+
+  private resolveCopartAuctionDashboardFallbackUrl(
+    targetUrl: string,
+    yardNumber?: string | null,
+    lane?: string | null,
+  ): string | null {
+    if (!this.isCopartG2AuctionUrl(targetUrl)) {
+      return null;
+    }
+
+    try {
+      const parsedTargetUrl = new URL(targetUrl);
+      let resolvedYard =
+        yardNumber?.trim() || parsedTargetUrl.searchParams.get('auctionId')?.trim() || '';
+      let resolvedLane = lane?.trim() || parsedTargetUrl.searchParams.get('lane')?.trim() || '';
+
+      if ((!resolvedYard || !resolvedLane) && parsedTargetUrl.searchParams.has('auctionDetails')) {
+        const auctionDetails = parsedTargetUrl.searchParams.get('auctionDetails')?.trim() || '';
+        const separatorIndex = auctionDetails.indexOf('-');
+
+        if (separatorIndex > 0) {
+          if (!resolvedYard) {
+            resolvedYard = auctionDetails.slice(0, separatorIndex).trim();
+          }
+
+          if (!resolvedLane) {
+            resolvedLane = auctionDetails.slice(separatorIndex + 1).trim();
+          }
+        }
+      }
+
+      if (!resolvedYard || !resolvedLane) {
+        const loginTokenMatch = parsedTargetUrl.pathname.match(
+          /\/g2\/api\/v1\/buyer\/login\/([^/?#]+)/i,
+        );
+
+        if (loginTokenMatch) {
+          const token = decodeURIComponent(loginTokenMatch[1] ?? '').trim();
+          const parsedToken = token.match(/^COPART(\d+)([A-Za-z][A-Za-z0-9-]*)$/i);
+
+          if (parsedToken) {
+            if (!resolvedYard) {
+              resolvedYard = parsedToken[1];
+            }
+
+            if (!resolvedLane) {
+              resolvedLane = parsedToken[2];
+            }
+          }
+        }
+      }
+
+      if (!resolvedYard || !resolvedLane) {
+        return null;
+      }
+
+      const dashboardUrl = new URL(this.configService.copartDashboardUrl);
+      dashboardUrl.searchParams.set('auctionDetails', `${resolvedYard}-${resolvedLane}`);
+      return dashboardUrl.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  private isCopartG2AuctionUrl(targetUrl: string): boolean {
+    try {
+      const parsedUrl = new URL(targetUrl);
+      const path = parsedUrl.pathname.toLowerCase();
+
+      return (
+        parsedUrl.hostname.toLowerCase() === 'g2auction.copart.com' &&
+        (path.includes('/g2/auctions.html') || path.includes('/g2/api/v1/buyer/login/'))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private isCopartG2BuyerLoginUrl(targetUrl: string): boolean {
+    try {
+      const parsedUrl = new URL(targetUrl);
+
+      return (
+        parsedUrl.hostname.toLowerCase() === 'g2auction.copart.com' &&
+        parsedUrl.pathname.toLowerCase().includes('/g2/api/v1/buyer/login/')
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private async safeGotoWithAuctionDashboardFallback(
+    page: any,
+    targetUrl: string,
+    options: Record<string, unknown>,
+    yardNumber?: string | null,
+    lane?: string | null,
+  ): Promise<string> {
+    if (this.isCopartG2BuyerLoginUrl(targetUrl)) {
+      const preemptiveFallbackUrl = this.resolveCopartAuctionDashboardFallbackUrl(
+        targetUrl,
+        yardNumber,
+        lane,
+      );
+
+      if (preemptiveFallbackUrl) {
+        this.logger.warn(
+          `Resolved join endpoint ${targetUrl} to ${preemptiveFallbackUrl} before navigation.`,
+        );
+        await this.safeGoto(page, preemptiveFallbackUrl, options);
+        return preemptiveFallbackUrl;
+      }
+    }
+
+    try {
+      await this.safeGoto(page, targetUrl, options);
+      return targetUrl;
+    } catch (error) {
+      const fallbackUrl = this.resolveCopartAuctionDashboardFallbackUrl(
+        targetUrl,
+        yardNumber,
+        lane,
+      );
+
+      if (!fallbackUrl) {
+        throw error;
+      }
+
+      this.logger.warn(
+        `Navigation to ${targetUrl} failed: ${error instanceof Error ? error.message : error}. Retrying with ${fallbackUrl}.`,
+      );
+      await this.safeGoto(page, fallbackUrl, options);
+      return fallbackUrl;
+    }
   }
 
   private buildCookieHeader(cookies: CookieParam[]): string {
