@@ -280,7 +280,17 @@ export class AppConfigService {
   }
 
   get browserlessToken(): string {
-    return getOptionalEnv('BROWSERLESS_TOKEN', 'jxbidding-scraper') ?? 'jxbidding-scraper';
+    const rawToken =
+      getOptionalEnv('BROWSERLESS_TOKEN', 'jxbidding-scraper')?.trim() || 'jxbidding-scraper';
+
+    const hasWrappedDoubleQuotes = rawToken.startsWith('"') && rawToken.endsWith('"');
+    const hasWrappedSingleQuotes = rawToken.startsWith("'") && rawToken.endsWith("'");
+
+    if (hasWrappedDoubleQuotes || hasWrappedSingleQuotes) {
+      return rawToken.slice(1, -1).trim() || 'jxbidding-scraper';
+    }
+
+    return rawToken;
   }
 
   get browserlessTimeoutMs(): number {
