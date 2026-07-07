@@ -1,4 +1,19 @@
-import { BadRequestException, Body, Controller, Delete, Get, Logger, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Logger,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
@@ -37,25 +52,15 @@ export class AuctionAccountsController {
     const account = await this.auctionAccountsService.create(dto);
 
     if (account.platform === 'copart') {
-      // Fire-and-forget Copart credential verification.
+      // Fire-and-forget the full Copart sync run.
       //
-      // The verifier drives a full headless browser login (30-120s, may face
-      // OTP / captcha / transient network failures). Awaiting it here would
-      // block the POST and, on any flake, force us to cascade-delete the
-      // just-created account and surface a misleading "wrong credentials"
-      // error in the create modal — even though the credentials are fine and
-      // the row was already committed. Instead we let the verifier run in
-      // the background; it writes `lastRunStatus` / `lastRunDetails` on the
-      // account itself, and the UI polls those fields. The user can also hit
-      // the "Check" button at any time to re-trigger verification manually.
-      void this.copartSessionService
-        .verifyAndStoreCookies(account.id, req.user)
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.warn(
-            `Background Copart verification failed for account ${account.id}: ${message}`,
-          );
-        });
+      // The sync path persists both authenticated cookies and extracted
+      // dashboard/snapshot data, and includes retry/failure metadata updates
+      // that the Operations and account views can surface.
+      void this.copartSessionService.runForAccount(account.id, req.user).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Background Copart sync failed for account ${account.id}: ${message}`);
+      });
     }
 
     return account;
@@ -63,10 +68,7 @@ export class AuctionAccountsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
   @Patch(':id')
-  update(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: UpdateAuctionAccountDto,
-  ) {
+  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateAuctionAccountDto) {
     return this.auctionAccountsService.update(id, dto);
   }
 
@@ -125,19 +127,28 @@ export class AuctionAccountsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/webview-session/prewarm')
-  prewarmCopartWebviewSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+  prewarmCopartWebviewSession(
+    @Body() dto: GetCopartWebviewSessionDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.prewarmMobileSessionForActor(dto, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-session')
-  getCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+  getCopartBrowserlessViewerSession(
+    @Body() dto: GetCopartWebviewSessionDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.getBrowserlessViewerSessionForActor(dto, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-session/prewarm')
-  prewarmCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+  prewarmCopartBrowserlessViewerSession(
+    @Body() dto: GetCopartWebviewSessionDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.prewarmBrowserlessViewerSessionForActor(dto, req.user);
   }
 
@@ -147,7 +158,10 @@ export class AuctionAccountsController {
     @Param('sessionId') sessionId: string,
     @Res() res: ExpressResponse,
   ) {
-    await this.copartSessionService['copartLiveBrowserlessViewerService'].streamFrames(sessionId, res);
+    await this.copartSessionService['copartLiveBrowserlessViewerService'].streamFrames(
+      sessionId,
+      res,
+    );
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
@@ -170,13 +184,19 @@ export class AuctionAccountsController {
 
   @AccessControl(AccessResource.BID, 'write')
   @Post('copart-live/bid-check')
-  validateCopartWebviewBid(@Body() dto: ValidateCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
+  validateCopartWebviewBid(
+    @Body() dto: ValidateCopartWebviewBidDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.validateMobileBidForActor(dto, req.user);
   }
 
   @AccessControl(AccessResource.BID, 'write')
   @Post('copart-live/bid-success')
-  finalizeCopartWebviewBid(@Body() dto: FinalizeCopartWebviewBidDto, @Req() req: { user: AuthUser }) {
+  finalizeCopartWebviewBid(
+    @Body() dto: FinalizeCopartWebviewBidDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.finalizeMobileBidForActor(dto, req.user);
   }
 
@@ -218,7 +238,7 @@ export class AuctionAccountsController {
     if (!url || !url.includes('saleListResult')) {
       throw new BadRequestException('Valid Copart sale list URL is required');
     }
-    
+
     // Calls the session scraper for ad-hoc list viewing
     return this.copartSessionService.scrapeSaleList(id, url, req.user);
   }
