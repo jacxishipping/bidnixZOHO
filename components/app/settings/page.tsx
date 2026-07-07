@@ -144,6 +144,8 @@ const defaultFormState: CreateAuctionAccountPayload = {
   status: 'active',
 };
 
+const wait = (delayMs: number) => new Promise((resolve) => setTimeout(resolve, delayMs));
+
 export default function SettingsPage() {
   const { showToast } = useToast();
   const currentUser = useAuthStore((state) => state.user);
@@ -368,6 +370,40 @@ export default function SettingsPage() {
     setAccountsTotal(refreshed.total);
   };
 
+  const waitForCopartSessionReadiness = async (accountId: string, dealerId: string) => {
+    const timeoutAt = Date.now() + 3 * 60 * 1000;
+
+    while (Date.now() < timeoutAt) {
+      const response = await get<PaginatedResponse<AuctionAccount>>(
+        `/auction-accounts?dealerId=${dealerId}&platform=copart&limit=100&offset=0`,
+      );
+      const account = (response.data ?? []).find((item) => item.id === accountId);
+
+      if (account) {
+        const lastRunStatus = (account.lastRunStatus ?? '').toLowerCase();
+        const authenticated = Boolean(account.lastRunDetails?.authenticated);
+        const cookieExpiry =
+          account.lastRunDetails?.cookieExpiresAt ?? account.lastSessionExpiresAt;
+
+        if (lastRunStatus === 'failed') {
+          throw new Error(
+            'Copart verification failed. Please confirm credentials and Browserless token configuration.',
+          );
+        }
+
+        if (lastRunStatus === 'success' && authenticated && Boolean(cookieExpiry)) {
+          return;
+        }
+      }
+
+      await wait(4000);
+    }
+
+    throw new Error(
+      'Timed out waiting for Copart session token/cookies. The account is created, but sync is still in progress.',
+    );
+  };
+
   const onCreateAccount = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
@@ -390,11 +426,27 @@ export default function SettingsPage() {
       );
       setAccounts((prev) => [createdAccount, ...prev]);
       setAccountsTotal((prev) => prev + 1);
+
+      if (submittedState.platform === 'copart') {
+        setAccountSetupProgress({
+          status: 'saving',
+          platform: submittedState.platform,
+          email: submittedState.email,
+          dealerName: submittedDealerName,
+          message:
+            'Account created. Waiting for Copart verification to finish and store session token/cookies.',
+        });
+
+        await waitForCopartSessionReadiness(createdAccount.id, submittedState.dealerId);
+        await refreshAccounts();
+      }
+
       setFormState((prev) => ({
         ...defaultFormState,
         dealerId: prev.dealerId,
         platform: prev.platform,
       }));
+
       setAccountSetupProgress({
         status: 'saved',
         platform: submittedState.platform,
@@ -402,14 +454,14 @@ export default function SettingsPage() {
         dealerName: submittedDealerName,
         message:
           submittedState.platform === 'copart'
-            ? 'Account saved. Copart verification is running in the background and the stored account row will update with login health, session expiry, and auction counts.'
+            ? 'Copart verification completed. Session token/cookies and account health are now stored.'
             : 'Account saved. It is ready to manage from the stored account list.',
       });
       showToast({
         title: 'Auction account added',
         description:
           submittedState.platform === 'copart'
-            ? 'Copart verification is running in the background. Watch the stored account row for session details.'
+            ? 'Copart verification completed and session details are available.'
             : 'Stored credentials are ready to use.',
         variant: 'success',
       });
@@ -902,7 +954,11 @@ export default function SettingsPage() {
                 <div className="md:col-span-2 xl:col-span-3">
                   <Button type="submit" disabled={submitting || !formState.dealerId}>
                     {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    {submitting ? 'Saving account...' : 'Save auction account'}
+                    {submitting
+                      ? formState.platform === 'copart'
+                        ? 'Linking Copart Account...'
+                        : 'Saving account...'
+                      : 'Save auction account'}
                   </Button>
                 </div>
               </form>

@@ -4,10 +4,32 @@ import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Loader2, X } from 'lucide-react';
 import { usePost, useGet } from '@/hooks/useApi';
+import { get } from '@/lib/api';
 import {
   AccountSetupProgress,
   AccountSetupStatus,
 } from '@/components/auction-accounts/account-setup-progress';
+
+type CreatedAuctionAccount = {
+  id: string;
+  platform: 'copart' | 'iaai' | string;
+};
+
+type AuctionAccountStatusRow = {
+  id: string;
+  lastRunStatus: string | null;
+  lastSessionExpiresAt: string | null;
+  lastRunDetails?: {
+    authenticated?: boolean;
+    cookieExpiresAt?: string | null;
+  } | null;
+};
+
+type AuctionAccountStatusResponse = {
+  data: AuctionAccountStatusRow[];
+};
+
+const wait = (delayMs: number) => new Promise((resolve) => setTimeout(resolve, delayMs));
 
 type CreateAccountModalProps = {
   open: boolean;
@@ -20,6 +42,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [dealerId, setDealerId] = useState('');
+  const [isPollingSetup, setIsPollingSetup] = useState(false);
   const [setupProgress, setSetupProgress] = useState<{
     status: AccountSetupStatus;
     platform: string;
@@ -33,7 +56,9 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
   const dealers = dealersRes?.data || [];
   const selectedDealer = dealers.find((dealer: any) => dealer.id === dealerId);
 
-  const { execute, loading, error, reset } = usePost<any>('/auction-accounts');
+  const { execute, loading, error, reset } = usePost<CreatedAuctionAccount>('/auction-accounts');
+
+  const isLocked = loading || isPollingSetup || setupProgress?.status === 'saving';
 
   if (!open) return null;
 
@@ -45,6 +70,10 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
   };
 
   const handleClose = () => {
+    if (isLocked) {
+      return;
+    }
+
     reset();
     setSetupProgress(null);
     if (setupProgress?.status === 'saved') {
@@ -52,6 +81,40 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
     }
 
     onClose();
+  };
+
+  const waitForCopartSessionReadiness = async (accountId: string) => {
+    const timeoutAt = Date.now() + 3 * 60 * 1000;
+
+    while (Date.now() < timeoutAt) {
+      const response = await get<AuctionAccountStatusResponse>(
+        '/auction-accounts?limit=100&offset=0&platform=copart',
+      );
+      const account = response.data.find((item) => item.id === accountId);
+
+      if (account) {
+        const lastRunStatus = (account.lastRunStatus ?? '').toLowerCase();
+        const authenticated = Boolean(account.lastRunDetails?.authenticated);
+        const cookieExpiry =
+          account.lastRunDetails?.cookieExpiresAt ?? account.lastSessionExpiresAt;
+
+        if (lastRunStatus === 'failed') {
+          throw new Error(
+            'Copart verification failed. Please confirm login credentials, Browserless token config, and try again.',
+          );
+        }
+
+        if (lastRunStatus === 'success' && authenticated && Boolean(cookieExpiry)) {
+          return;
+        }
+      }
+
+      await wait(4000);
+    }
+
+    throw new Error(
+      'Timed out waiting for Copart session token/cookies. The account is created, but sync is still running.',
+    );
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -74,15 +137,31 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
     });
 
     try {
-      await execute({
+      const createdAccount = await execute({
         dealerId,
         platform,
         email,
         password,
         status: 'active',
       });
+
       onSuccess();
       setPassword('');
+
+      if (createdAccount.platform === 'copart') {
+        setIsPollingSetup(true);
+        setSetupProgress({
+          status: 'saving',
+          platform: submittedPlatform,
+          email: submittedEmail,
+          dealerName: submittedDealerName,
+          message:
+            'Account created. Waiting for Copart verification to finish and store session token/cookies.',
+        });
+
+        await waitForCopartSessionReadiness(createdAccount.id);
+      }
+
       setSetupProgress({
         status: 'saved',
         platform: submittedPlatform,
@@ -90,7 +169,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
         dealerName: submittedDealerName,
         message:
           submittedPlatform === 'copart'
-            ? 'Account saved. Copart verification is running in the background and the stored account row will update with login health, session expiry, and auction counts.'
+            ? 'Copart verification completed. Session token/cookies and account health are now stored.'
             : 'Account saved. It is ready to manage from the stored account list.',
       });
     } catch (err) {
@@ -103,6 +182,8 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
         dealerName: submittedDealerName,
         message,
       });
+    } finally {
+      setIsPollingSetup(false);
     }
   };
 
@@ -121,6 +202,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
             variant="ghost"
             size="icon"
             onClick={handleClose}
+            disabled={isLocked}
             className="opacity-70 hover:opacity-100"
           >
             <X size={20} />
@@ -141,7 +223,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                 required
                 value={dealerId}
                 onChange={(e) => setDealerId(e.target.value)}
-                disabled={loading || setupProgress?.status === 'saved'}
+                disabled={isLocked || setupProgress?.status === 'saved'}
                 className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
               >
                 <option value="" disabled>
@@ -164,7 +246,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                 <button
                   type="button"
                   className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'copart' ? 'border border-border bg-card font-semibold text-gold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
-                  disabled={loading || setupProgress?.status === 'saved'}
+                  disabled={isLocked || setupProgress?.status === 'saved'}
                   onClick={() => setPlatform('copart')}
                 >
                   Copart
@@ -172,7 +254,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                 <button
                   type="button"
                   className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'iaai' ? 'border border-border bg-card font-semibold text-gold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
-                  disabled={loading || setupProgress?.status === 'saved'}
+                  disabled={isLocked || setupProgress?.status === 'saved'}
                   onClick={() => setPlatform('iaai')}
                 >
                   IAAI
@@ -188,7 +270,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                 placeholder="buyer@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                disabled={loading || setupProgress?.status === 'saved'}
+                disabled={isLocked || setupProgress?.status === 'saved'}
                 className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
               />
             </div>
@@ -201,7 +283,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                disabled={loading || setupProgress?.status === 'saved'}
+                disabled={isLocked || setupProgress?.status === 'saved'}
                 className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
               />
             </div>
@@ -212,12 +294,12 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
               <Button
                 type={setupProgress?.status === 'saved' ? 'button' : 'submit'}
                 className="w-full"
-                disabled={loading}
+                disabled={isLocked && setupProgress?.status !== 'saved'}
                 onClick={setupProgress?.status === 'saved' ? handleClose : undefined}
               >
-                {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {loading
-                  ? 'Adding Account...'
+                {isLocked ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {isLocked
+                  ? createdAccountButtonLabel(platform)
                   : setupProgress?.status === 'saved'
                     ? 'Done'
                     : 'Add Account'}
@@ -228,4 +310,12 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
       </div>
     </div>
   );
+}
+
+function createdAccountButtonLabel(platform: string) {
+  if (platform === 'copart') {
+    return 'Linking Copart Account...';
+  }
+
+  return 'Adding Account...';
 }
