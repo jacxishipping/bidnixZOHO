@@ -1487,6 +1487,7 @@ export class CopartSessionService {
     const lotNumber = dto.lotNumber.trim();
     const targetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
     const amount = Number(dto.amount);
+    const isJoinValidation = amount <= 0;
     const vehicle = await this.findTrackedVehicleForBid(
       account.dealerId,
       account.id,
@@ -1495,7 +1496,9 @@ export class CopartSessionService {
     );
 
     let allowed = true;
-    let message = 'Bid approved for Copart handoff.';
+    let message = isJoinValidation
+      ? 'Live auction join approved for Copart handoff.'
+      : 'Bid approved for Copart handoff.';
     let maxAllowedAmount: number | null = null;
     let remainingDailyBids: number | null = null;
     let brokerId: string | null = null;
@@ -1541,10 +1544,10 @@ export class CopartSessionService {
       if (customer.policy && !customer.policy.allowLiveBidding) {
         allowed = false;
         message = 'Live bidding is disabled for this customer policy.';
-      } else if (maxAllowedAmount != null && amount > maxAllowedAmount) {
+      } else if (!isJoinValidation && maxAllowedAmount != null && amount > maxAllowedAmount) {
         allowed = false;
         message = `Bid exceeds the configured customer limit of $${maxAllowedAmount.toLocaleString('en-US')}.`;
-      } else if (customer.policy?.maxDailyBids != null) {
+      } else if (!isJoinValidation && customer.policy?.maxDailyBids != null) {
         const startOfDay = new Date();
         startOfDay.setHours(0, 0, 0, 0);
 
@@ -1566,29 +1569,31 @@ export class CopartSessionService {
       }
     }
 
-    await this.activityService.record({
-      dealerId: account.dealerId,
-      actorUserId: actor.id,
-      brokerId,
-      customerId,
-      auctionAccountId: account.id,
-      vehicleId: vehicle?.id,
-      type: actor.role === Role.CUSTOMER ? 'bid_requested' : 'bid_submitted',
-      title: allowed ? 'Secure WebView bid approved' : 'Secure WebView bid blocked',
-      body: `${allowed ? 'Allowed' : 'Blocked'} $${amount.toLocaleString('en-US')} for lot ${lotNumber} from the mobile secure auction view.`,
-      metadata: {
-        channel: 'mobile',
-        source: 'secure_webview',
-        allowed,
-        targetUrl,
-        lotNumber,
-        amount,
-        vehicleId: vehicle?.id ?? dto.vehicleId ?? null,
-        maxAllowedAmount,
-        remainingDailyBids,
-        reason: message,
-      },
-    });
+    if (!isJoinValidation) {
+      await this.activityService.record({
+        dealerId: account.dealerId,
+        actorUserId: actor.id,
+        brokerId,
+        customerId,
+        auctionAccountId: account.id,
+        vehicleId: vehicle?.id,
+        type: actor.role === Role.CUSTOMER ? 'bid_requested' : 'bid_submitted',
+        title: allowed ? 'Secure WebView bid approved' : 'Secure WebView bid blocked',
+        body: `${allowed ? 'Allowed' : 'Blocked'} $${amount.toLocaleString('en-US')} for lot ${lotNumber} from the mobile secure auction view.`,
+        metadata: {
+          channel: 'mobile',
+          source: 'secure_webview',
+          allowed,
+          targetUrl,
+          lotNumber,
+          amount,
+          vehicleId: vehicle?.id ?? dto.vehicleId ?? null,
+          maxAllowedAmount,
+          remainingDailyBids,
+          reason: message,
+        },
+      });
+    }
 
     return {
       accountId: account.id,

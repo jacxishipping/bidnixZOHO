@@ -47,6 +47,7 @@ const iconMap: Record<AppRouteIcon, ComponentType<{ size?: number; className?: s
   dashboard: LayoutDashboard,
   dealers: Store,
   invoices: FileText,
+  liveBidding: Radio,
   notifications: Bell,
   operations: ShieldCheck,
   payments: CreditCard,

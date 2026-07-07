@@ -7,7 +7,7 @@
     "prepare": "husky",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "dev": "next dev --webpack",
+    "dev": "node scripts/run-next-dev.mjs",
     "dev:all": "concurrently \"npm run dev\" \"npm run backend:dev\"",
     "desktop:dev": "npm --prefix desktop run start",
     "desktop:pack": "npm --prefix desktop run pack",

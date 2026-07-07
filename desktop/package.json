@@ -19,6 +19,7 @@
   "build": {
     "appId": "com.jxbidding.desktop",
     "productName": "JXBidding",
+    "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "release"
     },

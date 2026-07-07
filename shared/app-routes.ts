@@ -10,6 +10,7 @@ export type AppRouteIcon =
   | 'dashboard'
   | 'dealers'
   | 'invoices'
+  | 'liveBidding'
   | 'notifications'
   | 'operations'
   | 'payments'
@@ -163,6 +164,14 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Bids',
     roles: ['admin', 'dealer', 'broker'],
     navIcon: 'bids',
+    navGroup: 'transactions',
+    mobilePriority: true,
+  },
+  {
+    path: '/live-bidding',
+    label: 'Live Auctions',
+    roles: ['admin', 'dealer', 'broker'],
+    navIcon: 'liveBidding',
     navGroup: 'transactions',
     mobilePriority: true,
   },

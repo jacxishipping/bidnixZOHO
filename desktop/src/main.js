@@ -18,6 +18,64 @@ function isAllowedNavigation(targetUrl) {
   }
 }
 
+function resolveAppUrl(targetUrl) {
+  try {
+    return new URL(targetUrl, APP_URL).toString();
+  } catch {
+    return null;
+  }
+}
+
+function createAuctionWindow(targetUrl) {
+  const resolvedUrl = resolveAppUrl(targetUrl);
+
+  if (!resolvedUrl || !isAllowedNavigation(resolvedUrl)) {
+    return false;
+  }
+
+  const auctionWindow = new BrowserWindow({
+    width: 1220,
+    height: 920,
+    minWidth: 980,
+    minHeight: 720,
+    title: 'JXBidding Live Auction',
+    backgroundColor: '#0f1115',
+    show: false,
+    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
+    },
+  });
+
+  auctionWindow.once('ready-to-show', () => {
+    auctionWindow.show();
+  });
+
+  auctionWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedNavigation(url)) {
+      return { action: 'allow' };
+    }
+
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  auctionWindow.webContents.on('will-navigate', (event, url) => {
+    if (isAllowedNavigation(url)) {
+      return;
+    }
+
+    event.preventDefault();
+    void shell.openExternal(url);
+  });
+
+  auctionWindow.loadURL(resolvedUrl).catch(() => undefined);
+  return true;
+}
+
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -121,6 +179,10 @@ ipcMain.handle('app:reload', () => {
     void mainWindow.loadURL(APP_URL);
   }
 });
+
+ipcMain.handle('app:open-auction-window', (_event, targetUrl) => ({
+  opened: typeof targetUrl === 'string' && createAuctionWindow(targetUrl),
+}));
 
 app.whenReady().then(() => {
   buildMenu();

@@ -1,4 +1,4 @@
-import { cp, rm, stat } from 'node:fs/promises';
+import { cp, rm, stat, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ const repoRoot = path.resolve(__dirname, '..');
 const appPath = path.join(repoRoot, 'app');
 const sourceAppPath = path.join(repoRoot, 'components', 'app');
 const nextDevPath = path.join(repoRoot, '.next', 'dev');
+const generatedAppMarkerPath = path.join(appPath, '.jx-generated-app');
 
 async function pathExists(targetPath) {
   try {
@@ -21,6 +22,14 @@ async function pathExists(targetPath) {
 
 async function ensureBuildApp() {
   if (await pathExists(appPath)) {
+    if (await pathExists(generatedAppMarkerPath)) {
+      await rm(appPath, { recursive: true, force: true });
+    } else {
+      return false;
+    }
+  }
+
+  if (await pathExists(appPath)) {
     return false;
   }
 
@@ -29,6 +38,7 @@ async function ensureBuildApp() {
   }
 
   await cp(sourceAppPath, appPath, { recursive: true });
+  await writeFile(generatedAppMarkerPath, 'Generated from components/app. Do not edit.\n');
   return true;
 }
 

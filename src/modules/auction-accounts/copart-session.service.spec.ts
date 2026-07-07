@@ -156,6 +156,36 @@ describe('CopartSessionService', () => {
     expect(result.message).toContain('Daily live bidding limit reached');
   });
 
+  it('allows desktop join checks without consuming the customer bid limit', async () => {
+    prisma.vehicle.findFirst.mockResolvedValue({ id: 'vehicle-1', lotNumber: 'LOT123' });
+    prisma.customer.findUnique.mockResolvedValue({
+      id: 'customer-1',
+      dealerId: 'dealer-1',
+      policy: {
+        maxBidAmount: 8000,
+        maxDailyBids: 2,
+        allowLiveBidding: true,
+      },
+    });
+
+    const result = await service.validateMobileBidForActor(
+      {
+        accountId: 'account-1',
+        vehicleId: 'vehicle-1',
+        lotNumber: 'LOT123',
+        amount: 0,
+        targetUrl: 'https://www.copart.com/lotSearchResults?free=true',
+      },
+      { id: 'user-1', email: 'customer@example.com', role: Role.CUSTOMER },
+    );
+
+    expect(result.allowed).toBe(true);
+    expect(result.message).toContain('Live auction join approved');
+    expect(result.remainingDailyBids).toBeNull();
+    expect(prisma.activityEvent.count).not.toHaveBeenCalled();
+    expect(activityService.record).not.toHaveBeenCalled();
+  });
+
   it('requires a broker profile for broker-side approval', async () => {
     prisma.vehicle.findFirst.mockResolvedValue({ id: 'vehicle-1', lotNumber: 'LOT123' });
     prisma.broker.findUnique.mockResolvedValue(null);
