@@ -80,6 +80,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  allowedDevOrigins: ['127.0.0.1', 'localhost', '10.5.0.2'],
   // Vercel manages the Next.js runtime itself. Keep standalone output for
   // Docker/self-hosted builds only so Vercel can use its native Next adapter.
   ...(isVercel ? {} : { output: 'standalone' as const }),
