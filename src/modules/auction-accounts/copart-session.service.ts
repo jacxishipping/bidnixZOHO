@@ -4188,7 +4188,11 @@ export class CopartSessionService {
       cookieButtonSelectors: string[];
     },
   ): Promise<{ usernameSelector: string; passwordSelector: string; loginButtonSelector: string }> {
-    const timeoutAt = Date.now() + 90000;
+    const minimumTimeoutMs = 90000;
+    const configuredTimeoutMs = this.configService.browserlessUrl
+      ? this.configService.browserlessTimeoutMs
+      : minimumTimeoutMs;
+    const timeoutAt = Date.now() + Math.max(minimumTimeoutMs, configuredTimeoutMs);
 
     while (Date.now() < timeoutAt) {
       const cookieButtonSelector = await this.findFirstVisibleSelector(

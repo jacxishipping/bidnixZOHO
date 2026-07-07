@@ -36,7 +36,9 @@ describe('AuctionSyncProcessor', () => {
   });
 
   it('marks missing auction accounts as unrecoverable', async () => {
-    copartSession.runForAccount.mockRejectedValue(new NotFoundException('Auction account not found'));
+    copartSession.runForAccount.mockRejectedValue(
+      new NotFoundException('Auction account not found'),
+    );
 
     const job = {
       id: 'sync-job-1',
@@ -73,6 +75,25 @@ describe('AuctionSyncProcessor', () => {
     };
 
     await processor.onFailed(job as any, new UnrecoverableError('Auction account not found'));
+
+    expect(notificationsService.createAlert).not.toHaveBeenCalled();
+  });
+
+  it('does not notify for in-progress sync jobs that are dropped', async () => {
+    const job = {
+      id: 'sync-job-2',
+      attemptsMade: 1,
+      opts: { attempts: 3 },
+      data: {
+        accountId: 'account-2',
+        actorId: 'user-2',
+      },
+    };
+
+    await processor.onFailed(
+      job as any,
+      new UnrecoverableError('Auction account sync already in progress'),
+    );
 
     expect(notificationsService.createAlert).not.toHaveBeenCalled();
   });

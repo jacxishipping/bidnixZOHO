@@ -23,7 +23,9 @@ export class AuctionSyncProcessor extends WorkerHost {
 
   async process(job: Job<AuctionSyncJobData>): Promise<unknown> {
     const { accountId, actorId, actorEmail, actorRole, dealerId, source } = job.data;
-    this.logger.log(`Processing auction sync job ${job.id}: account=${accountId}, source=${source}`);
+    this.logger.log(
+      `Processing auction sync job ${job.id}: account=${accountId}, source=${source}`,
+    );
 
     this.liveBiddingGateway.emitJobProgress(dealerId, {
       jobId: job.id!,
@@ -88,12 +90,23 @@ export class AuctionSyncProcessor extends WorkerHost {
       return; // Still has retries left
     }
 
-    if (this.isMissingAuctionAccountError(error) || this.isSyncAlreadyRunningError(error)) {
-      this.logger.warn(`DLQ: Dropping stale sync job ${job.id} because auction account ${job.data.accountId} no longer exists`);
+    if (this.isMissingAuctionAccountError(error)) {
+      this.logger.warn(
+        `DLQ: Dropping stale sync job ${job.id} because auction account ${job.data.accountId} no longer exists`,
+      );
       return;
     }
 
-    this.logger.error(`DLQ: Sync job ${job.id} permanently failed after ${job.attemptsMade} attempts: ${error.message}`);
+    if (this.isSyncAlreadyRunningError(error)) {
+      this.logger.warn(
+        `DLQ: Dropping sync job ${job.id} because auction account ${job.data.accountId} is already syncing`,
+      );
+      return;
+    }
+
+    this.logger.error(
+      `DLQ: Sync job ${job.id} permanently failed after ${job.attemptsMade} attempts: ${error.message}`,
+    );
 
     // Notify the actor that sync failed permanently
     try {
@@ -110,7 +123,9 @@ export class AuctionSyncProcessor extends WorkerHost {
         },
       });
     } catch (notifyError) {
-      this.logger.warn(`DLQ: Failed to send notification for job ${job.id}: ${notifyError instanceof Error ? notifyError.message : notifyError}`);
+      this.logger.warn(
+        `DLQ: Failed to send notification for job ${job.id}: ${notifyError instanceof Error ? notifyError.message : notifyError}`,
+      );
     }
   }
 
@@ -119,10 +134,16 @@ export class AuctionSyncProcessor extends WorkerHost {
   }
 
   private isMissingAuctionAccountError(error: unknown) {
-    return (error instanceof NotFoundException || error instanceof Error) && error.message === 'Auction account not found';
+    return (
+      (error instanceof NotFoundException || error instanceof Error) &&
+      error.message === 'Auction account not found'
+    );
   }
 
   private isSyncAlreadyRunningError(error: unknown) {
-    return (error instanceof ConflictException || error instanceof Error) && error.message === 'Auction account sync already in progress';
+    return (
+      (error instanceof ConflictException || error instanceof Error) &&
+      error.message === 'Auction account sync already in progress'
+    );
   }
 }

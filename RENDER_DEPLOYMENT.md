@@ -59,7 +59,7 @@ store in Git:
 | `CORS_ORIGINS`                          | `https://j-xbidding.vercel.app`                     | Add every Vercel/custom web origin that can call the API.                                           |
 | `BROWSERLESS_URL`                       | `wss://jxbidding-browserless.onrender.com/chromium` | Self-hosted Browserless websocket endpoint. Keep the `/chromium` path (or `/stealth` if validated). |
 | `BROWSERLESS_TOKEN`                     | secret                                              | Shared token used by backend/worker when connecting to Browserless.                                 |
-| `BROWSERLESS_TIMEOUT_MS`                | `60000`                                             | Browserless session timeout in milliseconds.                                                        |
+| `BROWSERLESS_TIMEOUT_MS`                | `180000`                                            | Browserless session timeout in milliseconds.                                                        |
 | `BROWSERLESS_STEALTH`                   | `false`                                             | Optional launch-object stealth flag. Prefer the `/stealth` URL path first.                          |
 | `BROWSERLESS_BLOCK_ADS`                 | `true`                                              | Optional Browserless query flag to reduce noisy ads/trackers.                                       |
 | `TOKEN` (browserless service)           | secret                                              | Set this on `jxbidding-browserless`; it must exactly match `BROWSERLESS_TOKEN`.                     |

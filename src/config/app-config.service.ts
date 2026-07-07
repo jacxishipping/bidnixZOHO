@@ -7,6 +7,7 @@ const DEFAULT_USERNAME_SELECTORS = [
   'input#email-member-number',
   'input#userIDOrEmail',
   'input#username',
+  'input[formcontrolname="userId"]',
   'input[name="emailAddress"]',
   'input[name="username"]',
   'input[type="email"]',
@@ -15,12 +16,15 @@ const DEFAULT_USERNAME_SELECTORS = [
 const DEFAULT_PASSWORD_SELECTORS = [
   'input#member-password',
   'input#password',
+  'input[formcontrolname="password"]',
   'input[name="password"]',
   'input[type="password"]',
   'input[autocomplete="current-password"]',
 ];
 const DEFAULT_LOGIN_BUTTON_SELECTORS = [
   'button[data-uname="loginSigninmemberbutton"]',
+  'button.sign-in-button',
+  'button.cprt-btn-blue.sign-in-button',
   'button[type="submit"]',
   'input[type="submit"]',
 ];
@@ -280,7 +284,7 @@ export class AppConfigService {
   }
 
   get browserlessTimeoutMs(): number {
-    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 60 * 1000);
+    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 180 * 1000);
   }
 
   get browserlessStealthEnabled(): boolean {

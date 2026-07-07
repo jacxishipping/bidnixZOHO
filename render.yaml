@@ -71,7 +71,7 @@ services:
       - key: BROWSERLESS_TOKEN
         sync: false
       - key: BROWSERLESS_TIMEOUT_MS
-        value: '60000'
+        value: '180000'
       - key: BROWSERLESS_STEALTH
         value: 'false'
       - key: BROWSERLESS_BLOCK_ADS
@@ -147,7 +147,7 @@ services:
       - key: BROWSERLESS_TOKEN
         sync: false
       - key: BROWSERLESS_TIMEOUT_MS
-        value: '60000'
+        value: '180000'
       - key: BROWSERLESS_STEALTH
         value: 'false'
       - key: BROWSERLESS_BLOCK_ADS
