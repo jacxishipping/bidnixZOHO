@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Server,
   Users,
@@ -27,7 +28,6 @@ import { formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/auth-store';
 import type { PaginatedResponse } from '@/shared/types';
 import { ManageAccessModal } from '@/components/auction-accounts/manage-access-modal';
-import { CreateAccountModal } from '@/components/auction-accounts/create-account-modal';
 import { EditAccountModal } from '@/components/auction-accounts/edit-account-modal';
 
 type AuctionAccount = {
@@ -106,6 +106,7 @@ const AccountRowSkeleton = () => (
 );
 
 export default function AuctionAccountsPage() {
+  const router = useRouter();
   const userRole = useAuthStore((state) => state.user?.role);
   const isAdminView = userRole === 'admin';
   const isDealerView = userRole === 'dealer';
@@ -121,7 +122,6 @@ export default function AuctionAccountsPage() {
 
   const [managingAccount, setManagingAccount] = useState<AuctionAccount | null>(null);
   const [editingAccount, setEditingAccount] = useState<AuctionAccount | null>(null);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const queryParams = new URLSearchParams({
     limit: String(DEFAULT_PAGE_SIZE),
@@ -210,7 +210,7 @@ export default function AuctionAccountsPage() {
               </select>
 
               {isPrivileged && (
-                <Button onClick={() => setIsCreateModalOpen(true)}>
+                <Button onClick={() => router.push('/auction-accounts/add')}>
                   <Plus className="mr-2" size={16} />
                   Add Account
                 </Button>
@@ -488,12 +488,6 @@ export default function AuctionAccountsPage() {
                 }}
               />
             )}
-
-            <CreateAccountModal
-              open={isCreateModalOpen}
-              onClose={() => setIsCreateModalOpen(false)}
-              onSuccess={() => setRefetchTrigger((t) => t + 1)}
-            />
 
             <EditAccountModal
               open={!!editingAccount}
