@@ -9,6 +9,7 @@ Browserless automation, scheduled jobs, and WebSocket upgrade handling.
 
 The root `render.yaml` defines the production backend stack:
 
+- `jxbidding-browserless`: Render web service running `ghcr.io/browserless/chromium` for self-hosted Chromium/CDP sessions.
 - `jxbidding-backend`: Docker web service built from `Dockerfile.backend`. It runs REST, Socket.IO, and Browserless viewer proxy traffic.
 - `jxbidding-worker`: Docker background worker built from `Dockerfile.backend`. It runs BullMQ processors and scheduled jobs with `APP_ENTRY=worker`.
 - `jxbidding-redis`: Render Key Value instance used by BullMQ, Socket.IO pub/sub, and idempotency/cache flows.
@@ -28,9 +29,10 @@ and Browserless env values at startup. Missing shared env values will fail fast.
 3. Before the first deploy finishes, fill the `sync: false` environment variables
    in the Render dashboard for both `jxbidding-backend` and `jxbidding-worker`:
    `DATABASE_URL`, `POSTGRES_URL`, `PRISMA_DATABASE_URL`, `JWT_SECRET`,
-   `AUCTION_CREDENTIALS_ENCRYPTION_KEY`, `APP_BASE_URL`, `CORS_ORIGINS`,
-   `BROWSERLESS_URL`, and `BROWSERLESS_TOKEN`. Prefer a shared Render
-   environment group for these values so the two services cannot drift.
+   `AUCTION_CREDENTIALS_ENCRYPTION_KEY`, `APP_BASE_URL`, `CORS_ORIGINS`, and
+   `BROWSERLESS_TOKEN`. Then set `TOKEN` on `jxbidding-browserless` to the same
+   value. Prefer a shared Render environment group for these values so services
+   cannot drift.
 4. Deploy the Blueprint.
 5. Copy the backend public URL into Vercel:
 
@@ -48,21 +50,22 @@ domain.
 Use `render.env.example` as a checklist for values that Render cannot safely
 store in Git:
 
-| Variable                                | Example                                       | Notes                                                                                      |
-| --------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                          | `postgres://...`                              | Required by Prisma and backend startup.                                                    |
-| `POSTGRES_URL`                          | `postgres://...`                              | Optional alias for platforms/tools that expect this name.                                  |
-| `PRISMA_DATABASE_URL`                   | `postgres://...`                              | Optional Prisma/Prisma Postgres alias.                                                     |
-| `APP_BASE_URL`                          | `https://j-xbidding.vercel.app`               | Used for backend-generated links and auth flows.                                           |
-| `CORS_ORIGINS`                          | `https://j-xbidding.vercel.app`               | Add every Vercel/custom web origin that can call the API.                                  |
-| `BROWSERLESS_URL`                       | `wss://production-sfo.browserless.io/stealth` | Browserless.io websocket endpoint. Test default and stealth paths for Copart.              |
-| `BROWSERLESS_TOKEN`                     | secret                                        | Required when Browserless is token-protected.                                              |
-| `BROWSERLESS_TIMEOUT_MS`                | `60000`                                       | Browserless.io BaaS defaults to 60s; raise this only if your plan accepts longer sessions. |
-| `BROWSERLESS_STEALTH`                   | `false`                                       | Optional launch-object stealth flag. Prefer the `/stealth` URL path first.                 |
-| `BROWSERLESS_BLOCK_ADS`                 | `true`                                        | Optional Browserless query flag to reduce noisy ads/trackers.                              |
-| `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                                      | Only needed if Oxylabs scraping is enabled.                                                |
-| `PROXY_*`                               | optional                                      | Only needed when upstream scraper proxying is enabled.                                     |
-| `SENTRY_DSN`                            | optional                                      | Enables backend Sentry reporting.                                                          |
+| Variable                                | Example                                             | Notes                                                                                               |
+| --------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                          | `postgres://...`                                    | Required by Prisma and backend startup.                                                             |
+| `POSTGRES_URL`                          | `postgres://...`                                    | Optional alias for platforms/tools that expect this name.                                           |
+| `PRISMA_DATABASE_URL`                   | `postgres://...`                                    | Optional Prisma/Prisma Postgres alias.                                                              |
+| `APP_BASE_URL`                          | `https://j-xbidding.vercel.app`                     | Used for backend-generated links and auth flows.                                                    |
+| `CORS_ORIGINS`                          | `https://j-xbidding.vercel.app`                     | Add every Vercel/custom web origin that can call the API.                                           |
+| `BROWSERLESS_URL`                       | `wss://jxbidding-browserless.onrender.com/chromium` | Self-hosted Browserless websocket endpoint. Keep the `/chromium` path (or `/stealth` if validated). |
+| `BROWSERLESS_TOKEN`                     | secret                                              | Shared token used by backend/worker when connecting to Browserless.                                 |
+| `BROWSERLESS_TIMEOUT_MS`                | `60000`                                             | Browserless session timeout in milliseconds.                                                        |
+| `BROWSERLESS_STEALTH`                   | `false`                                             | Optional launch-object stealth flag. Prefer the `/stealth` URL path first.                          |
+| `BROWSERLESS_BLOCK_ADS`                 | `true`                                              | Optional Browserless query flag to reduce noisy ads/trackers.                                       |
+| `TOKEN` (browserless service)           | secret                                              | Set this on `jxbidding-browserless`; it must exactly match `BROWSERLESS_TOKEN`.                     |
+| `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                                            | Only needed if Oxylabs scraping is enabled.                                                         |
+| `PROXY_*`                               | optional                                            | Only needed when upstream scraper proxying is enabled.                                              |
+| `SENTRY_DSN`                            | optional                                            | Enables backend Sentry reporting.                                                                   |
 
 ## Generated and linked values
 
@@ -85,15 +88,39 @@ database.
 
 ## Browserless options
 
-Use Browserless.io BaaS v2 as the managed Chromium provider and paste its websocket URL
-and token into all Render roles. Browserless BaaS uses Puppeteer over a websocket
-URL such as `wss://production-sfo.browserless.io?token=...`; endpoint paths select
-the browser (`/chromium`, `/chrome`) or stealth mode (`/stealth`,
-`/chromium/stealth`, `/chrome/stealth`). The code appends `token`, `timeout`,
-`blockAds`, and a JSON `launch` parameter, so configure `BROWSERLESS_URL` as the
-base websocket endpoint without a token, for example
-`wss://production-sfo.browserless.io/stealth`. Set `BROWSERLESS_TIMEOUT_MS` to a
-value supported by your Browserless.io plan; the tested default is 60 seconds.
+This blueprint now includes a self-hosted Browserless service on Render
+(`jxbidding-browserless`). The backend and worker default to
+`wss://jxbidding-browserless.onrender.com/chromium`. Keep
+`BROWSERLESS_TOKEN` (backend/worker) and `TOKEN` (browserless service) identical.
+The code appends `token`, `timeout`, `blockAds`, and a JSON `launch` parameter
+to the websocket URL.
+
+## Browserless health check
+
+After the Blueprint deploys, verify these Render dashboard values are set:
+
+- `jxbidding-browserless`: `TOKEN`, `CONCURRENT=2`, `QUEUED=10`, `TIMEOUT=180000`
+- `jxbidding-backend`: `BROWSERLESS_URL=wss://jxbidding-browserless.onrender.com/chromium`, `BROWSERLESS_TOKEN=<same token>`
+- `jxbidding-worker`: `BROWSERLESS_URL=wss://jxbidding-browserless.onrender.com/chromium`, `BROWSERLESS_TOKEN=<same token>`
+
+Run a direct Browserless probe:
+
+```bash
+curl "https://jxbidding-browserless.onrender.com/json/version?token=$BROWSERLESS_TOKEN"
+```
+
+Run backend readiness and topology smoke checks:
+
+```bash
+curl "https://jxbidding-backend.onrender.com/api/health/ready"
+
+WEB_ORIGIN="https://j-xbidding.vercel.app" \
+API_ORIGIN="https://jxbidding-backend.onrender.com" \
+npm run smoke:prod-topology
+```
+
+Expected result: Browserless returns JSON metadata from `/json/version`, and the
+topology smoke check reports backend readiness with Browserless dependency `ok`.
 
 ## Vercel connection
 

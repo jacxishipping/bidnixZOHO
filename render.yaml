@@ -4,6 +4,23 @@
 # database, JWT, encryption, CORS, and Browserless values in sync across both.
 services:
   - type: web
+    name: jxbidding-browserless
+    runtime: image
+    image:
+      url: ghcr.io/browserless/chromium:latest
+    plan: starter
+    region: oregon
+    envVars:
+      - key: TOKEN
+        sync: false
+      - key: CONCURRENT
+        value: '2'
+      - key: QUEUED
+        value: '10'
+      - key: TIMEOUT
+        value: '180000'
+
+  - type: web
     name: jxbidding-backend
     runtime: docker
     dockerfilePath: ./Dockerfile.backend
@@ -50,7 +67,7 @@ services:
       - key: CORS_ORIGINS
         sync: false
       - key: BROWSERLESS_URL
-        sync: false
+        value: wss://jxbidding-browserless.onrender.com/chromium
       - key: BROWSERLESS_TOKEN
         sync: false
       - key: BROWSERLESS_TIMEOUT_MS
@@ -126,7 +143,7 @@ services:
       - key: CORS_ORIGINS
         sync: false
       - key: BROWSERLESS_URL
-        sync: false
+        value: wss://jxbidding-browserless.onrender.com/chromium
       - key: BROWSERLESS_TOKEN
         sync: false
       - key: BROWSERLESS_TIMEOUT_MS
