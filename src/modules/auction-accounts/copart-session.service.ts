@@ -3566,6 +3566,12 @@ export class CopartSessionService {
           );
         }
 
+        if (this.isBrowserlessAuthError(browserlessError)) {
+          throw new InternalServerErrorException(
+            `Browserless live viewer connection failed with authentication error. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${this.describeBrowserlessError(browserlessError)}`,
+          );
+        }
+
         throw new InternalServerErrorException(
           `Browserless live viewer connection failed. ${this.describeBrowserlessError(browserlessError)}`,
         );
@@ -3599,6 +3605,12 @@ export class CopartSessionService {
             );
           }
 
+          if (this.isBrowserlessAuthError(browserlessError)) {
+            throw new InternalServerErrorException(
+              `Browserless authentication failed and no local browser executable was found. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${this.describeBrowserlessError(browserlessError)}`,
+            );
+          }
+
           throw new InternalServerErrorException(
             `Browserless connection failed and no local browser executable was found. ${this.describeBrowserlessError(browserlessError)}`,
           );
@@ -3615,6 +3627,12 @@ export class CopartSessionService {
 
   private isBrowserlessRateLimitError(error: unknown): boolean {
     return /429|too many requests/i.test(this.describeBrowserlessError(error));
+  }
+
+  private isBrowserlessAuthError(error: unknown): boolean {
+    return /401|unauthorized|unexpected server response:\s*401/i.test(
+      this.describeBrowserlessError(error),
+    );
   }
 
   private describeBrowserlessError(error: unknown): string {
