@@ -1,6 +1,7 @@
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import puppeteer from 'puppeteer-core';
 
 import { RedisCacheService } from './common/redis/redis-cache.service';
 import { AppConfigService } from './config/app-config.service';
@@ -149,11 +150,37 @@ export class HealthController {
       const response = await fetch(healthUrl, { signal: controller.signal });
       const latencyMs = Date.now() - start;
 
-      return response.ok ? { status: 'ok', latencyMs } : { status: 'error' };
+      if (response.ok) {
+        return { status: 'ok', latencyMs };
+      }
+    } catch {
+      // Fall through to WebSocket probe fallback.
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    const wsProbeStart = Date.now();
+    let browser: Awaited<ReturnType<typeof puppeteer.connect>> | null = null;
+
+    try {
+      const browserlessEndpoint = new URL(wsUrl);
+      if (token) {
+        browserlessEndpoint.searchParams.set('token', token);
+      }
+
+      browser = await puppeteer.connect({
+        browserWSEndpoint: browserlessEndpoint.toString(),
+        protocolTimeout: 5000,
+      });
+
+      return {
+        status: 'ok',
+        latencyMs: Date.now() - wsProbeStart,
+      };
     } catch {
       return { status: 'error' };
     } finally {
-      clearTimeout(timeout);
+      await browser?.close().catch(() => undefined);
     }
   }
 }
