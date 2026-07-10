@@ -403,11 +403,11 @@ export default function LiveBiddingPage() {
                       },
                     );
 
-                    const opened = await desktopBridge.openAuctionWindow(
-                      buildProxyAuctionUrl(session, target),
-                    );
+                    // Rather than passing a reverse proxied URL, pass the exact literal URL
+                    // since we bypass everything through the Desktop chromium layer natively.
+                    const opened = await desktopBridge.openAuctionWindow(target);
 
-                    if (opened?.opened) {
+                    if (opened?.opened === false) {
                       dismissPending();
                       showToast({
                         title: 'Window opened',
