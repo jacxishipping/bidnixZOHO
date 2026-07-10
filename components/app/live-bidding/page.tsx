@@ -189,18 +189,20 @@ export default function LiveBiddingPage() {
 
   const getErrorMessage = (err: unknown) => {
     try {
-      // Axios-style
-      // @ts-expect-error allow checking runtime shape of error
-      if (err && typeof err === 'object' && 'response' in err && err.response) {
-        // @ts-expect-error runtime property access
-        return err.response?.data?.message || err.message || String(err);
-      }
+      if (err && typeof err === 'object') {
+        const anyErr = err as Record<string, unknown>;
 
-      // Fetch/other
-      // @ts-expect-error allow runtime check
-      if (err && typeof err === 'object' && 'message' in err) {
-        // @ts-expect-error runtime property access
-        return err.message || String(err);
+        // Axios-style response payload
+        if (anyErr.response && typeof anyErr.response === 'object') {
+          const resp = anyErr.response as Record<string, unknown>;
+          const maybeMsg = resp?.['data'] && (resp['data'] as any)?.message;
+          return (maybeMsg as string) || (anyErr['message'] as string) || String(err);
+        }
+
+        // Generic Error-like object
+        if (typeof anyErr.message === 'string') {
+          return anyErr.message as string;
+        }
       }
 
       return String(err ?? 'Unknown error');
@@ -463,7 +465,6 @@ export default function LiveBiddingPage() {
                       });
                     }
                   } catch (err) {
-                     
                     console.error('Test open failed', err);
                     dismissPending();
                     const msg = getErrorMessage(err);
