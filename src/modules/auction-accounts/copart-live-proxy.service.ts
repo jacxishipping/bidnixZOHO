@@ -629,7 +629,23 @@ function rewriteHtmlDocument(
           if (upstreamRefererValue) {
             proxyUrl.searchParams.set('upstreamReferer', upstreamRefererValue);
           }
-          return proxyUrl.pathname + '?' + proxyUrl.searchParams.toString();
+          return proxyUrl.toString();
+        }
+
+        function isAlreadyProxiedUrl(url) {
+          if (!url || typeof url !== 'string') {
+            return false;
+          }
+
+          try {
+            var parsed = new URL(url, window.location.origin);
+            return parsed.origin === window.location.origin && (
+              parsed.pathname.startsWith('${PROXY_HTTP_PATH_PREFIX}${sessionId}') ||
+              parsed.pathname.startsWith('${PROXY_WS_PATH_PREFIX}${sessionId}')
+            );
+          } catch (e) {
+            return url.startsWith('${PROXY_HTTP_PATH_PREFIX}${sessionId}') || url.startsWith('${PROXY_WS_PATH_PREFIX}${sessionId}');
+          }
         }
 
         function resolveUrl(url) {
@@ -667,7 +683,7 @@ function rewriteHtmlDocument(
             resolvedUrl.startsWith('about:') ||
             resolvedUrl.startsWith('ws:') ||
             resolvedUrl.startsWith('wss:') ||
-            resolvedUrl.startsWith('${PROXY_HTTP_PATH_PREFIX}${sessionId}')
+            isAlreadyProxiedUrl(resolvedUrl)
           ) {
             return resolvedUrl;
           }
@@ -859,6 +875,68 @@ function rewriteHtmlDocument(
             return new OriginalEventSource(rewriteUrl(typeof url === 'string' ? url : String(url)), config);
           };
           window.EventSource.prototype = OriginalEventSource.prototype;
+        }
+
+        var originalDocumentWrite = Document.prototype.write;
+        Document.prototype.write = function() {
+          var args = Array.prototype.slice.call(arguments).map(function(value) {
+            if (typeof value !== 'string') {
+              return value;
+            }
+
+            return value
+              .replace(/(src|href|action)=(["'])([^"']+)\\2/gi, function(match, attr, quote, rawUrl) {
+                var rewritten = rewriteUrl(rawUrl);
+                return rewritten && rewritten !== rawUrl ? attr + '=' + quote + rewritten + quote : match;
+              })
+              .replace(/url\(([^)]+)\)/gi, function(match, rawValue) {
+                var trimmed = String(rawValue || '').trim();
+                var unquoted = trimmed.replace(/^['"]|['"]$/g, '');
+                var rewritten = rewriteUrl(unquoted);
+                if (!rewritten || rewritten === unquoted) {
+                  return match;
+                }
+
+                var quoteChar = trimmed.charAt(0) === '\'' || trimmed.charAt(0) === '"' ? trimmed.charAt(0) : '';
+                return 'url(' + quoteChar + rewritten + quoteChar + ')';
+              });
+          });
+
+          return originalDocumentWrite.apply(this, args);
+        };
+
+        var originalDocumentWriteln = Document.prototype.writeln;
+        Document.prototype.writeln = function() {
+          var args = Array.prototype.slice.call(arguments);
+          args.push('\n');
+          return Document.prototype.write.apply(this, args);
+        };
+
+        var OriginalWorker = window.Worker;
+        if (OriginalWorker) {
+          window.Worker = function(url, options) {
+            var proxiedUrl = rewriteUrl(typeof url === 'string' ? url : String(url));
+            return options === undefined ? new OriginalWorker(proxiedUrl) : new OriginalWorker(proxiedUrl, options);
+          };
+          window.Worker.prototype = OriginalWorker.prototype;
+        }
+
+        var OriginalSharedWorker = window.SharedWorker;
+        if (OriginalSharedWorker) {
+          window.SharedWorker = function(url, options) {
+            var proxiedUrl = rewriteUrl(typeof url === 'string' ? url : String(url));
+            return options === undefined
+              ? new OriginalSharedWorker(proxiedUrl)
+              : new OriginalSharedWorker(proxiedUrl, options);
+          };
+          window.SharedWorker.prototype = OriginalSharedWorker.prototype;
+        }
+
+        if (navigator && typeof navigator.sendBeacon === 'function') {
+          var originalSendBeacon = navigator.sendBeacon.bind(navigator);
+          navigator.sendBeacon = function(url, data) {
+            return originalSendBeacon(rewriteUrl(typeof url === 'string' ? url : String(url)) || url, data);
+          };
         }
 
         var originalWindowOpen = window.open;
