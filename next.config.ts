@@ -44,20 +44,21 @@ const cspDirectives: Record<string, string[]> = {
     // Next.js dev tooling uses eval; production builds do not.
     ...(isDev ? ["'unsafe-eval'"] : []),
     'https://*.sentry.io',
-    'https://js.hcaptcha.com',
+    'https://*.hcaptcha.com',
   ],
   'style-src': ["'self'", "'unsafe-inline'"],
   'img-src': ["'self'", 'data:', 'blob:', 'https:'],
   'font-src': ["'self'", 'data:'],
-  'frame-src': ["'self'", 'https://js.hcaptcha.com', 'https://newassets.hcaptcha.com'],
+  'frame-src': ["'self'", 'https://*.hcaptcha.com'],
   'connect-src': [
     "'self'",
     ...(isDev ? ['ws:', 'http:'] : []),
     ...cspConnectOrigins,
     'https://*.sentry.io',
     'https://*.ingest.sentry.io',
+    'https://*.hcaptcha.com',
   ],
-  'frame-ancestors': ["'self'", 'https://js.hcaptcha.com', 'https://newassets.hcaptcha.com'],
+  'frame-ancestors': ["'self'", 'https://*.hcaptcha.com'],
   'base-uri': ["'self'"],
   'form-action': ["'self'"],
   'object-src': ["'none'"],
@@ -113,7 +114,7 @@ const nextConfig: NextConfig = {
           {
             key: 'Content-Security-Policy',
             value: contentSecurityPolicy.replace(
-              "frame-ancestors 'self' https://js.hcaptcha.com https://newassets.hcaptcha.com",
+              "frame-ancestors 'self' https://*.hcaptcha.com",
               "frame-ancestors 'self'",
             ),
           },
