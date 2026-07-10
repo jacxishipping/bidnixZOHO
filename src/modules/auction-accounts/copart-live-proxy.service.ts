@@ -1106,7 +1106,11 @@ export class CopartLiveProxyService {
 
       this.copyResponseHeaders(req, res, response);
 
-      if (isSpecialPassthroughResponse(targetUrl)) {
+      if (
+        isSpecialPassthroughResponse(targetUrl) ||
+        contentType.startsWith('application/javascript') ||
+        destination === 'script'
+      ) {
         const body = Buffer.from(await response.arrayBuffer());
         res.send(body);
         return;
