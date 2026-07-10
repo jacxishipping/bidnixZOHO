@@ -1047,6 +1047,27 @@ export class CopartLiveProxyService {
         target,
         this.buildFetchOptions(req, target, upstreamReferer, session.cookieHeader),
       );
+      // In development, surface upstream non-OK responses to server logs to aid
+      // debugging of reasons why resources (e.g. _Incapsula_Resource) return 404
+      // when proxied.
+      if (process.env.NODE_ENV !== 'production' && response.status >= 400) {
+        try {
+          const ct = response.headers.get('content-type') || '';
+          let snippet = '';
+          if (ct.includes('text') || ct.includes('html') || ct.includes('json')) {
+            const text = await response.text();
+            snippet = text.slice(0, 1024);
+          } else {
+            snippet = `<binary ${ct}>`;
+          }
+
+          this.logger.warn(
+            `Copart live proxy upstream returned ${response.status} for ${target} - snippet: ${snippet}`,
+          );
+        } catch (logErr) {
+          // ignore logging errors
+        }
+      }
       const contentType = response.headers.get('content-type') || '';
       const destination = (req.header('sec-fetch-dest') || '').toLowerCase();
 
