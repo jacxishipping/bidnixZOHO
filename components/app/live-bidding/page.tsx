@@ -372,9 +372,55 @@ export default function LiveBiddingPage() {
           description="Open active Copart lanes in a secure desktop view and join the matched yard/lane using the same validation path as mobile."
           badge={{ label: checkedLabel, tone: data?.loginMode === 'fresh' ? 'warning' : 'success' }}
           actions={
-            <Button type="button" variant="outline" onClick={refreshFeed} className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Refresh
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" onClick={refreshFeed} className="gap-2">
+                <RefreshCw className="h-4 w-4" /> Refresh
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={async () => {
+                  // Test button: open copart.com in a new secure desktop window
+                  if (!accountId) {
+                     
+                    alert('Copart account not ready for test session');
+                    return;
+                  }
+
+                  const desktopBridge = getDesktopBridge();
+                  if (!desktopBridge?.openAuctionWindow) {
+                     
+                    alert('Desktop bridge not available');
+                    return;
+                  }
+
+                  try {
+                    setSessionLoading(true);
+
+                    const target = 'https://www.copart.com/';
+                    const session = await post<any, { accountId: string; targetUrl: string }>(
+                      '/auction-accounts/copart-live/webview-session',
+                      {
+                        accountId,
+                        targetUrl: target,
+                      },
+                    );
+
+                    await desktopBridge.openAuctionWindow(buildProxyAuctionUrl(session, target));
+                  } catch (err) {
+                     
+                    console.error('Test open failed', err);
+                     
+                    alert('Unable to open test Copart window');
+                  } finally {
+                    setSessionLoading(false);
+                  }
+                }}
+                className="gap-2"
+              >
+                Test Copart
+              </Button>
+            </div>
           }
         />
 
