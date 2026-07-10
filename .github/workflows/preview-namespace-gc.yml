@@ -5,8 +5,8 @@ name: Preview namespace garbage collection
 # missed preview cleanups do not keep reserving production cluster capacity.
 
 on:
-  schedule:
-    - cron: '17 3 * * *'
+  # Legacy DigitalOcean preview cleanup flow. Keep manual-only while
+  # Render/Vercel is the active deployment path.
   workflow_dispatch:
 
 permissions:

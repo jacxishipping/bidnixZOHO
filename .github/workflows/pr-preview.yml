@@ -12,13 +12,9 @@ name: PR preview deploy
 #   DO_CLUSTER_NAME            (fallback for compatibility)
 #   PREVIEW_DOMAIN             (default: preview.bidnix.io)
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, closed]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'mobile/**'
-      - 'argocd/**'
+  # Legacy DigitalOcean preview flow. Keep manual-only while Render/Vercel is
+  # the active deployment path.
+  workflow_dispatch:
 
 concurrency:
   # One preview rollout at a time per PR; later pushes cancel in-flight builds.

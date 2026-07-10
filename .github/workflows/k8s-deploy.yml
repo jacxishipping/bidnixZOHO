@@ -1,12 +1,8 @@
 name: Build & Deploy to Kubernetes (DOKS)
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'mobile/**'
+  # Legacy DigitalOcean flow. Keep manual-only while Render/Vercel is the
+  # active production topology.
   workflow_dispatch:
     inputs:
       image_tag:
