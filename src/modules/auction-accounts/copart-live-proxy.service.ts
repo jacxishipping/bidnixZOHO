@@ -1050,19 +1050,31 @@ export class CopartLiveProxyService {
       // In development, surface upstream non-OK responses to server logs to aid
       // debugging of reasons why resources (e.g. _Incapsula_Resource) return 404
       // when proxied.
-      if (process.env.NODE_ENV !== 'production' && response.status >= 400) {
+      const contentTypeHeader = response.headers.get('content-type') || '';
+      const isScriptDest = (req.header('sec-fetch-dest') || '').toLowerCase() === 'script';
+
+      if (process.env.NODE_ENV !== 'production' && (response.status >= 400 || isScriptDest)) {
         try {
-          const ct = response.headers.get('content-type') || '';
+          // collect headers
+          const headers: Record<string, string> = {};
+          response.headers.forEach((v, k) => (headers[k] = v));
+
           let snippet = '';
-          if (ct.includes('text') || ct.includes('html') || ct.includes('json')) {
+          if (
+            contentTypeHeader.includes('text') ||
+            contentTypeHeader.includes('html') ||
+            contentTypeHeader.includes('json')
+          ) {
             const text = await response.text();
-            snippet = text.slice(0, 1024);
+            snippet = text.slice(0, 2048);
           } else {
-            snippet = `<binary ${ct}>`;
+            snippet = `<binary ${contentTypeHeader}>`;
           }
 
           this.logger.warn(
-            `Copart live proxy upstream returned ${response.status} for ${target} - snippet: ${snippet}`,
+            `Copart live proxy upstream response for ${target} status=${response.status} dest=${isScriptDest ? 'script' : 'other'} headers=${JSON.stringify(
+              headers,
+            )} snippet=${snippet}`,
           );
         } catch (logErr) {
           // ignore logging errors
