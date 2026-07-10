@@ -11,10 +11,25 @@ const {
   Notification,
   protocol,
 } = require('electron');
+const os = require('node:os');
 const { autoUpdater } = require('electron-updater');
 const fs = require('node:fs');
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+
+// In development, use an alternate userData directory to avoid permission
+// issues with the installed app's cache folder. This must be set before
+// `app.whenReady()` is called so Chromium uses the alternate path for its
+// disk cache and profile data.
+try {
+  if (!app.isPackaged) {
+    const devUserData = path.join(os.homedir(), '.jx-desktop-userdata-dev');
+    app.setPath('userData', devUserData);
+    console.log('Using dev userData path:', devUserData);
+  }
+} catch (err) {
+  console.warn('Failed to set dev userData path', err?.message || err);
+}
 
 const DEFAULT_APP_URL = 'https://j-xbidding.vercel.app';
 const APP_URL = process.env.JXBIDDING_DESKTOP_URL || DEFAULT_APP_URL;
