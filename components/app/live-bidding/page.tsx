@@ -17,6 +17,7 @@ import {
   normalizeCopartTargetUrl,
 } from '@/lib/copart-url';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/components/ui/toast-provider';
 
 type DashboardCounter = {
   label: string;
@@ -182,6 +183,7 @@ export default function LiveBiddingPage() {
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
     refreshNonce,
   ]);
+  const { showToast, showPendingToast } = useToast();
   const accountId = data?.accountId;
 
   const lanes = useMemo(
@@ -380,16 +382,90 @@ export default function LiveBiddingPage() {
                 type="button"
                 variant="ghost"
                 onClick={async () => {
+                  if (!accountId) {
+                    showToast({
+                      title: 'Copart account not ready',
+                      description: 'Refresh the live lane and try again.',
+                      variant: 'error',
+                    });
+                    return;
+                  }
+
+                  const desktopBridge = getDesktopBridge();
+                  if (!desktopBridge?.openAuctionWindow) {
+                    showToast({
+                      title: 'Desktop bridge unavailable',
+                      description: 'Run the desktop shell to use this feature.',
+                      variant: 'error',
+                    });
+                    return;
+                  }
+
+                  const dismissPending = showPendingToast(
+                    'Opening Copart',
+                    'Preparing secure desktop session...',
+                  );
+
+                  try {
+                    setSessionLoading(true);
+
+                    const target = 'https://www.copart.com/';
+                    const session = await post<any, { accountId: string; targetUrl: string }>(
+                      '/auction-accounts/copart-live/webview-session',
+                      {
+                        accountId,
+                        targetUrl: target,
+                      },
+                    );
+
+                    const opened = await desktopBridge.openAuctionWindow(
+                      buildProxyAuctionUrl(session, target),
+                    );
+
+                    if (opened?.opened) {
+                      dismissPending();
+                      showToast({
+                        title: 'Window opened',
+                        description: 'Copart loaded in desktop window.',
+                        variant: 'success',
+                      });
+                    } else {
+                      dismissPending();
+                      showToast({
+                        title: 'Open failed',
+                        description: 'Desktop window could not be opened.',
+                        variant: 'error',
+                      });
+                    }
+                  } catch (err) {
+                     
+                    console.error('Test open failed', err);
+                    dismissPending();
+                    showToast({
+                      title: 'Error',
+                      description: 'Unable to open test Copart window.',
+                      variant: 'error',
+                    });
+                  } finally {
+                    setSessionLoading(false);
+                  }
+                }}
+                className="gap-2"
+              >
+                Test Copart
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={async () => {
                   // Test button: open copart.com in a new secure desktop window
                   if (!accountId) {
-                     
                     alert('Copart account not ready for test session');
                     return;
                   }
 
                   const desktopBridge = getDesktopBridge();
                   if (!desktopBridge?.openAuctionWindow) {
-                     
                     alert('Desktop bridge not available');
                     return;
                   }
@@ -408,9 +484,8 @@ export default function LiveBiddingPage() {
 
                     await desktopBridge.openAuctionWindow(buildProxyAuctionUrl(session, target));
                   } catch (err) {
-                     
                     console.error('Test open failed', err);
-                     
+
                     alert('Unable to open test Copart window');
                   } finally {
                     setSessionLoading(false);
