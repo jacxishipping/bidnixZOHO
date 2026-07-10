@@ -62,6 +62,7 @@ store in Git:
 | `BROWSERLESS_TIMEOUT_MS`                | `180000`                                            | Browserless session timeout in milliseconds.                                                        |
 | `BROWSERLESS_STEALTH`                   | `false`                                             | Optional launch-object stealth flag. Prefer the `/stealth` URL path first.                          |
 | `BROWSERLESS_BLOCK_ADS`                 | `true`                                              | Optional Browserless query flag to reduce noisy ads/trackers.                                       |
+| `AUCTION_SYNC_WORKER_CONCURRENCY`       | `4`                                                 | BullMQ worker concurrency for account sync jobs. Increase carefully with Browserless `CONCURRENT`.  |
 | `TOKEN` (browserless service)           | secret                                              | Set this on `jxbidding-browserless`; it must exactly match `BROWSERLESS_TOKEN`.                     |
 | `OXYLABS_USERNAME` / `OXYLABS_PASSWORD` | optional                                            | Only needed if Oxylabs scraping is enabled.                                                         |
 | `PROXY_*`                               | optional                                            | Only needed when upstream scraper proxying is enabled.                                              |
@@ -101,7 +102,7 @@ After the Blueprint deploys, verify these Render dashboard values are set:
 
 - `jxbidding-browserless`: `TOKEN`, `CONCURRENT=2`, `QUEUED=10`, `TIMEOUT=180000`
 - `jxbidding-backend`: `BROWSERLESS_URL=wss://jxbidding-browserless.onrender.com/chromium`, `BROWSERLESS_TOKEN=<same token>`
-- `jxbidding-worker`: `BROWSERLESS_URL=wss://jxbidding-browserless.onrender.com/chromium`, `BROWSERLESS_TOKEN=<same token>`
+- `jxbidding-worker`: `BROWSERLESS_URL=wss://jxbidding-browserless.onrender.com/chromium`, `BROWSERLESS_TOKEN=<same token>`, `AUCTION_SYNC_WORKER_CONCURRENCY=4`
 
 Run a direct Browserless probe:
 

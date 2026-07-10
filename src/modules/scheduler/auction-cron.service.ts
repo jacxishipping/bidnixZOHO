@@ -70,33 +70,35 @@ export class AuctionCronService {
       return;
     }
 
-    let queued = 0;
+    const enqueueResults = await Promise.allSettled(
+      accounts.map(async (account) => {
+        // Prefer dealer owner, then fallback to broker.
+        let actor: { id: string; email: string; role: string } | null = null;
 
-    for (const account of accounts) {
-      // Prefer dealer owner, then fallback to broker
-      let actor: { id: string; email: string; role: string } | null = null;
-
-      if (account.dealer?.owner) {
-        actor = {
-          id: account.dealer.owner.id,
-          email: account.dealer.owner.email ?? '',
-          role: account.dealer.owner.role,
-        };
-      } else {
-        const broker = account.dealer?.brokers?.[0];
-        if (broker) {
-          actor = { id: broker.user.id, email: broker.user.email ?? '', role: broker.user.role };
+        if (account.dealer?.owner) {
+          actor = {
+            id: account.dealer.owner.id,
+            email: account.dealer.owner.email ?? '',
+            role: account.dealer.owner.role,
+          };
+        } else {
+          const broker = account.dealer?.brokers?.[0];
+          if (broker) {
+            actor = {
+              id: broker.user.id,
+              email: broker.user.email ?? '',
+              role: broker.user.role,
+            };
+          }
         }
-      }
 
-      if (!actor) {
-        this.logger.warn(
-          `Cron: skipping account ${account.id} — no valid actor found for dealer ${account.dealerId}`,
-        );
-        continue;
-      }
+        if (!actor) {
+          this.logger.warn(
+            `Cron: skipping account ${account.id} — no valid actor found for dealer ${account.dealerId}`,
+          );
+          return false;
+        }
 
-      try {
         await this.queueService.enqueueSync({
           accountId: account.id,
           actor: {
@@ -106,13 +108,26 @@ export class AuctionCronService {
           },
           source: 'cron',
         });
-        queued++;
-      } catch (error) {
-        this.logger.error(
-          `Cron: failed to enqueue sync for account ${account.id}: ${error instanceof Error ? error.message : error}`,
-        );
+        return true;
+      }),
+    );
+
+    let queued = 0;
+
+    enqueueResults.forEach((result, index) => {
+      const accountId = accounts[index]?.id;
+
+      if (result.status === 'fulfilled') {
+        if (result.value) {
+          queued += 1;
+        }
+        return;
       }
-    }
+
+      this.logger.error(
+        `Cron: failed to enqueue sync for account ${accountId}: ${result.reason instanceof Error ? result.reason.message : result.reason}`,
+      );
+    });
 
     this.logger.log(`Cron: enqueued sync for ${queued}/${accounts.length} accounts`);
   }

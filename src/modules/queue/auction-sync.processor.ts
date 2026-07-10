@@ -9,7 +9,26 @@ import { QUEUE_NAMES, AuctionSyncJobData } from './queue.constants';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { Role } from '../../common/enums/role.enum';
 
-@Processor(QUEUE_NAMES.AUCTION_SYNC, { concurrency: 2 })
+const DEFAULT_AUCTION_SYNC_WORKER_CONCURRENCY = 2;
+const MAX_AUCTION_SYNC_WORKER_CONCURRENCY = 16;
+
+function resolveAuctionSyncWorkerConcurrency() {
+  const raw = process.env.AUCTION_SYNC_WORKER_CONCURRENCY;
+
+  if (!raw) {
+    return DEFAULT_AUCTION_SYNC_WORKER_CONCURRENCY;
+  }
+
+  const parsed = Number.parseInt(raw, 10);
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_AUCTION_SYNC_WORKER_CONCURRENCY;
+  }
+
+  return Math.min(parsed, MAX_AUCTION_SYNC_WORKER_CONCURRENCY);
+}
+
+@Processor(QUEUE_NAMES.AUCTION_SYNC, { concurrency: resolveAuctionSyncWorkerConcurrency() })
 export class AuctionSyncProcessor extends WorkerHost {
   private readonly logger = new Logger(AuctionSyncProcessor.name);
 
@@ -19,6 +38,10 @@ export class AuctionSyncProcessor extends WorkerHost {
     private readonly notificationsService: NotificationsService,
   ) {
     super();
+
+    this.logger.log(
+      `Auction sync worker concurrency set to ${resolveAuctionSyncWorkerConcurrency()}`,
+    );
   }
 
   async process(job: Job<AuctionSyncJobData>): Promise<unknown> {
