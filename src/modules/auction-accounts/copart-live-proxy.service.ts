@@ -33,22 +33,35 @@ type CreateCopartLiveProxySessionInput = {
 
 function isCopartOrigin(target: URL) {
   const hostname = target.hostname.toLowerCase();
-  return hostname === 'copart.com' || hostname === 'www.copart.com' || hostname.endsWith('.copart.com');
+  return (
+    hostname === 'copart.com' || hostname === 'www.copart.com' || hostname.endsWith('.copart.com')
+  );
+}
+
+function isHcaptchaOrigin(target: URL) {
+  const hostname = target.hostname.toLowerCase();
+  return hostname === 'hcaptcha.com' || hostname.endsWith('.hcaptcha.com');
 }
 
 function isAllowedProxyOrigin(target: URL) {
   const hostname = target.hostname.toLowerCase();
-  return isCopartOrigin(target) || hostname === 'cdn.cookielaw.org';
+  return isCopartOrigin(target) || hostname === 'cdn.cookielaw.org' || isHcaptchaOrigin(target);
 }
 
 function isEscapedAssetPath(pathname: string) {
-  return pathname.startsWith('/dist/') || pathname.startsWith('/css/') || pathname === '/serviceWorker.js';
+  return (
+    pathname.startsWith('/dist/') ||
+    pathname.startsWith('/css/') ||
+    pathname === '/serviceWorker.js'
+  );
 }
 
 function isSpecialPassthroughResponse(target: URL) {
   return (
-    (target.hostname === 'cdn.cookielaw.org' && target.pathname.endsWith('/otSDKStub.js'))
-    || target.pathname.startsWith(CHALLENGE_SCRIPT_PREFIX)
+    (target.hostname === 'cdn.cookielaw.org' && target.pathname.endsWith('/otSDKStub.js')) ||
+    target.pathname.startsWith(CHALLENGE_SCRIPT_PREFIX) ||
+    target.pathname.startsWith('/_Incapsula_Resource') ||
+    isHcaptchaOrigin(target)
   );
 }
 
@@ -72,7 +85,10 @@ function buildSessionLeaseExpiry(maxExpiresAtMs: number) {
   return Math.min(Date.now() + PROXY_SESSION_IDLE_TTL_MS, maxExpiresAtMs);
 }
 
-function mergeCookieHeaders(primary: string | null | undefined, secondary: string | null | undefined) {
+function mergeCookieHeaders(
+  primary: string | null | undefined,
+  secondary: string | null | undefined,
+) {
   const cookieMap = new Map<string, string>();
 
   for (const source of [primary, secondary]) {
@@ -92,10 +108,17 @@ function mergeCookieHeaders(primary: string | null | undefined, secondary: strin
     });
   }
 
-  return Array.from(cookieMap.entries()).map(([key, value]) => `${key}=${value}`).join('; ');
+  return Array.from(cookieMap.entries())
+    .map(([key, value]) => `${key}=${value}`)
+    .join('; ');
 }
 
-function rewriteEscapedAssetReference(value: string, sessionId: string, target: URL, upstreamReferer: string | null) {
+function rewriteEscapedAssetReference(
+  value: string,
+  sessionId: string,
+  target: URL,
+  upstreamReferer: string | null,
+) {
   const normalizedValue = value.replace(/\\\//g, '/');
 
   if (!normalizedValue.startsWith('/')) {
@@ -103,7 +126,11 @@ function rewriteEscapedAssetReference(value: string, sessionId: string, target: 
   }
 
   try {
-    const rewrittenValue = buildProxyUrl(sessionId, new URL(normalizedValue, target), upstreamReferer);
+    const rewrittenValue = buildProxyUrl(
+      sessionId,
+      new URL(normalizedValue, target),
+      upstreamReferer,
+    );
     return value.includes('\\/') ? rewrittenValue.replace(/\//g, '\\/') : rewrittenValue;
   } catch {
     return value;
@@ -112,13 +139,22 @@ function rewriteEscapedAssetReference(value: string, sessionId: string, target: 
 
 function collectEscapedAssetReferences(body: string) {
   const normalizedBody = body.replace(/\\\//g, '/');
-  const matches = normalizedBody.match(/\/(?:dist\/[^\s"'`<>)\\]+|css\/[^\s"'`<>)\\]+|serviceWorker\.js(?:\?[^\s"'`<>)\\]+)?)/g) || [];
+  const matches =
+    normalizedBody.match(
+      /\/(?:dist\/[^\s"'`<>)\\]+|css\/[^\s"'`<>)\\]+|serviceWorker\.js(?:\?[^\s"'`<>)\\]+)?)/g,
+    ) || [];
 
   return Array.from(new Set(matches)).slice(0, 12);
 }
 
-function rewriteTextResponseBody(body: string, sessionId: string, target: URL, upstreamReferer: string | null) {
-  const rewriteMatch = (rawValue: string) => rewriteEscapedAssetReference(rawValue, sessionId, target, upstreamReferer);
+function rewriteTextResponseBody(
+  body: string,
+  sessionId: string,
+  target: URL,
+  upstreamReferer: string | null,
+) {
+  const rewriteMatch = (rawValue: string) =>
+    rewriteEscapedAssetReference(rawValue, sessionId, target, upstreamReferer);
 
   let rewritten = body.replace(
     /url\(((?:\\\/|\/)(?:dist|css)(?:(?:\\\/|\/)[^\s"'`)\\]+)+|(?:\\\/|\/)serviceWorker\.js(?:[^\s"'`)\\]*)?)\)/gi,
@@ -140,10 +176,7 @@ function rewriteTextResponseBody(body: string, sessionId: string, target: URL, u
 }
 
 function isResponseTextRewritable(contentType: string) {
-  return [
-    'text/css',
-    'text/plain',
-  ].some((type) => contentType.includes(type));
+  return ['text/css', 'text/plain'].some((type) => contentType.includes(type));
 }
 
 function buildProxyUrl(sessionId: string, target: URL, upstreamReferer: string | null = null) {
@@ -156,7 +189,11 @@ function buildProxyUrl(sessionId: string, target: URL, upstreamReferer: string |
   return `${PROXY_HTTP_PATH_PREFIX}${sessionId}?${params.toString()}`;
 }
 
-function buildProxyWebSocketUrlExpression(sessionId: string, targetExpression: string, upstreamRefererValue: string) {
+function buildProxyWebSocketUrlExpression(
+  sessionId: string,
+  targetExpression: string,
+  upstreamRefererValue: string,
+) {
   return `
         (function() {
           var wsProxyUrl = new URL(${JSON.stringify(`${PROXY_WS_PATH_PREFIX}${sessionId}`)}, window.location.origin);
@@ -540,19 +577,24 @@ function buildAuctionFocusScript() {
   `;
 }
 
-function rewriteHtmlDocument(html: string, sessionId: string, target: URL, upstreamReferer: string | null) {
+function rewriteHtmlDocument(
+  html: string,
+  sessionId: string,
+  target: URL,
+  upstreamReferer: string | null,
+) {
   const rewriteAttribute = (attribute: 'src' | 'href' | 'action') => {
     const pattern = new RegExp(`(${attribute}=["'])([^"']+)(["'])`, 'gi');
 
     return (input: string) =>
       input.replace(pattern, (match, prefix: string, value: string, suffix: string) => {
         if (
-          !value
-          || value.startsWith('#')
-          || value.startsWith('data:')
-          || value.startsWith('javascript:')
-          || value.startsWith('mailto:')
-          || value.startsWith('tel:')
+          !value ||
+          value.startsWith('#') ||
+          value.startsWith('data:') ||
+          value.startsWith('javascript:') ||
+          value.startsWith('mailto:') ||
+          value.startsWith('tel:')
         ) {
           return match;
         }
@@ -864,7 +906,9 @@ export class CopartLiveProxyService {
 
   constructor() {
     this.wsProxy.on('error', (error, _req, socket) => {
-      this.logger.warn(`Copart live websocket proxy failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Copart live websocket proxy failed: ${error instanceof Error ? error.message : error}`,
+      );
 
       if (socket && 'writable' in socket && socket.writable) {
         try {
@@ -907,48 +951,80 @@ export class CopartLiveProxyService {
     const session = this.getSession(sessionId);
 
     if (!session) {
-      res.status(410).send('Copart live proxy session expired. Refresh the auction session and try again.');
+      res
+        .status(410)
+        .send('Copart live proxy session expired. Refresh the auction session and try again.');
       return;
     }
 
-    const target = this.resolveHttpTarget(req.query.url, session.targetUrl);
-    const targetUrl = new URL(target);
-    const upstreamReferer = this.resolveUpstreamReferer(req.query.upstreamReferer, session.upstreamReferer, targetUrl);
-    const response = await fetch(target, this.buildFetchOptions(req, target, upstreamReferer, session.cookieHeader));
-    const contentType = response.headers.get('content-type') || '';
+    try {
+      const target = this.resolveHttpTarget(req.query.url, session.targetUrl);
+      const targetUrl = new URL(target);
+      const upstreamReferer = this.resolveUpstreamReferer(
+        req.query.upstreamReferer,
+        session.upstreamReferer,
+        targetUrl,
+      );
+      const response = await fetch(
+        target,
+        this.buildFetchOptions(req, target, upstreamReferer, session.cookieHeader),
+      );
+      const contentType = response.headers.get('content-type') || '';
+      const destination = (req.header('sec-fetch-dest') || '').toLowerCase();
 
-    res.removeHeader('X-Frame-Options');
-    res.removeHeader('Content-Security-Policy');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(response.status);
+      res.removeHeader('X-Frame-Options');
+      res.removeHeader('Content-Security-Policy');
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(response.status);
 
-    this.copyResponseHeaders(req, res, response);
+      this.copyResponseHeaders(req, res, response);
 
-    if (isSpecialPassthroughResponse(targetUrl)) {
-      const body = Buffer.from(await response.arrayBuffer());
-      res.send(body);
-      return;
-    }
-
-    if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
-      const html = await response.text();
-      res.type('text/html; charset=utf-8').send(rewriteHtmlDocument(html, sessionId, new URL(target), upstreamReferer));
-      return;
-    }
-
-    if (isResponseTextRewritable(contentType)) {
-      const body = await response.text();
-      const emittedEscapes = collectEscapedAssetReferences(body);
-      if (emittedEscapes.length > 0) {
-        this.logger.log(`Copart live proxy rewrote ${emittedEscapes.length} escaped asset references for ${targetUrl.toString()}`);
+      if (isSpecialPassthroughResponse(targetUrl)) {
+        const body = Buffer.from(await response.arrayBuffer());
+        res.send(body);
+        return;
       }
 
-      res.send(rewriteTextResponseBody(body, sessionId, targetUrl, upstreamReferer));
-      return;
-    }
+      if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
+        const html = await response.text();
+        res
+          .type('text/html; charset=utf-8')
+          .send(rewriteHtmlDocument(html, sessionId, new URL(target), upstreamReferer));
+        return;
+      }
 
-    res.send(Buffer.from(await response.arrayBuffer()));
+      if (isResponseTextRewritable(contentType) && destination !== 'script') {
+        const body = await response.text();
+        const emittedEscapes = collectEscapedAssetReferences(body);
+        if (emittedEscapes.length > 0) {
+          this.logger.log(
+            `Copart live proxy rewrote ${emittedEscapes.length} escaped asset references for ${targetUrl.toString()}`,
+          );
+        }
+
+        res.send(rewriteTextResponseBody(body, sessionId, targetUrl, upstreamReferer));
+        return;
+      }
+
+      res.send(Buffer.from(await response.arrayBuffer()));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Copart live proxy request failed.';
+      const status = /Only approved https upstream URLs can be proxied/i.test(message) ? 400 : 502;
+      const destination = (req.header('sec-fetch-dest') || '').toLowerCase();
+
+      this.logger.warn(`Copart live proxy request failed: ${message}`);
+
+      res.status(status);
+      if (destination === 'script') {
+        res
+          .type('application/javascript; charset=utf-8')
+          .send(`throw new Error(${JSON.stringify(message)});`);
+        return;
+      }
+
+      res.type('text/plain; charset=utf-8').send(message);
+    }
   }
 
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
@@ -977,7 +1053,11 @@ export class CopartLiveProxyService {
       return true;
     }
 
-    const upstreamReferer = this.resolveUpstreamReferer(requestUrl.searchParams.get('upstreamReferer'), session.upstreamReferer, target);
+    const upstreamReferer = this.resolveUpstreamReferer(
+      requestUrl.searchParams.get('upstreamReferer'),
+      session.upstreamReferer,
+      target,
+    );
     const mergedCookies = mergeCookieHeaders(session.cookieHeader, req.headers.cookie);
 
     req.url = `${target.pathname}${target.search}`;
@@ -1047,7 +1127,10 @@ export class CopartLiveProxyService {
   }
 
   private resolveHttpTarget(rawTarget: unknown, fallbackTarget: string) {
-    const candidate = typeof rawTarget === 'string' && rawTarget.trim().length > 0 ? rawTarget.trim() : fallbackTarget;
+    const candidate =
+      typeof rawTarget === 'string' && rawTarget.trim().length > 0
+        ? rawTarget.trim()
+        : fallbackTarget;
     const target = new URL(candidate);
 
     if (target.protocol !== 'https:' || !isAllowedProxyOrigin(target)) {
@@ -1084,7 +1167,12 @@ export class CopartLiveProxyService {
     return `${target.origin}/`;
   }
 
-  private buildFetchOptions(req: ExpressRequest, targetUrl: string, upstreamReferer: string, cookieHeader: string): RequestInit {
+  private buildFetchOptions(
+    req: ExpressRequest,
+    targetUrl: string,
+    upstreamReferer: string,
+    cookieHeader: string,
+  ): RequestInit {
     const headers = new Headers();
     headers.set('User-Agent', BROWSER_USER_AGENT);
     headers.set('Accept', this.resolveAcceptHeader(req, new URL(targetUrl)));
@@ -1129,7 +1217,11 @@ export class CopartLiveProxyService {
       return JSON.stringify(req.body);
     }
 
-    if (contentType.includes('application/x-www-form-urlencoded') && req.body && typeof req.body === 'object') {
+    if (
+      contentType.includes('application/x-www-form-urlencoded') &&
+      req.body &&
+      typeof req.body === 'object'
+    ) {
       return new URLSearchParams(req.body as Record<string, string>).toString();
     }
 
@@ -1154,19 +1246,23 @@ export class CopartLiveProxyService {
     return 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/json,text/plain';
   }
 
-  private copyResponseHeaders(req: ExpressRequest, res: ExpressResponse, response: globalThis.Response) {
+  private copyResponseHeaders(
+    req: ExpressRequest,
+    res: ExpressResponse,
+    response: globalThis.Response,
+  ) {
     const rewrittenCookies = this.rewriteSetCookieHeaders(req, response);
 
     response.headers.forEach((value, key) => {
       const normalizedKey = key.toLowerCase();
 
       if (
-        normalizedKey === 'set-cookie'
-        || normalizedKey === 'x-frame-options'
-        || normalizedKey === 'content-security-policy'
-        || normalizedKey === 'content-encoding'
-        || normalizedKey === 'content-length'
-        || normalizedKey === 'transfer-encoding'
+        normalizedKey === 'set-cookie' ||
+        normalizedKey === 'x-frame-options' ||
+        normalizedKey === 'content-security-policy' ||
+        normalizedKey === 'content-encoding' ||
+        normalizedKey === 'content-length' ||
+        normalizedKey === 'transfer-encoding'
       ) {
         return;
       }
