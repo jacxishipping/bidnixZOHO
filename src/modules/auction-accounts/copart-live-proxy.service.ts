@@ -61,6 +61,8 @@ function isSpecialPassthroughResponse(target: URL) {
     (target.hostname === 'cdn.cookielaw.org' && target.pathname.endsWith('/otSDKStub.js')) ||
     target.pathname.startsWith(CHALLENGE_SCRIPT_PREFIX) ||
     target.pathname.startsWith('/_Incapsula_Resource') ||
+    target.searchParams.has('SWKMTFSR') ||
+    target.searchParams.has('SWJIYLWA') ||
     isHcaptchaOrigin(target)
   );
 }
