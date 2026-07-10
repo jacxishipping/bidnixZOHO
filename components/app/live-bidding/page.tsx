@@ -251,60 +251,16 @@ export default function LiveBiddingPage() {
         );
         return;
       }
-
       const desktopBridge = getDesktopBridge();
-      const shouldOpenInDesktopWindow = Boolean(desktopBridge?.openAuctionWindow);
-
-      if (shouldOpenInDesktopWindow) {
-        setSessionError(null);
-        setSessionLoading(true);
-        setSelectedRow(null);
-        setSecureSession(null);
-
-        try {
-          const targetUrl = buildRowTargetUrl(row);
-          const session = await post<
-            CopartWebviewSession,
-            {
-              accountId: string;
-              vehicleId?: string;
-              lotNumber?: string;
-              targetUrl?: string;
-              yardNumber?: string;
-              lane?: string;
-            }
-          >('/auction-accounts/copart-live/webview-session', {
-            accountId,
-            ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
-            lotNumber: row.lotNumber,
-            targetUrl,
-            ...(row.yardNumber ? { yardNumber: row.yardNumber } : {}),
-            ...(row.laneName ? { lane: row.laneName } : {}),
-          });
-
-          const opened = await desktopBridge?.openAuctionWindow?.(
-            buildProxyAuctionUrl(session, targetUrl),
-          );
-
-          if (!opened?.opened) {
-            throw new Error('Unable to open the secure Copart lane in a new desktop window.');
-          }
-        } catch (openError) {
-          setSelectedRow(row);
-          setSessionError(
-            openError instanceof Error
-              ? openError.message
-              : 'Unable to prepare the secure Copart desktop session.',
-          );
-        } finally {
-          setSessionLoading(false);
-        }
-
+      if (!desktopBridge?.openAuctionWindow) {
+        showToast({
+          title: 'Desktop bridge unavailable',
+          description: 'Run the desktop shell to open secure Copart windows.',
+          variant: 'error',
+        });
         return;
       }
 
-      setSelectedRow(row);
-      setSecureSession(null);
       setSessionError(null);
       setSessionLoading(true);
 
@@ -329,11 +285,13 @@ export default function LiveBiddingPage() {
           ...(row.laneName ? { lane: row.laneName } : {}),
         });
 
-        setSecureSession({
-          ...session,
-          yardNumber: session.yardNumber ?? row.yardNumber,
-          lane: session.lane ?? row.laneName,
-        });
+        const opened = await desktopBridge.openAuctionWindow(
+          buildProxyAuctionUrl(session, targetUrl),
+        );
+
+        if (!opened?.opened) {
+          throw new Error('Unable to open the secure Copart lane in a new desktop window.');
+        }
       } catch (openError) {
         setSessionError(
           openError instanceof Error
