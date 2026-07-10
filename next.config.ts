@@ -46,9 +46,10 @@ const cspDirectives: Record<string, string[]> = {
     'https://*.sentry.io',
     'https://*.hcaptcha.com',
   ],
-  'style-src': ["'self'", "'unsafe-inline'"],
-  'img-src': ["'self'", 'data:', 'blob:', 'https:'],
-  'font-src': ["'self'", 'data:'],
+  // Inline styles are heavily used in dynamically fetched remote proxy pages
+  'style-src': ["'self'", "'unsafe-inline'", 'https:', 'http:', 'data:'],
+  'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+  'font-src': ["'self'", 'data:', 'https:', 'http:'],
   'frame-src': ["'self'", 'https://*.hcaptcha.com'],
   'connect-src': [
     "'self'",
