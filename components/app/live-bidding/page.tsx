@@ -1,0 +1,482 @@
+'use client';
+
+import { useCallback, useMemo, useState } from 'react';
+import { Activity, AlertTriangle, ChevronRight, Radio, RefreshCw, X } from 'lucide-react';
+
+import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
+import { AppShell } from '@/components/layout/app-shell';
+import { ApiFallback } from '@/components/shared/api-fallback';
+import { PageHeader } from '@/components/shared/page-header';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { useGet } from '@/hooks/useApi';
+import { post } from '@/lib/api';
+import {
+  buildCopartAuctionDashboardUrl,
+  buildCopartLotUrl,
+  normalizeCopartTargetUrl,
+} from '@/lib/copart-url';
+import { cn } from '@/lib/utils';
+
+type DashboardCounter = {
+  label: string;
+  value: string;
+  url: string | null;
+};
+
+type LiveLaneRow = {
+  lotNumber: string;
+  vehicleId: string | null;
+  label: string;
+  location: string | null;
+  auctionDate: string | null;
+  imageUrl: string | null;
+  sourceUrl: string | null;
+  viewListUrl: string | null;
+  currentBid: number | null;
+  myMaxBid: number | null;
+  invoiceAmount: number | null;
+  bidStatus: string | null;
+  paymentStatus: string | null;
+  status: string | null;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  damage: string | null;
+  titleCode: string | null;
+  saleTitle: string | null;
+  sellerName: string | null;
+  sellerHighlights: string[];
+  estimatedValue: number | null;
+  localStatus: string | null;
+  latestTrackedBid: number | null;
+  yardNumber: string | null;
+  laneName: string | null;
+  auctionState?: 'live-now' | 'later-today' | 'unknown';
+};
+
+type LiveLane = {
+  key: string;
+  label: string;
+  rowCount: number;
+  emptyMessage: string | null;
+  rows: LiveLaneRow[];
+};
+
+type CopartLiveFeed = {
+  accountId: string;
+  dealerId: string;
+  lastRunStatus: string | null;
+  checkedAt: string | null;
+  loginMode: 'cached' | 'fresh' | null;
+  extractedData: string | null;
+  dashboardCounters: DashboardCounter[];
+  liveNowRows: LiveLaneRow[];
+  lanes: LiveLane[];
+};
+
+type CopartWebviewSession = {
+  accountId: string;
+  dealerId: string;
+  platform: 'copart';
+  targetUrl: string;
+  upstreamReferer: string | null;
+  proxySessionId: string;
+  lotNumber: string | null;
+  vehicleId: string | null;
+  loginMode: 'cached' | 'fresh';
+  cookieExpiresAt: string | null;
+  cookieHeader: string;
+  yardNumber: string | null;
+  lane: string | null;
+};
+
+type CopartMobileBidValidationResult = {
+  accountId: string;
+  vehicleId: string | null;
+  lotNumber: string;
+  amount: number;
+  allowed: boolean;
+  message: string;
+  maxAllowedAmount: number | null;
+  remainingDailyBids: number | null;
+};
+
+const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
+
+const formatMoney = (value: number | null) => {
+  if (value == null) {
+    return null;
+  }
+
+  return `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+};
+
+const formatAuctionTime = (value?: string | null) => {
+  if (!value) {
+    return 'TBD';
+  }
+
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return 'TBD';
+  }
+
+  return parsed.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+};
+
+const formatStatus = (value?: string | null) =>
+  value ? value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()) : 'Pending';
+
+const getRowTitle = (row: LiveLaneRow) =>
+  [row.year, row.make, row.model].filter(Boolean).join(' ') || row.label || `Lot ${row.lotNumber}`;
+
+const getRowSubtitle = (row: LiveLaneRow) =>
+  [row.saleTitle, row.location, row.laneName].filter(Boolean).join(' | ');
+
+const getRowValue = (row: LiveLaneRow) =>
+  formatMoney(row.currentBid ?? row.latestTrackedBid ?? row.estimatedValue ?? row.invoiceAmount);
+
+const buildRowTargetUrl = (row: LiveLaneRow) =>
+  normalizeCopartTargetUrl(
+    row.sourceUrl ??
+      (row.yardNumber && row.laneName
+        ? buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName)
+        : buildCopartLotUrl(row.lotNumber)),
+    row.lotNumber,
+    {
+      preferG2Auction: true,
+      yardNumber: row.yardNumber,
+      laneName: row.laneName,
+    },
+  );
+
+export default function LiveBiddingPage() {
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [activeLaneKey, setActiveLaneKey] = useState('todays-auctions');
+  const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
+  const [secureSession, setSecureSession] = useState<CopartWebviewSession | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
+    refreshNonce,
+  ]);
+  const accountId = data?.accountId;
+
+  const lanes = useMemo(
+    () =>
+      [...(data?.lanes ?? [])].sort(
+        (left, right) => laneOrder.indexOf(left.key) - laneOrder.indexOf(right.key),
+      ),
+    [data?.lanes],
+  );
+
+  const activeLane = useMemo(() => {
+    if (lanes.length === 0) {
+      return null;
+    }
+
+    return lanes.find((lane) => lane.key === activeLaneKey) ?? lanes[0];
+  }, [activeLaneKey, lanes]);
+
+  const selectedTargetUrl = useMemo(
+    () => (selectedRow ? buildRowTargetUrl(selectedRow) : null),
+    [selectedRow],
+  );
+
+  const refreshFeed = useCallback(() => {
+    setRefreshNonce((current) => current + 1);
+  }, []);
+
+  const closeAuction = useCallback(() => {
+    setSelectedRow(null);
+    setSecureSession(null);
+    setSessionError(null);
+    setSessionLoading(false);
+  }, []);
+
+  const openSecureAuction = useCallback(
+    async (row: LiveLaneRow) => {
+      if (!accountId) {
+        setSessionError(
+          'The Copart account context is not ready. Refresh the live lane and try again.',
+        );
+        return;
+      }
+
+      setSelectedRow(row);
+      setSecureSession(null);
+      setSessionError(null);
+      setSessionLoading(true);
+
+      try {
+        const targetUrl = buildRowTargetUrl(row);
+        const session = await post<
+          CopartWebviewSession,
+          {
+            accountId: string;
+            vehicleId?: string;
+            lotNumber?: string;
+            targetUrl?: string;
+            yardNumber?: string;
+            lane?: string;
+          }
+        >('/auction-accounts/copart-live/webview-session', {
+          accountId,
+          ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
+          lotNumber: row.lotNumber,
+          targetUrl,
+          ...(row.yardNumber ? { yardNumber: row.yardNumber } : {}),
+          ...(row.laneName ? { lane: row.laneName } : {}),
+        });
+
+        setSecureSession({
+          ...session,
+          yardNumber: session.yardNumber ?? row.yardNumber,
+          lane: session.lane ?? row.laneName,
+        });
+      } catch (openError) {
+        setSessionError(
+          openError instanceof Error
+            ? openError.message
+            : 'Unable to prepare the secure Copart desktop session.',
+        );
+      } finally {
+        setSessionLoading(false);
+      }
+    },
+    [accountId],
+  );
+
+  const validateJoin = useCallback(
+    async (targetUrl: string) => {
+      if (!accountId || !selectedRow?.lotNumber) {
+        return {
+          allowed: false,
+          message:
+            'The selected Copart lane is missing the account or lot context needed to validate this join.',
+        };
+      }
+
+      const validation = await post<
+        CopartMobileBidValidationResult,
+        {
+          accountId: string;
+          vehicleId?: string;
+          lotNumber: string;
+          amount: number;
+          targetUrl?: string;
+        }
+      >('/auction-accounts/copart-live/bid-check', {
+        accountId,
+        ...(selectedRow.vehicleId ? { vehicleId: selectedRow.vehicleId } : {}),
+        lotNumber: selectedRow.lotNumber,
+        amount: 0,
+        targetUrl,
+      });
+
+      return {
+        allowed: validation.allowed,
+        message: validation.message,
+      };
+    },
+    [accountId, selectedRow],
+  );
+
+  const checkedLabel = data?.checkedAt
+    ? `Synced ${new Date(data.checkedAt).toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })}`
+    : 'Sync status unavailable';
+
+  return (
+    <AppShell>
+      <div className="space-y-6">
+        <PageHeader
+          title="Live Auctions"
+          description="Open active Copart lanes in a secure desktop view and join the matched yard/lane using the same validation path as mobile."
+          badge={{ label: checkedLabel, tone: data?.loginMode === 'fresh' ? 'warning' : 'success' }}
+          actions={
+            <Button type="button" variant="outline" onClick={refreshFeed} className="gap-2">
+              <RefreshCw className="h-4 w-4" /> Refresh
+            </Button>
+          }
+        />
+
+        {error ? (
+          <ApiFallback title="Unable to load Copart live lane" message={error} />
+        ) : loading ? (
+          <Card className="flex min-h-[280px] items-center justify-center p-8">
+            <div className="flex items-center gap-3 text-sm font-medium text-textSecondary">
+              <Activity className="h-5 w-5 animate-spin text-gold" />
+              Loading Copart live lanes...
+            </div>
+          </Card>
+        ) : lanes.length === 0 ? (
+          <Card className="p-8 text-center">
+            <Radio className="mx-auto mb-3 h-8 w-8 text-textSecondary" />
+            <h2 className="text-lg font-semibold text-textPrimary">No live lane snapshot yet</h2>
+            <p className="mt-1 text-sm text-textSecondary">
+              Refresh a connected Copart account and today&apos;s live lanes will appear here.
+            </p>
+          </Card>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {lanes.map((lane) => (
+                <button
+                  key={lane.key}
+                  type="button"
+                  onClick={() => setActiveLaneKey(lane.key)}
+                  className={cn(
+                    'rounded-lg border px-4 py-2 text-sm font-semibold transition-colors',
+                    activeLane?.key === lane.key
+                      ? 'bg-primaryLight border-gold text-textPrimary'
+                      : 'border-border bg-card text-textSecondary hover:text-textPrimary',
+                  )}
+                >
+                  {lane.label} ({lane.rowCount})
+                </button>
+              ))}
+            </div>
+
+            <Card className="overflow-hidden">
+              {activeLane?.rows.length ? (
+                <div className="divide-y divide-border">
+                  {activeLane.rows.map((row, index) => (
+                    <button
+                      key={`${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`}
+                      type="button"
+                      onClick={() => void openSecureAuction(row)}
+                      className="hover:bg-primaryLight/60 grid w-full grid-cols-[96px_1fr_auto] items-center gap-4 px-5 py-4 text-left transition-colors"
+                    >
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-textSecondary">
+                          Sale Time
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-textPrimary">
+                          {formatAuctionTime(row.auctionDate)}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold text-textPrimary">
+                          {getRowTitle(row)}
+                        </p>
+                        <p className="mt-1 truncate text-sm text-textSecondary">
+                          {getRowSubtitle(row) || `Lot ${row.lotNumber}`}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-textSecondary">
+                          <span className="rounded-full border border-border bg-background px-2 py-1">
+                            Lot {row.lotNumber}
+                          </span>
+                          {row.yardNumber || row.laneName ? (
+                            <span className="rounded-full border border-border bg-background px-2 py-1">
+                              {[row.yardNumber, row.laneName].filter(Boolean).join(' / ')}
+                            </span>
+                          ) : null}
+                          <span className="rounded-full border border-border bg-background px-2 py-1">
+                            {formatStatus(row.localStatus ?? row.status ?? row.bidStatus)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-textPrimary">
+                            {getRowValue(row) ?? 'Open'}
+                          </p>
+                          <p className="text-xs text-textSecondary">Open lane</p>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-textSecondary" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-8 text-center text-sm text-textSecondary">
+                  {activeLane?.emptyMessage ?? 'No lots are available in this lane.'}
+                </div>
+              )}
+            </Card>
+          </>
+        )}
+      </div>
+
+      {selectedRow ? (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm">
+          <div className="flex h-full flex-col bg-background">
+            <div className="flex items-center justify-between gap-4 border-b border-border bg-card px-5 py-4">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-gold">
+                  Secure desktop lane
+                </p>
+                <h2 className="truncate text-xl font-bold text-textPrimary">
+                  {getRowTitle(selectedRow)}
+                </h2>
+                <p className="truncate text-sm text-textSecondary">
+                  {selectedRow.yardNumber || selectedRow.laneName
+                    ? [selectedRow.yardNumber, selectedRow.laneName].filter(Boolean).join(' / ')
+                    : `Lot ${selectedRow.lotNumber}`}
+                </p>
+              </div>
+              <Button type="button" variant="outline" onClick={closeAuction} className="gap-2">
+                <X className="h-4 w-4" /> Close
+              </Button>
+            </div>
+
+            <div className="min-h-0 flex-1 p-4">
+              {sessionLoading ? (
+                <Card className="flex h-full items-center justify-center">
+                  <div className="flex items-center gap-3 text-sm font-medium text-textSecondary">
+                    <Activity className="h-5 w-5 animate-spin text-gold" />
+                    Preparing secure Copart desktop session...
+                  </div>
+                </Card>
+              ) : sessionError ? (
+                <Card className="flex h-full items-center justify-center p-8">
+                  <div className="max-w-md text-center">
+                    <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-red-500" />
+                    <h3 className="text-lg font-semibold text-textPrimary">
+                      Secure lane unavailable
+                    </h3>
+                    <p className="mt-2 text-sm text-textSecondary">{sessionError}</p>
+                    <div className="mt-5 flex justify-center gap-2">
+                      <Button type="button" onClick={() => void openSecureAuction(selectedRow)}>
+                        Retry
+                      </Button>
+                      <Button type="button" variant="outline" onClick={closeAuction}>
+                        Close
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ) : secureSession && selectedTargetUrl ? (
+                <WebProxyAuctionFrame
+                  proxySessionId={secureSession.proxySessionId}
+                  targetUrl={secureSession.targetUrl || selectedTargetUrl}
+                  upstreamReferer={secureSession.upstreamReferer}
+                  lotNumber={selectedRow.lotNumber}
+                  vehicleId={selectedRow.vehicleId}
+                  yardNumber={secureSession.yardNumber ?? selectedRow.yardNumber}
+                  laneName={secureSession.lane ?? selectedRow.laneName}
+                  loginMode={secureSession.loginMode}
+                  cookieExpiresAt={secureSession.cookieExpiresAt}
+                  onRefreshSession={() => void openSecureAuction(selectedRow)}
+                  onValidateJoin={validateJoin}
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </AppShell>
+  );
+}
