@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, ChevronRight, Radio, RefreshCw, X } from 'lucide-react';
+import { Activity, AlertTriangle, ChevronRight, Radio, RefreshCw, X, Loader2 } from 'lucide-react';
 
 import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
 import { AppShell } from '@/components/layout/app-shell';
@@ -178,6 +178,7 @@ export default function LiveBiddingPage() {
   const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
   const [secureSession, setSecureSession] = useState<CopartWebviewSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
+  const [testLoading, setTestLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
@@ -185,6 +186,28 @@ export default function LiveBiddingPage() {
   ]);
   const { showToast, showPendingToast } = useToast();
   const accountId = data?.accountId;
+
+  const getErrorMessage = (err: unknown) => {
+    try {
+      // Axios-style
+      // @ts-expect-error allow checking runtime shape of error
+      if (err && typeof err === 'object' && 'response' in err && err.response) {
+        // @ts-expect-error runtime property access
+        return err.response?.data?.message || err.message || String(err);
+      }
+
+      // Fetch/other
+      // @ts-expect-error allow runtime check
+      if (err && typeof err === 'object' && 'message' in err) {
+        // @ts-expect-error runtime property access
+        return err.message || String(err);
+      }
+
+      return String(err ?? 'Unknown error');
+    } catch (_) {
+      return String(err ?? 'Unknown error');
+    }
+  };
 
   const lanes = useMemo(
     () =>
@@ -381,6 +404,7 @@ export default function LiveBiddingPage() {
               <Button
                 type="button"
                 variant="ghost"
+                disabled={testLoading}
                 onClick={async () => {
                   if (!accountId) {
                     showToast({
@@ -407,6 +431,7 @@ export default function LiveBiddingPage() {
                   );
 
                   try {
+                    setTestLoading(true);
                     setSessionLoading(true);
 
                     const target = 'https://www.copart.com/';
@@ -441,59 +466,20 @@ export default function LiveBiddingPage() {
                      
                     console.error('Test open failed', err);
                     dismissPending();
+                    const msg = getErrorMessage(err);
                     showToast({
                       title: 'Error',
-                      description: 'Unable to open test Copart window.',
+                      description: `Unable to open test Copart window: ${msg}`,
                       variant: 'error',
                     });
                   } finally {
                     setSessionLoading(false);
+                    setTestLoading(false);
                   }
                 }}
                 className="gap-2"
               >
-                Test Copart
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={async () => {
-                  // Test button: open copart.com in a new secure desktop window
-                  if (!accountId) {
-                    alert('Copart account not ready for test session');
-                    return;
-                  }
-
-                  const desktopBridge = getDesktopBridge();
-                  if (!desktopBridge?.openAuctionWindow) {
-                    alert('Desktop bridge not available');
-                    return;
-                  }
-
-                  try {
-                    setSessionLoading(true);
-
-                    const target = 'https://www.copart.com/';
-                    const session = await post<any, { accountId: string; targetUrl: string }>(
-                      '/auction-accounts/copart-live/webview-session',
-                      {
-                        accountId,
-                        targetUrl: target,
-                      },
-                    );
-
-                    await desktopBridge.openAuctionWindow(buildProxyAuctionUrl(session, target));
-                  } catch (err) {
-                    console.error('Test open failed', err);
-
-                    alert('Unable to open test Copart window');
-                  } finally {
-                    setSessionLoading(false);
-                  }
-                }}
-                className="gap-2"
-              >
-                Test Copart
+                {testLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test Copart'}
               </Button>
             </div>
           }
