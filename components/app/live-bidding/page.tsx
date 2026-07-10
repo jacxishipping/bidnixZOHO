@@ -104,7 +104,7 @@ type CopartMobileBidValidationResult = {
 };
 
 type DesktopBridge = {
-  openAuctionWindow?: (url: string) => Promise<{ opened?: boolean }>;
+  openAuctionWindow?: (url: string, cookieHeader?: string) => Promise<{ opened?: boolean }>;
 };
 
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
@@ -405,8 +405,11 @@ export default function LiveBiddingPage() {
 
                     // Rather than passing a reverse proxied URL, pass the exact literal URL
                     // since we bypass everything through the Desktop chromium layer natively.
-                    const opened = await desktopBridge.openAuctionWindow(target);
-
+                    // We must pass along the session cookies to the desktop app securely.
+                    const opened = await desktopBridge.openAuctionWindow(
+                      target,
+                      session.cookieHeader,
+                    );
                     if (opened?.opened === false) {
                       dismissPending();
                       showToast({

@@ -126,10 +126,13 @@ function resolveAppUrl(targetUrl) {
   }
 }
 
-function createAuctionWindow(targetUrl) {
-  const resolvedUrl = resolveAppUrl(targetUrl);
-
-  if (!resolvedUrl || !isAllowedNavigation(resolvedUrl)) {
+function createAuctionWindow({ targetUrl, cookieHeader }) {
+  // Let it open Copart directly without checking if it's the "allowedOrigin" (which is JXBidding)
+  // because this explicit window is fundamentally designed to hold Copart!
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(targetUrl).toString();
+  } catch {
     return false;
   }
 
@@ -147,6 +150,8 @@ function createAuctionWindow(targetUrl) {
       nodeIntegration: false,
       sandbox: true,
       webviewTag: false,
+      // For proper Copart behavior without our Node proxy
+      webSecurity: true,
     },
   });
 
@@ -154,17 +159,37 @@ function createAuctionWindow(targetUrl) {
     auctionWindow.show();
   });
 
-  auctionWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedNavigation(url)) {
-      return { action: 'allow' };
+  // Inject session cookies dynamically directly from our backend proxy into the Native Copart
+  // partition before hitting URL.
+  const parsedRoot = new URL(parsedUrl);
+  if (cookieHeader) {
+    const defaultSession = auctionWindow.webContents.session;
+    const cookies = cookieHeader.split(';').map((c) => c.trim().split('='));
+    for (const [key, ...valueChunks] of cookies) {
+      const value = valueChunks.join('=');
+      if (key && value) {
+        defaultSession.cookies
+          .set({
+            url: parsedRoot.origin,
+            name: key,
+            value: value,
+            domain: `.${parsedRoot.hostname.replace('www.', '')}`,
+          })
+          .catch(console.error);
+      }
     }
+  }
 
+  auctionWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Avoid accidentally breaking out.
+    // For specific Copart things, we may want to allow inside the same frame window.
     void shell.openExternal(url);
     return { action: 'deny' };
   });
 
   auctionWindow.webContents.on('will-navigate', (event, url) => {
-    if (isAllowedNavigation(url)) {
+    const isCopart = url.includes('copart.com') || url.includes('hcaptcha.com');
+    if (isCopart) {
       return;
     }
 
@@ -172,7 +197,7 @@ function createAuctionWindow(targetUrl) {
     void shell.openExternal(url);
   });
 
-  auctionWindow.loadURL(resolvedUrl).catch(() => undefined);
+  auctionWindow.loadURL(parsedUrl).catch(() => undefined);
   return true;
 }
 
@@ -468,8 +493,8 @@ ipcMain.handle('app:reload', () => {
   }
 });
 
-ipcMain.handle('app:open-auction-window', (_event, targetUrl) => ({
-  opened: typeof targetUrl === 'string' && createAuctionWindow(targetUrl),
+ipcMain.handle('app:open-auction-window', (_event, payload) => ({
+  opened: payload && typeof payload.targetUrl === 'string' && createAuctionWindow(payload),
 }));
 
 ipcMain.handle('app:check-for-updates', () => autoUpdater.checkForUpdatesAndNotify());

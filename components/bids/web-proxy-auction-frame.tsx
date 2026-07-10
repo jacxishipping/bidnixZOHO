@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 type JoinState = 'idle' | 'joining' | 'joined' | 'error';
 
 type DesktopBridge = {
-  openAuctionWindow?: (url: string) => Promise<{ opened?: boolean }>;
+  openAuctionWindow?: (url: string, cookieHeader?: string) => Promise<{ opened?: boolean }>;
 };
 
 interface WebProxyAuctionProps {
