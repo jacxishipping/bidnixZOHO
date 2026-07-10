@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, ChevronRight, Radio, RefreshCw, X, Loader2 } from 'lucide-react';
 
 import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
+import { SaleListBrowser } from './sale-list-browser';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -176,6 +177,11 @@ export default function LiveBiddingPage() {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [activeLaneKey, setActiveLaneKey] = useState('todays-auctions');
   const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
+  const [viewingSaleList, setViewingSaleList] = useState<{
+    url: string;
+    lane: string | null;
+    yard: string | null;
+  } | null>(null);
   const [secureSession, setSecureSession] = useState<CopartWebviewSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [testLoading, setTestLoading] = useState(false);
@@ -236,6 +242,10 @@ export default function LiveBiddingPage() {
     setRefreshNonce((current) => current + 1);
   }, []);
 
+  const closeSaleList = useCallback(() => {
+    setViewingSaleList(null);
+  }, []);
+
   const closeAuction = useCallback(() => {
     setSelectedRow(null);
     setSecureSession(null);
@@ -245,6 +255,16 @@ export default function LiveBiddingPage() {
 
   const openSecureAuction = useCallback(
     async (row: LiveLaneRow) => {
+      // Intercept 'later-today' clicks to show the internal lot list instead of the idle waiting room
+      if (row.auctionState === 'later-today' && row.viewListUrl) {
+        setViewingSaleList({
+          url: row.viewListUrl,
+          lane: row.laneName,
+          yard: row.yardNumber,
+        });
+        return;
+      }
+
       if (!accountId) {
         setSessionError(
           'The Copart account context is not ready. Refresh the live lane and try again.',
@@ -545,7 +565,19 @@ export default function LiveBiddingPage() {
         )}
       </div>
 
-      {selectedRow ? (
+      {viewingSaleList && accountId ? (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm sm:p-5">
+          <div className="mx-auto flex h-full max-w-7xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
+            <SaleListBrowser
+              accountId={accountId}
+              viewListUrl={viewingSaleList.url}
+              laneName={viewingSaleList.lane}
+              yardNumber={viewingSaleList.yard}
+              onBack={closeSaleList}
+            />
+          </div>
+        </div>
+      ) : selectedRow ? (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm">
           <div className="flex h-full flex-col bg-background">
             <div className="flex items-center justify-between gap-4 border-b border-border bg-card px-5 py-4">
