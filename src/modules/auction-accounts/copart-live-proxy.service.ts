@@ -609,6 +609,19 @@ function rewriteHtmlDocument(
   };
 
   let rewritten = html;
+  // Remove any meta-based Content-Security-Policy tags injected by the upstream
+  // site. These meta tags can block loading of challenge scripts (hcaptcha,
+  // Incapsula) when the document is proxied; strip them so the original
+  // script tags can execute in the proxied context. Also remove report-only
+  // variants.
+  rewritten = rewritten.replace(
+    /<meta[^>]*http-equiv=["']?Content-Security-Policy(?:-Report-Only)?["']?[^>]*>/gi,
+    '',
+  );
+  rewritten = rewritten.replace(
+    /<meta[^>]*name=["']?content-security-policy(?:-report-only)?["']?[^>]*>/gi,
+    '',
+  );
 
   rewritten = rewriteAttribute('src')(rewritten);
   rewritten = rewriteAttribute('href')(rewritten);
