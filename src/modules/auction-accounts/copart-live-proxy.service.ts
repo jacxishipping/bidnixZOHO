@@ -702,6 +702,11 @@ function rewriteHtmlDocument(
           ) {
             return resolvedUrl;
           }
+          
+          if (url.startsWith('/vpwarding')) {
+             return resolvedUrl; 
+          }
+          
           if (resolvedUrl.startsWith('http://') || resolvedUrl.startsWith('https://')) {
             return buildProxyAssetUrl(resolvedUrl);
           }
