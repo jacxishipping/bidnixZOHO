@@ -83,7 +83,7 @@ export function SaleListBrowser({
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <Badge variant="outline" className="text-sm">
+          <Badge className="text-sm">
             {data?.lots ? `${data.lots.length} Lots` : 'Loading...'}
           </Badge>
         </div>
