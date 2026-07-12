@@ -56,6 +56,8 @@ const ERROR_SCREENSHOT_PREFIX = 'error-copart';
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
+const COPART_SYNC_LOCK_HEARTBEAT_INTERVAL_MS = 60 * 1000;
+const COPART_SYNC_LOCK_STALE_AFTER_MS = 5 * 60 * 1000;
 const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
 const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won', 'sale-list']);
@@ -147,6 +149,11 @@ type CopartBidExecutionResult = {
   localBidId: string;
   diagnostics: CopartBidDiagnosticEntry[];
   details: AuctionRunDetails;
+};
+
+type CopartSyncLockLease = {
+  owner: string;
+  lockValue: string;
 };
 
 export type CopartMobileSessionCookie = {
@@ -1902,11 +1909,14 @@ export class CopartSessionService {
       throw new BadRequestException('Copart automation is only available for Copart accounts');
     }
 
-    const lockAcquired = await this.acquireSyncLock(account.id);
+    const lockOwner = `${account.id}:${actor.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+    const lockLease = await this.acquireSyncLock(account.id, lockOwner);
 
-    if (!lockAcquired) {
+    if (!lockLease) {
       throw new ConflictException('Auction account sync already in progress');
     }
+
+    const stopSyncLockHeartbeat = this.startSyncLockHeartbeat(account.id, lockLease);
 
     const maxRetries = 3;
     let lastError: Error | null = null;
@@ -1997,7 +2007,8 @@ export class CopartSessionService {
         }
       }
     } finally {
-      await this.releaseSyncLock(account.id);
+      stopSyncLockHeartbeat();
+      await this.releaseSyncLock(account.id, lockLease.lockValue);
     }
 
     throw new InternalServerErrorException(lastError?.message ?? 'Unknown Copart automation error');
@@ -2007,34 +2018,170 @@ export class CopartSessionService {
     return `auction-sync-lock:${accountId}`;
   }
 
+  private buildSyncLockValue(owner: string): string {
+    return `${owner}|${Date.now()}`;
+  }
+
+  private parseSyncLockHeartbeatTimestamp(lockValue: string | null): number | null {
+    if (!lockValue) {
+      return null;
+    }
+
+    if (lockValue.includes('|')) {
+      const [, rawTimestamp] = lockValue.split('|', 2);
+      const parsed = Number.parseInt(rawTimestamp, 10);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    const parsedDate = Date.parse(lockValue);
+
+    return Number.isNaN(parsedDate) ? null : parsedDate;
+  }
+
+  private isSyncLockStale(lockValue: string | null): boolean {
+    const heartbeatTimestamp = this.parseSyncLockHeartbeatTimestamp(lockValue);
+
+    if (!heartbeatTimestamp) {
+      return false;
+    }
+
+    return Date.now() - heartbeatTimestamp > COPART_SYNC_LOCK_STALE_AFTER_MS;
+  }
+
+  private startSyncLockHeartbeat(accountId: string, lease: CopartSyncLockLease): () => void {
+    if (!lease.lockValue) {
+      return () => {
+        return;
+      };
+    }
+
+    let didLogHeartbeatFailure = false;
+    const interval = setInterval(() => {
+      void (async () => {
+        const refreshedLockValue = await this.refreshSyncLock(
+          accountId,
+          lease.lockValue,
+          lease.owner,
+        );
+
+        if (refreshedLockValue) {
+          lease.lockValue = refreshedLockValue;
+          didLogHeartbeatFailure = false;
+          return;
+        }
+
+        if (!didLogHeartbeatFailure) {
+          didLogHeartbeatFailure = true;
+          this.logger.warn(
+            `Sync lock heartbeat failed for ${accountId}; another worker may already own this lock`,
+          );
+        }
+      })();
+    }, COPART_SYNC_LOCK_HEARTBEAT_INTERVAL_MS);
+
+    return () => clearInterval(interval);
+  }
+
   private buildPublicCopartSearchUrl(query: string): string {
     return `https://www.copart.com/lotSearchResults?free=true&query=${encodeURIComponent(query)}`;
   }
 
-  private async acquireSyncLock(accountId: string): Promise<boolean> {
-    try {
-      const result = await this.redisCache
-        .getClient()
-        .set(
-          this.syncLockKey(accountId),
-          new Date().toISOString(),
-          'EX',
-          COPART_SYNC_LOCK_TTL_SECONDS,
-          'NX',
-        );
+  private async tryAcquireSyncLock(accountId: string, lockValue: string): Promise<boolean> {
+    const result = await this.redisCache
+      .getClient()
+      .set(this.syncLockKey(accountId), lockValue, 'EX', COPART_SYNC_LOCK_TTL_SECONDS, 'NX');
 
-      return result === 'OK';
+    return result === 'OK';
+  }
+
+  private async compareAndDeleteSyncLock(
+    accountId: string,
+    expectedLockValue: string,
+  ): Promise<boolean> {
+    const result = await this.redisCache
+      .getClient()
+      .eval(
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+        1,
+        this.syncLockKey(accountId),
+        expectedLockValue,
+      );
+
+    return result === 1;
+  }
+
+  private async refreshSyncLock(
+    accountId: string,
+    expectedLockValue: string,
+    owner: string,
+  ): Promise<string | null> {
+    if (!expectedLockValue) {
+      return null;
+    }
+
+    const refreshedLockValue = this.buildSyncLockValue(owner);
+
+    const result = await this.redisCache
+      .getClient()
+      .eval(
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) else return nil end",
+        1,
+        this.syncLockKey(accountId),
+        expectedLockValue,
+        refreshedLockValue,
+        String(COPART_SYNC_LOCK_TTL_SECONDS),
+      );
+
+    return result ? refreshedLockValue : null;
+  }
+
+  private async acquireSyncLock(
+    accountId: string,
+    owner: string,
+  ): Promise<CopartSyncLockLease | null> {
+    try {
+      const initialLockValue = this.buildSyncLockValue(owner);
+
+      if (await this.tryAcquireSyncLock(accountId, initialLockValue)) {
+        return { owner, lockValue: initialLockValue };
+      }
+
+      const existingLockValue = await this.redisCache.get(this.syncLockKey(accountId));
+
+      if (!existingLockValue || !this.isSyncLockStale(existingLockValue)) {
+        return null;
+      }
+
+      const removedStaleLock = await this.compareAndDeleteSyncLock(accountId, existingLockValue);
+
+      if (!removedStaleLock) {
+        return null;
+      }
+
+      this.logger.warn(`Recovered stale sync lock for account ${accountId}`);
+
+      const retryLockValue = this.buildSyncLockValue(owner);
+
+      if (!(await this.tryAcquireSyncLock(accountId, retryLockValue))) {
+        return null;
+      }
+
+      return { owner, lockValue: retryLockValue };
     } catch (error) {
       this.logger.warn(
         `Unable to acquire sync lock for ${accountId}: ${error instanceof Error ? error.message : error}`,
       );
-      return true;
+      return { owner, lockValue: '' };
     }
   }
 
-  private async releaseSyncLock(accountId: string): Promise<void> {
+  private async releaseSyncLock(accountId: string, expectedLockValue: string): Promise<void> {
+    if (!expectedLockValue) {
+      return;
+    }
+
     try {
-      await this.redisCache.del(this.syncLockKey(accountId));
+      await this.compareAndDeleteSyncLock(accountId, expectedLockValue);
     } catch {
       return;
     }
