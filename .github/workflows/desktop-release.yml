@@ -1,0 +1,142 @@
+name: Desktop Release
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Desktop version to release (for example 0.1.0). Defaults to desktop/package.json version.'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark the GitHub release as pre-release'
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: 'Create the GitHub release as draft'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build and Publish Desktop Installer
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Resolve release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $packageVersion = node -p "require('./desktop/package.json').version"
+          $manualVersion = "${{ github.event.inputs.version }}".Trim()
+          $refType = "${{ github.ref_type }}"
+          $refName = "${{ github.ref_name }}"
+
+          if ($refType -eq 'tag' -and $refName.StartsWith('desktop-v')) {
+            $tag = $refName
+            $version = $refName.Substring('desktop-v'.Length)
+          } elseif ($manualVersion) {
+            $version = $manualVersion
+            $tag = "desktop-v$manualVersion"
+          } else {
+            $version = $packageVersion
+            $tag = "desktop-v$packageVersion"
+          }
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install desktop dependencies
+        run: npm ci --prefix desktop
+
+      - name: Build Windows installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run dist:win --prefix desktop
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jxbidding-desktop-win-${{ steps.meta.outputs.version }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.yml
+            desktop/release/*.blockmap
+          if-no-files-found: error
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.prerelease || 'false' }}
+          IS_DRAFT: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft || 'false' }}
+        shell: pwsh
+        run: |
+          $assets = Get-ChildItem -Path desktop/release -File |
+            Where-Object { $_.Extension -in '.exe', '.yml', '.blockmap' } |
+            ForEach-Object { $_.FullName }
+
+          if (-not $assets -or $assets.Count -eq 0) {
+            throw 'No release assets were generated in desktop/release.'
+          }
+
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:RELEASE_TAG $assets --clobber --repo $env:GITHUB_REPOSITORY
+            exit 0
+          }
+
+          $notes = @(
+            "JXBidding Desktop $env:RELEASE_VERSION"
+            ''
+            'Download and run the .exe installer for Windows.'
+          ) -join "`n"
+
+          $args = @(
+            'release',
+            'create',
+            $env:RELEASE_TAG
+          )
+
+          foreach ($asset in $assets) {
+            $args += $asset
+          }
+
+          $args += @(
+            '--title', "JXBidding Desktop $env:RELEASE_VERSION",
+            '--notes', $notes,
+            '--repo', $env:GITHUB_REPOSITORY,
+            '--target', $env:GITHUB_SHA
+          )
+
+          if ($env:IS_PRERELEASE -eq 'true') {
+            $args += '--prerelease'
+          }
+
+          if ($env:IS_DRAFT -eq 'true') {
+            $args += '--draft'
+          }
+
+          gh @args

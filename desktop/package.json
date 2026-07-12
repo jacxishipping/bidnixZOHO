@@ -51,8 +51,8 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "JXBidding",
-      "repo": "jxbidding-desktop"
+      "owner": "jacxi-shipping",
+      "repo": "JXbidding"
     }
   }
 }
