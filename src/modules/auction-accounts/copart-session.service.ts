@@ -3815,54 +3815,83 @@ export class CopartSessionService {
     let browserlessError: unknown;
 
     if (browserlessUrl) {
-      const token = this.configService.browserlessToken;
       const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs];
       const launchOptions: { args: string[]; stealth?: boolean } = { args: launchArgs };
-      const wsUrl = new URL(browserlessUrl);
-      wsUrl.searchParams.set('token', token);
-      wsUrl.searchParams.set('timeout', String(this.configService.browserlessTimeoutMs));
-
-      if (this.configService.browserlessBlockAdsEnabled) {
-        wsUrl.searchParams.set('blockAds', 'true');
-      }
-
-      if (this.configService.browserlessStealthEnabled) {
-        launchOptions.stealth = true;
-      }
-
-      wsUrl.searchParams.set('launch', JSON.stringify(launchOptions));
-
-      const wsEndpoint = wsUrl.toString();
       const puppeteerCore = await import('puppeteer-core');
+      const tokenCandidates = this.resolveBrowserlessTokenCandidates();
 
-      for (let attempt = 0; attempt <= BROWSERLESS_RETRY_DELAYS_MS.length; attempt += 1) {
-        try {
-          const browser = await puppeteerCore.default.connect({ browserWSEndpoint: wsEndpoint });
-          this.logger.log(
-            `Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`,
-          );
-          return browser;
-        } catch (error) {
-          browserlessError = error;
-          const errorMessage = this.describeBrowserlessError(error);
+      if (tokenCandidates.length === 0) {
+        tokenCandidates.push('');
+      }
 
-          if (
-            this.isBrowserlessRateLimitError(error) &&
-            attempt < BROWSERLESS_RETRY_DELAYS_MS.length
-          ) {
-            const delayMs = BROWSERLESS_RETRY_DELAYS_MS[attempt];
-            this.logger.warn(
-              `Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`,
-            );
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
-            continue;
-          }
+      for (let tokenIndex = 0; tokenIndex < tokenCandidates.length; tokenIndex += 1) {
+        const token = tokenCandidates[tokenIndex];
+        const wsUrl = new URL(browserlessUrl);
 
-          this.logger.warn(
-            `Browserless connection failed, falling back to local browser: ${errorMessage}`,
-          );
-          break;
+        if (token) {
+          wsUrl.searchParams.set('token', token);
+        } else {
+          wsUrl.searchParams.delete('token');
         }
+
+        wsUrl.searchParams.set('timeout', String(this.configService.browserlessTimeoutMs));
+
+        if (this.configService.browserlessBlockAdsEnabled) {
+          wsUrl.searchParams.set('blockAds', 'true');
+        }
+
+        if (this.configService.browserlessStealthEnabled) {
+          launchOptions.stealth = true;
+        }
+
+        wsUrl.searchParams.set('launch', JSON.stringify(launchOptions));
+
+        const wsEndpoint = wsUrl.toString();
+        let candidateError: unknown;
+
+        for (let attempt = 0; attempt <= BROWSERLESS_RETRY_DELAYS_MS.length; attempt += 1) {
+          try {
+            const browser = await puppeteerCore.default.connect({ browserWSEndpoint: wsEndpoint });
+            this.logger.log(
+              `Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`,
+            );
+            return browser;
+          } catch (error) {
+            browserlessError = error;
+            candidateError = error;
+            const errorMessage = this.describeBrowserlessError(error);
+
+            if (
+              this.isBrowserlessRateLimitError(error) &&
+              attempt < BROWSERLESS_RETRY_DELAYS_MS.length
+            ) {
+              const delayMs = BROWSERLESS_RETRY_DELAYS_MS[attempt];
+              this.logger.warn(
+                `Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`,
+              );
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
+              continue;
+            }
+
+            this.logger.warn(
+              `Browserless connection failed, falling back to local browser: ${errorMessage}`,
+            );
+            break;
+          }
+        }
+
+        if (
+          candidateError &&
+          this.isBrowserlessAuthError(candidateError) &&
+          tokenIndex < tokenCandidates.length - 1
+        ) {
+          this.logger.warn(
+            `Browserless authentication failed with token candidate ${tokenIndex + 1}/${tokenCandidates.length}. Retrying with alternate token source.`,
+          );
+          continue;
+        }
+
+        break;
       }
 
       if (options.requireBrowserless && browserlessError) {
@@ -3933,6 +3962,64 @@ export class CopartSessionService {
 
   private isBrowserlessRateLimitError(error: unknown): boolean {
     return /429|too many requests/i.test(this.describeBrowserlessError(error));
+  }
+
+  private normalizeBrowserlessTokenCandidate(rawValue: string | undefined): string | null {
+    if (!rawValue) {
+      return null;
+    }
+
+    let token = rawValue.trim();
+
+    if (!token) {
+      return null;
+    }
+
+    const hasWrappedDoubleQuotes = token.startsWith('"') && token.endsWith('"');
+    const hasWrappedSingleQuotes = token.startsWith("'") && token.endsWith("'");
+
+    if (hasWrappedDoubleQuotes || hasWrappedSingleQuotes) {
+      token = token.slice(1, -1).trim();
+    }
+
+    token = token.replace(/^\??token=/i, '').trim();
+
+    try {
+      token = decodeURIComponent(token);
+    } catch {
+      // Keep original token when it is not URL encoded.
+    }
+
+    return token || null;
+  }
+
+  private resolveBrowserlessTokenCandidates(): string[] {
+    const candidates: string[] = [];
+
+    try {
+      const configuredToken = this.normalizeBrowserlessTokenCandidate(
+        this.configService.browserlessToken,
+      );
+
+      if (configuredToken) {
+        candidates.push(configuredToken);
+      }
+    } catch {
+      // Ignore config getter errors so we can still try raw env candidates.
+    }
+
+    const envPrimary = this.normalizeBrowserlessTokenCandidate(process.env.BROWSERLESS_TOKEN);
+    const envAlias = this.normalizeBrowserlessTokenCandidate(process.env.TOKEN);
+
+    if (envPrimary) {
+      candidates.push(envPrimary);
+    }
+
+    if (envAlias) {
+      candidates.push(envAlias);
+    }
+
+    return Array.from(new Set(candidates));
   }
 
   private isBrowserlessAuthError(error: unknown): boolean {
