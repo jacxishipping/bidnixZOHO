@@ -68,6 +68,27 @@ const parseSelectorList = (value: string | undefined, fallback: string[]): strin
   return Array.from(new Set([...parsedSelectors, ...fallback]));
 };
 
+const normalizeTokenValue = (rawValue: string): string => {
+  let token = rawValue.trim();
+
+  const hasWrappedDoubleQuotes = token.startsWith('"') && token.endsWith('"');
+  const hasWrappedSingleQuotes = token.startsWith("'") && token.endsWith("'");
+
+  if (hasWrappedDoubleQuotes || hasWrappedSingleQuotes) {
+    token = token.slice(1, -1).trim();
+  }
+
+  token = token.replace(/^\??token=/i, '').trim();
+
+  try {
+    token = decodeURIComponent(token);
+  } catch {
+    // Keep original token if it is not URL encoded.
+  }
+
+  return token;
+};
+
 const ensureMinLength = (label: string, value: string, minLength: number): string => {
   if (value.length < minLength) {
     throw new Error(`${label} must be at least ${minLength} characters long`);
@@ -280,17 +301,38 @@ export class AppConfigService {
   }
 
   get browserlessToken(): string {
-    const rawToken =
-      getOptionalEnv('BROWSERLESS_TOKEN', 'jxbidding-scraper')?.trim() || 'jxbidding-scraper';
+    const rawToken = getOptionalEnv('BROWSERLESS_TOKEN') ?? getOptionalEnv('TOKEN');
 
-    const hasWrappedDoubleQuotes = rawToken.startsWith('"') && rawToken.endsWith('"');
-    const hasWrappedSingleQuotes = rawToken.startsWith("'") && rawToken.endsWith("'");
+    if (rawToken) {
+      const normalized = normalizeTokenValue(rawToken);
 
-    if (hasWrappedDoubleQuotes || hasWrappedSingleQuotes) {
-      return rawToken.slice(1, -1).trim() || 'jxbidding-scraper';
+      if (normalized) {
+        return normalized;
+      }
     }
 
-    return rawToken;
+    const browserlessUrl = this.browserlessUrl;
+
+    if (browserlessUrl) {
+      let hostname = '';
+
+      try {
+        hostname = new URL(browserlessUrl).hostname.toLowerCase();
+      } catch {
+        hostname = '';
+      }
+
+      const isLocalBrowserless =
+        hostname === 'localhost' || hostname === '127.0.0.1' || hostname === 'browserless';
+
+      if (!isLocalBrowserless || this.nodeEnv === 'production') {
+        throw new Error(
+          'Browserless token is missing. Set BROWSERLESS_TOKEN (or TOKEN) to match Browserless service TOKEN.',
+        );
+      }
+    }
+
+    return 'jxbidding-scraper';
   }
 
   get browserlessTimeoutMs(): number {

@@ -14,6 +14,7 @@ import {
   MoreVertical,
   Edit,
   RefreshCcw,
+  Loader2,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageHeader } from '@/components/shared/page-header';
@@ -22,7 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useGet } from '@/hooks/useApi';
 import { ApiFallback } from '@/components/shared/api-fallback';
-import { delete as deleteRequest, patch as patchRequest, post } from '@/lib/api';
+import { delete as deleteRequest, get, patch as patchRequest, post } from '@/lib/api';
 import { getTotalPages } from '@/lib/pagination';
 import { formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/auth-store';
@@ -57,6 +58,21 @@ type AuctionAccount = {
   lastRunAt: string | null;
   createdAt: string;
   accessGrants?: any[];
+};
+
+type BrowserlessDiagnosticsResponse = {
+  browserlessUrl: string | null;
+  browserlessOrigin: string | null;
+  tokenSource: 'BROWSERLESS_TOKEN' | 'TOKEN' | 'default-fallback' | 'missing';
+  tokenConfigured: boolean;
+  tokenPreview: string | null;
+  probe: {
+    checkedAt: string;
+    status: 'ok' | 'auth_failed' | 'unavailable' | 'error' | 'skipped';
+    httpStatus: number | null;
+    message: string;
+    endpoint: string | null;
+  };
 };
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -119,6 +135,10 @@ export default function AuctionAccountsPage() {
   const offset = (currentPage - 1) * DEFAULT_PAGE_SIZE;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [defaultingId, setDefaultingId] = useState<string | null>(null);
+  const [browserlessDiagnostics, setBrowserlessDiagnostics] =
+    useState<BrowserlessDiagnosticsResponse | null>(null);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
 
   const [managingAccount, setManagingAccount] = useState<AuctionAccount | null>(null);
   const [editingAccount, setEditingAccount] = useState<AuctionAccount | null>(null);
@@ -188,6 +208,43 @@ export default function AuctionAccountsPage() {
     }
   };
 
+  const onCheckBrowserless = async () => {
+    setDiagnosticsLoading(true);
+    setDiagnosticsError(null);
+
+    try {
+      const diagnostics = await get<BrowserlessDiagnosticsResponse>(
+        '/auction-accounts/copart-live/browserless-diagnostics',
+      );
+      setBrowserlessDiagnostics(diagnostics);
+    } catch (err: any) {
+      setDiagnosticsError(err?.message || 'Unable to check Browserless diagnostics right now.');
+    } finally {
+      setDiagnosticsLoading(false);
+    }
+  };
+
+  const diagnosticsTone =
+    browserlessDiagnostics?.probe.status === 'ok'
+      ? 'success'
+      : browserlessDiagnostics?.probe.status === 'auth_failed'
+        ? 'critical'
+        : browserlessDiagnostics?.probe.status === 'skipped'
+          ? 'muted'
+          : 'warning';
+
+  const diagnosticsStatusLabel = browserlessDiagnostics
+    ? browserlessDiagnostics.probe.status === 'ok'
+      ? 'Browserless Auth OK'
+      : browserlessDiagnostics.probe.status === 'auth_failed'
+        ? 'Browserless Auth Failed'
+        : browserlessDiagnostics.probe.status === 'skipped'
+          ? 'Browserless Not Configured'
+          : browserlessDiagnostics.probe.status === 'unavailable'
+            ? 'Browserless Unavailable'
+            : 'Browserless Probe Error'
+    : 'Diagnostics Not Run';
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -218,6 +275,91 @@ export default function AuctionAccountsPage() {
             </div>
           }
         />
+
+        <Card className="space-y-3 border-border p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-textPrimary">Browserless Diagnostics</h3>
+              <p className="text-xs text-textSecondary">
+                Verify Browserless auth and token source used by this runtime.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onCheckBrowserless}
+              disabled={diagnosticsLoading}
+            >
+              {diagnosticsLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Checking...
+                </>
+              ) : (
+                'Check Browserless'
+              )}
+            </Button>
+          </div>
+
+          {diagnosticsError ? (
+            <p className="text-danger text-sm">{diagnosticsError}</p>
+          ) : (
+            <div className="space-y-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={browserlessDiagnostics ? diagnosticsTone : 'muted'}>
+                  {diagnosticsStatusLabel}
+                </Badge>
+                {browserlessDiagnostics?.probe.httpStatus ? (
+                  <Badge tone="neutral">HTTP {browserlessDiagnostics.probe.httpStatus}</Badge>
+                ) : null}
+                {browserlessDiagnostics?.probe.checkedAt ? (
+                  <span className="text-xs text-textSecondary">
+                    Checked{' '}
+                    {formatDistanceToNow(new Date(browserlessDiagnostics.probe.checkedAt), {
+                      addSuffix: true,
+                    })}
+                  </span>
+                ) : null}
+              </div>
+
+              <p className="text-textPrimary">
+                {browserlessDiagnostics?.probe.message ??
+                  'Run the diagnostics check to validate Browserless auth.'}
+              </p>
+
+              <div className="grid gap-2 text-xs text-textSecondary sm:grid-cols-2">
+                <p>
+                  Origin:{' '}
+                  <span className="font-mono text-textPrimary">
+                    {browserlessDiagnostics?.browserlessOrigin ?? 'Not available'}
+                  </span>
+                </p>
+                <p>
+                  Token source:{' '}
+                  <span className="font-mono text-textPrimary">
+                    {browserlessDiagnostics?.tokenSource ?? 'unknown'}
+                  </span>
+                </p>
+                <p>
+                  Token configured:{' '}
+                  <span className="font-mono text-textPrimary">
+                    {browserlessDiagnostics
+                      ? browserlessDiagnostics.tokenConfigured
+                        ? 'yes'
+                        : 'no'
+                      : 'unknown'}
+                  </span>
+                </p>
+                <p>
+                  Token preview:{' '}
+                  <span className="font-mono text-textPrimary">
+                    {browserlessDiagnostics?.tokenPreview ?? 'Not available'}
+                  </span>
+                </p>
+              </div>
+            </div>
+          )}
+        </Card>
 
         {error && <ApiFallback title="Unable to load auction accounts" message={error} />}
 

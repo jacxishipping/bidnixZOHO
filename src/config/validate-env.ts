@@ -87,6 +87,47 @@ const validateOptionalPositiveInteger = (envName: 'BROWSERLESS_TIMEOUT_MS') => {
   }
 };
 
+const normalizeBrowserlessToken = (rawValue: string): string => {
+  let token = rawValue.trim();
+
+  const hasWrappedDoubleQuotes = token.startsWith('"') && token.endsWith('"');
+  const hasWrappedSingleQuotes = token.startsWith("'") && token.endsWith("'");
+
+  if (hasWrappedDoubleQuotes || hasWrappedSingleQuotes) {
+    token = token.slice(1, -1).trim();
+  }
+
+  token = token.replace(/^\??token=/i, '').trim();
+
+  try {
+    token = decodeURIComponent(token);
+  } catch {
+    // Ignore URL decode errors and keep the original token string.
+  }
+
+  return token;
+};
+
+const validateBrowserlessToken = () => {
+  const browserlessUrl = process.env.BROWSERLESS_URL;
+
+  if (!browserlessUrl) {
+    return;
+  }
+
+  const rawToken = process.env.BROWSERLESS_TOKEN ?? process.env.TOKEN;
+
+  if (!rawToken) {
+    throw new Error('BROWSERLESS_TOKEN (or TOKEN) must be set when BROWSERLESS_URL is configured');
+  }
+
+  const normalizedToken = normalizeBrowserlessToken(rawToken);
+
+  if (!normalizedToken) {
+    throw new Error('BROWSERLESS_TOKEN (or TOKEN) cannot be empty after normalization');
+  }
+};
+
 /**
  * Eagerly validates all required environment variables at startup.
  * Throws a clear, aggregated error message instead of letting
@@ -128,6 +169,7 @@ export function validateEnvironment(): void {
   validateRequiredUrl('TARGET_LOGIN_URL');
   validateRequiredUrl('DASHBOARD_URL');
   validateOptionalBrowserlessUrl();
+  validateBrowserlessToken();
   validateOptionalPositiveInteger('BROWSERLESS_TIMEOUT_MS');
 
   logger.log('All required environment variables are present');

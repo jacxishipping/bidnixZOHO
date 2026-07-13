@@ -105,6 +105,12 @@ export class AuctionAccountsController {
     return this.auctionAccountsService.getCopartLiveFeed(req.user);
   }
 
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get('copart-live/browserless-diagnostics')
+  getBrowserlessDiagnostics() {
+    return this.copartSessionService.getBrowserlessDiagnostics();
+  }
+
   @AccessControl(AccessResource.BID, 'write')
   @Post('copart-live/bids')
   async placeCopartBid(@Body() dto: PlaceCopartBidDto, @Req() req: { user: AuthUser }) {
