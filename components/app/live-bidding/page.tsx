@@ -162,6 +162,14 @@ const buildRowTargetUrl = (row: LiveLaneRow) =>
     },
   );
 
+const buildAuctionDashboardTargetUrl = (row: LiveLaneRow) => {
+  if (!row.yardNumber || !row.laneName) {
+    return null;
+  }
+
+  return buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName);
+};
+
 const getDesktopBridge = () =>
   typeof window !== 'undefined'
     ? (window as Window & { jxbiddingDesktop?: DesktopBridge }).jxbiddingDesktop
@@ -248,7 +256,7 @@ export default function LiveBiddingPage() {
   }, []);
 
   const openSecureAuction = useCallback(
-    async (row: LiveLaneRow) => {
+    async (row: LiveLaneRow, options?: { targetUrlOverride?: string }) => {
       // Intercept 'later-today' clicks to show the internal lot list instead of the idle waiting room
       if (row.auctionState === 'later-today' && row.viewListUrl) {
         setViewingSaleList({
@@ -282,7 +290,7 @@ export default function LiveBiddingPage() {
       setSessionLoading(true);
 
       try {
-        const targetUrl = buildRowTargetUrl(row);
+        const targetUrl = options?.targetUrlOverride || buildRowTargetUrl(row);
         console.info('[desktop-join] requesting secure session', {
           accountId,
           lotNumber: row.lotNumber,
@@ -531,53 +539,81 @@ export default function LiveBiddingPage() {
             <Card className="overflow-hidden">
               {activeLane?.rows.length ? (
                 <div className="divide-y divide-border">
-                  {activeLane.rows.map((row, index) => (
-                    <button
-                      key={`${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`}
-                      type="button"
-                      onClick={() => void openSecureAuction(row)}
-                      className="hover:bg-primaryLight/60 grid w-full grid-cols-[96px_1fr_auto] items-center gap-4 px-5 py-4 text-left transition-colors"
-                    >
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-textSecondary">
-                          Sale Time
-                        </p>
-                        <p className="mt-1 text-sm font-bold text-textPrimary">
-                          {formatAuctionTime(row.auctionDate)}
-                        </p>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-semibold text-textPrimary">
-                          {getRowTitle(row)}
-                        </p>
-                        <p className="mt-1 truncate text-sm text-textSecondary">
-                          {getRowSubtitle(row) || `Lot ${row.lotNumber}`}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-textSecondary">
-                          <span className="rounded-full border border-border bg-background px-2 py-1">
-                            Lot {row.lotNumber}
-                          </span>
-                          {row.yardNumber || row.laneName ? (
-                            <span className="rounded-full border border-border bg-background px-2 py-1">
-                              {[row.yardNumber, row.laneName].filter(Boolean).join(' / ')}
-                            </span>
-                          ) : null}
-                          <span className="rounded-full border border-border bg-background px-2 py-1">
-                            {formatStatus(row.localStatus ?? row.status ?? row.bidStatus)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <div className="text-right">
-                          <p className="text-sm font-bold text-textPrimary">
-                            {getRowValue(row) ?? 'Open'}
+                  {activeLane.rows.map((row, index) => {
+                    const dashboardTargetUrl = buildAuctionDashboardTargetUrl(row);
+
+                    return (
+                      <div
+                        key={`${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`}
+                        onClick={() => void openSecureAuction(row)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            void openSecureAuction(row);
+                          }
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        className="hover:bg-primaryLight/60 grid w-full grid-cols-[96px_1fr_auto] items-center gap-4 px-5 py-4 text-left transition-colors"
+                      >
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-textSecondary">
+                            Sale Time
                           </p>
-                          <p className="text-xs text-textSecondary">Open lane</p>
+                          <p className="mt-1 text-sm font-bold text-textPrimary">
+                            {formatAuctionTime(row.auctionDate)}
+                          </p>
                         </div>
-                        <ChevronRight className="h-5 w-5 text-textSecondary" />
+                        <div className="min-w-0">
+                          <p className="truncate text-base font-semibold text-textPrimary">
+                            {getRowTitle(row)}
+                          </p>
+                          <p className="mt-1 truncate text-sm text-textSecondary">
+                            {getRowSubtitle(row) || `Lot ${row.lotNumber}`}
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-2 text-xs text-textSecondary">
+                            <span className="rounded-full border border-border bg-background px-2 py-1">
+                              Lot {row.lotNumber}
+                            </span>
+                            {row.yardNumber || row.laneName ? (
+                              <span className="rounded-full border border-border bg-background px-2 py-1">
+                                {[row.yardNumber, row.laneName].filter(Boolean).join(' / ')}
+                              </span>
+                            ) : null}
+                            <span className="rounded-full border border-border bg-background px-2 py-1">
+                              {formatStatus(row.localStatus ?? row.status ?? row.bidStatus)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <p className="text-sm font-bold text-textPrimary">
+                              {getRowValue(row) ?? 'Open'}
+                            </p>
+                            <p className="text-xs text-textSecondary">Open lane</p>
+                          </div>
+                          {dashboardTargetUrl ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 whitespace-nowrap"
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                void openSecureAuction(row, {
+                                  targetUrlOverride: dashboardTargetUrl,
+                                });
+                              }}
+                            >
+                              Join Lane URL
+                            </Button>
+                          ) : null}
+                          <ChevronRight className="h-5 w-5 text-textSecondary" />
+                        </div>
                       </div>
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-8 text-center text-sm text-textSecondary">
