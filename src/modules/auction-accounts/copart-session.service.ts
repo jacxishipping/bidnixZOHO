@@ -1074,6 +1074,10 @@ export class CopartSessionService {
         cookieExpiresAt: session.cookieExpiresAt,
       });
 
+      this.logger.log(
+        `Created Copart mobile session: account=${request.account.id}, lot=${request.lotNumber ?? 'n/a'}, target=${targetUrl}, proxySessionId=${proxySessionId}, loginMode=${session.usedCachedSession ? 'cached' : 'fresh'}, cookieCount=${cookies.length}`,
+      );
+
       return {
         accountId: request.account.id,
         dealerId: request.account.dealerId,

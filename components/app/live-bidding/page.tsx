@@ -162,12 +162,6 @@ const buildRowTargetUrl = (row: LiveLaneRow) =>
     },
   );
 
-const buildProxyAuctionUrl = (session: CopartWebviewSession, fallbackTargetUrl: string) => {
-  const target = session.targetUrl || fallbackTargetUrl;
-
-  return `/api/auction-accounts/copart-live/proxy/${encodeURIComponent(session.proxySessionId)}?url=${encodeURIComponent(target)}${session.upstreamReferer ? `&upstreamReferer=${encodeURIComponent(session.upstreamReferer)}` : ''}`;
-};
-
 const getDesktopBridge = () =>
   typeof window !== 'undefined'
     ? (window as Window & { jxbiddingDesktop?: DesktopBridge }).jxbiddingDesktop
@@ -265,6 +259,9 @@ export default function LiveBiddingPage() {
         return;
       }
 
+      setSelectedRow(row);
+      setSecureSession(null);
+
       if (!accountId) {
         setSessionError(
           'The Copart account context is not ready. Refresh the live lane and try again.',
@@ -286,6 +283,14 @@ export default function LiveBiddingPage() {
 
       try {
         const targetUrl = buildRowTargetUrl(row);
+        console.info('[desktop-join] requesting secure session', {
+          accountId,
+          lotNumber: row.lotNumber,
+          yardNumber: row.yardNumber,
+          laneName: row.laneName,
+          targetHost: new URL(targetUrl).hostname,
+        });
+
         const session = await post<
           CopartWebviewSession,
           {
@@ -305,14 +310,23 @@ export default function LiveBiddingPage() {
           ...(row.laneName ? { lane: row.laneName } : {}),
         });
 
-        const opened = await desktopBridge.openAuctionWindow(
-          buildProxyAuctionUrl(session, targetUrl),
-        );
+        setSecureSession(session);
 
-        if (!opened?.opened) {
+        console.info('[desktop-join] secure session created', {
+          accountId: session.accountId,
+          proxySessionId: session.proxySessionId,
+          loginMode: session.loginMode,
+          cookieHeaderPresent: Boolean(session.cookieHeader),
+        });
+
+        const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader);
+        console.info('[desktop-join] desktop openAuctionWindow response', opened);
+
+        if (opened?.opened !== true) {
           throw new Error('Unable to open the secure Copart lane in a new desktop window.');
         }
       } catch (openError) {
+        console.error('[desktop-join] openSecureAuction failed', openError);
         setSessionError(
           openError instanceof Error
             ? openError.message
@@ -423,6 +437,12 @@ export default function LiveBiddingPage() {
                       },
                     );
 
+                    console.info('[desktop-join] test secure session created', {
+                      accountId: session?.accountId,
+                      proxySessionId: session?.proxySessionId,
+                      cookieHeaderPresent: Boolean(session?.cookieHeader),
+                    });
+
                     // Rather than passing a reverse proxied URL, pass the exact literal URL
                     // since we bypass everything through the Desktop chromium layer natively.
                     // We must pass along the session cookies to the desktop app securely.
@@ -430,7 +450,7 @@ export default function LiveBiddingPage() {
                       target,
                       session.cookieHeader,
                     );
-                    if (opened?.opened === false) {
+                    if (opened?.opened === true) {
                       dismissPending();
                       showToast({
                         title: 'Window opened',
@@ -630,6 +650,7 @@ export default function LiveBiddingPage() {
                   proxySessionId={secureSession.proxySessionId}
                   targetUrl={secureSession.targetUrl || selectedTargetUrl}
                   upstreamReferer={secureSession.upstreamReferer}
+                  cookieHeader={secureSession.cookieHeader}
                   lotNumber={selectedRow.lotNumber}
                   vehicleId={selectedRow.vehicleId}
                   yardNumber={secureSession.yardNumber ?? selectedRow.yardNumber}

@@ -15,6 +15,7 @@ interface WebProxyAuctionProps {
   proxySessionId: string;
   targetUrl: string;
   upstreamReferer?: string | null;
+  cookieHeader?: string | null;
   lotNumber: string;
   vehicleId?: string | null;
   yardNumber?: string | null;
@@ -283,6 +284,7 @@ export function WebProxyAuctionFrame({
   proxySessionId,
   targetUrl,
   upstreamReferer,
+  cookieHeader,
   lotNumber,
   vehicleId,
   yardNumber,
@@ -317,16 +319,6 @@ export function WebProxyAuctionFrame({
   const hasJoinTarget = Boolean(yardNumber?.trim() || laneName?.trim());
   const desktopBridge = getDesktopBridge();
 
-  useEffect(() => {
-    // If running in the Electron Desktop App, instruct it to open a
-    // native window bypassing the iframe proxy.
-    if (desktopBridge?.openAuctionWindow && targetUrl) {
-      desktopBridge.openAuctionWindow(targetUrl).catch((err) => {
-        console.error('Failed to launch native electron window for auction', err);
-      });
-    }
-  }, [targetUrl, desktopBridge]);
-
   const injectIntoFrame = useCallback((script: string) => {
     try {
       const targetWindow = iframeRef.current?.contentWindow as
@@ -355,7 +347,7 @@ export function WebProxyAuctionFrame({
       return false;
     }
 
-    const result = await desktopBridge.openAuctionWindow(proxyUrl);
+    const result = await desktopBridge.openAuctionWindow(targetUrl, cookieHeader ?? undefined);
 
     if (!result?.opened) {
       throw new Error('Unable to open the Copart lane in a new desktop window.');
@@ -364,7 +356,7 @@ export function WebProxyAuctionFrame({
     setJoinState('joined');
     setJoinMessage('Opened the Copart lane in a new desktop window.');
     return true;
-  }, [proxyUrl]);
+  }, [cookieHeader, targetUrl]);
 
   const triggerJoin = useCallback(() => {
     if (!hasJoinTarget || joinState === 'joining') {
