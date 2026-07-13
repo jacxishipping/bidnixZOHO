@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Server,
@@ -139,6 +139,7 @@ export default function AuctionAccountsPage() {
     useState<BrowserlessDiagnosticsResponse | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
+  const [hasAutoCheckedDiagnostics, setHasAutoCheckedDiagnostics] = useState(false);
 
   const [managingAccount, setManagingAccount] = useState<AuctionAccount | null>(null);
   const [editingAccount, setEditingAccount] = useState<AuctionAccount | null>(null);
@@ -208,7 +209,7 @@ export default function AuctionAccountsPage() {
     }
   };
 
-  const onCheckBrowserless = async () => {
+  const onCheckBrowserless = useCallback(async () => {
     setDiagnosticsLoading(true);
     setDiagnosticsError(null);
 
@@ -222,7 +223,16 @@ export default function AuctionAccountsPage() {
     } finally {
       setDiagnosticsLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!isPrivileged || hasAutoCheckedDiagnostics) {
+      return;
+    }
+
+    setHasAutoCheckedDiagnostics(true);
+    void onCheckBrowserless();
+  }, [hasAutoCheckedDiagnostics, isPrivileged, onCheckBrowserless]);
 
   const diagnosticsTone =
     browserlessDiagnostics?.probe.status === 'ok'
