@@ -105,7 +105,11 @@ type CopartMobileBidValidationResult = {
 };
 
 type DesktopBridge = {
-  openAuctionWindow?: (url: string, cookieHeader?: string) => Promise<{ opened?: boolean }>;
+  openAuctionWindow?: (
+    url: string,
+    cookieHeader?: string,
+    options?: { focusAuctionLayout?: boolean },
+  ) => Promise<{ opened?: boolean }>;
 };
 
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
@@ -415,6 +419,7 @@ export default function LiveBiddingPage() {
         const opened = await desktopBridge.openAuctionWindow(
           resolvedTargetUrl,
           session.cookieHeader,
+          { focusAuctionLayout: Boolean(options?.targetUrlOverride) },
         );
         console.info('[desktop-join] desktop openAuctionWindow response', opened);
 

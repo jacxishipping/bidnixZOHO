@@ -143,6 +143,87 @@ function summarizeTargetUrl(value) {
   }
 }
 
+const COPART_FOCUS_LAYOUT_SCRIPT = `
+  (function() {
+    if (window.__JXB_COPART_FOCUS_LAYOUT__) {
+      return true;
+    }
+
+    window.__JXB_COPART_FOCUS_LAYOUT__ = true;
+
+    var STYLE_ID = 'jxb-copart-focus-layout-style';
+    var HIDDEN_SELECTOR = [
+      'header',
+      '#header',
+      '.header-wrapper',
+      '[data-uname="header"]',
+      'footer',
+      '#footer',
+      '.footer-wrapper',
+      '[data-uname="footer"]',
+      '.cookie-consent-banner',
+      '#cookie-consent',
+      '.cookie-banner',
+      '.smart-banner',
+      '.app-banner',
+      '.global-header',
+      '.global-footer',
+      '.site-header',
+      '.site-footer',
+      '.navbar',
+      '.top-nav',
+      '.subnav',
+      '.main-nav',
+      '.breadcrumb',
+      '.breadcrumbs'
+    ].join(', ');
+
+    function applyFocusLayout() {
+      if (!document.head) {
+        return;
+      }
+
+      if (!document.getElementById(STYLE_ID)) {
+        var style = document.createElement('style');
+        style.id = STYLE_ID;
+        style.textContent = [
+          'html, body { width: 100% !important; min-height: 100% !important; overflow-x: hidden !important; }',
+          'body ' + HIDDEN_SELECTOR + ' { display: none !important; }',
+          'body #root, body #app, body main, body [role="main"], body .auction-app, body .auction-dashboard, body .main-content, body .content-wrapper {',
+          '  width: 100% !important; max-width: none !important; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important;',
+          '}'
+        ].join('\\n');
+        document.head.appendChild(style);
+      }
+
+      document.querySelectorAll(HIDDEN_SELECTOR).forEach(function(node) {
+        if (node instanceof HTMLElement) {
+          node.style.setProperty('display', 'none', 'important');
+        }
+      });
+    }
+
+    applyFocusLayout();
+    document.addEventListener('DOMContentLoaded', applyFocusLayout);
+    window.addEventListener('load', applyFocusLayout);
+
+    var observer = new MutationObserver(function() {
+      applyFocusLayout();
+    });
+
+    if (document.documentElement) {
+      observer.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class', 'style']
+      });
+    }
+
+    return true;
+  })();
+`;
+
 function parseCookieHeader(cookieHeader) {
   return cookieHeader
     .split(';')
@@ -230,7 +311,7 @@ async function applyAuctionWindowCookies(session, parsedRoot, cookieHeader, flow
   console.info(`[desktop-auction ${flowId}] cookie apply completed`);
 }
 
-function createAuctionWindow({ targetUrl, cookieHeader }) {
+function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
   // Let it open Copart directly without checking if it's the "allowedOrigin" (which is JXBidding)
   // because this explicit window is fundamentally designed to hold Copart!
   let parsedUrl;
@@ -247,6 +328,7 @@ function createAuctionWindow({ targetUrl, cookieHeader }) {
   console.info(`[desktop-auction ${flowId}] creating auction window`, {
     ...summarizeTargetUrl(parsedUrl),
     hasCookieHeader: Boolean(cookieHeader),
+    focusAuctionLayout: Boolean(focusAuctionLayout),
   });
 
   const auctionWindow = new BrowserWindow({
@@ -289,6 +371,16 @@ function createAuctionWindow({ targetUrl, cookieHeader }) {
   );
 
   auctionWindow.webContents.on('did-finish-load', () => {
+    if (focusAuctionLayout) {
+      void auctionWindow.webContents
+        .executeJavaScript(COPART_FOCUS_LAYOUT_SCRIPT, true)
+        .catch((error) => {
+          console.warn(
+            `[desktop-auction ${flowId}] failed to apply focus layout script: ${error?.message || error}`,
+          );
+        });
+    }
+
     console.info(`[desktop-auction ${flowId}] did-finish-load`, {
       url: auctionWindow.webContents.getURL(),
     });
@@ -621,6 +713,7 @@ ipcMain.handle('app:open-auction-window', (_event, payload) => {
   console.info('[desktop-main] app:open-auction-window', {
     opened,
     hasCookieHeader: Boolean(payload?.cookieHeader),
+    focusAuctionLayout: Boolean(payload?.focusAuctionLayout),
     ...summarizeTargetUrl(payload?.targetUrl || ''),
   });
 

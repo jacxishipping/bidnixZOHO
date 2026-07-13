@@ -5,21 +5,29 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('jxbiddingDesktop', {
   getMetadata: () => ipcRenderer.invoke('app:get-metadata'),
   reload: () => ipcRenderer.invoke('app:reload'),
-  openAuctionWindow: (url, cookieHeader) => {
+  openAuctionWindow: (url, cookieHeader, options) => {
+    const focusAuctionLayout = Boolean(options && options.focusAuctionLayout);
+
     try {
       const parsed = new URL(url);
       console.info('[desktop-bridge] openAuctionWindow request', {
         host: parsed.host,
         path: parsed.pathname,
         hasCookieHeader: Boolean(cookieHeader),
+        focusAuctionLayout,
       });
     } catch {
       console.info('[desktop-bridge] openAuctionWindow request', {
         hasCookieHeader: Boolean(cookieHeader),
+        focusAuctionLayout,
       });
     }
 
-    return ipcRenderer.invoke('app:open-auction-window', { targetUrl: url, cookieHeader });
+    return ipcRenderer.invoke('app:open-auction-window', {
+      targetUrl: url,
+      cookieHeader,
+      focusAuctionLayout,
+    });
   },
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
