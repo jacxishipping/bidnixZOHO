@@ -148,6 +148,88 @@ const getRowSubtitle = (row: LiveLaneRow) =>
 const getRowValue = (row: LiveLaneRow) =>
   formatMoney(row.currentBid ?? row.latestTrackedBid ?? row.estimatedValue ?? row.invoiceAmount);
 
+const extractAuctionDetailsFromUrl = (urlValue?: string | null) => {
+  const rawUrl = urlValue?.trim();
+
+  if (!rawUrl) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(rawUrl, 'https://www.copart.com');
+    const auctionDetails = parsed.searchParams.get('auctionDetails')?.trim() ?? '';
+
+    if (auctionDetails) {
+      const separatorIndex = auctionDetails.indexOf('-');
+
+      if (separatorIndex > 0 && separatorIndex < auctionDetails.length - 1) {
+        const yardNumber = auctionDetails.slice(0, separatorIndex).trim();
+        const laneName = auctionDetails.slice(separatorIndex + 1).trim();
+
+        if (yardNumber && laneName) {
+          return { yardNumber, laneName };
+        }
+      }
+    }
+
+    const auctionId = parsed.searchParams.get('auctionId')?.trim() ?? '';
+    const lane = parsed.searchParams.get('lane')?.trim() ?? '';
+
+    if (auctionId && lane) {
+      return {
+        yardNumber: auctionId,
+        laneName: lane,
+      };
+    }
+  } catch {
+    // Ignore malformed URLs.
+  }
+
+  return null;
+};
+
+const resolveAuctionDetailsForRow = (row: LiveLaneRow) => {
+  let yardNumber = row.yardNumber?.trim() ?? '';
+  let laneName = row.laneName?.trim() ?? '';
+
+  for (const source of [row.sourceUrl, row.viewListUrl]) {
+    if (yardNumber && laneName) {
+      break;
+    }
+
+    const parsed = extractAuctionDetailsFromUrl(source);
+
+    if (!parsed) {
+      continue;
+    }
+
+    if (!yardNumber) {
+      yardNumber = parsed.yardNumber;
+    }
+
+    if (!laneName) {
+      laneName = parsed.laneName;
+    }
+  }
+
+  if (!yardNumber && laneName) {
+    const lotParts = row.lotNumber
+      .split('-')
+      .map((part) => part.trim())
+      .filter(Boolean);
+
+    if (lotParts.length >= 2 && lotParts[0]?.toLowerCase() === laneName.toLowerCase()) {
+      yardNumber = lotParts.slice(1).join('-').toUpperCase();
+    }
+  }
+
+  if (!yardNumber || !laneName) {
+    return null;
+  }
+
+  return { yardNumber, laneName };
+};
+
 const buildRowTargetUrl = (row: LiveLaneRow) =>
   normalizeCopartTargetUrl(
     row.sourceUrl ??
@@ -163,11 +245,13 @@ const buildRowTargetUrl = (row: LiveLaneRow) =>
   );
 
 const buildAuctionDashboardTargetUrl = (row: LiveLaneRow) => {
-  if (!row.yardNumber || !row.laneName) {
+  const auctionDetails = resolveAuctionDetailsForRow(row);
+
+  if (!auctionDetails) {
     return null;
   }
 
-  return buildCopartAuctionDashboardUrl(row.yardNumber, row.laneName);
+  return buildCopartAuctionDashboardUrl(auctionDetails.yardNumber, auctionDetails.laneName);
 };
 
 const getDesktopBridge = () =>
