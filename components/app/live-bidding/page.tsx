@@ -319,7 +319,11 @@ export default function LiveBiddingPage() {
           cookieHeaderPresent: Boolean(session.cookieHeader),
         });
 
-        const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader);
+        const resolvedTargetUrl = session.targetUrl || targetUrl;
+        const opened = await desktopBridge.openAuctionWindow(
+          resolvedTargetUrl,
+          session.cookieHeader,
+        );
         console.info('[desktop-join] desktop openAuctionWindow response', opened);
 
         if (opened?.opened !== true) {
