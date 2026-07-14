@@ -269,6 +269,7 @@ const getDesktopBridge = () =>
 
 export default function LiveBiddingPage() {
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [activeLaneKey, setActiveLaneKey] = useState('todays-auctions');
   const [selectedRow, setSelectedRow] = useState<LiveLaneRow | null>(null);
   const [viewingSaleList, setViewingSaleList] = useState<{
@@ -335,6 +336,44 @@ export default function LiveBiddingPage() {
   const refreshFeed = useCallback(() => {
     setRefreshNonce((current) => current + 1);
   }, []);
+
+  const runRefreshSync = useCallback(async () => {
+    if (!accountId) {
+      showToast({
+        title: 'Copart account not ready',
+        description: 'Unable to run refresh because the account is not loaded yet.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    setRefreshing(true);
+    const dismissPending = showPendingToast(
+      'Refreshing Live Auctions',
+      'Running Copart sync and loading the latest lanes...',
+    );
+
+    try {
+      await post(`/auction-accounts/${accountId}/copart-session`, {});
+      refreshFeed();
+      dismissPending();
+      showToast({
+        title: 'Live auctions refreshed',
+        description: 'Latest Copart lane snapshot loaded successfully.',
+        variant: 'success',
+      });
+    } catch (err) {
+      dismissPending();
+      showToast({
+        title: 'Refresh failed',
+        description: getErrorMessage(err),
+        variant: 'error',
+      });
+      refreshFeed();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [accountId, refreshFeed, showPendingToast, showToast]);
 
   const closeSaleList = useCallback(() => {
     setViewingSaleList(null);
@@ -509,8 +548,15 @@ export default function LiveBiddingPage() {
           badge={{ label: checkedLabel, tone: data?.loginMode === 'fresh' ? 'warning' : 'success' }}
           actions={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" onClick={refreshFeed} className="gap-2">
-                <RefreshCw className="h-4 w-4" /> Refresh
+              <Button
+                type="button"
+                variant="outline"
+                disabled={refreshing}
+                onClick={() => void runRefreshSync()}
+                className="gap-2"
+              >
+                <RefreshCw className={cn('h-4 w-4', refreshing ? 'animate-spin' : '')} />
+                {refreshing ? 'Refreshing...' : 'Refresh'}
               </Button>
               <Button
                 type="button"
