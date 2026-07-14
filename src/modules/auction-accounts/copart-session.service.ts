@@ -293,7 +293,7 @@ const COPART_PAGE_TARGETS: CopartPageTarget[] = [
   {
     key: 'todays-auctions',
     label: "Today's Auctions",
-    url: 'https://g2auction.copart.com/g2/#/',
+    url: 'https://www.copart.com/todaysAuction',
   },
 ];
 
