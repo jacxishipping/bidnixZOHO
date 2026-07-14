@@ -5101,6 +5101,32 @@ export class CopartSessionService {
 
       const snapshot = await this.extractPaginatedPageSnapshot(page, target);
 
+      if (target.key === 'todays-auctions' && isG2Target) {
+        const rowsWithYardAndLane = snapshot.rows.filter((row) => {
+          const yard = row.values['Yard number'] || row.values['Yard Number'] || row.values['Yard'];
+          const lane = row.values['Lane'] || row.values['Auction Lane'];
+          return Boolean(yard && lane);
+        }).length;
+
+        const laneSamples = snapshot.rows
+          .map((row) => {
+            const yard =
+              row.values['Yard number'] || row.values['Yard Number'] || row.values['Yard'];
+            const lane = row.values['Lane'] || row.values['Auction Lane'];
+            if (!yard || !lane) {
+              return null;
+            }
+
+            return `${yard}-${lane}`;
+          })
+          .filter((value): value is string => Boolean(value))
+          .slice(0, 8);
+
+        this.logger.log(
+          `G2 todays-auctions scrape from ${target.url}: rows=${snapshot.rows.length}, rowsWithYardAndLane=${rowsWithYardAndLane}, emptyMessage=${snapshot.emptyMessage ?? 'none'}, laneSamples=${laneSamples.join(', ') || 'none'}`,
+        );
+      }
+
       this.logger.log(
         `Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`,
       );
