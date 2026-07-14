@@ -415,11 +415,12 @@ export default function LiveBiddingPage() {
           cookieHeaderPresent: Boolean(session.cookieHeader),
         });
 
-        const resolvedTargetUrl = session.targetUrl || targetUrl;
+        const isLaneUrlJoin = Boolean(options?.targetUrlOverride);
+        const resolvedTargetUrl = isLaneUrlJoin ? targetUrl : session.targetUrl || targetUrl;
         const opened = await desktopBridge.openAuctionWindow(
           resolvedTargetUrl,
           session.cookieHeader,
-          { focusAuctionLayout: Boolean(options?.targetUrlOverride) },
+          { focusAuctionLayout: isLaneUrlJoin },
         );
         console.info('[desktop-join] desktop openAuctionWindow response', opened);
 

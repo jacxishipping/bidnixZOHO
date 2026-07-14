@@ -178,46 +178,28 @@ const COPART_FOCUS_LAYOUT_SCRIPT = `
       '.breadcrumbs'
     ].join(', ');
 
-    function applyFocusLayout() {
-      if (!document.head) {
+    function injectStyle() {
+      if (!document.head || document.getElementById(STYLE_ID)) {
         return;
       }
 
-      if (!document.getElementById(STYLE_ID)) {
-        var style = document.createElement('style');
-        style.id = STYLE_ID;
-        style.textContent = [
-          'html, body { width: 100% !important; min-height: 100% !important; overflow-x: hidden !important; }',
-          'body ' + HIDDEN_SELECTOR + ' { display: none !important; }',
-          'body #root, body #app, body main, body [role="main"], body .auction-app, body .auction-dashboard, body .main-content, body .content-wrapper {',
-          '  width: 100% !important; max-width: none !important; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important;',
-          '}'
-        ].join('\\n');
-        document.head.appendChild(style);
-      }
+      var style = document.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = [
+        'html, body { width: 100% !important; min-height: 100% !important; overflow-x: hidden !important; }',
+        'body ' + HIDDEN_SELECTOR + ' { display: none !important; }',
+        'body #root, body #app, body main, body [role="main"], body .auction-app, body .auction-dashboard, body .main-content, body .content-wrapper {',
+        '  width: 100% !important; max-width: none !important; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important;',
+        '}'
+      ].join('\\n');
 
-      document.querySelectorAll(HIDDEN_SELECTOR).forEach(function(node) {
-        if (node instanceof HTMLElement) {
-          node.style.setProperty('display', 'none', 'important');
-        }
-      });
+      document.head.appendChild(style);
     }
 
-    applyFocusLayout();
-    document.addEventListener('DOMContentLoaded', applyFocusLayout);
-    window.addEventListener('load', applyFocusLayout);
-
-    var observer = new MutationObserver(function() {
-      applyFocusLayout();
-    });
-
-    if (document.documentElement) {
-      observer.observe(document.documentElement, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ['class', 'style']
-      });
+    injectStyle();
+    if (!document.getElementById(STYLE_ID)) {
+      document.addEventListener('DOMContentLoaded', injectStyle, { once: true });
+      window.addEventListener('load', injectStyle, { once: true });
     }
 
     return true;
