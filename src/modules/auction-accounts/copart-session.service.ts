@@ -4145,6 +4145,16 @@ export class CopartSessionService {
     }
 
     try {
+      const parsedTargetUrl = new URL(targetUrl);
+
+      if (parsedTargetUrl.hostname.toLowerCase() === 'g2auction.copart.com') {
+        return parsedTargetUrl.toString();
+      }
+    } catch {
+      // Keep evaluating page-derived fallback when target URL cannot be parsed.
+    }
+
+    try {
       const widgetUrl = await page.evaluate(() => {
         const candidates = Array.from(
           document.querySelectorAll('iframe[src*="/auctionWidget/"], a[href*="/auctionWidget/"]'),

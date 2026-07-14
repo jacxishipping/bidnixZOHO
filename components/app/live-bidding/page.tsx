@@ -14,6 +14,7 @@ import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
 import {
   buildCopartAuctionDashboardUrl,
+  buildCopartG2Url,
   buildCopartLotUrl,
   normalizeCopartTargetUrl,
 } from '@/lib/copart-url';
@@ -251,14 +252,14 @@ const buildRowTargetUrl = (row: LiveLaneRow) =>
     },
   );
 
-const buildAuctionDashboardTargetUrl = (row: LiveLaneRow) => {
+const buildLaneJoinTargetUrl = (row: LiveLaneRow) => {
   const auctionDetails = resolveAuctionDetailsForRow(row);
 
   if (!auctionDetails) {
     return null;
   }
 
-  return buildCopartAuctionDashboardUrl(auctionDetails.yardNumber, auctionDetails.laneName);
+  return buildCopartG2Url(auctionDetails.yardNumber, auctionDetails.laneName);
 };
 
 const getDesktopBridge = () =>
@@ -644,7 +645,7 @@ export default function LiveBiddingPage() {
               {activeLane?.rows.length ? (
                 <div className="divide-y divide-border">
                   {activeLane.rows.map((row, index) => {
-                    const dashboardTargetUrl = buildAuctionDashboardTargetUrl(row);
+                    const laneJoinTargetUrl = buildLaneJoinTargetUrl(row);
 
                     return (
                       <div
@@ -696,7 +697,7 @@ export default function LiveBiddingPage() {
                             </p>
                             <p className="text-xs text-textSecondary">Open lane</p>
                           </div>
-                          {dashboardTargetUrl ? (
+                          {laneJoinTargetUrl ? (
                             <Button
                               type="button"
                               variant="outline"
@@ -706,7 +707,7 @@ export default function LiveBiddingPage() {
                                 event.preventDefault();
                                 event.stopPropagation();
                                 void openSecureAuction(row, {
-                                  targetUrlOverride: dashboardTargetUrl,
+                                  targetUrlOverride: laneJoinTargetUrl,
                                 });
                               }}
                             >
