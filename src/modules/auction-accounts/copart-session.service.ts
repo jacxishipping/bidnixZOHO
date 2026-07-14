@@ -4230,12 +4230,19 @@ export class CopartSessionService {
         return null;
       }
 
-      const dashboardUrl = new URL(this.configService.copartDashboardUrl);
-      dashboardUrl.searchParams.set('auctionDetails', `${resolvedYard}-${resolvedLane}`);
-      return dashboardUrl.toString();
+      return this.buildCopartG2AuctionUrl(resolvedYard, resolvedLane);
     } catch {
       return null;
     }
+  }
+
+  private buildCopartG2AuctionUrl(yardNumber: string, lane: string): string {
+    const g2Url = new URL('https://g2auction.copart.com/g2/auctions.html');
+    g2Url.searchParams.set('siteLanguage', 'en');
+    g2Url.searchParams.set('appId', 'g2');
+    g2Url.searchParams.set('auctionId', yardNumber.trim());
+    g2Url.searchParams.set('lane', lane.trim());
+    return g2Url.toString();
   }
 
   private isCopartG2AuctionUrl(targetUrl: string): boolean {
@@ -4272,22 +4279,6 @@ export class CopartSessionService {
     yardNumber?: string | null,
     lane?: string | null,
   ): Promise<string> {
-    if (this.isCopartG2BuyerLoginUrl(targetUrl)) {
-      const preemptiveFallbackUrl = this.resolveCopartAuctionDashboardFallbackUrl(
-        targetUrl,
-        yardNumber,
-        lane,
-      );
-
-      if (preemptiveFallbackUrl) {
-        this.logger.warn(
-          `Resolved join endpoint ${targetUrl} to ${preemptiveFallbackUrl} before navigation.`,
-        );
-        await this.safeGoto(page, preemptiveFallbackUrl, options);
-        return preemptiveFallbackUrl;
-      }
-    }
-
     try {
       await this.safeGoto(page, targetUrl, options);
       return targetUrl;

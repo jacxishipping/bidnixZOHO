@@ -556,15 +556,17 @@ describe('CopartSessionService', () => {
     expect(result.viewerSessionId).toBe('viewer-prewarmed');
   });
 
-  it('derives auction dashboard fallback from a g2 buyer login token', () => {
+  it('derives g2 auction fallback from a g2 buyer login token', () => {
     const fallbackUrl = (service as any).resolveCopartAuctionDashboardFallbackUrl(
       'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
     );
 
-    expect(fallbackUrl).toBe('https://www.copart.com/auctionDashboard?auctionDetails=881-A');
+    expect(fallbackUrl).toBe(
+      'https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2&auctionId=881&lane=A',
+    );
   });
 
-  it('navigates directly to auction dashboard for g2 buyer login endpoint URLs', async () => {
+  it('tries g2 buyer login URL first and keeps it when navigation succeeds', async () => {
     const page = {};
     const safeGotoSpy = jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
 
@@ -580,10 +582,46 @@ describe('CopartSessionService', () => {
     expect(safeGotoSpy).toHaveBeenCalledTimes(1);
     expect(safeGotoSpy).toHaveBeenCalledWith(
       page,
-      'https://www.copart.com/auctionDashboard?auctionDetails=881-A',
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
       expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
     );
-    expect(resolvedUrl).toBe('https://www.copart.com/auctionDashboard?auctionDetails=881-A');
+    expect(resolvedUrl).toBe(
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
+    );
+  });
+
+  it('falls back to g2 auction lane URL when g2 buyer login navigation fails', async () => {
+    const page = {};
+    const safeGotoSpy = jest
+      .spyOn(service as any, 'safeGoto')
+      .mockRejectedValueOnce(new Error('login endpoint failed'))
+      .mockResolvedValueOnce(undefined);
+
+    const resolvedUrl = await (service as any).safeGotoWithAuctionDashboardFallback(
+      page,
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
+      {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      },
+    );
+
+    expect(safeGotoSpy).toHaveBeenCalledTimes(2);
+    expect(safeGotoSpy).toHaveBeenNthCalledWith(
+      1,
+      page,
+      'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
+      expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+    );
+    expect(safeGotoSpy).toHaveBeenNthCalledWith(
+      2,
+      page,
+      'https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2&auctionId=881&lane=A',
+      expect.objectContaining({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+    );
+    expect(resolvedUrl).toBe(
+      'https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2&auctionId=881&lane=A',
+    );
   });
 
   it('normalizes g2 buyer login URLs to COPART{yard}{lane} token format', () => {
