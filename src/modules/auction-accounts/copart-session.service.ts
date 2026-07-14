@@ -293,12 +293,7 @@ const COPART_PAGE_TARGETS: CopartPageTarget[] = [
   {
     key: 'todays-auctions',
     label: "Today's Auctions",
-    url: 'https://www.copart.com/auctionDashboard',
-  },
-  {
-    key: 'todays-auctions',
-    label: "Today's Auctions",
-    url: 'https://www.copart.com/todaysAuction',
+    url: 'https://g2auction.copart.com/g2/#/',
   },
 ];
 
@@ -5056,15 +5051,34 @@ export class CopartSessionService {
         continue;
       }
 
-      await this.safeGoto(page, target.url, { waitUntil: 'networkidle2', timeout: 60000 });
+      const isG2Target = target.url.includes('g2auction.copart.com/g2/#/');
+      await this.safeGoto(page, target.url, {
+        waitUntil: isG2Target ? 'domcontentloaded' : 'networkidle2',
+        timeout: 60000,
+      });
       await randomDelay(1500, 2500);
 
       // For today's auctions, wait longer for SPA content to render
       if (target.key === 'todays-auctions') {
         try {
           await page.waitForFunction(
-            () => {
+            (useG2Signals: boolean) => {
               const body = document.body?.innerText?.toLowerCase() ?? '';
+
+              if (useG2Signals) {
+                const g2Rows = document.querySelectorAll(
+                  '.list-view__row, .auction-lane-container, .widget-container, .lane-widget, [data-auction-id], [data-sale-id]',
+                ).length;
+
+                return (
+                  g2Rows > 0 ||
+                  body.includes('join auction') ||
+                  body.includes('no auctions available') ||
+                  body.includes('no live auctions') ||
+                  body.includes('later today')
+                );
+              }
+
               return (
                 body.includes('lane') ||
                 body.includes('auction') ||
@@ -5075,6 +5089,7 @@ export class CopartSessionService {
               );
             },
             { timeout: 15000 },
+            isG2Target,
           );
           await randomDelay(2000, 3000);
         } catch {
@@ -5348,6 +5363,209 @@ export class CopartSessionService {
         String(value ?? '')
           .replace(/\s+/g, ' ')
           .trim();
+
+      const isG2TodaysAuctions =
+        pageTarget.key === 'todays-auctions' &&
+        location.hostname.toLowerCase() === 'g2auction.copart.com';
+
+      if (isG2TodaysAuctions) {
+        const rowSelectors = [
+          '.list-view__row',
+          '.auction-lane-container',
+          '.widget-container',
+          '.lane-widget',
+          '[data-auction-id]',
+          '[data-sale-id]',
+        ];
+
+        const selectorText = (element: Element, selectors: string[]) => {
+          for (const selector of selectors) {
+            const node = element.querySelector(selector);
+            const text = normalize((node as HTMLElement | null)?.innerText ?? node?.textContent);
+            if (text) {
+              return text;
+            }
+          }
+
+          return '';
+        };
+
+        const extractAuctionLinkMetadata = (links: string[]) => {
+          let yardNumber = '';
+          let laneName = '';
+
+          for (const link of links) {
+            try {
+              const parsed = new URL(link, location.origin);
+              const auctionId = normalize(parsed.searchParams.get('auctionId'));
+              const lane = normalize(parsed.searchParams.get('lane'));
+
+              if (auctionId) {
+                yardNumber = yardNumber || auctionId;
+              }
+
+              if (lane) {
+                laneName = laneName || lane;
+              }
+
+              const auctionDetails = normalize(parsed.searchParams.get('auctionDetails'));
+              if (auctionDetails && auctionDetails.includes('-')) {
+                const separatorIndex = auctionDetails.indexOf('-');
+
+                if (!yardNumber && separatorIndex > 0) {
+                  yardNumber = normalize(auctionDetails.slice(0, separatorIndex));
+                }
+
+                if (!laneName && separatorIndex > 0) {
+                  laneName = normalize(auctionDetails.slice(separatorIndex + 1));
+                }
+              }
+            } catch {
+              // Ignore malformed links.
+            }
+          }
+
+          return { yardNumber, laneName };
+        };
+
+        const candidates = rowSelectors.flatMap((selector) =>
+          Array.from(document.querySelectorAll(selector)),
+        );
+        const rowElements = Array.from(new Set(candidates));
+
+        const rows = rowElements
+          .map((element) => {
+            const text = normalize((element as HTMLElement).innerText ?? element.textContent);
+
+            const links = Array.from(element.querySelectorAll('a'))
+              .map((anchor) => (anchor as HTMLAnchorElement).href)
+              .filter(Boolean);
+            const images = Array.from(element.querySelectorAll('img'))
+              .map((image) => image.getAttribute('src') || image.getAttribute('data-src') || '')
+              .map((value) => normalize(value))
+              .filter(Boolean);
+
+            const linkMetadata = extractAuctionLinkMetadata(links);
+            const yardFromAttributes =
+              normalize(
+                element.getAttribute('data-auction-id') || element.getAttribute('data-sale-id'),
+              ) ||
+              normalize(
+                selectorText(element, ['[data-uname*="auction-id" i]', '[data-uname*="yard" i]']),
+              );
+            const laneFromAttributes =
+              normalize(element.getAttribute('data-lane')) ||
+              normalize(
+                selectorText(element, [
+                  '[data-bind*="Lane" i]',
+                  '[data-uname*="lane" i]',
+                  '[class*="lane" i]',
+                  '.lane-name',
+                ]),
+              );
+
+            const yardMatch = text.match(/(?:yard|auction\s*id|sale\s*id)\s*[:#]?\s*(\d{2,5})/i);
+            const laneMatch = text.match(/\blane\s*[:#]?\s*([A-Za-z0-9-]+)/i);
+
+            const yardNumber =
+              yardFromAttributes || linkMetadata.yardNumber || normalize(yardMatch?.[1]);
+            const laneName =
+              laneFromAttributes || linkMetadata.laneName || normalize(laneMatch?.[1]);
+
+            const saleName =
+              selectorText(element, [
+                '.event__name',
+                '[data-uname*="branch" i]',
+                '[class*="branch" i]',
+                '[class*="yard" i]',
+                '.location',
+                '.branch-name',
+              ]) || null;
+
+            const condition = /live\s*right\s*now|join\s*auction|on\s*block|running\s*now/i.test(
+              text,
+            )
+              ? 'Live Right Now'
+              : /later\s*today|upcoming|starts\s*later|preview/i.test(text)
+                ? 'Later Today'
+                : null;
+
+            const lotNumber = normalize(text.match(/(?:lot\s*#?\s*)(\d{6,})/i)?.[1]);
+            const itemNumbers = normalize(
+              text.match(/(\d+(?:\s*,\s*\d+)*)\s+items?/i)?.[1] ||
+                text.match(/(?:item\s*(?:number|numbers)?)\s*[:#]?\s*([\d,\s-]+)/i)?.[1],
+            );
+            const saleTime = normalize(
+              text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?)\b/)?.[1],
+            );
+            const currentBid = normalize(text.match(/\$\s?[\d,]+(?:\.\d{2})?/)?.[0]);
+
+            const primaryUrlFromLinks =
+              links.find((link) => link.includes('/g2/auctions.html')) ||
+              links.find((link) => link.includes('/g2/#/')) ||
+              links.find((link) => link.includes('auctionDetails=')) ||
+              links[0] ||
+              null;
+
+            const primaryUrl =
+              primaryUrlFromLinks ||
+              (yardNumber && laneName
+                ? `https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2&auctionId=${encodeURIComponent(
+                    yardNumber,
+                  )}&lane=${encodeURIComponent(laneName)}`
+                : null);
+
+            return {
+              values: {
+                'Lot #': lotNumber,
+                Vehicle: '',
+                Conditions: condition ?? '',
+                Lane: laneName,
+                'Yard number': yardNumber,
+                Location: saleName ?? '',
+                'Sale name': saleName ?? '',
+                'Sale Time': saleTime,
+                'Current Bid': currentBid,
+                'Item Numbers': itemNumbers,
+              } as Record<string, string>,
+              primaryUrl,
+              viewListUrl: null,
+              imageUrl: images[0] || null,
+            };
+          })
+          .filter(
+            (row) =>
+              Boolean(row.values['Lane']) ||
+              Boolean(row.values['Yard number']) ||
+              Boolean(row.values['Sale name']) ||
+              Boolean(row.values['Item Numbers']),
+          );
+
+        const bodyText = normalize(document.body.innerText);
+        const emptyMessage =
+          rows.length === 0 &&
+          (bodyText.includes('no auctions available') || bodyText.includes('no live auctions'))
+            ? 'There are no auctions available at this time.'
+            : null;
+
+        return {
+          key: pageTarget.key,
+          label: pageTarget.label,
+          url: location.href,
+          headers: [
+            'Sale name',
+            'Yard number',
+            'Lane',
+            'Item Numbers',
+            'Conditions',
+            'Sale Time',
+            'Current Bid',
+          ],
+          rows,
+          rowCount: rows.length,
+          emptyMessage,
+        };
+      }
 
       const tableCandidates = Array.from(document.querySelectorAll('table')).map((table) => {
         const headers = Array.from(table.querySelectorAll('th'))
