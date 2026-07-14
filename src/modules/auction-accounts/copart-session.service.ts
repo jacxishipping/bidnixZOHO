@@ -5404,6 +5404,55 @@ export class CopartSessionService {
           '[data-sale-id]',
         ];
 
+        const parseAuctionDetailsFromUrl = (rawUrl: string) => {
+          try {
+            const parsed = new URL(rawUrl, location.origin);
+            let yardNumber = normalize(parsed.searchParams.get('auctionId'));
+            let laneName = normalize(parsed.searchParams.get('lane'));
+
+            const auctionDetails = normalize(parsed.searchParams.get('auctionDetails'));
+            if ((!yardNumber || !laneName) && auctionDetails && auctionDetails.includes('-')) {
+              const separatorIndex = auctionDetails.indexOf('-');
+              if (!yardNumber && separatorIndex > 0) {
+                yardNumber = normalize(auctionDetails.slice(0, separatorIndex));
+              }
+
+              if (!laneName && separatorIndex > 0) {
+                laneName = normalize(auctionDetails.slice(separatorIndex + 1));
+              }
+            }
+
+            if (!yardNumber || !laneName) {
+              const loginTokenMatch = parsed.pathname.match(
+                /\/g2\/api\/v1\/buyer\/login\/([^/?#]+)/i,
+              );
+              if (loginTokenMatch) {
+                const token = decodeURIComponent(loginTokenMatch[1] ?? '').trim();
+                const parsedToken = token.match(/^COPART(\d+)([A-Za-z][A-Za-z0-9-]*)$/i);
+
+                if (parsedToken) {
+                  yardNumber = yardNumber || normalize(parsedToken[1]);
+                  laneName = laneName || normalize(parsedToken[2]);
+                }
+              }
+            }
+
+            if (!yardNumber || !laneName) {
+              return null;
+            }
+
+            return {
+              yardNumber,
+              laneName,
+              canonicalUrl: `https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2&auctionId=${encodeURIComponent(
+                yardNumber,
+              )}&lane=${encodeURIComponent(laneName)}`,
+            };
+          } catch {
+            return null;
+          }
+        };
+
         const selectorText = (element: Element, selectors: string[]) => {
           for (const selector of selectors) {
             const node = element.querySelector(selector);
@@ -5459,7 +5508,7 @@ export class CopartSessionService {
         );
         const rowElements = Array.from(new Set(candidates));
 
-        const rows = rowElements
+        let rows: CopartPageRow[] = rowElements
           .map((element) => {
             const text = normalize((element as HTMLElement).innerText ?? element.textContent);
 
@@ -5565,7 +5614,67 @@ export class CopartSessionService {
               Boolean(row.values['Yard number']) ||
               Boolean(row.values['Sale name']) ||
               Boolean(row.values['Item Numbers']),
+          ) as CopartPageRow[];
+
+        if (rows.length === 0) {
+          const urlNodes = Array.from(
+            document.querySelectorAll('a[href], iframe[src], [data-url], [data-href]'),
           );
+          const seenKeys = new Set<string>();
+
+          rows = urlNodes
+            .map((node) => {
+              const candidateUrl =
+                (node as HTMLAnchorElement).href ||
+                (node as HTMLIFrameElement).src ||
+                node.getAttribute('data-url') ||
+                node.getAttribute('data-href') ||
+                '';
+              const parsedDetails = parseAuctionDetailsFromUrl(candidateUrl);
+
+              if (!parsedDetails) {
+                return null;
+              }
+
+              const key = `${parsedDetails.yardNumber}-${parsedDetails.laneName}`.toLowerCase();
+              if (seenKeys.has(key)) {
+                return null;
+              }
+              seenKeys.add(key);
+
+              const containerText = normalize(
+                (node.closest('div, section, li, article') as HTMLElement | null)?.innerText,
+              );
+              const saleNameMatch = containerText.match(
+                /([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+-\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/,
+              );
+              const saleName = normalize(saleNameMatch?.[1]);
+              const saleTime = normalize(
+                containerText.match(
+                  /\b(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?(?:\s*[A-Z]{2,4})?)\b/,
+                )?.[1],
+              );
+
+              return {
+                values: {
+                  'Lot #': '',
+                  Vehicle: '',
+                  Conditions: '',
+                  Lane: parsedDetails.laneName,
+                  'Yard number': parsedDetails.yardNumber,
+                  Location: saleName,
+                  'Sale name': saleName,
+                  'Sale Time': saleTime,
+                  'Current Bid': '',
+                  'Item Numbers': '',
+                } as Record<string, string>,
+                primaryUrl: parsedDetails.canonicalUrl || null,
+                viewListUrl: null,
+                imageUrl: null,
+              };
+            })
+            .filter(Boolean) as CopartPageRow[];
+        }
 
         const bodyText = normalize(document.body.innerText);
         const emptyMessage =
