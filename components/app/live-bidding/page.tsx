@@ -185,6 +185,20 @@ const extractAuctionDetailsFromUrl = (urlValue?: string | null) => {
         laneName: lane,
       };
     }
+
+    const loginTokenMatch = parsed.pathname.match(/\/g2\/api\/v1\/buyer\/login\/([^/?#]+)/i);
+
+    if (loginTokenMatch) {
+      const token = decodeURIComponent(loginTokenMatch[1] ?? '').trim();
+      const parsedToken = token.match(/^COPART(\d+)([A-Za-z][A-Za-z0-9-]*)$/i);
+
+      if (parsedToken) {
+        return {
+          yardNumber: parsedToken[1],
+          laneName: parsedToken[2],
+        };
+      }
+    }
   } catch {
     // Ignore malformed URLs.
   }
@@ -213,17 +227,6 @@ const resolveAuctionDetailsForRow = (row: LiveLaneRow) => {
 
     if (!laneName) {
       laneName = parsed.laneName;
-    }
-  }
-
-  if (!yardNumber && laneName) {
-    const lotParts = row.lotNumber
-      .split('-')
-      .map((part) => part.trim())
-      .filter(Boolean);
-
-    if (lotParts.length >= 2 && lotParts[0]?.toLowerCase() === laneName.toLowerCase()) {
-      yardNumber = lotParts.slice(1).join('-').toUpperCase();
     }
   }
 
@@ -379,6 +382,9 @@ export default function LiveBiddingPage() {
 
       try {
         const targetUrl = options?.targetUrlOverride || buildRowTargetUrl(row);
+        const resolvedAuctionDetails = options?.targetUrlOverride
+          ? resolveAuctionDetailsForRow(row)
+          : null;
         console.info('[desktop-join] requesting secure session', {
           accountId,
           lotNumber: row.lotNumber,
@@ -402,8 +408,16 @@ export default function LiveBiddingPage() {
           ...(row.vehicleId ? { vehicleId: row.vehicleId } : {}),
           lotNumber: row.lotNumber,
           targetUrl,
-          ...(row.yardNumber ? { yardNumber: row.yardNumber } : {}),
-          ...(row.laneName ? { lane: row.laneName } : {}),
+          ...(resolvedAuctionDetails?.yardNumber
+            ? { yardNumber: resolvedAuctionDetails.yardNumber }
+            : row.yardNumber
+              ? { yardNumber: row.yardNumber }
+              : {}),
+          ...(resolvedAuctionDetails?.laneName
+            ? { lane: resolvedAuctionDetails.laneName }
+            : row.laneName
+              ? { lane: row.laneName }
+              : {}),
         });
 
         setSecureSession(session);
@@ -416,7 +430,7 @@ export default function LiveBiddingPage() {
         });
 
         const isLaneUrlJoin = Boolean(options?.targetUrlOverride);
-        const resolvedTargetUrl = isLaneUrlJoin ? targetUrl : session.targetUrl || targetUrl;
+        const resolvedTargetUrl = session.targetUrl || targetUrl;
         const opened = await desktopBridge.openAuctionWindow(
           resolvedTargetUrl,
           session.cookieHeader,
