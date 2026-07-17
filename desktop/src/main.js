@@ -206,6 +206,160 @@ const COPART_FOCUS_LAYOUT_SCRIPT = `
   })();
 `;
 
+const COPART_JOIN_AUCTION_SCRIPT = `
+  (function() {
+    if (window.__JXB_COPART_JOIN_AUCTION__) {
+      return true;
+    }
+
+    window.__JXB_COPART_JOIN_AUCTION__ = true;
+
+    var BUTTON_CLASS = 'jxb-join-auction-btn';
+    var STYLE_ID = 'jxb-join-auction-styles';
+    var CONTAINER_SELECTOR = '.list-view__row, .auction-lane-container, .widget-container, .lane-widget';
+    var LOGO_URL = 'https://bidmanager.io/logo.svg';
+
+    function normalizeText(value) {
+      return String(value || '').replace(/\\s+/g, ' ').trim();
+    }
+
+    function getText(selectors, container) {
+      for (var index = 0; index < selectors.length; index += 1) {
+        var element = container.querySelector(selectors[index]);
+        var text = normalizeText(element && (element.textContent || element.innerText));
+        if (text) return text;
+      }
+      return '';
+    }
+
+    function getLaneMetadata(container) {
+      return {
+        auctionId: normalizeText(
+          container.getAttribute('data-auction-id') ||
+          container.getAttribute('data-sale-id') ||
+          container.getAttribute('data-auctionid') ||
+          getText(['[data-auction-id]', '[data-sale-id]', '[data-uname*="auction" i]'], container)
+        ),
+        lane: normalizeText(
+          container.getAttribute('data-lane') ||
+          getText(['[data-bind*="Lane" i]', '[data-uname*="lane" i]', '[class*="lane" i]', '.lane-name'], container)
+        )
+      };
+    }
+
+    function findNativeJoinButton(container) {
+      return container.querySelector('.js-add-item') ||
+        container.querySelector('button[data-uname*="join" i]') ||
+        container.querySelector('button[class*="join" i]') ||
+        container.querySelector('[role="button"][data-uname*="join" i]') ||
+        container.querySelector('a[href*="join" i]');
+    }
+
+    function triggerNativeJoin(auctionId, lane) {
+      var containers = document.querySelectorAll(CONTAINER_SELECTOR);
+      for (var index = 0; index < containers.length; index += 1) {
+        var container = containers[index];
+        var metadata = getLaneMetadata(container);
+        if (metadata.auctionId !== auctionId || metadata.lane !== lane) continue;
+
+        var nativeButton = findNativeJoinButton(container);
+        if (!nativeButton) return false;
+
+        ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function(type) {
+          nativeButton.dispatchEvent(new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            view: window
+          }));
+        });
+        if (typeof nativeButton.click === 'function') nativeButton.click();
+        return true;
+      }
+      return false;
+    }
+
+    function requestJoin(auctionId, lane) {
+      window.postMessage('JOINAUCTION__' + auctionId + '_' + lane, window.location.origin);
+    }
+
+    function ensureStyle() {
+      if (document.getElementById(STYLE_ID)) return;
+
+      var style = document.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = [
+        '.jxb-join-auction-btn {',
+        '  appearance: none !important;',
+        '  align-items: center !important;',
+        '  background: #d4a017 !important;',
+        '  border: 0 !important;',
+        '  border-radius: 6px !important;',
+        '  color: #111827 !important;',
+        '  cursor: pointer !important;',
+        '  display: inline-flex !important;',
+        '  font: 700 13px/1.1 system-ui, sans-serif !important;',
+        '  gap: 8px !important;',
+        '  margin: 8px !important;',
+        '  min-height: 36px !important;',
+        '  padding: 0 14px !important;',
+        '  position: relative !important;',
+        '  z-index: 2147483647 !important;',
+        '}',
+        '.jxb-join-auction-btn .jxb-join-auction-logo {',
+        '  display: block !important;',
+        '  height: 18px !important;',
+        '  max-width: 86px !important;',
+        '  object-fit: contain !important;',
+        '  width: auto !important;',
+        '}'
+      ].join('\\n');
+      (document.head || document.documentElement).appendChild(style);
+    }
+
+    function insertJoinButtons() {
+      var containers = document.querySelectorAll(CONTAINER_SELECTOR);
+      Array.prototype.forEach.call(containers, function(container) {
+        if (container.querySelector('.' + BUTTON_CLASS)) return;
+
+        var metadata = getLaneMetadata(container);
+        if (!metadata.auctionId || !metadata.lane || !findNativeJoinButton(container)) return;
+
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = BUTTON_CLASS;
+        button.innerHTML = '<img class="jxb-join-auction-logo" src="' + LOGO_URL + '" alt="BidManager" /><span>Join Auction</span>';
+        button.addEventListener('click', function(event) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+          var latestMetadata = getLaneMetadata(container);
+          requestJoin(latestMetadata.auctionId, latestMetadata.lane);
+        }, true);
+        container.prepend(button);
+      });
+    }
+
+    window.__JXB_TRIGGER_COPART_JOIN__ = triggerNativeJoin;
+    var observer = new MutationObserver(function() {
+      ensureStyle();
+      insertJoinButtons();
+    });
+
+    function init() {
+      if (!document.body) {
+        window.requestAnimationFrame(init);
+        return;
+      }
+      observer.observe(document.body, { childList: true, subtree: true });
+      ensureStyle();
+      insertJoinButtons();
+    }
+
+    init();
+    return true;
+  })();
+`;
+
 function parseCookieHeader(cookieHeader) {
   return cookieHeader
     .split(';')
@@ -323,6 +477,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     show: false,
     parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
     webPreferences: {
+      preload: path.join(__dirname, 'auction-preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -355,7 +510,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
   auctionWindow.webContents.on('did-finish-load', () => {
     if (focusAuctionLayout) {
       void auctionWindow.webContents
-        .executeJavaScript(COPART_FOCUS_LAYOUT_SCRIPT, true)
+        .executeJavaScript(`${COPART_FOCUS_LAYOUT_SCRIPT}\n${COPART_JOIN_AUCTION_SCRIPT}`, true)
         .catch((error) => {
           console.warn(
             `[desktop-auction ${flowId}] failed to apply focus layout script: ${error?.message || error}`,
@@ -383,6 +538,38 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
 
     event.preventDefault();
     void shell.openExternal(url);
+  });
+
+  ipcMain.on('auction:join-request', (event, message) => {
+    if (event.sender !== auctionWindow.webContents || typeof message !== 'string') {
+      return;
+    }
+
+    const match = /^JOINAUCTION__(.+?)_(.+)$/.exec(message);
+    if (!match) {
+      console.warn(`[desktop-auction ${flowId}] ignored malformed join request`);
+      return;
+    }
+
+    const [, auctionId, lane] = match;
+    void auctionWindow.webContents
+      .executeJavaScript(
+        `window.__JXB_TRIGGER_COPART_JOIN__?.(${JSON.stringify(auctionId)}, ${JSON.stringify(lane)})`,
+        true,
+      )
+      .then((joined) => {
+        console.info(`[desktop-auction ${flowId}] join request handled`, {
+          auctionId,
+          lane,
+          joined: Boolean(joined),
+        });
+      })
+      .catch((error) => {
+        console.warn(
+          `[desktop-auction ${flowId}] failed to handle join request:`,
+          error?.message || error,
+        );
+      });
   });
 
   void applyAuctionWindowCookies(defaultSession, parsedRoot, cookieHeader, flowId)
