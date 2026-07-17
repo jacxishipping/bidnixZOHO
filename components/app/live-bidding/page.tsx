@@ -246,7 +246,7 @@ const buildRowTargetUrl = (row: LiveLaneRow) =>
         : buildCopartLotUrl(row.lotNumber)),
     row.lotNumber,
     {
-      preferG2Auction: true,
+      preferG2Auction: false,
       yardNumber: row.yardNumber,
       laneName: row.laneName,
     },
@@ -259,7 +259,7 @@ const buildLaneJoinTargetUrl = (row: LiveLaneRow) => {
     return null;
   }
 
-  return buildCopartG2Url(auctionDetails.yardNumber, auctionDetails.laneName);
+  return buildCopartAuctionDashboardUrl(auctionDetails.yardNumber, auctionDetails.laneName);
 };
 
 const getDesktopBridge = () =>
@@ -696,11 +696,17 @@ export default function LiveBiddingPage() {
                     return (
                       <div
                         key={`${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`}
-                        onClick={() => void openSecureAuction(row)}
+                        onClick={() =>
+                          void openSecureAuction(row, {
+                            targetUrlOverride: laneJoinTargetUrl ?? undefined,
+                          })
+                        }
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            void openSecureAuction(row);
+                            void openSecureAuction(row, {
+                              targetUrlOverride: laneJoinTargetUrl ?? undefined,
+                            });
                           }
                         }}
                         role="button"
