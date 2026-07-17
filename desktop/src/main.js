@@ -196,7 +196,7 @@ const COPART_FOCUS_LAYOUT_SCRIPT = `
 
         '/* HERO HEADER */',
         'div.container-fluid.ng-star-inserted { background: rgb(255, 255, 255) !important; color: white !important; border-bottom: 0.5px solid rgba(212, 175, 53, 0.05) !important; position: relative; z-index: 10; height: 60px !important; align-items: center !important; }',
-        'div.container-fluid.ng-star-inserted::before { content: "BidManager Auctions"; display: block !important; font-size: 24px !important; font-weight: 800 !important; color: rgb(29, 29, 32) !important; margin: 8px 12px 15px 12px !important; letter-spacing: 0.5px !important; }',
+        'div.container-fluid.ng-star-inserted::before { content: "Bidnix Auctions"; display: block !important; font-size: 24px !important; font-weight: 800 !important; color: rgb(29, 29, 32) !important; margin: 8px 12px 15px 12px !important; letter-spacing: 0.5px !important; }',
         'div.container-fluid.ng-star-inserted ul.list-group, ul.list-group-horizontal.topbreadcrumb.p-0 { display: none !important; }' /* Hide all the header buttons and breadcrumbs completely */
       ].join('\\n');
 
@@ -334,7 +334,7 @@ const COPART_JOIN_AUCTION_SCRIPT = `
         var button = document.createElement('button');
         button.type = 'button';
         button.className = BUTTON_CLASS;
-        button.innerHTML = '<img class="jxb-join-auction-logo" src="' + LOGO_URL + '" alt="BidManager" /><span>Join Auction</span>';
+        button.innerHTML = '<img class="jxb-join-auction-logo" src="' + LOGO_URL + '" alt="Bidnix" /><span>Join Auction</span>';
         button.addEventListener('click', function(event) {
           event.preventDefault();
           event.stopPropagation();
