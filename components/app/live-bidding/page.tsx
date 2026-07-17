@@ -470,7 +470,7 @@ export default function LiveBiddingPage() {
         });
 
         const isLaneUrlJoin = Boolean(options?.targetUrlOverride);
-        const resolvedTargetUrl = session.targetUrl || targetUrl;
+        const resolvedTargetUrl = isLaneUrlJoin ? targetUrl : session.targetUrl || targetUrl;
         const opened = await desktopBridge.openAuctionWindow(
           resolvedTargetUrl,
           session.cookieHeader,
