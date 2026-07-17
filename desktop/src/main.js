@@ -190,7 +190,14 @@ const COPART_FOCUS_LAYOUT_SCRIPT = `
         'body ' + HIDDEN_SELECTOR + ' { display: none !important; }',
         'body #root, body #app, body main, body [role="main"], body .auction-app, body .auction-dashboard, body .main-content, body .content-wrapper {',
         '  width: 100% !important; max-width: none !important; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important;',
-        '}'
+        '}',
+        '/* JXbidding overrides for g2auctions.html */',
+        'body { background-color: #f4f7f9 !important; font-family: "Inter", system-ui, -apple-system, sans-serif !important; }',
+
+        '/* HERO HEADER */',
+        'div.container-fluid.ng-star-inserted { background: rgb(255, 255, 255) !important; color: white !important; border-bottom: 0.5px solid rgba(212, 175, 53, 0.05) !important; position: relative; z-index: 10; height: 60px !important; align-items: center !important; }',
+        'div.container-fluid.ng-star-inserted::before { content: "BidManager Auctions"; display: block !important; font-size: 24px !important; font-weight: 800 !important; color: rgb(29, 29, 32) !important; margin: 8px 12px 15px 12px !important; letter-spacing: 0.5px !important; }',
+        'div.container-fluid.ng-star-inserted ul.list-group, ul.list-group-horizontal.topbreadcrumb.p-0 { display: none !important; }' /* Hide all the header buttons and breadcrumbs completely */
       ].join('\\n');
 
       document.head.appendChild(style);
@@ -447,6 +454,8 @@ async function applyAuctionWindowCookies(session, parsedRoot, cookieHeader, flow
   console.info(`[desktop-auction ${flowId}] cookie apply completed`);
 }
 
+let activeAuctionWindow = null;
+
 function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
   // Let it open Copart directly without checking if it's the "allowedOrigin" (which is JXBidding)
   // because this explicit window is fundamentally designed to hold Copart!
@@ -460,6 +469,11 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     return false;
   }
 
+  if (activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
+    activeAuctionWindow.focus();
+    return true;
+  }
+
   const flowId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   console.info(`[desktop-auction ${flowId}] creating auction window`, {
     ...summarizeTargetUrl(parsedUrl),
@@ -467,7 +481,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     focusAuctionLayout: Boolean(focusAuctionLayout),
   });
 
-  const auctionWindow = new BrowserWindow({
+  activeAuctionWindow = new BrowserWindow({
     width: 1220,
     height: 920,
     minWidth: 980,
@@ -487,16 +501,20 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     },
   });
 
-  auctionWindow.once('ready-to-show', () => {
+  activeAuctionWindow.once('ready-to-show', () => {
     console.info(`[desktop-auction ${flowId}] ready-to-show`);
-    auctionWindow.show();
+    activeAuctionWindow.show();
+  });
+
+  activeAuctionWindow.on('closed', () => {
+    activeAuctionWindow = null;
   });
 
   // Seed auction cookies before loading the target page.
   const parsedRoot = new URL(parsedUrl);
-  const defaultSession = auctionWindow.webContents.session;
+  const defaultSession = activeAuctionWindow.webContents.session;
 
-  auctionWindow.webContents.on(
+  activeAuctionWindow.webContents.on(
     'did-fail-load',
     (_event, errorCode, errorDescription, validatedUrl) => {
       console.warn(`[desktop-auction ${flowId}] did-fail-load`, {
@@ -507,9 +525,9 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     },
   );
 
-  auctionWindow.webContents.on('did-finish-load', () => {
+  activeAuctionWindow.webContents.on('did-finish-load', () => {
     if (focusAuctionLayout) {
-      void auctionWindow.webContents
+      void activeAuctionWindow.webContents
         .executeJavaScript(`${COPART_FOCUS_LAYOUT_SCRIPT}\n${COPART_JOIN_AUCTION_SCRIPT}`, true)
         .catch((error) => {
           console.warn(
@@ -519,18 +537,18 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     }
 
     console.info(`[desktop-auction ${flowId}] did-finish-load`, {
-      url: auctionWindow.webContents.getURL(),
+      url: activeAuctionWindow.webContents.getURL(),
     });
   });
 
-  auctionWindow.webContents.setWindowOpenHandler(({ url }) => {
+  activeAuctionWindow.webContents.setWindowOpenHandler(({ url }) => {
     // Avoid accidentally breaking out.
     // For specific Copart things, we may want to allow inside the same frame window.
     void shell.openExternal(url);
     return { action: 'deny' };
   });
 
-  auctionWindow.webContents.on('will-navigate', (event, url) => {
+  activeAuctionWindow.webContents.on('will-navigate', (event, url) => {
     const isCopart = url.includes('copart.com') || url.includes('hcaptcha.com');
     if (isCopart) {
       return;
@@ -540,8 +558,13 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     void shell.openExternal(url);
   });
 
-  ipcMain.on('auction:join-request', (event, message) => {
-    if (event.sender !== auctionWindow.webContents || typeof message !== 'string') {
+  // Keep a local listener to handle join requests from this specific window instance
+  const joinRequestHandler = (event, message) => {
+    if (
+      !activeAuctionWindow ||
+      event.sender !== activeAuctionWindow.webContents ||
+      typeof message !== 'string'
+    ) {
       return;
     }
 
@@ -552,7 +575,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     }
 
     const [, auctionId, lane] = match;
-    void auctionWindow.webContents
+    void activeAuctionWindow.webContents
       .executeJavaScript(
         `window.__JXB_TRIGGER_COPART_JOIN__?.(${JSON.stringify(auctionId)}, ${JSON.stringify(lane)})`,
         true,
@@ -570,6 +593,12 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
           error?.message || error,
         );
       });
+  };
+
+  ipcMain.on('auction:join-request', joinRequestHandler);
+
+  activeAuctionWindow.on('closed', () => {
+    ipcMain.removeListener('auction:join-request', joinRequestHandler);
   });
 
   void applyAuctionWindowCookies(defaultSession, parsedRoot, cookieHeader, flowId)
@@ -578,8 +607,11 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     })
     .finally(() => {
       console.info(`[desktop-auction ${flowId}] loading URL`);
-      auctionWindow.loadURL(parsedUrl).catch(() => undefined);
+      if (activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
+        activeAuctionWindow.loadURL(parsedUrl).catch(() => undefined);
+      }
     });
+
   return true;
 }
 
