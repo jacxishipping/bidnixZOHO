@@ -259,7 +259,7 @@ const buildLaneJoinTargetUrl = (row: LiveLaneRow) => {
     return null;
   }
 
-  return buildCopartAuctionDashboardUrl(auctionDetails.yardNumber, auctionDetails.laneName);
+  return buildCopartG2Url(auctionDetails.yardNumber, auctionDetails.laneName);
 };
 
 const getDesktopBridge = () =>
