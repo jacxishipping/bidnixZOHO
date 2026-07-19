@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Bell, Menu, Search, UserCircle2 } from 'lucide-react';
+import { Bell, LogOut, Menu, Search, UserCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -79,7 +79,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
   };
 
   return (
-    <header className="flex flex-col gap-3 border-b border-border bg-card p-4 md:flex-row md:items-center md:justify-between md:px-6">
+    <header className="sticky top-0 z-30 flex flex-col gap-3 border-b border-border bg-card/95 p-4 backdrop-blur md:flex-row md:items-center md:justify-between md:px-6">
       <div className="flex items-center gap-3">
         <Button
           id="mobile-nav-trigger"
@@ -90,7 +90,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
         >
           <Menu size={18} />
         </Button>
-        <div ref={containerRef} className="relative w-full max-w-md flex-1">
+        <div ref={containerRef} className="relative w-full max-w-xl flex-1">
           <Search
             size={16}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
@@ -99,7 +99,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
             id="global-search"
             ref={inputRef}
             placeholder="Search vehicles, people, invoices, or bids"
-            className="pl-9"
+            className="h-10 border-border/80 bg-background/70 pl-9 shadow-sm focus:bg-card"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -169,8 +169,14 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
           <UserCircle2 size={18} />
           <span className="hidden sm:inline">{user?.name ?? user?.email ?? 'User'}</span>
         </Link>
-        <Button onClick={logout} variant="ghost">
-          Logout
+        <Button
+          onClick={logout}
+          variant="ghost"
+          className="h-10 w-10 p-0"
+          aria-label="Log out"
+          title="Log out"
+        >
+          <LogOut size={17} />
         </Button>
       </div>
     </header>

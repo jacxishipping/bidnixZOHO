@@ -4,12 +4,16 @@ import Link from 'next/link';
 import {
   Activity,
   ArrowRight,
+  Building2,
   CarFront,
   CheckSquare,
+  CircleDot,
   FileText,
   Gavel,
   Key,
+  Search,
   ShieldCheck,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import {
@@ -65,6 +69,33 @@ const brokerStatHrefs = [
   '/bids',
   '/auction-accounts/assignments',
 ];
+
+const dashboardActions = {
+  admin: [
+    { label: 'Add dealer', href: '/dealers', icon: Building2 },
+    { label: 'Add broker', href: '/brokers', icon: UserPlus },
+    { label: 'Review verifications', href: '/operations', icon: CheckSquare },
+    { label: 'Manage invoices', href: '/invoices', icon: FileText },
+  ],
+  dealer: [
+    { label: 'Manage brokers', href: '/brokers', icon: Users },
+    { label: 'Manage customers', href: '/customers', icon: Users },
+    { label: 'Account assignments', href: '/auction-accounts/assignments', icon: Key },
+    { label: 'Review invoices', href: '/invoices', icon: FileText },
+  ],
+  broker: [
+    { label: 'Manage assignments', href: '/auction-accounts/assignments', icon: Key },
+    { label: 'View customers', href: '/customers', icon: Users },
+    { label: 'Review bids', href: '/bids', icon: Gavel },
+    { label: 'Search vehicles', href: '/vehicle-search', icon: Search },
+  ],
+  customer: [
+    { label: 'Browse vehicles', href: '/vehicle-search', icon: Search },
+    { label: 'Open watchlist', href: '/watchlist', icon: CarFront },
+    { label: 'Review my bids', href: '/my-bids', icon: Gavel },
+    { label: 'View purchases', href: '/my-purchases', icon: FileText },
+  ],
+};
 
 const formatCompact = (value: number) =>
   new Intl.NumberFormat('en-US', { notation: 'compact' }).format(value);
@@ -218,13 +249,30 @@ export default function HomePage() {
       losses: data?.charts.winsVsLosses.losses ?? 0,
     },
   ];
+  const quickActions = dashboardActions[userRole ?? 'admin'] ?? dashboardActions.admin;
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">{dashboardCopy.title}</h1>
-          <p className="text-sm text-textSecondary">{dashboardCopy.description}</p>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+              <CircleDot size={13} className="text-gold" />
+              Live operational view
+            </div>
+            <div className="space-y-1">
+              <h1 className="text-2xl font-semibold text-textPrimary sm:text-3xl">
+                {dashboardCopy.title}
+              </h1>
+              <p className="max-w-3xl text-sm leading-6 text-textSecondary">
+                {dashboardCopy.description}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-textSecondary shadow-card">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.14)]" />
+            Workspace is up to date
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -232,29 +280,30 @@ export default function HomePage() {
             const Icon = statIcons[index];
             const href = statHrefs[index];
             return (
-              <Card key={stat.label} className="space-y-3 p-4 sm:p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-textSecondary">{stat.label}</span>
-                  <div className="rounded-lg bg-background p-2 text-textSecondary">
-                    <Icon size={16} />
+              <Link
+                key={stat.label}
+                href={href}
+                className="group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                <Card className="relative h-full overflow-hidden p-4 sm:p-5">
+                  <div className="absolute inset-x-0 top-0 h-0.5 bg-gold opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-textSecondary">{stat.label}</span>
+                    <div className="rounded-md border border-border bg-background p-2 text-textSecondary transition-colors group-hover:border-gold/30 group-hover:text-gold">
+                      <Icon size={16} />
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-end justify-between gap-3">
-                  <p className="text-2xl font-semibold tracking-tight">
-                    {formatCompact(stat.value)}
-                  </p>
-                  <Badge className="border-gold/30 bg-gold/10 text-gold">{stat.delta}</Badge>
-                </div>
-                <Link href={href}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 w-full gap-1 text-xs text-textSecondary hover:text-textPrimary"
-                  >
-                    View <ArrowRight size={12} />
-                  </Button>
-                </Link>
-              </Card>
+                  <div className="mt-6 flex items-end justify-between gap-3">
+                    <p className="text-3xl font-semibold tabular-nums tracking-normal">
+                      {formatCompact(stat.value)}
+                    </p>
+                    <Badge className="border-gold/30 bg-gold/10 text-gold">{stat.delta}</Badge>
+                  </div>
+                  <div className="mt-4 flex items-center gap-1 text-xs font-medium text-textSecondary transition-colors group-hover:text-textPrimary">
+                    Open workspace <ArrowRight size={12} />
+                  </div>
+                </Card>
+              </Link>
             );
           })}
         </div>
@@ -313,21 +362,21 @@ export default function HomePage() {
               <h2 className="text-base font-semibold">Grant Health</h2>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-emerald-500/10 p-4">
+              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4">
                 <p className="text-xs text-textSecondary">Active Grants</p>
-                <p className="text-2xl font-semibold text-emerald-400">
+                <p className="mt-1 text-2xl font-semibold text-emerald-700">
                   {grantData.activeGrantsCount}
                 </p>
               </div>
-              <div className="rounded-lg bg-amber-500/10 p-4">
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-4">
                 <p className="text-xs text-textSecondary">Suspended</p>
-                <p className="text-2xl font-semibold text-amber-400">
+                <p className="mt-1 text-2xl font-semibold text-amber-700">
                   {grantData.suspendedGrantsCount}
                 </p>
               </div>
-              <div className="rounded-lg bg-rose-500/10 p-4">
+              <div className="rounded-md border border-rose-200 bg-rose-50 p-4">
                 <p className="text-xs text-textSecondary">Revoked</p>
-                <p className="text-2xl font-semibold text-rose-400">
+                <p className="mt-1 text-2xl font-semibold text-rose-700">
                   {grantData.revokedGrantsCount}
                 </p>
               </div>
@@ -353,7 +402,7 @@ export default function HomePage() {
               <CheckSquare size={18} className="text-gold" />
               <h2 className="text-base font-semibold">Decisions Queue</h2>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4">
               {[
                 {
                   label: 'Pending Verifications',
@@ -368,12 +417,21 @@ export default function HomePage() {
                 { label: 'Active Bids', description: 'Bids still in auction', href: '/bids' },
                 { label: 'Recent Losses', description: 'Outbid lots to review', href: '/bids' },
               ].map((item) => (
-                <Link key={item.label} href={item.href}>
-                  <Card className="cursor-pointer space-y-1 p-4 transition-colors hover:border-gold/50">
-                    <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
-                    <p className="text-xs text-textSecondary">{item.description}</p>
-                    <ArrowRight size={14} className="mt-2 text-gold" />
-                  </Card>
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="group border-b border-border bg-background/40 p-4 transition-colors hover:bg-gold/5 xl:border-b-0 xl:border-r xl:last:border-r-0 sm:[&:nth-child(odd)]:border-r"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
+                      <p className="text-xs leading-5 text-textSecondary">{item.description}</p>
+                    </div>
+                    <ArrowRight
+                      size={15}
+                      className="mt-1 shrink-0 text-textSecondary transition-colors group-hover:text-gold"
+                    />
+                  </div>
                 </Link>
               ))}
             </div>
@@ -387,7 +445,7 @@ export default function HomePage() {
               <FileText size={18} className="text-gold" />
               <h2 className="text-base font-semibold">My Account</h2>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid overflow-hidden rounded-md border border-border sm:grid-cols-3">
               {[
                 {
                   label: 'My Bids',
@@ -405,115 +463,49 @@ export default function HomePage() {
                   href: '/watchlist',
                 },
               ].map((item) => (
-                <Link key={item.label} href={item.href}>
-                  <Card className="cursor-pointer space-y-1 p-4 transition-colors hover:border-gold/50">
-                    <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
-                    <p className="text-xs text-textSecondary">{item.description}</p>
-                    <ArrowRight size={14} className="mt-2 text-gold" />
-                  </Card>
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="group border-b border-border bg-background/40 p-4 transition-colors hover:bg-gold/5 sm:border-b-0 sm:border-r sm:last:border-r-0"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
+                      <p className="text-xs leading-5 text-textSecondary">{item.description}</p>
+                    </div>
+                    <ArrowRight
+                      size={15}
+                      className="mt-1 shrink-0 text-textSecondary transition-colors group-hover:text-gold"
+                    />
+                  </div>
                 </Link>
               ))}
             </div>
           </Card>
         ) : null}
 
-        {/* Quick Actions */}
         <Card className="p-4 sm:p-5">
-          <h2 className="mb-4 text-base font-semibold">Quick Actions</h2>
-          <div className="flex flex-wrap gap-2">
-            {userRole === 'admin' ? (
-              <>
-                <Link href="/dealers">
-                  <Button variant="outline" size="sm">
-                    Add Dealer
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Quick Actions</h2>
+              <p className="mt-1 text-xs text-textSecondary">
+                Common workspace tasks for your role
+              </p>
+            </div>
+            <Badge tone="muted">{quickActions.length} shortcuts</Badge>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {quickActions.map((action) => {
+              const Icon = action.icon;
+              return (
+                <Link key={action.label} href={action.href} className="block">
+                  <Button variant="outline" className="h-11 w-full justify-start gap-2 px-3">
+                    <Icon size={16} className="text-gold" />
+                    <span>{action.label}</span>
                   </Button>
                 </Link>
-                <Link href="/brokers">
-                  <Button variant="outline" size="sm">
-                    Add Broker
-                  </Button>
-                </Link>
-                <Link href="/operations">
-                  <Button variant="outline" size="sm">
-                    Review Verifications
-                  </Button>
-                </Link>
-                <Link href="/invoices">
-                  <Button variant="outline" size="sm">
-                    Manage Invoices
-                  </Button>
-                </Link>
-              </>
-            ) : userRole === 'dealer' ? (
-              <>
-                <Link href="/brokers">
-                  <Button variant="outline" size="sm">
-                    Manage Brokers
-                  </Button>
-                </Link>
-                <Link href="/customers">
-                  <Button variant="outline" size="sm">
-                    Manage Customers
-                  </Button>
-                </Link>
-                <Link href="/auction-accounts/assignments">
-                  <Button variant="outline" size="sm">
-                    Account Assignments
-                  </Button>
-                </Link>
-                <Link href="/invoices">
-                  <Button variant="outline" size="sm">
-                    Invoices
-                  </Button>
-                </Link>
-              </>
-            ) : userRole === 'broker' ? (
-              <>
-                <Link href="/auction-accounts/assignments">
-                  <Button variant="outline" size="sm">
-                    Manage Assignments
-                  </Button>
-                </Link>
-                <Link href="/customers">
-                  <Button variant="outline" size="sm">
-                    View Customers
-                  </Button>
-                </Link>
-                <Link href="/bids">
-                  <Button variant="outline" size="sm">
-                    Place a Bid
-                  </Button>
-                </Link>
-                <Link href="/vehicle-search">
-                  <Button variant="outline" size="sm">
-                    Search Vehicles
-                  </Button>
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link href="/vehicle-search">
-                  <Button variant="outline" size="sm">
-                    Browse Vehicles
-                  </Button>
-                </Link>
-                <Link href="/watchlist">
-                  <Button variant="outline" size="sm">
-                    My Watchlist
-                  </Button>
-                </Link>
-                <Link href="/my-bids">
-                  <Button variant="outline" size="sm">
-                    My Bids
-                  </Button>
-                </Link>
-                <Link href="/my-purchases">
-                  <Button variant="outline" size="sm">
-                    My Purchases
-                  </Button>
-                </Link>
-              </>
-            )}
+              );
+            })}
           </div>
         </Card>
       </section>

@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { useToast } from '@/components/ui/toast-provider';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useGet } from '@/hooks/useApi';
@@ -86,6 +87,8 @@ type AccountHealth = {
   healthState: 'healthy' | 'attention' | 'failed' | 'inactive';
 };
 
+type OperationsTab = 'overview' | 'support' | 'queue' | 'account-health';
+
 const dependencyTone = (status: string) => {
   if (status === 'ok') return 'success';
   if (status === 'not_configured') return 'muted';
@@ -111,6 +114,7 @@ export default function OperationsPage() {
   const { showToast } = useToast();
   const setUser = useAuthStore((state) => state.setUser);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [activeTab, setActiveTab] = useState<OperationsTab>('overview');
   const [userSearch, setUserSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'dealer' | 'broker' | 'customer'>(
     'all',
@@ -187,6 +191,12 @@ export default function OperationsPage() {
     error: accountHealthError,
   } = useGet<PaginatedResponse<AccountHealth>>(accountHealthUrl, [refreshNonce]);
   const selectedUser = usersResponse?.data.find((user) => user.id === selectedUserId) ?? null;
+  const tabs = [
+    { id: 'overview', label: 'Overview', icon: <Activity size={16} /> },
+    { id: 'support', label: 'User Support', icon: <LifeBuoy size={16} /> },
+    { id: 'queue', label: 'Queue Failures', icon: <RotateCcw size={16} /> },
+    { id: 'account-health', label: 'Account Health', icon: <ShieldCheck size={16} /> },
+  ] as const;
 
   useEffect(() => {
     if (!usersResponse?.data.length) {
@@ -302,6 +312,13 @@ export default function OperationsPage() {
           }
         />
 
+        <SegmentedTabs
+          tabs={tabs}
+          value={activeTab}
+          onChange={(tab) => setActiveTab(tab as OperationsTab)}
+          ariaLabel="Operations workspace views"
+        />
+
         {healthLoading || activityLoading ? <PageSkeleton cards={3} rows={6} /> : null}
         {healthError ? (
           <ApiFallback title="Unable to load service health" message={healthError} />
@@ -311,9 +328,15 @@ export default function OperationsPage() {
         ) : null}
 
         {!healthLoading && !healthError && health ? (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(360px,1fr)]">
+          <div
+            className={
+              activeTab === 'overview'
+                ? 'grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(360px,1fr)]'
+                : 'mx-auto max-w-5xl'
+            }
+          >
             <div className="space-y-4">
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'overview' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold text-textPrimary">Platform Health</h2>
@@ -362,7 +385,7 @@ export default function OperationsPage() {
                 </div>
               </Card>
 
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'overview' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="flex items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold text-textPrimary">Recent Activity</h2>
@@ -405,7 +428,7 @@ export default function OperationsPage() {
                 </div>
               </Card>
 
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'support' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="space-y-1">
                   <h2 className="text-lg font-semibold text-textPrimary">Support Console</h2>
                   <p className="text-sm text-textSecondary">
@@ -601,7 +624,7 @@ export default function OperationsPage() {
             </div>
 
             <div className="space-y-4">
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'queue' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="space-y-1">
                   <h2 className="text-lg font-semibold text-textPrimary">Failed Jobs</h2>
                   <p className="text-sm text-textSecondary">
@@ -690,7 +713,7 @@ export default function OperationsPage() {
                 </div>
               </Card>
 
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'account-health' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="space-y-1">
                   <h2 className="text-lg font-semibold text-textPrimary">Auction Account Health</h2>
                   <p className="text-sm text-textSecondary">
@@ -772,7 +795,7 @@ export default function OperationsPage() {
                 </div>
               </Card>
 
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'overview' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="space-y-1">
                   <h2 className="text-lg font-semibold text-textPrimary">Quick Actions</h2>
                   <p className="text-sm text-textSecondary">
@@ -795,7 +818,7 @@ export default function OperationsPage() {
                 </div>
               </Card>
 
-              <Card className="space-y-4 p-4 sm:p-6">
+              <Card className={activeTab === 'overview' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="space-y-1">
                   <h2 className="text-lg font-semibold text-textPrimary">Operator Notes</h2>
                   <p className="text-sm text-textSecondary">

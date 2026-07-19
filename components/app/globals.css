@@ -84,5 +84,16 @@ html {
 }
 
 body {
-  @apply bg-background text-textPrimary antialiased;
+  min-height: 100vh;
+  background-color: hsl(var(--background));
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  @apply text-textPrimary antialiased;
+}
+
+::selection {
+  background: hsl(var(--gold) / 0.26);
+  color: hsl(var(--text-primary));
 }
