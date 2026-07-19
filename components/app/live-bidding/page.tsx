@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, ChevronRight, Radio, RefreshCw, X, Loader2 } from 'lucide-react';
+import { Activity, AlertTriangle, ChevronRight, Radio, RefreshCw, X } from 'lucide-react';
 
 import { WebProxyAuctionFrame } from '@/components/bids/web-proxy-auction-frame';
 import { SaleListBrowser } from './sale-list-browser';
@@ -279,7 +279,6 @@ export default function LiveBiddingPage() {
   } | null>(null);
   const [secureSession, setSecureSession] = useState<CopartWebviewSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
-  const [testLoading, setTestLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
@@ -398,6 +397,16 @@ export default function LiveBiddingPage() {
         return;
       }
 
+      const desktopBridge = getDesktopBridge();
+      if (!desktopBridge?.openAuctionWindow) {
+        showToast({
+          title: 'Open this lane in JX Bidding Desktop',
+          description: 'Live Copart lanes require the JX Bidding desktop app.',
+          variant: 'info',
+        });
+        return;
+      }
+
       setSelectedRow(row);
       setSecureSession(null);
 
@@ -405,15 +414,6 @@ export default function LiveBiddingPage() {
         setSessionError(
           'The Copart account context is not ready. Refresh the live lane and try again.',
         );
-        return;
-      }
-      const desktopBridge = getDesktopBridge();
-      if (!desktopBridge?.openAuctionWindow) {
-        showToast({
-          title: 'Desktop bridge unavailable',
-          description: 'Run the desktop shell to open secure Copart windows.',
-          variant: 'error',
-        });
         return;
       }
 
@@ -544,7 +544,7 @@ export default function LiveBiddingPage() {
       <div className="space-y-6">
         <PageHeader
           title="Live Auctions"
-          description="Open active Copart lanes in a secure desktop view and join the matched yard/lane using the same validation path as mobile."
+          description="Review active Copart lanes here, then open a lane securely in JX Bidding Desktop."
           badge={{ label: checkedLabel, tone: data?.loginMode === 'fresh' ? 'warning' : 'success' }}
           actions={
             <div className="flex items-center gap-2">
@@ -557,94 +557,6 @@ export default function LiveBiddingPage() {
               >
                 <RefreshCw className={cn('h-4 w-4', refreshing ? 'animate-spin' : '')} />
                 {refreshing ? 'Refreshing...' : 'Refresh'}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={testLoading}
-                onClick={async () => {
-                  if (!accountId) {
-                    showToast({
-                      title: 'Copart account not ready',
-                      description: 'Refresh the live lane and try again.',
-                      variant: 'error',
-                    });
-                    return;
-                  }
-
-                  const desktopBridge = getDesktopBridge();
-                  if (!desktopBridge?.openAuctionWindow) {
-                    showToast({
-                      title: 'Desktop bridge unavailable',
-                      description: 'Run the desktop shell to use this feature.',
-                      variant: 'error',
-                    });
-                    return;
-                  }
-
-                  const dismissPending = showPendingToast(
-                    'Opening Copart',
-                    'Preparing secure desktop session...',
-                  );
-
-                  try {
-                    setTestLoading(true);
-                    setSessionLoading(true);
-
-                    const target = 'https://www.copart.com/';
-                    const session = await post<any, { accountId: string; targetUrl: string }>(
-                      '/auction-accounts/copart-live/webview-session',
-                      {
-                        accountId,
-                        targetUrl: target,
-                      },
-                    );
-
-                    console.info('[desktop-join] test secure session created', {
-                      accountId: session?.accountId,
-                      proxySessionId: session?.proxySessionId,
-                      cookieHeaderPresent: Boolean(session?.cookieHeader),
-                    });
-
-                    // Rather than passing a reverse proxied URL, pass the exact literal URL
-                    // since we bypass everything through the Desktop chromium layer natively.
-                    // We must pass along the session cookies to the desktop app securely.
-                    const opened = await desktopBridge.openAuctionWindow(
-                      target,
-                      session.cookieHeader,
-                    );
-                    if (opened?.opened === true) {
-                      dismissPending();
-                      showToast({
-                        title: 'Window opened',
-                        description: 'Copart loaded in desktop window.',
-                        variant: 'success',
-                      });
-                    } else {
-                      dismissPending();
-                      showToast({
-                        title: 'Open failed',
-                        description: 'Desktop window could not be opened.',
-                        variant: 'error',
-                      });
-                    }
-                  } catch (err) {
-                    console.error('Test open failed', err);
-                    dismissPending();
-                    const msg = getErrorMessage(err);
-                    showToast({
-                      title: 'Error',
-                      description: `Unable to open test Copart window: ${msg}`,
-                      variant: 'error',
-                    });
-                  } finally {
-                    setSessionLoading(false);
-                    setTestLoading(false);
-                  }
-                }}
-                className="gap-2"
-              >
-                {testLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test Copart'}
               </Button>
             </div>
           }

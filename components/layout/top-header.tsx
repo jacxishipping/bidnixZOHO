@@ -91,11 +91,14 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
           <Menu size={18} />
         </Button>
         <div ref={containerRef} className="relative w-full max-w-md flex-1">
-          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary" />
+          <Search
+            size={16}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
+          />
           <Input
             id="global-search"
             ref={inputRef}
-            placeholder="Search users, invoices, metrics..."
+            placeholder="Search vehicles, people, invoices, or bids"
             className="pl-9"
             value={searchQuery}
             onChange={(e) => {
@@ -122,7 +125,9 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
                   role="option"
                   aria-selected={focusedIndex === index}
                   className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors ${
-                    focusedIndex === index ? 'bg-background text-textPrimary' : 'text-textSecondary hover:bg-background hover:text-textPrimary'
+                    focusedIndex === index
+                      ? 'bg-background text-textPrimary'
+                      : 'text-textSecondary hover:bg-background hover:text-textPrimary'
                   }`}
                   onMouseDown={(e) => {
                     e.preventDefault();
@@ -149,12 +154,18 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
             <Bell size={18} />
           </Button>
           {unreadCount > 0 ? (
-            <Badge tone="warning" className="absolute -right-1 -top-1 min-w-5 justify-center px-1.5 py-0 text-[10px]">
+            <Badge
+              tone="warning"
+              className="absolute -right-1 -top-1 min-w-5 justify-center px-1.5 py-0 text-[10px]"
+            >
               {unreadCount > 99 ? '99+' : unreadCount}
             </Badge>
           ) : null}
         </Link>
-        <Link href="/profile" className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-textPrimary transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
+        <Link
+          href="/profile"
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-textPrimary transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+        >
           <UserCircle2 size={18} />
           <span className="hidden sm:inline">{user?.name ?? user?.email ?? 'User'}</span>
         </Link>

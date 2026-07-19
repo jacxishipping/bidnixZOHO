@@ -11,11 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { PasswordInput } from '@/components/ui/password-input';
 
-const getLoginErrorMessage = (
-  error: unknown,
-  apiBaseUrl: string | null,
-  mode: 'account' | 'broker',
-) => {
+const getLoginErrorMessage = (error: unknown, mode: 'account' | 'broker') => {
   if (error instanceof ApiError) {
     if (error.status === 401) {
       if (mode === 'broker') {
@@ -46,11 +42,11 @@ const getLoginErrorMessage = (
 
   if (error instanceof Error) {
     if (error.message.includes('Missing NEXT_PUBLIC_API_URL')) {
-      return 'The frontend API URL is not configured. Set NEXT_PUBLIC_API_URL and reload the app.';
+      return 'The sign-in service is not available right now. Please try again shortly.';
     }
 
     if (error.message.includes('Failed to fetch')) {
-      return `Unable to reach the backend at ${apiBaseUrl ?? 'the configured API URL'}. Confirm the backend is running and the API URL is correct.`;
+      return 'Unable to reach the sign-in service. Please check your connection and try again.';
     }
 
     return error.message;
@@ -98,9 +94,7 @@ export default function LoginPage() {
     }
 
     if (!apiBaseUrl) {
-      setError(
-        'The frontend API URL is not configured. Set NEXT_PUBLIC_API_URL and reload the app.',
-      );
+      setError('The sign-in service is not available right now. Please try again shortly.');
       setLoading(false);
       return;
     }
@@ -116,7 +110,7 @@ export default function LoginPage() {
       }
       router.replace(getDefaultRouteForRole(useAuthStore.getState().user?.role));
     } catch (err) {
-      setError(getLoginErrorMessage(err, apiBaseUrl, mode));
+      setError(getLoginErrorMessage(err, mode));
     } finally {
       setLoading(false);
     }
@@ -144,7 +138,7 @@ export default function LoginPage() {
       );
       setVerificationMessage(response.message);
     } catch (resendError) {
-      setError(getLoginErrorMessage(resendError, apiBaseUrl, mode));
+      setError(getLoginErrorMessage(resendError, mode));
     } finally {
       setResending(false);
     }
@@ -292,10 +286,6 @@ export default function LoginPage() {
               {resending ? 'Sending verification...' : 'Resend verification email'}
             </Button>
           ) : null}
-
-          <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-textSecondary">
-            Backend target: {apiBaseUrl ?? 'Not configured'}
-          </div>
 
           <Button className="w-full" disabled={loading || !apiBaseUrl} type="submit">
             {loading ? 'Signing in...' : mode === 'broker' ? 'Sign in with code' : 'Sign in'}

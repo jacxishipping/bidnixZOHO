@@ -18,6 +18,8 @@
     "smoke:docker:live": "node scripts/docker-smoke-test.js --env-file .env --live-copart",
     "smoke:docker:browser-auth-proxy": "node scripts/docker-browser-auth-proxy-smoke.js --env-file .env.docker",
     "test:ui:roles": "node scripts/ui-role-navigation-check.js",
+    "test:e2e:roles": "node scripts/ui-role-navigation-check.js",
+    "test:load:live-bidding": "k6 run load-tests/live-bidding-heartbeat.js",
     "test:critical-paths": "jest --config jest.config.cjs --runInBand --runTestsByPath src/auth/auth.api.spec.ts src/modules/vehicles/lot-watchlist.api.spec.ts src/proxy-route.spec.ts",
     "lint": "eslint .",
     "test": "prisma generate && jest --config jest.config.cjs --runInBand",

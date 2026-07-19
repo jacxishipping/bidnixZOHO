@@ -1,4 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
+import { BidStatus } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
@@ -207,6 +208,58 @@ describe('CopartSessionService', () => {
         { id: 'user-2', email: 'broker@example.com', role: Role.BROKER },
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('attributes a secure Copart bid to the broker who completed it', async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const createLocalBid = jest
+      .spyOn(service as any, 'createOrReuseTrackedLocalBid')
+      .mockResolvedValue({ bidId: 'bid-1', created: true });
+
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-2', dealerId: 'dealer-1' });
+    prisma.vehicle.findFirst.mockResolvedValue({
+      id: 'vehicle-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      dealerId: 'dealer-1',
+      lotNumber: 'LOT123',
+      sourceUrl: 'https://www.copart.com/lot/LOT123',
+    });
+    jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
+      browser: { close },
+      page: {},
+      usedCachedSession: true,
+      cookieExpiresAt: null,
+    });
+    jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'collectAndPersistAccountSnapshot').mockResolvedValue({
+      enrichedPageSnapshots: [],
+      details: {
+        checkedAt: '2026-07-19T00:00:00.000Z',
+        currentUrl: 'https://www.copart.com/lot/LOT123',
+      },
+    });
+    jest.spyOn(service as any, 'persistBidExecutionAudit').mockResolvedValue(undefined);
+
+    await service.finalizeMobileBidForActor(
+      {
+        accountId: 'account-1',
+        vehicleId: 'vehicle-1',
+        lotNumber: 'LOT123',
+        amount: 5000,
+        targetUrl: 'https://www.copart.com/lot/LOT123',
+      },
+      { id: 'broker-user-2', email: 'broker2@example.com', role: Role.BROKER },
+    );
+
+    expect(createLocalBid).toHaveBeenCalledWith(
+      expect.objectContaining({
+        brokerId: 'broker-2',
+        customerId: 'customer-1',
+        status: BidStatus.submitted,
+      }),
+    );
+    expect(close).toHaveBeenCalled();
   });
 
   it('uses the canonical lot URL for live lot detail fetches', async () => {

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { BulkActionsBar } from '@/components/shared/bulk-actions-bar';
 import { exportToCsv } from '@/lib/export-csv';
@@ -13,13 +13,12 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
-import { patch, post } from '@/lib/api';
 import { useGet } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/toast-provider';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { getTotalPages } from '@/lib/pagination';
-import type { Bid, BidStatus, CreateBidPayload, PaginatedResponse } from '@/shared/types';
+import type { Bid, BidStatus, PaginatedResponse } from '@/shared/types';
 import { useAuthStore } from '@/store/auth-store';
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -39,7 +38,6 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
 export default function BidsPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
-  const canManageBids = userRole === 'dealer' || userRole === 'broker';
   const showDealerFilters = userRole === 'dealer';
   const showBrokerFilter = userRole === 'dealer';
   const [dealerId, setDealerId] = useState('');
@@ -49,19 +47,9 @@ export default function BidsPage() {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [bids, setBids] = useState<Bid[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [serverTotal, setServerTotal] = useState(0);
-
-  const [formState, setFormState] = useState<CreateBidPayload>({
-    amount: 0,
-    vehicleId: '',
-    brokerId: '',
-    customerId: '',
-    status: 'pending',
-  });
 
   const debouncedSearch = useDebounce(searchQuery);
 
@@ -104,27 +92,14 @@ export default function BidsPage() {
   }, [bids, sortOrder]);
 
   const totalPages = getTotalPages(serverTotal, pageSize);
-  const pageTitle =
-    userRole === 'customer' ? 'My Bids' : canManageBids ? 'Bid Management' : 'Bid Directory';
+  const pageTitle = userRole === 'customer' || userRole === 'broker' ? 'My Bids' : 'Bid Directory';
   const pageDescription =
     userRole === 'customer'
       ? 'Review the bids placed for your purchased and active auction records.'
       : userRole === 'broker'
-        ? 'Track and update the bids assigned to you across your dealership inventory.'
+        ? 'Track bids placed through your shared Copart account. Only your bids and lots are shown.'
         : 'Monitor bid amounts and bidder activity within your scoped inventory.';
-  const columns = canManageBids
-    ? [
-        '',
-        'Bid amount',
-        'Broker',
-        'Customer',
-        'Vehicle ID',
-        'Time',
-        'Status',
-        'Update status',
-        'View',
-      ]
-    : ['', 'Bid amount', 'Broker', 'Customer', 'Vehicle ID', 'Time', 'Status', 'View'];
+  const columns = ['', 'Bid amount', 'Broker', 'Customer', 'Vehicle ID', 'Time', 'Status', 'View'];
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -156,134 +131,10 @@ export default function BidsPage() {
     });
   };
 
-  const onCreateBid = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSubmitting(true);
-
-    try {
-      const created = await post<Bid, CreateBidPayload>('/bids', {
-        ...formState,
-        amount: Number(formState.amount),
-      });
-
-      setBids((prev) => [created, ...prev.filter((bid) => bid.id !== created.id)]);
-      setServerTotal((prev) => prev + 1);
-      setFormState({
-        amount: 0,
-        vehicleId: '',
-        brokerId: '',
-        customerId: '',
-        status: 'pending',
-      });
-
-      showToast({
-        title: 'Bid created',
-        description: 'Your bid was submitted successfully.',
-        variant: 'success',
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to create bid.';
-
-      showToast({
-        title: 'Create bid failed',
-        description: message,
-        variant: 'error',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onStatusChange = async (bidId: string, status: BidStatus) => {
-    setUpdatingId(bidId);
-
-    // Optimistic update: apply immediately, rollback on failure
-    const previousBids = bids;
-    setBids((prev) => prev.map((bid) => (bid.id === bidId ? { ...bid, status } : bid)));
-
-    try {
-      const updated = await patch<Bid, { status: BidStatus }>(`/bids/${bidId}/status`, { status });
-      setBids((prev) =>
-        prev.map((bid) => (bid.id === bidId ? { ...bid, status: updated.status } : bid)),
-      );
-      showToast({ title: 'Bid status updated', variant: 'success' });
-    } catch (statusError) {
-      // Rollback to previous state
-      setBids(previousBids);
-      const message =
-        statusError instanceof Error ? statusError.message : 'Failed to update bid status.';
-      showToast({ title: 'Status update failed', description: message, variant: 'error' });
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
   return (
     <AppShell>
       <section className="space-y-6">
         <PageHeader title={pageTitle} description={pageDescription} />
-
-        {canManageBids ? (
-          <Card className="space-y-4 p-4 sm:p-6">
-            <h2 className="text-base font-semibold">Create bid</h2>
-            <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" onSubmit={onCreateBid}>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Amount"
-                value={formState.amount || ''}
-                onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, amount: Number(event.target.value) }))
-                }
-                required
-              />
-              <Input
-                placeholder="Vehicle ID"
-                value={formState.vehicleId}
-                onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, vehicleId: event.target.value }))
-                }
-                required
-              />
-              <Input
-                placeholder="Broker ID"
-                value={formState.brokerId}
-                onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, brokerId: event.target.value }))
-                }
-                required
-              />
-              <Input
-                placeholder="Customer ID"
-                value={formState.customerId}
-                onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, customerId: event.target.value }))
-                }
-                required
-              />
-              <FilterSelect
-                label="Status"
-                value={formState.status}
-                onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, status: event.target.value as BidStatus }))
-                }
-              >
-                {statusOptions.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </FilterSelect>
-              <div className="md:col-span-2 xl:col-span-3">
-                <Button type="submit" disabled={submitting}>
-                  {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {submitting ? 'Creating bid...' : 'Create bid'}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        ) : null}
 
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -400,24 +251,6 @@ export default function BidsPage() {
                       <td className="border-b border-border px-3 py-3">
                         <StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />
                       </td>
-                      {canManageBids ? (
-                        <td className="border-b border-border px-3 py-3">
-                          <FilterSelect
-                            label={`Update status for bid ${bid.id}`}
-                            value={bid.status}
-                            onChange={(event) =>
-                              onStatusChange(bid.id, event.target.value as BidStatus)
-                            }
-                            disabled={updatingId === bid.id}
-                          >
-                            {statusOptions.map((status) => (
-                              <option key={status} value={status}>
-                                {status}
-                              </option>
-                            ))}
-                          </FilterSelect>
-                        </td>
-                      ) : null}
                       <td className="border-b border-border px-3 py-3">
                         <Link href={`/bids/${bid.id}`}>
                           <Button variant="ghost" className="h-8 w-8 p-0">

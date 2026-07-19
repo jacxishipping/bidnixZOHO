@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { existsSync } from 'fs';
 import * as bcrypt from 'bcrypt';
-import { BidStatus, Prisma, VehicleStatus } from '@prisma/client';
+import { BidSource, BidStatus, Prisma, VehicleStatus } from '@prisma/client';
 import puppeteer from 'puppeteer-extra';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import StealthPlugin = require('puppeteer-extra-plugin-stealth');
@@ -1868,6 +1868,18 @@ export class CopartSessionService {
       );
     }
 
+    const actorBroker =
+      actor.role === Role.BROKER
+        ? await this.prisma.broker.findUnique({
+            where: { userId: actor.id },
+            select: { id: true, dealerId: true },
+          })
+        : null;
+
+    if (actor.role === Role.BROKER && (!actorBroker || actorBroker.dealerId !== account.dealerId)) {
+      throw new ForbiddenException('Broker profile not found for this Copart workspace');
+    }
+
     const startedAt = new Date();
     const session = await this.createAuthenticatedSession(account, {
       linkedByUser: { id: actor.id, email: actor.email },
@@ -1949,7 +1961,7 @@ export class CopartSessionService {
       const { bidId, created } = await this.createOrReuseTrackedLocalBid({
         accountId: account.id,
         vehicleId: vehicle.id,
-        brokerId: vehicle.brokerId,
+        brokerId: actorBroker?.id ?? vehicle.brokerId,
         customerId: vehicle.customerId,
         lotNumber,
         amount: dto.amount,
@@ -6411,8 +6423,6 @@ export class CopartSessionService {
             where: { id: existingVehicle.id },
             data: {
               auctionAccountId,
-              brokerId: assignments.brokerId,
-              customerId: assignments.customerId,
               status: vehicleStatus,
               platform: 'copart',
               year: typeof normalized.year === 'number' ? normalized.year : existingVehicle.year,
@@ -6543,9 +6553,6 @@ export class CopartSessionService {
       const existingBid = await this.prisma.bid.findFirst({
         where: {
           vehicleId: vehicle.id,
-          customerId: {
-            in: assignments.customerIds,
-          },
         },
         orderBy: {
           createdAt: 'desc',
@@ -6553,18 +6560,27 @@ export class CopartSessionService {
       });
 
       if (existingBid && Number(existingBid.amount) === amount && existingBid.status === status) {
-        if (
-          existingBid.brokerId !== assignments.brokerId ||
-          existingBid.customerId !== assignments.customerId
-        ) {
-          await this.prisma.bid.update({
-            data: {
-              brokerId: assignments.brokerId,
-              customerId: assignments.customerId,
-            },
-            where: { id: existingBid.id },
-          });
-        }
+        bidsSkipped += 1;
+        continue;
+      }
+
+      if (existingBid) {
+        await this.prisma.bid.update({
+          where: { id: existingBid.id },
+          data: {
+            amount: new Prisma.Decimal(amount),
+            status,
+            auctionAccountId,
+          },
+        });
+        await this.maybeNotifyBrokerAboutSyncedBid({
+          bidId: existingBid.id,
+          brokerId: existingBid.brokerId,
+          vehicleId: vehicle.id,
+          lotNumber,
+          amount,
+          status,
+        });
         bidsSkipped += 1;
         continue;
       }
@@ -6576,6 +6592,8 @@ export class CopartSessionService {
           customerId: assignments.customerId,
           amount: new Prisma.Decimal(amount),
           status,
+          source: BidSource.sync,
+          auctionAccountId,
         },
       });
       await this.maybeNotifyBrokerAboutSyncedBid({
@@ -6678,19 +6696,15 @@ export class CopartSessionService {
     });
 
     const existingBroker =
-      existingBrokers.find(
-        (broker) => !this.isSyncBrokerProfile(broker.user.name, broker.user.email),
-      ) ??
-      existingBrokers[0] ??
-      null;
+      existingBrokers.find((broker) =>
+        this.isSyncBrokerProfile(broker.user.name, broker.user.email),
+      ) ?? null;
 
     const broker = existingBroker ?? (await this.createSyncBroker(dealerId));
     const existingCustomer =
-      existingCustomers.find(
-        (customer) => !this.isSyncCustomerProfile(customer.user.name, customer.user.email),
-      ) ??
-      existingCustomers[0] ??
-      null;
+      existingCustomers.find((customer) =>
+        this.isSyncCustomerProfile(customer.user.name, customer.user.email),
+      ) ?? null;
 
     const customer = existingCustomer ?? (await this.createSyncCustomer(dealerId));
     const legacySyncCustomerIds = existingCustomers
