@@ -21,6 +21,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/toast-provider';
 import {
@@ -586,26 +587,16 @@ export default function SettingsPage() {
       <section className="space-y-6">
         <PageHeader title={pageTitle} description={pageDescription} />
 
-        {/* Tab Navigation */}
-        <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-                  activeTab === tab.key
-                    ? 'bg-gold/10 text-gold'
-                    : 'text-textSecondary hover:bg-background hover:text-textPrimary'
-                }`}
-              >
-                <Icon size={16} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedTabs
+          tabs={tabs.map((tab) => ({
+            id: tab.key,
+            label: tab.label,
+            icon: <tab.icon size={16} />,
+          }))}
+          value={activeTab}
+          onChange={(tab) => setActiveTab(tab as SettingsTab)}
+          ariaLabel="Settings workspace views"
+        />
 
         {/* Users Tab */}
         {activeTab === 'users' ? (

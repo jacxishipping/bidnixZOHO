@@ -1,12 +1,23 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy, Trophy, Trash2, UserPen } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Plus,
+  Trophy,
+  Trash2,
+  UserPen,
+  Users,
+} from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { FilterSelect } from '@/components/shared/filter-select';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/toast-provider';
@@ -23,6 +34,7 @@ import type {
 } from '@/shared/types';
 
 const DEFAULT_PAGE_SIZE = 8;
+type BrokerTab = 'overview' | 'directory' | 'manage';
 
 const BrokersSkeleton = () => (
   <section className="animate-pulse space-y-6">
@@ -40,6 +52,7 @@ export default function BrokersPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
   const canManageBrokers = userRole === 'admin' || userRole === 'dealer';
+  const [activeTab, setActiveTab] = useState<BrokerTab>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [dealerIdFilter, setDealerIdFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -96,6 +109,19 @@ export default function BrokersPage() {
   }, [brokerList]);
 
   const totalPages = getTotalPages(serverTotal, pageSize);
+  const tabs = [
+    { id: 'overview', label: 'Overview', icon: <Trophy size={16} /> },
+    { id: 'directory', label: 'Directory', icon: <Users size={16} />, count: serverTotal },
+    ...(canManageBrokers
+      ? [
+          {
+            id: 'manage',
+            label: editingBroker ? 'Edit Broker' : 'Add Broker',
+            icon: <Plus size={16} />,
+          },
+        ]
+      : []),
+  ] as const;
 
   const resetForm = () => {
     setFormState({ name: '', email: '', password: '', dealerId: '' });
@@ -140,6 +166,7 @@ export default function BrokersPage() {
   };
 
   const onEditBroker = (broker: BrokerApiItem) => {
+    setActiveTab('manage');
     setEditingBroker(broker);
     setFormState({
       name: broker.user.name,
@@ -203,6 +230,13 @@ export default function BrokersPage() {
           }
         />
 
+        <SegmentedTabs
+          tabs={tabs}
+          value={activeTab}
+          onChange={(tab) => setActiveTab(tab as BrokerTab)}
+          ariaLabel="Broker workspace views"
+        />
+
         {loading ? <BrokersSkeleton /> : null}
 
         {!loading && error ? (
@@ -217,28 +251,38 @@ export default function BrokersPage() {
 
         {!loading && !error ? (
           <>
-            <div className="grid gap-4 lg:grid-cols-3">
-              {topBrokers.map((broker, index) => (
-                <Card key={broker.id} className="flex items-start gap-3 p-4 sm:p-5">
-                  <div className="rounded-lg bg-gold/10 p-2 text-gold">
-                    <Trophy size={16} />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-textSecondary">
-                      Top Broker #{index + 1}
+            {activeTab === 'overview' ? (
+              <div className="grid gap-4 lg:grid-cols-3">
+                {topBrokers.length > 0 ? (
+                  topBrokers.map((broker, index) => (
+                    <Card key={broker.id} className="flex items-start gap-3 p-4 sm:p-5">
+                      <div className="rounded-lg bg-gold/10 p-2 text-gold">
+                        <Trophy size={16} />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium text-textSecondary">
+                          Top Broker #{index + 1}
+                        </p>
+                        <p className="text-base font-semibold">{broker.user.name}</p>
+                        <p className="text-sm text-textSecondary">{broker.dealer.name}</p>
+                        <p className="text-sm text-textPrimary">
+                          {broker.performance.totalBids} bids ·{' '}
+                          <span className="text-gold">{broker.performance.winRate}% win rate</span>
+                        </p>
+                      </div>
+                    </Card>
+                  ))
+                ) : (
+                  <Card className="lg:col-span-3">
+                    <p className="text-sm text-textSecondary">
+                      No broker performance data is available yet.
                     </p>
-                    <p className="text-base font-semibold">{broker.user.name}</p>
-                    <p className="text-sm text-textSecondary">{broker.dealer.name}</p>
-                    <p className="text-sm text-textPrimary">
-                      {broker.performance.totalBids} bids ·{' '}
-                      <span className="text-gold">{broker.performance.winRate}% win rate</span>
-                    </p>
-                  </div>
-                </Card>
-              ))}
-            </div>
+                  </Card>
+                )}
+              </div>
+            ) : null}
 
-            {canManageBrokers ? (
+            {canManageBrokers && activeTab === 'manage' ? (
               <Card className="space-y-4 p-4 sm:p-6">
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                   {!editingBroker ? (
@@ -312,171 +356,175 @@ export default function BrokersPage() {
               </Card>
             ) : null}
 
-            <Card className="space-y-4 p-4 sm:p-6">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <Input
-                  placeholder="Search by broker, email, code, or dealer"
-                  value={searchQuery}
-                  onChange={(event) => {
-                    setSearchQuery(event.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="w-full md:max-w-md"
-                />
-                <Input
-                  placeholder="Filter by dealer ID"
-                  value={dealerIdFilter}
-                  onChange={(event) => {
-                    setDealerIdFilter(event.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="md:w-64"
-                />
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
-                  <caption className="sr-only">Brokers management table</caption>
-                  <thead>
-                    <tr>
-                      {[
-                        'Name',
-                        'Email',
-                        'Login code',
-                        'Dealer',
-                        'Total bids',
-                        'Win rate (%)',
-                        'Actions',
-                      ].map((column) => (
-                        <th
-                          key={column}
-                          className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
-                        >
-                          {column}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {brokerList.map((broker) => (
-                      <tr key={broker.id} className="transition-colors hover:bg-background/70">
-                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                          {broker.user.name}
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textSecondary">
-                          {broker.user.email}
-                        </td>
-                        <td className="border-b border-border px-3 py-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-textPrimary">{broker.brokerCode}</span>
-                            <Button
-                              variant="ghost"
-                              className="h-7 w-7 p-0"
-                              aria-label={`Copy login code for ${broker.user.name}`}
-                              onClick={() => void onCopyBrokerCode(broker.brokerCode)}
-                              title={
-                                copiedBrokerCode === broker.brokerCode
-                                  ? 'Copied'
-                                  : 'Copy login code'
-                              }
-                            >
-                              {copiedBrokerCode === broker.brokerCode ? (
-                                <Check size={14} />
-                              ) : (
-                                <Copy size={14} />
-                              )}
-                            </Button>
-                          </div>
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textSecondary">
-                          {broker.dealer.name}
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textPrimary">
-                          {broker.performance.totalBids}
-                        </td>
-                        <td className="border-b border-border px-3 py-3 text-textPrimary">
-                          {broker.performance.winRate}%
-                        </td>
-                        <td className="border-b border-border px-3 py-3">
-                          {canManageBrokers ? (
-                            <div className="flex items-center gap-1">
-                              <Button
-                                variant="ghost"
-                                className="h-8 w-8 p-0"
-                                aria-label={`Edit ${broker.user.name}`}
-                                onClick={() => onEditBroker(broker)}
-                              >
-                                <UserPen size={15} />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
-                                aria-label={`Delete ${broker.user.name}`}
-                                onClick={() => void onDeleteBroker(broker.id)}
-                                disabled={deletingId === broker.id}
-                              >
-                                <Trash2 size={15} />
-                              </Button>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-textSecondary">Read only</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {brokerList.length === 0 ? (
-                <p className="text-sm text-textSecondary">
-                  No brokers match your current search/filter criteria.
-                </p>
-              ) : null}
-
-              <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-textSecondary">
-                  Showing {offset + (brokerList.length ? 1 : 0)}-{offset + brokerList.length} of{' '}
-                  {serverTotal}
-                </p>
-                <div className="flex items-center gap-2">
-                  <FilterSelect
-                    label="Rows per page"
-                    value={String(pageSize)}
+            {activeTab === 'directory' ? (
+              <Card className="space-y-4 p-4 sm:p-6">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <Input
+                    placeholder="Search by broker, email, code, or dealer"
+                    value={searchQuery}
                     onChange={(event) => {
-                      setPageSize(Number(event.target.value));
+                      setSearchQuery(event.target.value);
                       setCurrentPage(1);
                     }}
-                    className="w-28"
-                  >
-                    {[5, 10, 20, 50].map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </FilterSelect>
-                  <Button
-                    variant="outline"
-                    className="h-9 px-3"
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                    disabled={currentPage === 1}
-                  >
-                    <ChevronLeft size={16} />
-                  </Button>
-                  <span className="text-sm text-textSecondary">
-                    Page {currentPage} of {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    className="h-9 px-3"
-                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                    disabled={currentPage === totalPages}
-                  >
-                    <ChevronRight size={16} />
-                  </Button>
+                    className="w-full md:max-w-md"
+                  />
+                  <Input
+                    placeholder="Filter by dealer ID"
+                    value={dealerIdFilter}
+                    onChange={(event) => {
+                      setDealerIdFilter(event.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="md:w-64"
+                  />
                 </div>
-              </div>
-            </Card>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
+                    <caption className="sr-only">Brokers management table</caption>
+                    <thead>
+                      <tr>
+                        {[
+                          'Name',
+                          'Email',
+                          'Login code',
+                          'Dealer',
+                          'Total bids',
+                          'Win rate (%)',
+                          'Actions',
+                        ].map((column) => (
+                          <th
+                            key={column}
+                            className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                          >
+                            {column}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {brokerList.map((broker) => (
+                        <tr key={broker.id} className="transition-colors hover:bg-background/70">
+                          <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                            {broker.user.name}
+                          </td>
+                          <td className="border-b border-border px-3 py-3 text-textSecondary">
+                            {broker.user.email}
+                          </td>
+                          <td className="border-b border-border px-3 py-3">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-textPrimary">
+                                {broker.brokerCode}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                className="h-7 w-7 p-0"
+                                aria-label={`Copy login code for ${broker.user.name}`}
+                                onClick={() => void onCopyBrokerCode(broker.brokerCode)}
+                                title={
+                                  copiedBrokerCode === broker.brokerCode
+                                    ? 'Copied'
+                                    : 'Copy login code'
+                                }
+                              >
+                                {copiedBrokerCode === broker.brokerCode ? (
+                                  <Check size={14} />
+                                ) : (
+                                  <Copy size={14} />
+                                )}
+                              </Button>
+                            </div>
+                          </td>
+                          <td className="border-b border-border px-3 py-3 text-textSecondary">
+                            {broker.dealer.name}
+                          </td>
+                          <td className="border-b border-border px-3 py-3 text-textPrimary">
+                            {broker.performance.totalBids}
+                          </td>
+                          <td className="border-b border-border px-3 py-3 text-textPrimary">
+                            {broker.performance.winRate}%
+                          </td>
+                          <td className="border-b border-border px-3 py-3">
+                            {canManageBrokers ? (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  className="h-8 w-8 p-0"
+                                  aria-label={`Edit ${broker.user.name}`}
+                                  onClick={() => onEditBroker(broker)}
+                                >
+                                  <UserPen size={15} />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
+                                  aria-label={`Delete ${broker.user.name}`}
+                                  onClick={() => void onDeleteBroker(broker.id)}
+                                  disabled={deletingId === broker.id}
+                                >
+                                  <Trash2 size={15} />
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-textSecondary">Read only</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {brokerList.length === 0 ? (
+                  <p className="text-sm text-textSecondary">
+                    No brokers match your current search/filter criteria.
+                  </p>
+                ) : null}
+
+                <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-textSecondary">
+                    Showing {offset + (brokerList.length ? 1 : 0)}-{offset + brokerList.length} of{' '}
+                    {serverTotal}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <FilterSelect
+                      label="Rows per page"
+                      value={String(pageSize)}
+                      onChange={(event) => {
+                        setPageSize(Number(event.target.value));
+                        setCurrentPage(1);
+                      }}
+                      className="w-28"
+                    >
+                      {[5, 10, 20, 50].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </FilterSelect>
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3"
+                      onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                      disabled={currentPage === 1}
+                    >
+                      <ChevronLeft size={16} />
+                    </Button>
+                    <span className="text-sm text-textSecondary">
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3"
+                      onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                      disabled={currentPage === totalPages}
+                    >
+                      <ChevronRight size={16} />
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ) : null}
           </>
         ) : null}
       </section>
