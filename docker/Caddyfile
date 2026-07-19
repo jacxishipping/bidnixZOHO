@@ -1,0 +1,20 @@
+{
+  email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+  encode zstd gzip
+
+  # Caddy forwards WebSocket upgrades automatically for Socket.IO and the
+  # authenticated Copart viewer endpoints under /api.
+  @api path /api /api/*
+  reverse_proxy @api backend:4000
+
+  @socketIo path /socket.io /socket.io/*
+  reverse_proxy @socketIo backend:4000
+
+  @liveBidding path /live-bidding /live-bidding/*
+  reverse_proxy @liveBidding backend:4000
+
+  respond "Not found" 404
+}

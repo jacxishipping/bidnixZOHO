@@ -67,11 +67,17 @@ fi
 echo "Applying Prisma migrations..."
 if ! run_migrate_deploy; then
   if printf '%s\n' "$MIGRATE_OUTPUT" | grep -Eq 'P3005|schema is not empty|no migration table'; then
-    baseline_legacy_database
+    if [ "${ALLOW_LEGACY_DB_BASELINE:-false}" = "true" ]; then
+      baseline_legacy_database
 
-    echo "Re-running Prisma migrations after baseline..."
-    if ! run_migrate_deploy; then
-      echo "Prisma migrate deploy still failed after baseline. Refusing to start with unresolved migration history." >&2
+      echo "Re-running Prisma migrations after baseline..."
+      if ! run_migrate_deploy; then
+        echo "Prisma migrate deploy still failed after baseline. Refusing to start with unresolved migration history." >&2
+        exit 1
+      fi
+    else
+      echo "Prisma found a non-empty database without migration history. Refusing to baseline it automatically." >&2
+      echo "Set ALLOW_LEGACY_DB_BASELINE=true only after backing up and reviewing the existing database." >&2
       exit 1
     fi
   else

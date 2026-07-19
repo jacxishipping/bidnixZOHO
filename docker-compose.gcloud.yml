@@ -1,0 +1,119 @@
+name: jxbidding
+
+x-backend-image: &backend-image
+  build:
+    context: .
+    dockerfile: Dockerfile.backend
+  image: jxbidding-backend:latest
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: jxbidding_caddy
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the public DNS name for this server}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate notices}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - jxbidding
+
+  backend:
+    <<: *backend-image
+    container_name: jxbidding_backend
+    restart: unless-stopped
+    env_file:
+      - .env.gcloud
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_ENTRY: backend
+      QUEUE_WORKERS_ENABLED: 'false'
+      SCHEDULER_ENABLED: 'false'
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the existing PostgreSQL connection URL}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL to the existing Redis connection URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+      AUCTION_CREDENTIALS_ENCRYPTION_KEY: ${AUCTION_CREDENTIALS_ENCRYPTION_KEY:?Set AUCTION_CREDENTIALS_ENCRYPTION_KEY}
+      AUTH_COOKIE_SECURE: 'true'
+      APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL to the HTTPS public origin}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to the HTTPS public origin}
+      TARGET_LOGIN_URL: ${TARGET_LOGIN_URL:-https://www.copart.com/login}
+      DASHBOARD_URL: ${DASHBOARD_URL:-https://www.copart.com/dashboard}
+      BROWSERLESS_URL: ${BROWSERLESS_URL:?Set BROWSERLESS_URL to the existing Browserless WebSocket URL}
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN}
+      BROWSERLESS_TIMEOUT_MS: ${BROWSERLESS_TIMEOUT_MS:-180000}
+      BROWSERLESS_BLOCK_ADS: ${BROWSERLESS_BLOCK_ADS:-true}
+      AUCTION_SYNC_ENABLED: ${AUCTION_SYNC_ENABLED:-true}
+      AUCTION_SYNC_CRON: ${AUCTION_SYNC_CRON:-*/5 * * * *}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+    volumes:
+      - app_logs:/app/logs
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:4000/api/health/ready']
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 5
+    networks:
+      - jxbidding
+
+  worker:
+    <<: *backend-image
+    container_name: jxbidding_worker
+    restart: unless-stopped
+    env_file:
+      - .env.gcloud
+    environment:
+      NODE_ENV: production
+      APP_ENTRY: worker
+      SKIP_STARTUP_MIGRATIONS: 'true'
+      QUEUE_WORKERS_ENABLED: 'true'
+      SCHEDULER_ENABLED: 'true'
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the existing PostgreSQL connection URL}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL to the existing Redis connection URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      AUCTION_CREDENTIALS_ENCRYPTION_KEY: ${AUCTION_CREDENTIALS_ENCRYPTION_KEY:?Set AUCTION_CREDENTIALS_ENCRYPTION_KEY}
+      APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL to the HTTPS public origin}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to the HTTPS public origin}
+      TARGET_LOGIN_URL: ${TARGET_LOGIN_URL:-https://www.copart.com/login}
+      DASHBOARD_URL: ${DASHBOARD_URL:-https://www.copart.com/dashboard}
+      BROWSERLESS_URL: ${BROWSERLESS_URL:?Set BROWSERLESS_URL to the existing Browserless WebSocket URL}
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN}
+      BROWSERLESS_TIMEOUT_MS: ${BROWSERLESS_TIMEOUT_MS:-180000}
+      BROWSERLESS_BLOCK_ADS: ${BROWSERLESS_BLOCK_ADS:-true}
+      AUCTION_SYNC_ENABLED: ${AUCTION_SYNC_ENABLED:-true}
+      AUCTION_SYNC_CRON: ${AUCTION_SYNC_CRON:-*/5 * * * *}
+      AUCTION_SYNC_WORKER_CONCURRENCY: ${AUCTION_SYNC_WORKER_CONCURRENCY:-2}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+    volumes:
+      - app_logs:/app/logs
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - jxbidding
+
+volumes:
+  caddy_data:
+  caddy_config:
+  app_logs:
+
+networks:
+  jxbidding:
+    driver: bridge
