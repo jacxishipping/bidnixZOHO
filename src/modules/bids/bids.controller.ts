@@ -28,7 +28,7 @@ export class BidsController {
 
   @AccessControl(AccessResource.BID, 'read')
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.bidsService.findOne(id);
+  findOne(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
+    return this.bidsService.findOne(id, req.user);
   }
 }

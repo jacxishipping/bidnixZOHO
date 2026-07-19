@@ -35,34 +35,53 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
   cancelled: 'warning',
 };
 
+type BidListItem = Bid & {
+  source: 'desk' | 'mobile' | 'web' | 'automation' | 'sync' | 'live_lane';
+  vehicle: {
+    lotNumber: string;
+    year: number | null;
+    make: string | null;
+    model: string | null;
+  };
+  broker: { id: string; name: string } | null;
+  customer: { id: string; name: string } | null;
+};
+
+const getVehicleLabel = (vehicle: BidListItem['vehicle']) =>
+  [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') ||
+  `Lot ${vehicle.lotNumber}`;
+
+const bidSourceLabels: Record<BidListItem['source'], string> = {
+  desk: 'Placed through JX Bidding',
+  mobile: 'Placed through JX Bidding',
+  web: 'Placed through JX Bidding',
+  automation: 'Placed through JX Bidding',
+  live_lane: 'Placed through JX Bidding',
+  sync: 'Imported from Copart - needs review',
+};
+
 export default function BidsPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
-  const showDealerFilters = userRole === 'dealer';
-  const showBrokerFilter = userRole === 'dealer';
-  const [dealerId, setDealerId] = useState('');
-  const [brokerIdFilter, setBrokerIdFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | BidStatus>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [bids, setBids] = useState<Bid[]>([]);
+  const [bids, setBids] = useState<BidListItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [serverTotal, setServerTotal] = useState(0);
 
   const debouncedSearch = useDebounce(searchQuery);
 
   const queryParams = new URLSearchParams();
-  if (dealerId.trim()) queryParams.set('dealerId', dealerId.trim());
-  if (brokerIdFilter.trim()) queryParams.set('brokerId', brokerIdFilter.trim());
   if (debouncedSearch.trim()) queryParams.set('search', debouncedSearch.trim());
   if (statusFilter !== 'all') queryParams.set('status', statusFilter);
   queryParams.set('limit', String(pageSize));
   queryParams.set('offset', String((currentPage - 1) * pageSize));
 
   const query = queryParams.toString();
-  const { data, loading, error } = useGet<PaginatedResponse<Bid>>(
+  const { data, loading, error } = useGet<PaginatedResponse<BidListItem>>(
     query ? `/bids?${query}` : '/bids',
   );
 
@@ -99,7 +118,17 @@ export default function BidsPage() {
       : userRole === 'broker'
         ? 'Track bids placed through your shared Copart account. Only your bids and lots are shown.'
         : 'Monitor bid amounts and bidder activity within your scoped inventory.';
-  const columns = ['', 'Bid amount', 'Broker', 'Customer', 'Vehicle ID', 'Time', 'Status', 'View'];
+  const columns = [
+    '',
+    'Bid amount',
+    'Broker',
+    'Customer',
+    'Vehicle',
+    'Source',
+    'Time',
+    'Status',
+    'View',
+  ];
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -115,15 +144,31 @@ export default function BidsPage() {
   const onExport = () => {
     const exportData =
       selectedIds.size > 0 ? visibleBids.filter((b) => selectedIds.has(b.id)) : visibleBids;
-    exportToCsv('bids', exportData, [
-      { key: 'id', label: 'Bid ID' },
-      { key: 'amount', label: 'Amount' },
-      { key: 'status', label: 'Status' },
-      { key: 'vehicleId', label: 'Vehicle ID' },
-      { key: 'brokerId', label: 'Broker ID' },
-      { key: 'customerId', label: 'Customer ID' },
-      { key: 'createdAt', label: 'Created' },
-    ]);
+    exportToCsv(
+      'bids',
+      exportData.map((bid) => ({
+        bidId: bid.id,
+        amount: bid.amount,
+        status: bid.status,
+        lotNumber: bid.vehicle.lotNumber,
+        vehicle: getVehicleLabel(bid.vehicle),
+        broker: bid.broker?.name ?? 'Not assigned',
+        customer: bid.customer?.name ?? 'Not assigned',
+        source: bidSourceLabels[bid.source],
+        createdAt: bid.createdAt,
+      })),
+      [
+        { key: 'bidId', label: 'Bid ID' },
+        { key: 'amount', label: 'Amount' },
+        { key: 'status', label: 'Status' },
+        { key: 'lotNumber', label: 'Lot number' },
+        { key: 'vehicle', label: 'Vehicle' },
+        { key: 'broker', label: 'Broker' },
+        { key: 'customer', label: 'Customer' },
+        { key: 'source', label: 'Source' },
+        { key: 'createdAt', label: 'Created' },
+      ],
+    );
     showToast({
       title: 'Export complete',
       description: `${exportData.length} bids exported.`,
@@ -138,28 +183,8 @@ export default function BidsPage() {
 
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {showDealerFilters ? (
-              <Input
-                placeholder="Filter by dealer ID"
-                value={dealerId}
-                onChange={(event) => {
-                  setDealerId(event.target.value);
-                  setCurrentPage(1);
-                }}
-              />
-            ) : null}
-            {showBrokerFilter ? (
-              <Input
-                placeholder="Filter by broker ID"
-                value={brokerIdFilter}
-                onChange={(event) => {
-                  setBrokerIdFilter(event.target.value);
-                  setCurrentPage(1);
-                }}
-              />
-            ) : null}
             <Input
-              placeholder="Search bid, vehicle, broker, or customer ID"
+              placeholder="Search lot, vehicle, broker, or customer"
               value={searchQuery}
               onChange={(event) => {
                 setSearchQuery(event.target.value);
@@ -237,13 +262,19 @@ export default function BidsPage() {
                         {currencyFormatter.format(Number(bid.amount))}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {bid.brokerId}
+                        {bid.broker?.name ?? 'Not assigned'}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {bid.customerId}
+                        {bid.customer?.name ?? 'Not assigned'}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {bid.vehicleId}
+                        <p className="font-medium text-textPrimary">
+                          {getVehicleLabel(bid.vehicle)}
+                        </p>
+                        <p className="mt-0.5 text-xs">Lot {bid.vehicle.lotNumber}</p>
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {bidSourceLabels[bid.source]}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
                         {new Date(bid.createdAt).toLocaleString('en-US')}

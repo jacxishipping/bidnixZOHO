@@ -12,6 +12,9 @@ import { Role } from '@prisma/client';
 import { Server, Socket } from 'socket.io';
 import { verify, JwtPayload } from 'jsonwebtoken';
 
+import { ACCESS_TOKEN_COOKIE_NAME, getCookieValue } from '../../auth/auth-cookies';
+import { getAccessTokenInvalidAfterKey } from '../../auth/session-invalidation';
+import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
 
@@ -33,25 +36,47 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: AppConfigService,
+    private readonly redisCache: RedisCacheService,
   ) {}
 
   private emitToRoom(room: string, eventName: string, payload: unknown) {
     if (!this.server) {
-      this.logger.debug(`Skipping ${eventName} emit for ${room} because the WebSocket server is not initialized.`);
+      this.logger.debug(
+        `Skipping ${eventName} emit for ${room} because the WebSocket server is not initialized.`,
+      );
       return;
     }
 
     this.server.to(room).emit(eventName, payload);
   }
 
-  private extractSocketUser(client: Socket): SocketUser | null {
+  private async extractSocketUser(client: Socket): Promise<SocketUser | null> {
     try {
-      const token = (client.handshake.auth as Record<string, string>)?.token
-        ?? (client.handshake.query as Record<string, string>)?.token;
+      const token =
+        (client.handshake.auth as Record<string, string>)?.token ??
+        (client.handshake.query as Record<string, string>)?.token ??
+        getCookieValue(client.request, ACCESS_TOKEN_COOKIE_NAME);
 
       if (!token) return null;
 
-      const payload = verify(token, this.configService.jwtSecret) as JwtPayload & { sub: string; role: Role };
+      const payload = verify(token, this.configService.jwtSecret) as JwtPayload & {
+        sub: string;
+        role: Role;
+        iat?: number;
+      };
+      const invalidAfterValue = await this.redisCache.get(
+        getAccessTokenInvalidAfterKey(payload.sub),
+      );
+
+      if (invalidAfterValue) {
+        const invalidAfter = Number(invalidAfterValue);
+        const issuedAt = payload.iat ? payload.iat * 1000 : 0;
+
+        if (!issuedAt || issuedAt < invalidAfter) {
+          return null;
+        }
+      }
+
       return { id: payload.sub, role: payload.role };
     } catch {
       return null;
@@ -62,7 +87,10 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     if (role === Role.admin) return null; // null = unrestricted
 
     if (role === Role.dealer) {
-      const dealers = await this.prisma.dealer.findMany({ where: { ownerId: userId }, select: { id: true } });
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: userId },
+        select: { id: true },
+      });
       const accounts = await this.prisma.auctionAccount.findMany({
         where: { dealerId: { in: dealers.map((d) => d.id) } },
         select: { id: true },
@@ -80,18 +108,27 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     };
 
     if (role === Role.broker) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId }, select: { id: true } });
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
       if (!broker) return [];
 
       const grants = await this.prisma.auctionAccountAccessGrant.findMany({
-        where: { ...activeGrantBase, OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }] },
+        where: {
+          ...activeGrantBase,
+          OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
+        },
         select: { auctionAccountId: true },
       });
       return [...new Set(grants.map((g) => g.auctionAccountId))];
     }
 
     if (role === Role.customer) {
-      const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
       if (!customer) return [];
 
       const grants = await this.prisma.auctionAccountAccessGrant.findMany({
@@ -108,12 +145,38 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     return [];
   }
 
-  handleConnection(client: Socket) {
-    const user = this.extractSocketUser(client);
-    if (user) {
-      (client.data as Record<string, unknown>).user = user;
+  async handleConnection(client: Socket) {
+    const user = await this.extractSocketUser(client);
+
+    if (!user) {
+      client.emit('error', { event: 'connect', message: 'Authentication required' });
+      client.disconnect(true);
+      return;
     }
-    this.logger.log(`Client connected: ${client.id} role=${user?.role ?? 'anonymous'}`);
+
+    (client.data as Record<string, unknown>).user = user;
+    client.join(`user:${user.id}`);
+
+    if (user.role === Role.dealer) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: user.id },
+        select: { id: true },
+      });
+      dealers.forEach((dealer) => client.join(`dealer-owner:${dealer.id}`));
+    } else if (user.role === Role.broker) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: user.id },
+        select: { id: true },
+      });
+
+      if (broker) {
+        client.join(`broker:${broker.id}`);
+      }
+    } else if (user.role === Role.admin) {
+      client.join('admin');
+    }
+
+    this.logger.log(`Client connected: ${client.id} role=${user.role}`);
   }
 
   handleDisconnect(client: Socket) {
@@ -123,25 +186,33 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
   // ── Room subscriptions ─────────────────────────────────────────────
 
   @SubscribeMessage('joinVehicle')
-  async handleJoinVehicle(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() vehicleId: string,
-  ) {
+  async handleJoinVehicle(@ConnectedSocket() client: Socket, @MessageBody() vehicleId: string) {
     const user = (client.data as Record<string, unknown>).user as SocketUser | undefined;
 
-    if (user) {
-      const vehicle = await this.prisma.vehicle.findUnique({
-        where: { id: vehicleId },
-        select: { auctionAccountId: true },
-      });
+    if (!user) {
+      client.emit('error', { event: 'joinVehicle', message: 'Authentication required' });
+      return;
+    }
 
-      if (vehicle?.auctionAccountId) {
-        const accessibleIds = await this.resolveAccessibleAccountIds(user.id, user.role);
+    const vehicle = await this.prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { auctionAccountId: true },
+    });
 
-        if (accessibleIds !== null && !accessibleIds.includes(vehicle.auctionAccountId)) {
-          client.emit('error', { event: 'joinVehicle', message: 'Access denied: no active grant for this vehicle' });
-          return;
-        }
+    if (!vehicle) {
+      client.emit('error', { event: 'joinVehicle', message: 'Vehicle not found' });
+      return;
+    }
+
+    if (vehicle.auctionAccountId) {
+      const accessibleIds = await this.resolveAccessibleAccountIds(user.id, user.role);
+
+      if (accessibleIds !== null && !accessibleIds.includes(vehicle.auctionAccountId)) {
+        client.emit('error', {
+          event: 'joinVehicle',
+          message: 'Access denied: no active grant for this vehicle',
+        });
+        return;
       }
     }
 
@@ -150,35 +221,43 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
   }
 
   @SubscribeMessage('leaveVehicle')
-  handleLeaveVehicle(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() vehicleId: string,
-  ) {
+  handleLeaveVehicle(@ConnectedSocket() client: Socket, @MessageBody() vehicleId: string) {
     client.leave(`vehicle:${vehicleId}`);
   }
 
   @SubscribeMessage('joinDealer')
-  async handleJoinDealer(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() dealerId: string,
-  ) {
+  async handleJoinDealer(@ConnectedSocket() client: Socket, @MessageBody() dealerId: string) {
     const user = (client.data as Record<string, unknown>).user as SocketUser | undefined;
 
-    if (user && user.role !== Role.admin) {
+    if (!user) {
+      client.emit('error', { event: 'joinDealer', message: 'Authentication required' });
+      return;
+    }
+
+    if (user.role !== Role.admin) {
       if (user.role === Role.dealer) {
-        const dealer = await this.prisma.dealer.findFirst({ where: { id: dealerId, ownerId: user.id }, select: { id: true } });
+        const dealer = await this.prisma.dealer.findFirst({
+          where: { id: dealerId, ownerId: user.id },
+          select: { id: true },
+        });
         if (!dealer) {
           client.emit('error', { event: 'joinDealer', message: 'Access denied: dealer not found' });
           return;
         }
       } else if (user.role === Role.broker) {
-        const broker = await this.prisma.broker.findUnique({ where: { userId: user.id }, select: { dealerId: true } });
+        const broker = await this.prisma.broker.findUnique({
+          where: { userId: user.id },
+          select: { dealerId: true },
+        });
         if (!broker || broker.dealerId !== dealerId) {
           client.emit('error', { event: 'joinDealer', message: 'Access denied: dealer mismatch' });
           return;
         }
       } else if (user.role === Role.customer) {
-        const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { dealerId: true } });
+        const customer = await this.prisma.customer.findUnique({
+          where: { userId: user.id },
+          select: { dealerId: true },
+        });
         if (!customer || customer.dealerId !== dealerId) {
           client.emit('error', { event: 'joinDealer', message: 'Access denied: dealer mismatch' });
           return;
@@ -191,10 +270,7 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
   }
 
   @SubscribeMessage('leaveDealer')
-  handleLeaveDealer(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() dealerId: string,
-  ) {
+  handleLeaveDealer(@ConnectedSocket() client: Socket, @MessageBody() dealerId: string) {
     client.leave(`dealer:${dealerId}`);
   }
 
@@ -208,16 +284,16 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
 
   // ── Emitters ───────────────────────────────────────────────────────
 
-  emitBidUpdate(vehicleId: string, payload: BidUpdatePayload) {
-    this.emitToRoom(`vehicle:${vehicleId}`, 'bidUpdate', payload);
+  emitBidUpdate(dealerId: string, brokerId: string, payload: BidUpdatePayload) {
+    this.emitBidEvent(dealerId, brokerId, 'bidUpdate', payload);
   }
 
-  emitBidStatusChange(vehicleId: string, payload: BidStatusPayload) {
-    this.emitToRoom(`vehicle:${vehicleId}`, 'bidStatusChange', payload);
+  emitBidStatusChange(dealerId: string, brokerId: string, payload: BidStatusPayload) {
+    this.emitBidEvent(dealerId, brokerId, 'bidStatusChange', payload);
   }
 
-  emitCopartBidResult(dealerId: string, payload: CopartBidResultPayload) {
-    this.emitToRoom(`dealer:${dealerId}`, 'copartBidResult', payload);
+  emitCopartBidResult(dealerId: string, actorUserId: string, payload: CopartBidResultPayload) {
+    this.emitBidJobEvent(dealerId, actorUserId, 'copartBidResult', payload);
   }
 
   emitAuctionSyncComplete(dealerId: string, payload: AuctionSyncPayload) {
@@ -226,6 +302,32 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
 
   emitJobProgress(dealerId: string, payload: JobProgressPayload) {
     this.emitToRoom(`dealer:${dealerId}`, 'jobProgress', payload);
+  }
+
+  emitBidJobProgress(dealerId: string, actorUserId: string, payload: JobProgressPayload) {
+    this.emitBidJobEvent(dealerId, actorUserId, 'jobProgress', payload);
+  }
+
+  private emitBidJobEvent(
+    dealerId: string,
+    actorUserId: string,
+    eventName: 'copartBidResult' | 'jobProgress',
+    payload: CopartBidResultPayload | JobProgressPayload,
+  ) {
+    this.emitToRoom(`user:${actorUserId}`, eventName, payload);
+    this.emitToRoom(`dealer-owner:${dealerId}`, eventName, payload);
+    this.emitToRoom('admin', eventName, payload);
+  }
+
+  private emitBidEvent(
+    dealerId: string,
+    brokerId: string,
+    eventName: 'bidUpdate' | 'bidStatusChange',
+    payload: BidUpdatePayload | BidStatusPayload,
+  ) {
+    this.emitToRoom(`broker:${brokerId}`, eventName, payload);
+    this.emitToRoom(`dealer-owner:${dealerId}`, eventName, payload);
+    this.emitToRoom('admin', eventName, payload);
   }
 }
 

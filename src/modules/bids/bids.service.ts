@@ -1,10 +1,18 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Bid, BidSource, BidStatus, Prisma, Role } from '@prisma/client';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -54,7 +62,12 @@ export class BidsService {
     private readonly liveBiddingGateway: LiveBiddingGateway,
   ) {}
 
-  private async resolveActorScope(actor: AuthUser, requestedDealerId?: string, requestedBrokerId?: string, requestedCustomerId?: string) {
+  private async resolveActorScope(
+    actor: AuthUser,
+    requestedDealerId?: string,
+    requestedBrokerId?: string,
+    requestedCustomerId?: string,
+  ) {
     if (actor.role === Role.admin) {
       return null;
     }
@@ -83,7 +96,11 @@ export class BidsService {
         select: { id: true, dealerId: true },
       });
 
-      if (!broker || (requestedDealerId && broker.dealerId !== requestedDealerId) || (requestedBrokerId && broker.id !== requestedBrokerId)) {
+      if (
+        !broker ||
+        (requestedDealerId && broker.dealerId !== requestedDealerId) ||
+        (requestedBrokerId && broker.id !== requestedBrokerId)
+      ) {
         return { hasAccess: false };
       }
 
@@ -100,7 +117,11 @@ export class BidsService {
         select: { id: true, dealerId: true },
       });
 
-      if (!customer || (requestedDealerId && customer.dealerId !== requestedDealerId) || (requestedCustomerId && customer.id !== requestedCustomerId)) {
+      if (
+        !customer ||
+        (requestedDealerId && customer.dealerId !== requestedDealerId) ||
+        (requestedCustomerId && customer.id !== requestedCustomerId)
+      ) {
         return { hasAccess: false };
       }
 
@@ -155,10 +176,7 @@ export class BidsService {
             { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
             { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
           ],
-          OR: [
-            { brokerId: broker.id },
-            { brokerId: null, customerId: null },
-          ],
+          OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
         },
         select: { id: true, canPlacePreBids: true, canPlaceLiveBids: true },
       });
@@ -169,11 +187,15 @@ export class BidsService {
 
       const bidSource = dto.source ?? BidSource.desk;
       if (bidSource === BidSource.live_lane && !grant.canPlaceLiveBids) {
-        throw new BadRequestException('The access grant does not permit live bidding on this account');
+        throw new BadRequestException(
+          'The access grant does not permit live bidding on this account',
+        );
       }
 
       if (bidSource !== BidSource.live_lane && !grant.canPlacePreBids) {
-        throw new BadRequestException('The access grant does not permit pre-bidding on this account');
+        throw new BadRequestException(
+          'The access grant does not permit pre-bidding on this account',
+        );
       }
 
       resolvedAccessGrantId = grant.id;
@@ -204,7 +226,10 @@ export class BidsService {
       throw new BadRequestException('Bid exceeds the configured customer bid limit');
     }
 
-    if (customerPolicy?.maxActiveVehicles !== null && customerPolicy?.maxActiveVehicles !== undefined) {
+    if (
+      customerPolicy?.maxActiveVehicles !== null &&
+      customerPolicy?.maxActiveVehicles !== undefined
+    ) {
       const activeVehicles = await this.prisma.bid.findMany({
         where: {
           customerId,
@@ -215,7 +240,9 @@ export class BidsService {
       });
 
       if (activeVehicles.length >= customerPolicy.maxActiveVehicles) {
-        throw new BadRequestException(`Customer has reached the maximum number of active vehicles (${customerPolicy.maxActiveVehicles})`);
+        throw new BadRequestException(
+          `Customer has reached the maximum number of active vehicles (${customerPolicy.maxActiveVehicles})`,
+        );
       }
     }
 
@@ -231,7 +258,9 @@ export class BidsService {
       });
 
       if (todayBidCount >= customerPolicy.maxDailyBids) {
-        throw new BadRequestException(`Customer has reached the maximum number of bids allowed per day (${customerPolicy.maxDailyBids})`);
+        throw new BadRequestException(
+          `Customer has reached the maximum number of bids allowed per day (${customerPolicy.maxDailyBids})`,
+        );
       }
     }
 
@@ -279,7 +308,7 @@ export class BidsService {
       source: 'desk',
     });
 
-    this.liveBiddingGateway.emitBidUpdate(bid.vehicleId, {
+    this.liveBiddingGateway.emitBidUpdate(vehicle.dealerId, bid.brokerId, {
       bidId: bid.id,
       vehicleId: bid.vehicleId,
       amount: Number(bid.amount),
@@ -294,7 +323,9 @@ export class BidsService {
   async findAll(query: BidQueryDto, actor?: AuthUser): Promise<PaginatedResponse<BidListItem>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
-    const scope = actor ? await this.resolveActorScope(actor, query.dealerId, query.brokerId, query.customerId) : null;
+    const scope = actor
+      ? await this.resolveActorScope(actor, query.dealerId, query.brokerId, query.customerId)
+      : null;
 
     if (scope && !scope.hasAccess) {
       return {
@@ -308,23 +339,36 @@ export class BidsService {
     const where: Prisma.BidWhereInput = {
       brokerId: scope && 'brokerId' in scope ? scope.brokerId : query.brokerId,
       customerId: scope && 'customerId' in scope ? scope.customerId : query.customerId,
+      source:
+        scope && ('brokerId' in scope || 'customerId' in scope)
+          ? { not: BidSource.sync }
+          : undefined,
       vehicleId: query.vehicleId,
       status: query.status,
-      vehicle: scope && 'dealerIds' in scope
-        ? {
-            dealerId: query.dealerId ?? { in: scope.dealerIds },
-          }
-        : query.dealerId
-        ? {
-            dealerId: query.dealerId,
-          }
-        : undefined,
+      vehicle:
+        scope && 'dealerIds' in scope
+          ? {
+              dealerId: query.dealerId ?? { in: scope.dealerIds },
+            }
+          : query.dealerId
+            ? {
+                dealerId: query.dealerId,
+              }
+            : undefined,
       ...(search
         ? {
             OR: [
               { vehicle: { lotNumber: { contains: search, mode: 'insensitive' } } },
-              { broker: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
-              { customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+              {
+                broker: {
+                  is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } },
+                },
+              },
+              {
+                customer: {
+                  is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } },
+                },
+              },
             ],
           }
         : {}),
@@ -394,8 +438,14 @@ export class BidsService {
         maxAllowedAmount: bid.maxAllowedAmount,
         rejectedReason: bid.rejectedReason,
         vehicle: bid.vehicle,
-        broker: bid.broker ? { id: bid.broker.id, name: bid.broker.user.name } : null,
-        customer: bid.customer ? { id: bid.customer.id, name: bid.customer.user.name } : null,
+        broker:
+          bid.source === BidSource.sync || !bid.broker
+            ? null
+            : { id: bid.broker.id, name: bid.broker.user.name },
+        customer:
+          bid.source === BidSource.sync || !bid.customer
+            ? null
+            : { id: bid.customer.id, name: bid.customer.user.name },
       })),
       total,
       limit,
@@ -403,20 +453,52 @@ export class BidsService {
     };
   }
 
-  async findAllForUser(userId: string, query: BidQueryDto): Promise<PaginatedResponse<BidListItem>> {
-    const customer = await this.prisma.customer.findFirst({ where: { userId }, select: { id: true } });
-    if (!customer) {
-      return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
-    }
-    const scopedQuery = { ...query, customerId: customer.id };
-    return this.findAll(scopedQuery);
+  async findAllForUser(
+    userId: string,
+    query: BidQueryDto,
+  ): Promise<PaginatedResponse<BidListItem>> {
+    return this.findAll(query, {
+      id: userId,
+      email: '',
+      role: 'customer' as AuthUser['role'],
+    });
   }
 
-  async findOne(id: string): Promise<BidWithHistory> {
+  async findOne(id: string, actor?: AuthUser): Promise<BidWithHistory> {
     const bid = await this.prisma.bid.findUnique({ where: { id } });
 
     if (!bid) {
       throw new NotFoundException('Bid not found');
+    }
+
+    if (actor) {
+      const scope = await this.resolveActorScope(actor);
+      const isBrokerOrCustomer = scope && ('brokerId' in scope || 'customerId' in scope);
+      const isScopedRecord =
+        scope === null ||
+        (scope.hasAccess &&
+          (!('brokerId' in scope) || bid.brokerId === scope.brokerId) &&
+          (!('customerId' in scope) || bid.customerId === scope.customerId));
+
+      if (!isScopedRecord || (isBrokerOrCustomer && bid.source === BidSource.sync)) {
+        throw new NotFoundException('Bid not found');
+      }
+
+      if (
+        scope &&
+        Array.isArray(scope.dealerIds) &&
+        !('brokerId' in scope) &&
+        !('customerId' in scope)
+      ) {
+        const vehicle = await this.prisma.vehicle.findUnique({
+          where: { id: bid.vehicleId },
+          select: { dealerId: true },
+        });
+
+        if (!vehicle || !scope.dealerIds.includes(vehicle.dealerId)) {
+          throw new NotFoundException('Bid not found');
+        }
+      }
     }
 
     return this.enrichWithHistory(bid);
@@ -481,12 +563,14 @@ export class BidsService {
         });
       }
 
-      this.liveBiddingGateway.emitBidStatusChange(bid.vehicleId, {
-        bidId: bid.id,
-        vehicleId: bid.vehicleId,
-        oldStatus: previous.status,
-        newStatus: bid.status,
-      });
+      if (vehicle) {
+        this.liveBiddingGateway.emitBidStatusChange(vehicle.dealerId, bid.brokerId, {
+          bidId: bid.id,
+          vehicleId: bid.vehicleId,
+          oldStatus: previous.status,
+          newStatus: bid.status,
+        });
+      }
     }
 
     return this.enrichWithHistory(bid);

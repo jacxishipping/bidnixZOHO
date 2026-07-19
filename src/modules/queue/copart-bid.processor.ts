@@ -22,12 +22,15 @@ export class CopartBidProcessor extends WorkerHost {
   }
 
   async process(job: Job<CopartBidJobData>): Promise<unknown> {
-    const { accountId, vehicleId, lotNumber, amount, actorId, actorEmail, actorRole, dealerId } = job.data;
-    this.logger.log(`Processing bid job ${job.id}: lot=${lotNumber ?? vehicleId}, amount=${amount}`);
+    const { accountId, vehicleId, lotNumber, amount, actorId, actorEmail, actorRole, dealerId } =
+      job.data;
+    this.logger.log(
+      `Processing bid job ${job.id}: lot=${lotNumber ?? vehicleId}, amount=${amount}`,
+    );
 
     const actor: AuthUser = { id: actorId, email: actorEmail, role: actorRole as Role };
 
-    this.liveBiddingGateway.emitJobProgress(dealerId, {
+    this.liveBiddingGateway.emitBidJobProgress(dealerId, actorId, {
       jobId: job.id!,
       type: 'bid',
       status: 'active',
@@ -40,7 +43,7 @@ export class CopartBidProcessor extends WorkerHost {
         actor,
       );
 
-      this.liveBiddingGateway.emitCopartBidResult(dealerId, {
+      this.liveBiddingGateway.emitCopartBidResult(dealerId, actorId, {
         jobId: job.id!,
         accountId,
         vehicleId,
@@ -55,11 +58,13 @@ export class CopartBidProcessor extends WorkerHost {
         })),
       });
 
-      this.liveBiddingGateway.emitJobProgress(dealerId, {
+      this.liveBiddingGateway.emitBidJobProgress(dealerId, actorId, {
         jobId: job.id!,
         type: 'bid',
         status: 'completed',
-        message: result.remoteAccepted ? `Bid $${amount} accepted` : `Bid rejected: ${result.message}`,
+        message: result.remoteAccepted
+          ? `Bid $${amount} accepted`
+          : `Bid rejected: ${result.message}`,
       });
 
       return result;
@@ -67,7 +72,7 @@ export class CopartBidProcessor extends WorkerHost {
       const message = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(`Bid job ${job.id} failed: ${message}`);
 
-      this.liveBiddingGateway.emitJobProgress(dealerId, {
+      this.liveBiddingGateway.emitBidJobProgress(dealerId, actorId, {
         jobId: job.id!,
         type: 'bid',
         status: 'failed',
@@ -84,7 +89,9 @@ export class CopartBidProcessor extends WorkerHost {
       return; // Still has retries left
     }
 
-    this.logger.error(`DLQ: Bid job ${job.id} permanently failed after ${job.attemptsMade} attempts: ${error.message}`);
+    this.logger.error(
+      `DLQ: Bid job ${job.id} permanently failed after ${job.attemptsMade} attempts: ${error.message}`,
+    );
 
     try {
       await this.notificationsService.createAlert({
@@ -103,7 +110,9 @@ export class CopartBidProcessor extends WorkerHost {
         },
       });
     } catch (notifyError) {
-      this.logger.warn(`DLQ: Failed to send notification for job ${job.id}: ${notifyError instanceof Error ? notifyError.message : notifyError}`);
+      this.logger.warn(
+        `DLQ: Failed to send notification for job ${job.id}: ${notifyError instanceof Error ? notifyError.message : notifyError}`,
+      );
     }
   }
 }
