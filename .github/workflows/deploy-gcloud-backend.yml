@@ -1,0 +1,136 @@
+name: Deploy GCloud Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-gcloud-backend.yml'
+      - 'Dockerfile.backend'
+      - 'docker-compose.gcloud.yml'
+      - 'docker/**'
+      - 'prisma/**'
+      - 'src/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'nest-cli.json'
+      - 'prisma.config.ts'
+      - 'tsconfig*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gcloud-backend-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Backend To GCloud VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: gcloud-production
+    env:
+      GCLOUD_HOST: ${{ secrets.GCLOUD_HOST }}
+      GCLOUD_SSH_USER: ${{ secrets.GCLOUD_SSH_USER }}
+      GCLOUD_SSH_PORT: ${{ secrets.GCLOUD_SSH_PORT }}
+      GCLOUD_SSH_PRIVATE_KEY: ${{ secrets.GCLOUD_SSH_PRIVATE_KEY }}
+      GCLOUD_SSH_KNOWN_HOSTS: ${{ secrets.GCLOUD_SSH_KNOWN_HOSTS }}
+      GCLOUD_ENV_FILE: ${{ secrets.GCLOUD_ENV_FILE }}
+
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v6
+
+      - name: Validate deployment secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_secrets=(
+            GCLOUD_HOST
+            GCLOUD_SSH_USER
+            GCLOUD_SSH_PRIVATE_KEY
+            GCLOUD_SSH_KNOWN_HOSTS
+            GCLOUD_ENV_FILE
+          )
+
+          for secret_name in "${required_secrets[@]}"; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "Missing required GitHub Environment secret: ${secret_name}"
+              exit 1
+            fi
+          done
+
+          echo "DEPLOY_PORT=${GCLOUD_SSH_PORT:-22}" >> "$GITHUB_ENV"
+
+      - name: Configure SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$GCLOUD_SSH_PRIVATE_KEY" > ~/.ssh/gcloud_deploy_key
+          chmod 600 ~/.ssh/gcloud_deploy_key
+          printf '%s\n' "$GCLOUD_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Build backend deployment context
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          rm -rf .deploy-context
+          mkdir .deploy-context
+          cp Dockerfile.backend .dockerignore package.json package-lock.json nest-cli.json prisma.config.ts .deploy-context/
+          cp tsconfig*.json .deploy-context/
+          cp -R docker prisma shared src .deploy-context/
+          cp docker-compose.gcloud.yml .deploy-context/
+
+      - name: Upload backend deployment files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" 'install -d -m 0750 /opt/jxbidding'
+
+          rsync -az --delete --exclude '.env.gcloud' \
+            -e "ssh -i ~/.ssh/gcloud_deploy_key -p ${DEPLOY_PORT} -o BatchMode=yes -o StrictHostKeyChecking=yes" \
+            .deploy-context/ "${GCLOUD_SSH_USER}@${GCLOUD_HOST}:/opt/jxbidding/"
+
+      - name: Configure private backend environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          printf '%s' "$GCLOUD_ENV_FILE" | ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" \
+            'umask 077; cat > /opt/jxbidding/.env.gcloud; chmod 600 /opt/jxbidding/.env.gcloud'
+
+      - name: Deploy and verify backend services
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" 'bash -se' <<'REMOTE_SCRIPT'
+          set -Eeuo pipefail
+
+          cd /opt/jxbidding
+          compose=(docker compose --env-file .env.gcloud -f docker-compose.gcloud.yml)
+
+          print_diagnostics() {
+            "${compose[@]}" ps || true
+            "${compose[@]}" logs --tail 150 backend worker caddy || true
+          }
+
+          trap print_diagnostics ERR
+
+          "${compose[@]}" config >/dev/null
+          "${compose[@]}" up -d --build --remove-orphans --wait --wait-timeout 180
+          "${compose[@]}" exec -T backend curl -fsS http://localhost:4000/api/health/ready
+          "${compose[@]}" ps
+          REMOTE_SCRIPT

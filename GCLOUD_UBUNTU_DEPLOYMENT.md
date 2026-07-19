@@ -82,15 +82,6 @@ Allow inbound PostgreSQL, Redis, and Browserless access from the VM's reserved e
 
 The backend applies `prisma migrate deploy` to this database at startup. Take a verified database backup first. If the database has no Prisma migration history, startup refuses to modify it automatically; review it and baseline it deliberately only when appropriate.
 
-Set these public values to the actual domain:
-
-```dotenv
-DOMAIN=app.example.com
-ACME_EMAIL=ops@example.com
-APP_BASE_URL=https://app.example.com
-CORS_ORIGINS=https://app.example.com
-```
-
 Never enable `ALLOW_LEGACY_DB_BASELINE` by default. A non-empty legacy database should be backed up and reviewed before any migration history is baselined.
 
 ## 4. Configure Vercel
@@ -168,3 +159,35 @@ docker compose --env-file .env.gcloud -f docker-compose.gcloud.yml down
 ```
 
 Do not run `docker compose down -v` on the production VM: it deletes the Caddy certificate volumes.
+
+## 8. Deploy With GitHub Actions
+
+The workflow [`.github/workflows/deploy-gcloud-backend.yml`](.github/workflows/deploy-gcloud-backend.yml) uploads only the backend build context, writes `.env.gcloud` from an encrypted GitHub Environment secret, then runs the backend-only Compose stack. It does not upload or build the Vercel frontend, and it does not create a database, Redis, or Browserless container.
+
+Prepare the VM once after installing Docker. Run this as the same user configured for GitHub Actions SSH:
+
+```bash
+sudo mkdir -p /opt/jxbidding
+sudo chown "$USER":"$USER" /opt/jxbidding
+```
+
+In the GitHub repository, create an Environment named `gcloud-production` and add these Environment secrets:
+
+| Secret                   | Value                                                                                                          |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `GCLOUD_HOST`            | VM public IP address or API DNS name.                                                                          |
+| `GCLOUD_SSH_USER`        | Ubuntu user allowed to run Docker.                                                                             |
+| `GCLOUD_SSH_PRIVATE_KEY` | Complete private SSH deployment key.                                                                           |
+| `GCLOUD_SSH_KNOWN_HOSTS` | Trusted `known_hosts` entry for the VM.                                                                        |
+| `GCLOUD_ENV_FILE`        | Entire production `.env.gcloud` file, including database, Redis, Browserless, domain, and application secrets. |
+| `GCLOUD_SSH_PORT`        | Optional SSH port; defaults to `22`.                                                                           |
+
+Create the `GCLOUD_SSH_KNOWN_HOSTS` value from a trusted machine after verifying the VM fingerprint:
+
+```bash
+ssh-keyscan -H -p 22 api.example.com
+```
+
+Paste the resulting full line into the secret. The workflow refuses unknown hosts and does not use `StrictHostKeyChecking=no`.
+
+Run the workflow manually from the Actions tab for the first deployment. Later, a push to `main` that changes backend, Prisma, Docker, or GCloud deployment files triggers it automatically. Vercel remains a separate deployment; it only needs the `INTERNAL_API_URL` setting described above.
