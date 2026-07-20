@@ -7,6 +7,42 @@ x-backend-image: &backend-image
   image: jxbidding-backend:latest
 
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: jxbidding_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jxbidding
+
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    container_name: jxbidding_browserless
+    restart: unless-stopped
+    init: true
+    shm_size: 1gb
+    environment:
+      TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN for the private Browserless service}
+      CONCURRENT: ${BROWSERLESS_CONCURRENT:-2}
+      QUEUED: ${BROWSERLESS_QUEUED:-10}
+      TIMEOUT: ${BROWSERLESS_TIMEOUT_MS:-180000}
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -qO- "http://localhost:3000/json/version?token=$${TOKEN}" >/dev/null']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - jxbidding
+
   caddy:
     image: caddy:2.10-alpine
     container_name: jxbidding_caddy
@@ -40,7 +76,7 @@ services:
       QUEUE_WORKERS_ENABLED: 'false'
       SCHEDULER_ENABLED: 'false'
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the existing PostgreSQL connection URL}
-      REDIS_URL: ${REDIS_URL:?Set REDIS_URL to the existing Redis connection URL}
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
       AUCTION_CREDENTIALS_ENCRYPTION_KEY: ${AUCTION_CREDENTIALS_ENCRYPTION_KEY:?Set AUCTION_CREDENTIALS_ENCRYPTION_KEY}
@@ -49,7 +85,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to the HTTPS public origin}
       TARGET_LOGIN_URL: ${TARGET_LOGIN_URL:-https://www.copart.com/login}
       DASHBOARD_URL: ${DASHBOARD_URL:-https://www.copart.com/dashboard}
-      BROWSERLESS_URL: ${BROWSERLESS_URL:?Set BROWSERLESS_URL to the existing Browserless WebSocket URL}
+      BROWSERLESS_URL: ws://browserless:3000
       BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN}
       BROWSERLESS_TIMEOUT_MS: ${BROWSERLESS_TIMEOUT_MS:-180000}
       BROWSERLESS_BLOCK_ADS: ${BROWSERLESS_BLOCK_ADS:-true}
@@ -61,6 +97,11 @@ services:
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
     volumes:
       - app_logs:/app/logs
+    depends_on:
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_healthy
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://localhost:4000/api/health/ready']
       interval: 30s
@@ -74,6 +115,8 @@ services:
     <<: *backend-image
     container_name: jxbidding_worker
     restart: unless-stopped
+    healthcheck:
+      disable: true
     env_file:
       - .env.gcloud
     environment:
@@ -83,14 +126,14 @@ services:
       QUEUE_WORKERS_ENABLED: 'true'
       SCHEDULER_ENABLED: 'true'
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the existing PostgreSQL connection URL}
-      REDIS_URL: ${REDIS_URL:?Set REDIS_URL to the existing Redis connection URL}
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       AUCTION_CREDENTIALS_ENCRYPTION_KEY: ${AUCTION_CREDENTIALS_ENCRYPTION_KEY:?Set AUCTION_CREDENTIALS_ENCRYPTION_KEY}
       APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL to the HTTPS public origin}
       CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to the HTTPS public origin}
       TARGET_LOGIN_URL: ${TARGET_LOGIN_URL:-https://www.copart.com/login}
       DASHBOARD_URL: ${DASHBOARD_URL:-https://www.copart.com/dashboard}
-      BROWSERLESS_URL: ${BROWSERLESS_URL:?Set BROWSERLESS_URL to the existing Browserless WebSocket URL}
+      BROWSERLESS_URL: ws://browserless:3000
       BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN}
       BROWSERLESS_TIMEOUT_MS: ${BROWSERLESS_TIMEOUT_MS:-180000}
       BROWSERLESS_BLOCK_ADS: ${BROWSERLESS_BLOCK_ADS:-true}
@@ -106,10 +149,13 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      browserless:
+        condition: service_healthy
     networks:
       - jxbidding
 
 volumes:
+  redis_data:
   caddy_data:
   caddy_config:
   app_logs:

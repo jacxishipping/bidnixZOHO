@@ -124,7 +124,7 @@ jobs:
 
           print_diagnostics() {
             "${compose[@]}" ps || true
-            "${compose[@]}" logs --tail 150 backend worker caddy || true
+            "${compose[@]}" logs --tail 150 browserless backend worker caddy || true
           }
 
           trap print_diagnostics ERR

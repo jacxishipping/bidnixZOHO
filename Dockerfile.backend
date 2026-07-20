@@ -62,7 +62,8 @@ COPY prisma.config.ts ./
 
 COPY docker/start-backend.sh /usr/local/bin/start-backend.sh
 
-RUN chmod +x /usr/local/bin/start-backend.sh
+RUN sed -i 's/\r$//' /usr/local/bin/start-backend.sh \
+    && chmod +x /usr/local/bin/start-backend.sh
 
 EXPOSE 4000
 
