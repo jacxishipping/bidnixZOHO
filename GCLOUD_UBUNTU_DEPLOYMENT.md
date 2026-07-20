@@ -54,13 +54,11 @@ docker compose version
 
 ## 3. Configure The Stack
 
-Clone the repository into a protected application directory:
+Clone the repository into the deployment user's home directory:
 
 ```bash
-sudo mkdir -p /opt/jxbidding
-sudo chown "$USER":"$USER" /opt/jxbidding
-git clone YOUR_REPOSITORY_URL /opt/jxbidding
-cd /opt/jxbidding
+git clone YOUR_REPOSITORY_URL ~/jxbidding
+cd ~/jxbidding
 cp .env.gcloud.example .env.gcloud
 chmod 600 .env.gcloud
 ```
@@ -92,14 +90,14 @@ The Vercel frontend should keep browser requests on `/api`, but Vercel must prox
 
 ```dotenv
 NEXT_PUBLIC_API_URL=/api
-INTERNAL_API_URL=https://api.example.com/api
+INTERNAL_API_URL=https://server.bidnix.io/api
 ```
 
 Redeploy Vercel after changing `INTERNAL_API_URL`. The existing Next.js rewrite then sends `/api/*` requests to the VM while preserving the Vercel origin for authentication cookies. Do not put database, Redis, Browserless, JWT, or encryption secrets in Vercel.
 
 ## 5. Validate And Start
 
-Run this from `/opt/jxbidding`:
+Run this from `~/jxbidding`:
 
 ```bash
 docker compose --env-file .env.gcloud -f docker-compose.gcloud.yml config >/dev/null
@@ -128,7 +126,7 @@ The backend applies Prisma migrations before it becomes healthy. Browserless sta
 For a normal release:
 
 ```bash
-cd /opt/jxbidding
+cd ~/jxbidding
 git pull --ff-only
 docker compose --env-file .env.gcloud -f docker-compose.gcloud.yml up -d --build --remove-orphans
 docker compose --env-file .env.gcloud -f docker-compose.gcloud.yml ps
@@ -171,8 +169,7 @@ The workflow [`.github/workflows/deploy-gcloud-backend.yml`](.github/workflows/d
 Prepare the VM once after installing Docker. Run this as the same user configured for GitHub Actions SSH:
 
 ```bash
-sudo mkdir -p /opt/jxbidding
-sudo chown "$USER":"$USER" /opt/jxbidding
+mkdir -p ~/jxbidding
 ```
 
 In the GitHub repository, create an Environment named `gcloud-production` and add these Environment secrets:

@@ -95,11 +95,11 @@ jobs:
           set -euo pipefail
 
           ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" 'install -d -m 0750 /opt/jxbidding'
+            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" 'install -d -m 0750 "$HOME/jxbidding"'
 
           rsync -az --delete --exclude '.env.gcloud' \
             -e "ssh -i ~/.ssh/gcloud_deploy_key -p ${DEPLOY_PORT} -o BatchMode=yes -o StrictHostKeyChecking=yes" \
-            .deploy-context/ "${GCLOUD_SSH_USER}@${GCLOUD_HOST}:/opt/jxbidding/"
+            .deploy-context/ "${GCLOUD_SSH_USER}@${GCLOUD_HOST}:jxbidding/"
 
       - name: Configure private backend environment
         shell: bash
@@ -108,7 +108,7 @@ jobs:
 
           printf '%s' "$GCLOUD_ENV_FILE" | ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" \
-            'umask 077; cat > /opt/jxbidding/.env.gcloud; chmod 600 /opt/jxbidding/.env.gcloud'
+            'umask 077; cat > "$HOME/jxbidding/.env.gcloud"; chmod 600 "$HOME/jxbidding/.env.gcloud"'
 
       - name: Deploy and verify backend services
         shell: bash
@@ -119,12 +119,12 @@ jobs:
             "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" 'bash -se' <<'REMOTE_SCRIPT'
           set -Eeuo pipefail
 
-          cd /opt/jxbidding
+          cd "$HOME/jxbidding"
           compose=(docker compose --env-file .env.gcloud -f docker-compose.gcloud.yml)
 
           print_diagnostics() {
             "${compose[@]}" ps || true
-            "${compose[@]}" logs --tail 150 browserless backend worker caddy || true
+            "${compose[@]}" logs --tail 150 redis browserless backend worker caddy || true
           }
 
           trap print_diagnostics ERR
@@ -132,5 +132,7 @@ jobs:
           "${compose[@]}" config >/dev/null
           "${compose[@]}" up -d --build --remove-orphans --wait --wait-timeout 180
           "${compose[@]}" exec -T backend curl -fsS http://localhost:4000/api/health/ready
+          "${compose[@]}" exec -T redis redis-cli ping
+          "${compose[@]}" exec -T browserless sh -c 'wget -qO- "http://localhost:3000/json/version?token=$TOKEN" >/dev/null'
           "${compose[@]}" ps
           REMOTE_SCRIPT

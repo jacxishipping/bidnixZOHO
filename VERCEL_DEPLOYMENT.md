@@ -25,14 +25,14 @@ The committed `vercel.json` sets those commands for you.
 
 Copy `vercel.env.example` into the Vercel dashboard and replace placeholders:
 
-| Variable                                            | Required                            | Purpose                                                                                                                            |
-| --------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL`                               | Yes                                 | Browser API base. Use `/api` when Vercel should proxy to the backend.                                                              |
-| `INTERNAL_API_URL`                                  | Yes when `NEXT_PUBLIC_API_URL=/api` | Absolute backend API origin including `/api`, for example `https://jxbidding-backend.onrender.com/api`.                            |
-| `VIEWER_INTERNAL_API_URL`                           | Optional                            | Dedicated Render viewer origin including `/api`; set only after creating a viewer service with the same shared backend env values. |
-| `NEXT_PUBLIC_WEB_URL`                               | Recommended                         | Public Vercel web origin for links/redirects.                                                                                      |
-| `SENTRY_DSN`                                        | Optional                            | Client-side Sentry reporting.                                                                                                      |
-| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional                            | Source-map upload during Vercel builds.                                                                                            |
+| Variable                                            | Required                            | Purpose                                                                                                   |
+| --------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`                               | Yes                                 | Browser API base. Use `/api` when Vercel should proxy to the backend.                                     |
+| `INTERNAL_API_URL`                                  | Yes when `NEXT_PUBLIC_API_URL=/api` | Absolute backend API origin including `/api`, for example `https://server.bidnix.io/api`.                 |
+| `VIEWER_INTERNAL_API_URL`                           | Optional                            | Dedicated backend viewer origin including `/api`; leave unset when the API backend handles viewer routes. |
+| `NEXT_PUBLIC_WEB_URL`                               | Recommended                         | Public Vercel web origin for links/redirects.                                                             |
+| `SENTRY_DSN`                                        | Optional                            | Client-side Sentry reporting.                                                                             |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional                            | Source-map upload during Vercel builds.                                                                   |
 
 ## Backend requirements
 
@@ -52,8 +52,7 @@ If you use a custom production domain, add that exact domain as well.
 
 ```bash
 NEXT_PUBLIC_API_URL="/api"
-INTERNAL_API_URL="https://jxbidding-backend.onrender.com/api"
-VIEWER_INTERNAL_API_URL="https://jxbidding-backend-viewer.onrender.com/api"
+INTERNAL_API_URL="https://server.bidnix.io/api"
 ```
 
 The browser calls `/api/...` on the Vercel domain, and Vercel rewrites normal API
@@ -65,23 +64,21 @@ code and keeps cookies same-site from the browser perspective.
 ### Direct API mode
 
 ```bash
-NEXT_PUBLIC_API_URL="https://jxbidding-backend.onrender.com/api"
+NEXT_PUBLIC_API_URL="https://server.bidnix.io/api"
 # INTERNAL_API_URL can be omitted.
 ```
 
 The browser calls the backend directly. Make sure backend CORS and cookie
 settings allow the Vercel origin.
 
-## Recommended backend host
+## GCloud backend
 
-Use Render for the NestJS backend. This repo includes `render.yaml`,
-`render.env.example`, and `RENDER_DEPLOYMENT.md` for the backend side. After the
-Render service is live, set Vercel proxy mode to your Render API URL:
+The NestJS backend runs on the GCloud Ubuntu VM. Set Vercel proxy mode to the
+GCloud API URL:
 
 ```bash
 NEXT_PUBLIC_API_URL="/api"
-INTERNAL_API_URL="https://jxbidding-backend.onrender.com/api"
-VIEWER_INTERNAL_API_URL="https://jxbidding-backend-viewer.onrender.com/api"
+INTERNAL_API_URL="https://server.bidnix.io/api"
 ```
 
 ## Notes
