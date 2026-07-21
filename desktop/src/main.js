@@ -392,29 +392,29 @@ function parseCookieHeader(cookieHeader) {
 }
 
 function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
-  if (Array.isArray(cookies) && cookies.length > 0) {
-    return cookies
-      .filter(
-        (cookie) => cookie && typeof cookie.name === 'string' && typeof cookie.value === 'string',
-      )
-      .map((cookie) => ({
-        name: cookie.name,
-        value: cookie.value,
-        domain: typeof cookie.domain === 'string' ? cookie.domain : undefined,
-        path: typeof cookie.path === 'string' ? cookie.path : undefined,
-        expires: typeof cookie.expires === 'number' ? cookie.expires : undefined,
-        secure: Boolean(cookie.secure),
-        httpOnly: Boolean(cookie.httpOnly),
-        sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
-      }));
-  }
+  const structuredCookies = Array.isArray(cookies)
+    ? cookies
+        .filter(
+          (cookie) => cookie && typeof cookie.name === 'string' && typeof cookie.value === 'string',
+        )
+        .map((cookie) => ({
+          name: cookie.name,
+          value: cookie.value,
+          domain: typeof cookie.domain === 'string' ? cookie.domain : undefined,
+          path: typeof cookie.path === 'string' ? cookie.path : undefined,
+          expires: typeof cookie.expires === 'number' ? cookie.expires : undefined,
+          secure: typeof cookie.secure === 'boolean' ? cookie.secure : undefined,
+          httpOnly: typeof cookie.httpOnly === 'boolean' ? cookie.httpOnly : undefined,
+          sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
+        }))
+    : [];
 
   if (!cookieHeader) {
-    return [];
+    return structuredCookies;
   }
 
   const cookieDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
-  return parseCookieHeader(cookieHeader).map(({ name, value }) => ({
+  const headerCookies = parseCookieHeader(cookieHeader).map(({ name, value }) => ({
     name,
     value,
     domain: cookieDomain,
@@ -422,6 +422,12 @@ function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
     secure: parsedRoot.protocol === 'https:',
     httpOnly: false,
   }));
+
+  // Prefer the structured browser cookie when available because it retains
+  // domain/path/expiry/HttpOnly metadata. Use the header as a fallback for
+  // cookies omitted by the structured response.
+  const names = new Set(structuredCookies.map((cookie) => cookie.name));
+  return [...structuredCookies, ...headerCookies.filter((cookie) => !names.has(cookie.name))];
 }
 
 function toElectronSameSite(sameSite) {
@@ -515,6 +521,10 @@ async function applyAuctionWindowCookies(
         }
       }),
   );
+
+  // Ensure Chromium has committed the seeded cookies before the first
+  // navigation. This matters for a newly-created, isolated auction session.
+  await session.cookies.flushStore();
 
   const seededCookies = await session.cookies.get({ url: parsedRoot.toString() });
 
@@ -683,6 +693,96 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
         activeAuctionWindow.loadURL(parsedUrl).catch(() => undefined);
       }
     });
+
+  return true;
+}
+
+function createBrowserlessAuctionWindow(viewerSession) {
+  const requiredFields = [
+    'viewerSessionId',
+    'viewerDevtoolsPath',
+    'viewerWebSocketPath',
+    'viewerFramePath',
+    'viewerInteractionPath',
+    'viewerStatusPath',
+  ];
+
+  if (
+    !viewerSession ||
+    requiredFields.some(
+      (field) => typeof viewerSession[field] !== 'string' || !viewerSession[field],
+    )
+  ) {
+    console.warn('[desktop-viewer] invalid Browserless viewer session payload');
+    return false;
+  }
+
+  if (activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
+    activeAuctionWindow.focus();
+    return true;
+  }
+
+  const viewerUrl = new URL('/live-bidding/viewer', APP_URL);
+  viewerUrl.searchParams.set('session', viewerSession.viewerSessionId);
+  viewerUrl.searchParams.set('debugger', viewerSession.viewerDebuggerVersion || '');
+  viewerUrl.searchParams.set('devtools', viewerSession.viewerDevtoolsPath);
+  viewerUrl.searchParams.set('websocket', viewerSession.viewerWebSocketPath);
+  viewerUrl.searchParams.set('frame', viewerSession.viewerFramePath);
+  viewerUrl.searchParams.set('interaction', viewerSession.viewerInteractionPath);
+  viewerUrl.searchParams.set('status', viewerSession.viewerStatusPath);
+
+  const flowId = `viewer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  console.info(`[desktop-viewer ${flowId}] creating Browserless viewer window`, {
+    viewerSessionId: viewerSession.viewerSessionId,
+    appOrigin: allowedOrigin,
+  });
+
+  // Use the default Electron session so the viewer page can reuse the
+  // JXBidding auth cookies. No Copart cookies are copied into Electron.
+  activeAuctionWindow = new BrowserWindow({
+    width: 1280,
+    height: 900,
+    minWidth: 980,
+    minHeight: 720,
+    title: 'JXBidding Live Auction',
+    backgroundColor: '#0f1115',
+    show: false,
+    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'auction-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
+      webSecurity: true,
+    },
+  });
+
+  activeAuctionWindow.once('ready-to-show', () => activeAuctionWindow.show());
+  activeAuctionWindow.on('closed', () => {
+    activeAuctionWindow = null;
+  });
+  activeAuctionWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedNavigation(url)) {
+      return { action: 'allow' };
+    }
+
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  activeAuctionWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigation(url)) {
+      event.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+  activeAuctionWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    console.warn(`[desktop-viewer ${flowId}] failed to load`, { errorCode, errorDescription });
+  });
+
+  void activeAuctionWindow.loadURL(viewerUrl.toString()).catch((error) => {
+    console.warn(`[desktop-viewer ${flowId}] load failed:`, error?.message || error);
+  });
 
   return true;
 }
@@ -988,6 +1088,17 @@ ipcMain.handle('app:open-auction-window', (_event, payload) => {
     hasCookieHeader: Boolean(payload?.cookieHeader),
     focusAuctionLayout: Boolean(payload?.focusAuctionLayout),
     ...summarizeTargetUrl(payload?.targetUrl || ''),
+  });
+
+  return { opened };
+});
+
+ipcMain.handle('app:open-browserless-auction-window', (_event, payload) => {
+  const opened = createBrowserlessAuctionWindow(payload);
+
+  console.info('[desktop-main] app:open-browserless-auction-window', {
+    opened,
+    viewerSessionId: typeof payload?.viewerSessionId === 'string' ? payload.viewerSessionId : null,
   });
 
   return { opened };

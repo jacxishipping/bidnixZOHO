@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('jxbiddingDesktop', {
       cookies,
     });
   },
+  openBrowserlessAuctionWindow: (session) =>
+    ipcRenderer.invoke('app:open-browserless-auction-window', session),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
   showNotification: (title, body) => ipcRenderer.invoke('app:show-notification', { title, body }),
