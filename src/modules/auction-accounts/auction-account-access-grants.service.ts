@@ -2,8 +2,13 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
+import { Role } from '../../common/enums/role.enum';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { ActivityService } from '../activity/activity.service';
 
 import { AuctionAccountAccessGrantQueryDto } from './dto/auction-account-access-grant-query.dto';
@@ -25,7 +30,10 @@ export class AuctionAccountAccessGrantsService {
     private readonly activityService: ActivityService,
   ) {}
 
-  async create(dto: CreateAuctionAccountAccessGrantDto, grantedByUserId?: string): Promise<AuctionAccountAccessGrantListItem> {
+  async create(
+    dto: CreateAuctionAccountAccessGrantDto,
+    grantedByUserId?: string,
+  ): Promise<AuctionAccountAccessGrantListItem> {
     const assigneeCount = Number(Boolean(dto.brokerId)) + Number(Boolean(dto.customerId));
     if (assigneeCount !== 1) {
       throw new BadRequestException('Exactly one of brokerId or customerId is required');
@@ -46,7 +54,9 @@ export class AuctionAccountAccessGrantsService {
     }
 
     if (customer && customer.dealerId !== account.dealerId) {
-      throw new BadRequestException('Customer must belong to the same dealer as the auction account');
+      throw new BadRequestException(
+        'Customer must belong to the same dealer as the auction account',
+      );
     }
 
     // Prevent duplicate active grants for the same account + assignee pair
@@ -60,7 +70,9 @@ export class AuctionAccountAccessGrantsService {
     });
 
     if (existingActive) {
-      throw new BadRequestException('An active grant for this auction account and assignee already exists');
+      throw new BadRequestException(
+        'An active grant for this auction account and assignee already exists',
+      );
     }
 
     const logoutCodeHash = dto.logoutCode ? await bcrypt.hash(dto.logoutCode, 10) : undefined;
@@ -110,8 +122,12 @@ export class AuctionAccountAccessGrantsService {
     return grant;
   }
 
-  async findAll(query: AuctionAccountAccessGrantQueryDto): Promise<PaginatedResponse<AuctionAccountAccessGrantListItem>> {
+  async findAll(
+    query: AuctionAccountAccessGrantQueryDto,
+    actor: AuthUser,
+  ): Promise<PaginatedResponse<AuctionAccountAccessGrantListItem>> {
     const { limit, offset } = normalizePagination(query);
+    const scope = this.buildActorScope(actor);
 
     const where: Prisma.AuctionAccountAccessGrantWhereInput = {
       dealerId: query.dealerId,
@@ -119,6 +135,7 @@ export class AuctionAccountAccessGrantsService {
       brokerId: query.brokerId,
       customerId: query.customerId,
       status: query.status,
+      ...scope,
     };
 
     const [data, total] = await Promise.all([
@@ -139,9 +156,9 @@ export class AuctionAccountAccessGrantsService {
     return { data, total, limit, offset };
   }
 
-  async findOne(id: string): Promise<AuctionAccountAccessGrantListItem> {
-    const grant = await this.prisma.auctionAccountAccessGrant.findUnique({
-      where: { id },
+  async findOne(id: string, actor: AuthUser): Promise<AuctionAccountAccessGrantListItem> {
+    const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+      where: { id, ...this.buildActorScope(actor) },
       include: {
         auctionAccount: { select: { id: true, platform: true, status: true } },
         broker: { select: { id: true, brokerCode: true, user: { select: { name: true } } } },
@@ -156,7 +173,27 @@ export class AuctionAccountAccessGrantsService {
     return grant;
   }
 
-  async update(id: string, dto: UpdateAuctionAccountAccessGrantDto, actorUserId?: string): Promise<AuctionAccountAccessGrantListItem> {
+  private buildActorScope(actor: AuthUser): Prisma.AuctionAccountAccessGrantWhereInput {
+    if (actor.role === Role.ADMIN) {
+      return {};
+    }
+
+    if (actor.role === Role.DEALER) {
+      return { dealer: { ownerId: actor.id } };
+    }
+
+    if (actor.role === Role.BROKER) {
+      return { broker: { userId: actor.id } };
+    }
+
+    return { customer: { userId: actor.id } };
+  }
+
+  async update(
+    id: string,
+    dto: UpdateAuctionAccountAccessGrantDto,
+    actorUserId?: string,
+  ): Promise<AuctionAccountAccessGrantListItem> {
     const existing = await this.prisma.auctionAccountAccessGrant.findUnique({ where: { id } });
 
     if (!existing) {

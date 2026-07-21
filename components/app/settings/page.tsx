@@ -11,6 +11,7 @@ import {
   Users,
   KeyRound,
   Shield,
+  Pencil,
   UserPlus,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -196,6 +197,14 @@ export default function SettingsPage() {
   const [creatingUser, setCreatingUser] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<UserEntry | null>(null);
+  const [userEditForm, setUserEditForm] = useState({
+    name: '',
+    email: '',
+    role: 'customer' as AppRole,
+    password: '',
+  });
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
 
   const usersOffset = (usersPage - 1) * usersPageSize;
   const usersParams = new URLSearchParams({
@@ -277,6 +286,43 @@ export default function SettingsPage() {
       showToast({ title: 'Verify failed', description: msg, variant: 'error' });
     } finally {
       setVerifyingUserId(null);
+    }
+  };
+
+  const openUserEditor = (user: UserEntry) => {
+    setEditingUser(user);
+    setUserEditForm({ name: user.name, email: user.email, role: user.role, password: '' });
+  };
+
+  const onUpdateUser = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingUser) return;
+
+    setSavingUserId(editingUser.id);
+    try {
+      const updatedUser = await patchRequest<UserEntry, typeof userEditForm>(
+        `/users/${editingUser.id}`,
+        userEditForm,
+      );
+      setUsers((previous) =>
+        previous.map((user) => (user.id === updatedUser.id ? { ...user, ...updatedUser } : user)),
+      );
+      setEditingUser(null);
+      showToast({
+        title: 'User updated',
+        description:
+          userEditForm.email.trim().toLowerCase() !== editingUser.email.toLowerCase()
+            ? 'Profile updated. A verification email was sent to the new address.'
+            : userEditForm.password
+              ? 'Profile updated and active sessions revoked.'
+              : 'Profile updated.',
+        variant: 'success',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update user.';
+      showToast({ title: 'Update failed', description: msg, variant: 'error' });
+    } finally {
+      setSavingUserId(null);
     }
   };
 
@@ -773,6 +819,14 @@ export default function SettingsPage() {
                                     </Button>
                                   ) : null}
                                   <Button
+                                    variant="outline"
+                                    className="h-8 gap-2 px-2"
+                                    onClick={() => openUserEditor(user)}
+                                  >
+                                    <Pencil size={14} />
+                                    Edit
+                                  </Button>
+                                  <Button
                                     variant="ghost"
                                     className="h-8 gap-2 px-2 text-red-600 hover:text-red-700"
                                     onClick={() => onDeleteUser(user.id)}
@@ -797,6 +851,87 @@ export default function SettingsPage() {
                       )}
                     </tbody>
                   </table>
+                </div>
+              ) : null}
+
+              {editingUser ? (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+                  <Card className="w-full max-w-lg p-5 shadow-xl">
+                    <div className="mb-5 flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-lg font-semibold text-textPrimary">Edit User</h3>
+                        <p className="text-sm text-textSecondary">
+                          Update personal details, role, or password for {editingUser.name}.
+                        </p>
+                      </div>
+                      <Button variant="ghost" size="sm" onClick={() => setEditingUser(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                    <form className="space-y-4" onSubmit={onUpdateUser}>
+                      <Input
+                        aria-label="Full name"
+                        value={userEditForm.name}
+                        onChange={(event) =>
+                          setUserEditForm((current) => ({ ...current, name: event.target.value }))
+                        }
+                        required
+                      />
+                      <Input
+                        aria-label="Email"
+                        type="email"
+                        value={userEditForm.email}
+                        onChange={(event) =>
+                          setUserEditForm((current) => ({ ...current, email: event.target.value }))
+                        }
+                        required
+                      />
+                      <FilterSelect
+                        label="Role"
+                        value={userEditForm.role}
+                        onChange={(event) =>
+                          setUserEditForm((current) => ({
+                            ...current,
+                            role: event.target.value as AppRole,
+                          }))
+                        }
+                      >
+                        {roleOptions.map((role) => (
+                          <option key={role} value={role}>
+                            {role}
+                          </option>
+                        ))}
+                      </FilterSelect>
+                      <Input
+                        aria-label="New password"
+                        type="password"
+                        placeholder="New password (leave blank to keep current)"
+                        value={userEditForm.password}
+                        onChange={(event) =>
+                          setUserEditForm((current) => ({
+                            ...current,
+                            password: event.target.value,
+                          }))
+                        }
+                        minLength={userEditForm.password ? 8 : undefined}
+                      />
+                      <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setEditingUser(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button type="submit" disabled={savingUserId === editingUser.id}>
+                          {savingUserId === editingUser.id ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : null}
+                          Save User
+                        </Button>
+                      </div>
+                    </form>
+                  </Card>
                 </div>
               ) : null}
 

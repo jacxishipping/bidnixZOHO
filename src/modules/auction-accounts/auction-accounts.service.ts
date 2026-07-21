@@ -27,6 +27,40 @@ import { UpdateAuctionAccountDto } from './dto/update-auction-account.dto';
 type PublicAuctionAccount = Omit<AuctionAccount, 'password' | 'email' | 'sessionPayload'> & {
   email: string;
   isDefault: boolean;
+  dealer?: {
+    id: string;
+    name: string;
+    owner: {
+      id: string;
+      name: string;
+      email: string;
+    };
+  };
+  accessGrants?: Array<{
+    id: string;
+    brokerId: string | null;
+    customerId: string | null;
+    status: AccessGrantStatus;
+    canViewLiveBids: boolean;
+    canPlacePreBids: boolean;
+    canPlaceLiveBids: boolean;
+    canViewInvoices: boolean;
+    canViewPayments: boolean;
+    hideAuctionCredentials: boolean;
+    hideMaxBidFromCustomer: boolean;
+    requireLogoutCode: boolean;
+    createdAt: Date;
+    broker: {
+      id: string;
+      brokerCode: string;
+      user: { id: string; name: string; email: string };
+    } | null;
+    customer: {
+      id: string;
+      customerCode: string | null;
+      user: { id: string; name: string; email: string };
+    } | null;
+  }>;
 };
 
 export type AuctionSessionCookie = {
@@ -296,11 +330,18 @@ export class AuctionAccountsService {
   ): Promise<PaginatedResponse<PublicAuctionAccount>> {
     const { limit, offset } = normalizePagination(query);
     const dealerIds = await this.resolveDealerIdsForActor(actor);
+    const activeGrantWhere: Prisma.AuctionAccountAccessGrantWhereInput = {
+      status: AccessGrantStatus.active,
+      ...(actor.role === Role.BROKER ? { broker: { userId: actor.id } } : {}),
+      ...(actor.role === Role.CUSTOMER ? { customer: { userId: actor.id } } : {}),
+    };
+    const requiresOwnGrant = actor.role === Role.BROKER || actor.role === Role.CUSTOMER;
 
     const where: Prisma.AuctionAccountWhereInput = {
       dealerId: query.dealerId ? query.dealerId : { in: dealerIds },
       platform: query.platform,
       deletedAt: null,
+      ...(requiresOwnGrant ? { accessGrants: { some: activeGrantWhere } } : {}),
     };
 
     const [accounts, total] = await Promise.all([
@@ -310,10 +351,19 @@ export class AuctionAccountsService {
           dealer: {
             select: {
               defaultAuctionAccountId: true,
+              id: true,
+              name: true,
+              owner: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                },
+              },
             },
           },
           accessGrants: {
-            where: { status: 'active' },
+            where: activeGrantWhere,
             select: {
               id: true,
               brokerId: true,
@@ -322,7 +372,26 @@ export class AuctionAccountsService {
               canViewLiveBids: true,
               canPlacePreBids: true,
               canPlaceLiveBids: true,
+              canViewInvoices: true,
+              canViewPayments: true,
+              hideAuctionCredentials: true,
+              hideMaxBidFromCustomer: true,
+              requireLogoutCode: true,
               createdAt: true,
+              broker: {
+                select: {
+                  id: true,
+                  brokerCode: true,
+                  user: { select: { id: true, name: true, email: true } },
+                },
+              },
+              customer: {
+                select: {
+                  id: true,
+                  customerCode: true,
+                  user: { select: { id: true, name: true, email: true } },
+                },
+              },
             },
           },
         },
@@ -337,8 +406,29 @@ export class AuctionAccountsService {
 
     const visibleAccounts = accounts.map((account) => {
       try {
+        const publicAccount = this.toPublic(
+          account,
+          account.dealer.defaultAuctionAccountId === account.id,
+        );
+        const ownGrant = requiresOwnGrant ? account.accessGrants[0] : undefined;
+
+        if (ownGrant?.hideAuctionCredentials) {
+          publicAccount.email = 'Hidden credentials';
+        }
+
+        if (requiresOwnGrant) {
+          publicAccount.lastRunDetails = null;
+          publicAccount.lastExtractedValue = null;
+          publicAccount.lastSessionExpiresAt = null;
+        }
+
         return {
-          ...this.toPublic(account, account.dealer.defaultAuctionAccountId === account.id),
+          ...publicAccount,
+          dealer: {
+            id: account.dealer.id,
+            name: account.dealer.name,
+            owner: account.dealer.owner,
+          },
           accessGrants: account.accessGrants,
         };
       } catch (error) {

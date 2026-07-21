@@ -1,4 +1,11 @@
-import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ActivityEventType, Prisma, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -17,9 +24,16 @@ import { AuthResponseDto, AuthSessionDto, AuthUserDto } from './dto/auth-respons
 import { AuthStatusDto } from './dto/auth-status.dto';
 import { LoginDto } from './dto/login.dto';
 import { ACCESS_CODE_RATE_LIMITS, LoginRateLimitService } from './login-rate-limit.service';
-import { RefreshTokenService, type RevokedSessionInfo, type SessionMetadata } from './refresh-token.service';
+import {
+  RefreshTokenService,
+  type RevokedSessionInfo,
+  type SessionMetadata,
+} from './refresh-token.service';
 import { RegisterDto } from './dto/register.dto';
-import { ACCESS_TOKEN_INVALID_AFTER_TTL_SECONDS, getAccessTokenInvalidAfterKey } from './session-invalidation';
+import {
+  ACCESS_TOKEN_INVALID_AFTER_TTL_SECONDS,
+  getAccessTokenInvalidAfterKey,
+} from './session-invalidation';
 
 const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
 const PASSWORD_RESET_EXPIRY_HOURS = 2;
@@ -44,6 +58,7 @@ export type LoginFailureBurstSummary = {
 @Injectable()
 export class AuthService {
   constructor(
+    @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
@@ -120,7 +135,13 @@ export class AuthService {
       }
 
       await this.loginRateLimitService.resetMany(rateLimitKeys);
-      await this.logLoginEvent(customer.user.id, customer.user.email, true, 'access_code', clientIp);
+      await this.logLoginEvent(
+        customer.user.id,
+        customer.user.email,
+        true,
+        'access_code',
+        clientIp,
+      );
       return this.buildAuthResponse(customer.user, metadata);
     }
 
@@ -158,14 +179,20 @@ export class AuthService {
     return this.buildAuthResponse(user, metadata);
   }
 
-  async meForContext(userContext: Pick<AuthUser, 'id' | 'impersonatedByUserId' | 'supportReason'>): Promise<AuthUserDto> {
+  async meForContext(
+    userContext: Pick<AuthUser, 'id' | 'impersonatedByUserId' | 'supportReason'>,
+  ): Promise<AuthUserDto> {
     const user = await this.usersService.findById(userContext.id);
 
     if (!user) {
       throw new UnauthorizedException('User not found');
     }
 
-    return this.toAuthUserDto(user, userContext.impersonatedByUserId ?? null, userContext.supportReason ?? null);
+    return this.toAuthUserDto(
+      user,
+      userContext.impersonatedByUserId ?? null,
+      userContext.supportReason ?? null,
+    );
   }
 
   async me(userOrId: AuthUser | string): Promise<AuthUserDto> {
@@ -207,7 +234,11 @@ export class AuthService {
       accessToken,
       refreshToken: result.newToken,
       session: result.session,
-      user: await this.toAuthUserDto(user, result.session.impersonatedByUserId ?? null, result.session.supportReason ?? null),
+      user: await this.toAuthUserDto(
+        user,
+        result.session.impersonatedByUserId ?? null,
+        result.session.supportReason ?? null,
+      ),
     };
   }
 
@@ -239,7 +270,10 @@ export class AuthService {
   }
 
   async verifyLogoutCode(userId: string, code: string): Promise<boolean> {
-    const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
     if (!customer) return false;
 
     const now = new Date();
@@ -257,7 +291,7 @@ export class AuthService {
     });
 
     for (const grant of grants) {
-      if (grant.logoutCodeHash && await bcrypt.compare(code, grant.logoutCodeHash)) {
+      if (grant.logoutCodeHash && (await bcrypt.compare(code, grant.logoutCodeHash))) {
         return true;
       }
     }
@@ -273,10 +307,19 @@ export class AuthService {
   async revokeAllSessions(userId: string): Promise<void> {
     await this.markAccessTokensInvalid(userId);
     const revokedSessions = await this.refreshTokenService.revokeAllForUser(userId);
-    await this.logBulkSessionRevocationEvent(userId, revokedSessions, 'all_sessions', 'All sessions revoked');
+    await this.logBulkSessionRevocationEvent(
+      userId,
+      revokedSessions,
+      'all_sessions',
+      'All sessions revoked',
+    );
   }
 
-  async impersonate(actor: AuthUser, targetUserId: string, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
+  async impersonate(
+    actor: AuthUser,
+    targetUserId: string,
+    metadata: SessionMetadata = {},
+  ): Promise<AuthResponseDto> {
     const targetUser = await this.usersService.findById(targetUserId);
 
     if (!targetUser) {
@@ -308,7 +351,10 @@ export class AuthService {
     return response;
   }
 
-  async stopImpersonation(actor: AuthUser, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
+  async stopImpersonation(
+    actor: AuthUser,
+    metadata: SessionMetadata = {},
+  ): Promise<AuthResponseDto> {
     if (!actor.impersonatedByUserId) {
       throw new BadRequestException('No active impersonation session found');
     }
@@ -369,12 +415,18 @@ export class AuthService {
     const user = await this.usersService.findByEmail(email.trim().toLowerCase());
 
     if (!user || user.emailVerifiedAt) {
-      return { message: 'If that account exists and still needs verification, a new verification email has been sent.' };
+      return {
+        message:
+          'If that account exists and still needs verification, a new verification email has been sent.',
+      };
     }
 
     await this.issueEmailVerificationForUser(user.id, true);
 
-    return { message: 'If that account exists and still needs verification, a new verification email has been sent.' };
+    return {
+      message:
+        'If that account exists and still needs verification, a new verification email has been sent.',
+    };
   }
 
   async requestPasswordReset(email: string): Promise<AuthStatusDto> {
@@ -489,15 +541,18 @@ export class AuthService {
 
     for (const event of events) {
       const metadata = this.asJsonRecord(event.metadata);
-      const identifier = typeof metadata?.identifier === 'string' && metadata.identifier.trim()
-        ? metadata.identifier.trim()
-        : 'Unknown';
-      const method = metadata?.method === 'access_code' || metadata?.method === 'email'
-        ? metadata.method
-        : 'unknown';
-      const ipAddress = typeof metadata?.clientIp === 'string' && metadata.clientIp.trim()
-        ? metadata.clientIp.trim()
-        : 'unknown';
+      const identifier =
+        typeof metadata?.identifier === 'string' && metadata.identifier.trim()
+          ? metadata.identifier.trim()
+          : 'Unknown';
+      const method =
+        metadata?.method === 'access_code' || metadata?.method === 'email'
+          ? metadata.method
+          : 'unknown';
+      const ipAddress =
+        typeof metadata?.clientIp === 'string' && metadata.clientIp.trim()
+          ? metadata.clientIp.trim()
+          : 'unknown';
       const key = `${method}:${identifier}`;
 
       if (!grouped.has(key)) {
@@ -635,7 +690,13 @@ export class AuthService {
           reason,
           revokedCount: sessions.length,
           sessionIds: sessions.map((session) => session.id),
-          recentIps: Array.from(new Set(sessions.map((session) => session.ipAddress).filter((value): value is string => Boolean(value)))).slice(0, 5),
+          recentIps: Array.from(
+            new Set(
+              sessions
+                .map((session) => session.ipAddress)
+                .filter((value): value is string => Boolean(value)),
+            ),
+          ).slice(0, 5),
         },
       });
     } catch {
@@ -643,7 +704,10 @@ export class AuthService {
     }
   }
 
-  private async buildAuthResponse(user: User, metadata: SessionMetadata = {}): Promise<AuthResponseDto> {
+  private async buildAuthResponse(
+    user: User,
+    metadata: SessionMetadata = {},
+  ): Promise<AuthResponseDto> {
     const session = await this.refreshTokenService.createToken(user.id, metadata);
     const payload: AuthUser = {
       id: user.id,
@@ -667,7 +731,11 @@ export class AuthService {
       accessToken,
       refreshToken: session.rawToken,
       session: session.session,
-      user: await this.toAuthUserDto(user, session.session.impersonatedByUserId ?? null, session.session.supportReason ?? null),
+      user: await this.toAuthUserDto(
+        user,
+        session.session.impersonatedByUserId ?? null,
+        session.session.supportReason ?? null,
+      ),
     };
   }
 
@@ -679,12 +747,21 @@ export class AuthService {
     );
   }
 
-  private async toAuthUserDto(user: User, impersonatedByUserId: string | null, supportReason: string | null): Promise<AuthUserDto> {
-    const impersonatedBy = impersonatedByUserId ? await this.usersService.findById(impersonatedByUserId) : null;
+  private async toAuthUserDto(
+    user: User,
+    impersonatedByUserId: string | null,
+    supportReason: string | null,
+  ): Promise<AuthUserDto> {
+    const impersonatedBy = impersonatedByUserId
+      ? await this.usersService.findById(impersonatedByUserId)
+      : null;
 
     let requiresLogoutCode = false;
     if (user.role === Role.CUSTOMER) {
-      const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId: user.id },
+        select: { id: true },
+      });
       if (customer) {
         const now = new Date();
         const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
@@ -735,10 +812,7 @@ export class AuthService {
   }
 
   private getAccessCodeRateLimitKeys(clientIp: string, accessCode: string): string[] {
-    return [
-      `access-code:ip:${clientIp}`,
-      `access-code:value:${clientIp}:${accessCode}`,
-    ];
+    return [`access-code:ip:${clientIp}`, `access-code:value:${clientIp}:${accessCode}`];
   }
 
   private async assertAccessCodeLoginAllowed(keys: string[]): Promise<void> {

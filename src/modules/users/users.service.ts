@@ -1,12 +1,27 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, User } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ActivityEventType, Prisma, User } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 import { Role } from '../../common/enums/role.enum';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import { AuthUser } from '../../common/interfaces/auth-user.interface';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
+import { AuthService } from '../../auth/auth.service';
+import { ActivityService } from '../activity/activity.service';
 
 import { CreateUserDto } from './dto/create-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 export interface UserListItem {
   id: string;
@@ -21,7 +36,11 @@ export interface UserListItem {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => AuthService)) private readonly authService: AuthService,
+    private readonly activityService: ActivityService,
+  ) {}
 
   async findAll(query: UserQueryDto = {}): Promise<PaginatedResponse<UserListItem>> {
     const { limit, offset } = normalizePagination(query);
@@ -49,10 +68,7 @@ export class UsersService {
           emailVerifiedAt: true,
           createdAt: true,
         },
-        orderBy: [
-          { name: 'asc' },
-          { createdAt: 'desc' },
-        ],
+        orderBy: [{ name: 'asc' }, { createdAt: 'desc' }],
         skip: offset,
         take: limit,
       }),
@@ -69,10 +85,15 @@ export class UsersService {
       }),
     ]);
 
-    const sessionSummary = sessions.reduce<Map<string, { activeSessionCount: number; lastSessionAt: Date | null }>>((summary, session) => {
+    const sessionSummary = sessions.reduce<
+      Map<string, { activeSessionCount: number; lastSessionAt: Date | null }>
+    >((summary, session) => {
       const current = summary.get(session.userId) ?? { activeSessionCount: 0, lastSessionAt: null };
       current.activeSessionCount += 1;
-      current.lastSessionAt = !current.lastSessionAt || current.lastSessionAt < session.lastUsedAt ? session.lastUsedAt : current.lastSessionAt;
+      current.lastSessionAt =
+        !current.lastSessionAt || current.lastSessionAt < session.lastUsedAt
+          ? session.lastUsedAt
+          : current.lastSessionAt;
       summary.set(session.userId, current);
       return summary;
     }, new Map());
@@ -138,10 +159,7 @@ export class UsersService {
         lastSessionAt,
       };
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError
-        && error.code === 'P2025'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         throw new NotFoundException('User not found');
       }
 
@@ -149,7 +167,135 @@ export class UsersService {
     }
   }
 
-  createUser(data: CreateUserDto & { password: string; emailVerifiedAt?: Date | null }): Promise<User> {
+  async update(id: string, dto: UpdateUserDto, actor: AuthUser): Promise<UserListItem> {
+    if (id === actor.id && (dto.role !== undefined || dto.password !== undefined)) {
+      throw new ForbiddenException(
+        'Use your profile security settings to change your own password or role',
+      );
+    }
+
+    const existing = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        ownedDealers: { select: { id: true }, take: 1 },
+        brokerProfile: { select: { id: true } },
+        customerProfile: { select: { id: true } },
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (existing.role === Role.ADMIN && dto.role && dto.role !== Role.ADMIN) {
+      const adminCount = await this.prisma.user.count({ where: { role: Role.ADMIN } });
+      if (adminCount <= 1) {
+        throw new BadRequestException('At least one administrator account must remain active');
+      }
+    }
+
+    const profileRole = existing.ownedDealers.length
+      ? Role.DEALER
+      : existing.brokerProfile
+        ? Role.BROKER
+        : existing.customerProfile
+          ? Role.CUSTOMER
+          : null;
+
+    if (dto.role && profileRole && dto.role !== profileRole) {
+      throw new BadRequestException(
+        `This user has a linked ${profileRole} profile and cannot be changed to ${dto.role}. Reassign or remove that profile first.`,
+      );
+    }
+
+    const email = dto.email?.trim().toLowerCase();
+    if (email && email !== existing.email) {
+      const duplicate = await this.prisma.user.findUnique({
+        where: { email },
+        select: { id: true },
+      });
+
+      if (duplicate) {
+        throw new BadRequestException('Email is already registered');
+      }
+    }
+
+    const emailChanged = Boolean(email && email !== existing.email);
+
+    const name = dto.name?.trim();
+    if (name !== undefined && !name) {
+      throw new BadRequestException('Name cannot be blank');
+    }
+
+    const password = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
+    const user = await this.prisma.$transaction(async (transaction) => {
+      const updated = await transaction.user.update({
+        where: { id },
+        data: {
+          ...(name !== undefined ? { name } : {}),
+          ...(email ? { email, emailVerifiedAt: null } : {}),
+          ...(dto.role ? { role: dto.role } : {}),
+          ...(password ? { password } : {}),
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          emailVerifiedAt: true,
+          createdAt: true,
+        },
+      });
+
+      if (password) {
+        await transaction.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      return updated;
+    });
+
+    const result = {
+      ...user,
+      activeSessionCount: 0,
+      lastSessionAt: null,
+    };
+
+    if (emailChanged) {
+      await this.authService.issueEmailVerificationForUser(id, true);
+    }
+
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: ActivityEventType.dealer_updated,
+      title: 'User account updated',
+      body: password
+        ? 'Updated user profile and reset the user password.'
+        : 'Updated user profile.',
+      metadata: {
+        targetUserId: id,
+        changedFields: [
+          ...(name !== undefined ? ['name'] : []),
+          ...(emailChanged ? ['email'] : []),
+          ...(dto.role !== undefined ? ['role'] : []),
+          ...(password ? ['password'] : []),
+        ],
+        sessionsRevoked: Boolean(password),
+        emailVerificationIssued: emailChanged,
+      },
+    });
+
+    return result;
+  }
+
+  createUser(
+    data: CreateUserDto & { password: string; emailVerifiedAt?: Date | null },
+  ): Promise<User> {
     return this.prisma.user.create({
       data: {
         name: data.name,

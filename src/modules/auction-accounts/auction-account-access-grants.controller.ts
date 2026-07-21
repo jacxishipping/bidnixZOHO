@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -24,14 +35,14 @@ export class AuctionAccountAccessGrantsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'read')
   @Get()
-  findAll(@Query() query: AuctionAccountAccessGrantQueryDto) {
-    return this.accessGrantsService.findAll(query);
+  findAll(@Req() req: { user: AuthUser }, @Query() query: AuctionAccountAccessGrantQueryDto) {
+    return this.accessGrantsService.findAll(query, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'read')
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.accessGrantsService.findOne(id);
+  findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.accessGrantsService.findOne(id, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
@@ -46,28 +57,19 @@ export class AuctionAccountAccessGrantsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
   @Post(':id/revoke')
-  revoke(
-    @Req() req: { user: AuthUser },
-    @Param('id', new ParseUUIDPipe()) id: string,
-  ) {
+  revoke(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.accessGrantsService.revoke(id, req.user.id);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
   @Post(':id/suspend')
-  suspend(
-    @Req() req: { user: AuthUser },
-    @Param('id', new ParseUUIDPipe()) id: string,
-  ) {
+  suspend(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.accessGrantsService.suspend(id, req.user.id);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
   @Post(':id/reinstate')
-  reinstate(
-    @Req() req: { user: AuthUser },
-    @Param('id', new ParseUUIDPipe()) id: string,
-  ) {
+  reinstate(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.accessGrantsService.reinstate(id, req.user.id);
   }
 }

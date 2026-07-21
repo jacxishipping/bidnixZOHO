@@ -57,7 +57,36 @@ type AuctionAccount = {
   lastSessionExpiresAt: string | null;
   lastRunAt: string | null;
   createdAt: string;
-  accessGrants?: any[];
+  dealer?: {
+    id: string;
+    name: string;
+    owner: { id: string; name: string; email: string };
+  };
+  accessGrants?: Array<{
+    id: string;
+    brokerId: string | null;
+    customerId: string | null;
+    status: string;
+    canViewLiveBids: boolean;
+    canPlacePreBids: boolean;
+    canPlaceLiveBids: boolean;
+    canViewInvoices: boolean;
+    canViewPayments: boolean;
+    hideAuctionCredentials: boolean;
+    hideMaxBidFromCustomer: boolean;
+    requireLogoutCode: boolean;
+    createdAt: string;
+    broker: {
+      id: string;
+      brokerCode: string;
+      user: { id: string; name: string; email: string };
+    } | null;
+    customer: {
+      id: string;
+      customerCode: string | null;
+      user: { id: string; name: string; email: string };
+    } | null;
+  }>;
 };
 
 type BrowserlessDiagnosticsResponse = {
@@ -559,22 +588,46 @@ export default function AuctionAccountsPage() {
                               Stored lot snapshot count: {auctionCounts.totalTodayCount}
                             </p>
                           </div>
+                          {account.dealer ? (
+                            <div className="grid gap-2 rounded border border-border bg-background/50 p-3 text-sm sm:grid-cols-2">
+                              <div>
+                                <p className="text-xs text-textSecondary">Owner dealership</p>
+                                <p className="font-medium text-textPrimary">
+                                  {account.dealer.name}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-xs text-textSecondary">Dealer owner</p>
+                                <p className="font-medium text-textPrimary">
+                                  {account.dealer.owner.name}
+                                </p>
+                              </div>
+                            </div>
+                          ) : null}
                         </>
                       );
                     })()}
                   </div>
 
                   <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-                    <div className="flex items-center -space-x-1.5">
-                      {account.accessGrants?.slice(0, 3).map((grant, i) => (
-                        <div
-                          key={grant.id}
-                          className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-gold text-xs font-bold text-background"
-                          title={grant.brokerId || grant.customerId || 'User'}
-                        >
-                          {(grant.brokerId || grant.customerId || 'A').slice(0, 1).toUpperCase()}
-                        </div>
-                      ))}
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      {account.accessGrants?.slice(0, 3).map((grant) => {
+                        const assignee = grant.broker ?? grant.customer;
+                        const assigneeName = assignee?.user.name ?? 'Unassigned user';
+                        const assigneeType = grant.broker ? 'Broker' : 'Customer';
+
+                        return (
+                          <div
+                            key={grant.id}
+                            className="flex max-w-full items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs text-textPrimary"
+                            title={`${assigneeType}: ${assigneeName} (${assignee?.user.email ?? 'email unavailable'})`}
+                          >
+                            <Users size={13} className="shrink-0 text-gold" />
+                            <span className="truncate">{assigneeName}</span>
+                            <span className="text-textSecondary">{assigneeType}</span>
+                          </div>
+                        );
+                      })}
                       {(account.accessGrants?.length ?? 0) > 3 && (
                         <div className="ml-1 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-[10px] font-medium text-textSecondary">
                           +{account.accessGrants!.length - 3}

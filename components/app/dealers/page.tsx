@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Store, Trash2, UserPen } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -386,7 +387,9 @@ export default function DealersPage() {
                         </td>
                       ) : null}
                       <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                        {dealer.name}
+                        <Link href={`/dealers/${dealer.id}`} className="text-gold hover:underline">
+                          {dealer.name}
+                        </Link>
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textPrimary">
                         {dealer.owner.name}
