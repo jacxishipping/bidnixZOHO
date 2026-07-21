@@ -78,7 +78,10 @@ type DesktopBridge = {
   openAuctionWindow?: (
     url: string,
     cookieHeader?: string,
-    options?: { focusAuctionLayout?: boolean },
+    options?: {
+      focusAuctionLayout?: boolean;
+      cookies?: CopartWebviewSessionCookie[];
+    },
   ) => Promise<{ opened?: boolean }>;
 };
 
@@ -88,6 +91,18 @@ type CopartLiveFeed = {
 
 type CopartWebviewSession = {
   cookieHeader: string;
+  cookies: CopartWebviewSessionCookie[];
+};
+
+type CopartWebviewSessionCookie = {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  expires?: number;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None' | 'Default';
 };
 
 const getDesktopBridge = () =>
@@ -136,6 +151,7 @@ function NavItem({
       );
       const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
         focusAuctionLayout: true,
+        cookies: session.cookies,
       });
 
       if (opened?.opened !== true) {

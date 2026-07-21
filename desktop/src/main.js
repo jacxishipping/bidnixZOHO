@@ -391,17 +391,69 @@ function parseCookieHeader(cookieHeader) {
     .filter(Boolean);
 }
 
-async function applyAuctionWindowCookies(session, parsedRoot, cookieHeader, flowId = 'unknown') {
+function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
+  if (Array.isArray(cookies) && cookies.length > 0) {
+    return cookies
+      .filter(
+        (cookie) => cookie && typeof cookie.name === 'string' && typeof cookie.value === 'string',
+      )
+      .map((cookie) => ({
+        name: cookie.name,
+        value: cookie.value,
+        domain: typeof cookie.domain === 'string' ? cookie.domain : undefined,
+        path: typeof cookie.path === 'string' ? cookie.path : undefined,
+        expires: typeof cookie.expires === 'number' ? cookie.expires : undefined,
+        secure: Boolean(cookie.secure),
+        httpOnly: Boolean(cookie.httpOnly),
+        sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
+      }));
+  }
+
   if (!cookieHeader) {
-    console.info(`[desktop-auction ${flowId}] no cookie header provided`);
-    return;
+    return [];
   }
 
   const cookieDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
-  const incomingCookies = parseCookieHeader(cookieHeader);
+  return parseCookieHeader(cookieHeader).map(({ name, value }) => ({
+    name,
+    value,
+    domain: cookieDomain,
+    path: '/',
+    secure: parsedRoot.protocol === 'https:',
+    httpOnly: false,
+  }));
+}
+
+function toElectronSameSite(sameSite) {
+  switch (String(sameSite || '').toLowerCase()) {
+    case 'strict':
+      return 'strict';
+    case 'lax':
+      return 'lax';
+    case 'none':
+      return 'no_restriction';
+    default:
+      return 'unspecified';
+  }
+}
+
+function getCookieUrl(cookie, parsedRoot) {
+  const hostname = String(cookie.domain || parsedRoot.hostname).replace(/^\./, '');
+  const pathname = cookie.path?.startsWith('/') ? cookie.path : `/${cookie.path || ''}`;
+  return `${cookie.secure === false ? 'http' : 'https'}://${hostname}${pathname}`;
+}
+
+async function applyAuctionWindowCookies(
+  session,
+  parsedRoot,
+  cookies,
+  cookieHeader,
+  flowId = 'unknown',
+) {
+  const incomingCookies = normalizeAuctionCookies(cookies, cookieHeader, parsedRoot);
 
   if (incomingCookies.length === 0) {
-    console.info(`[desktop-auction ${flowId}] cookie header parsed with zero cookies`);
+    console.info(`[desktop-auction ${flowId}] no cookie header provided`);
     return;
   }
 
@@ -410,32 +462,20 @@ async function applyAuctionWindowCookies(session, parsedRoot, cookieHeader, flow
     host: parsedRoot.host,
   });
 
-  let existingCookies = [];
-
-  try {
-    existingCookies = await session.cookies.get({ url: parsedRoot.origin });
-  } catch (error) {
-    console.warn('Failed to inspect existing auction cookies:', error?.message || error);
-  }
-
-  const existingByName = new Map(existingCookies.map((cookie) => [cookie.name, cookie]));
-
   await Promise.all(
-    incomingCookies.map(async ({ name, value }) => {
-      const existing = existingByName.get(name);
-
+    incomingCookies.map(async (cookie) => {
       try {
         await session.cookies.set({
-          url: parsedRoot.origin,
-          name,
-          value,
-          domain: existing?.domain || cookieDomain,
-          path: existing?.path || '/',
-          httpOnly: Boolean(existing?.httpOnly),
-          secure: existing?.secure ?? parsedRoot.protocol === 'https:',
-          sameSite: existing?.sameSite,
-          ...(typeof existing?.expirationDate === 'number'
-            ? { expirationDate: existing.expirationDate }
+          url: getCookieUrl(cookie, parsedRoot),
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.domain,
+          path: cookie.path || '/',
+          httpOnly: cookie.httpOnly,
+          secure: cookie.secure,
+          sameSite: toElectronSameSite(cookie.sameSite),
+          ...(typeof cookie.expires === 'number' && cookie.expires > 0
+            ? { expirationDate: cookie.expires }
             : {}),
         });
       } catch (error) {
@@ -446,7 +486,7 @@ async function applyAuctionWindowCookies(session, parsedRoot, cookieHeader, flow
           return;
         }
 
-        console.warn(`Failed to seed auction cookie ${name}: ${message}`);
+        console.warn(`Failed to seed auction cookie ${cookie.name}: ${message}`);
       }
     }),
   );
@@ -456,7 +496,7 @@ async function applyAuctionWindowCookies(session, parsedRoot, cookieHeader, flow
 
 let activeAuctionWindow = null;
 
-function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
+function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLayout }) {
   // Let it open Copart directly without checking if it's the "allowedOrigin" (which is JXBidding)
   // because this explicit window is fundamentally designed to hold Copart!
   let parsedUrl;
@@ -492,6 +532,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'auction-preload.js'),
+      partition: `auction-${flowId}`,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -601,7 +642,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, focusAuctionLayout }) {
     ipcMain.removeListener('auction:join-request', joinRequestHandler);
   });
 
-  void applyAuctionWindowCookies(defaultSession, parsedRoot, cookieHeader, flowId)
+  void applyAuctionWindowCookies(defaultSession, parsedRoot, cookies, cookieHeader, flowId)
     .catch((error) => {
       console.warn(`[desktop-auction ${flowId}] cookie seeding failed:`, error?.message || error);
     })

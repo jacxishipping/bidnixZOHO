@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('jxbiddingDesktop', {
   reload: () => ipcRenderer.invoke('app:reload'),
   openAuctionWindow: (url, cookieHeader, options) => {
     const focusAuctionLayout = Boolean(options && options.focusAuctionLayout);
+    const cookies = Array.isArray(options?.cookies) ? options.cookies : [];
 
     try {
       const parsed = new URL(url);
@@ -27,6 +28,7 @@ contextBridge.exposeInMainWorld('jxbiddingDesktop', {
       targetUrl: url,
       cookieHeader,
       focusAuctionLayout,
+      cookies,
     });
   },
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
