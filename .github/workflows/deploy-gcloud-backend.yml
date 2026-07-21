@@ -89,6 +89,15 @@ jobs:
           cp -R docker prisma shared src .deploy-context/
           cp docker-compose.gcloud.yml .deploy-context/
 
+      - name: Ensure VM file-sync prerequisite
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" \
+            'command -v rsync >/dev/null 2>&1 || { sudo -n apt-get update && sudo -n apt-get install -y rsync; }'
+
       - name: Upload backend deployment files
         shell: bash
         run: |
