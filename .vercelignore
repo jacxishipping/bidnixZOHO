@@ -5,8 +5,6 @@
 /src/
 /prisma/
 /ai/
-/argocd/
-/k8s/
 /docker/
 /storage/
 /coverage/
@@ -14,7 +12,6 @@
 /Dockerfile*
 /docker-compose.yml
 /DOCKER_README.md
-/RUNBOOK.md
 /*.jpg
 /*.jpeg
 /*.png

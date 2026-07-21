@@ -23,15 +23,10 @@ the result here. To regenerate from a file you already saved, use
 import type { paths } from '@/shared/api-client/types';
 
 type CreateBidBody = paths['/api/bids']['post']['requestBody']['content']['application/json'];
-type CreateBidResponse = paths['/api/bids']['post']['responses']['201']['content']['application/json'];
+type CreateBidResponse =
+  paths['/api/bids']['post']['responses']['201']['content']['application/json'];
 ```
 
 Combine with `fetch` (or whichever HTTP client you prefer) — the types
 flow through automatically. For mobile we use the same file via a shared
 TypeScript path alias.
-
-## CI
-
-The k8s-deploy workflow runs `npm run api:types` after the backend is up
-and fails the build if the generated file drifts from the committed copy
-(prevents merging controller changes without regenerating).

@@ -14,9 +14,11 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
 const isExpoTunnelHost = (value: string) => {
   const normalizedValue = value.trim().toLowerCase();
 
-  return normalizedValue.endsWith('.exp.direct')
-    || normalizedValue.endsWith('.exp.host')
-    || normalizedValue.endsWith('.expo.dev');
+  return (
+    normalizedValue.endsWith('.exp.direct') ||
+    normalizedValue.endsWith('.exp.host') ||
+    normalizedValue.endsWith('.expo.dev')
+  );
 };
 
 const normalizeOrigin = (value: string | undefined | null) => {
@@ -31,7 +33,9 @@ const normalizeOrigin = (value: string | undefined | null) => {
   }
 
   try {
-    const url = trimmedValue.includes('://') ? new URL(trimmedValue) : new URL(`http://${trimmedValue}`);
+    const url = trimmedValue.includes('://')
+      ? new URL(trimmedValue)
+      : new URL(`http://${trimmedValue}`);
     return trimTrailingSlash(url.origin);
   } catch {
     return null;
@@ -64,9 +68,9 @@ const resolveCodespacesForwardedOrigin = (targetPort: number) => {
   return `${protocol}//${prefix}-${targetPort}.${domain}`;
 };
 
-const ENV_API_BASE_URLS = [
-  normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL),
-].filter((value): value is string => Boolean(value));
+const ENV_API_BASE_URLS = [normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL)].filter(
+  (value): value is string => Boolean(value),
+);
 
 export const WEB_BASE_URL =
   normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? DEFAULT_WEB_BASE_URL;
@@ -104,7 +108,8 @@ const getHostCandidates = () => {
   const linkingHost = getHostFromUri(Constants.linkingUri);
 
   return [expoHost, manifestHost, manifest2Host, linkingHost].filter(
-    (value): value is string => typeof value === 'string' && value.length > 0 && !isExpoTunnelHost(value),
+    (value): value is string =>
+      typeof value === 'string' && value.length > 0 && !isExpoTunnelHost(value),
   );
 };
 
@@ -123,10 +128,7 @@ const getSocketBaseUrlCandidates = () => {
     ]);
   }
 
-  return unique([
-    ...(envSocketUrl ? [envSocketUrl] : []),
-    DEFAULT_SOCKET_BASE_URL,
-  ]);
+  return unique([...(envSocketUrl ? [envSocketUrl] : []), DEFAULT_SOCKET_BASE_URL]);
 };
 
 export const SOCKET_BASE_URL_CANDIDATES = getSocketBaseUrlCandidates();
@@ -142,11 +144,7 @@ const getApiBaseUrlCandidates = () => {
     ]);
   }
 
-  return unique([
-    ...ENV_API_BASE_URLS,
-    getDefaultApiBaseUrl(),
-    DEFAULT_API_BASE_URL,
-  ]);
+  return unique([...ENV_API_BASE_URLS, getDefaultApiBaseUrl(), DEFAULT_API_BASE_URL]);
 };
 
 export let API_BASE_URL = getApiBaseUrlCandidates()[0] ?? getDefaultApiBaseUrl();
@@ -167,15 +165,21 @@ export class ApiError extends Error {
 
 // ─── Token Storage Abstraction ──────────────────────────────────────────────
 
-const tokenStore = Platform.OS === 'web' ? {
-  getItem: (key: string) => Promise.resolve(typeof window !== 'undefined' ? window.localStorage.getItem(key) : null),
-  setItem: (key: string, value: string) => Promise.resolve(typeof window !== 'undefined' && window.localStorage.setItem(key, value)),
-  deleteItem: (key: string) => Promise.resolve(typeof window !== 'undefined' && window.localStorage.removeItem(key)),
-} : {
-  getItem: SecureStore.getItemAsync,
-  setItem: SecureStore.setItemAsync,
-  deleteItem: SecureStore.deleteItemAsync,
-};
+const tokenStore =
+  Platform.OS === 'web'
+    ? {
+        getItem: (key: string) =>
+          Promise.resolve(typeof window !== 'undefined' ? window.localStorage.getItem(key) : null),
+        setItem: (key: string, value: string) =>
+          Promise.resolve(typeof window !== 'undefined' && window.localStorage.setItem(key, value)),
+        deleteItem: (key: string) =>
+          Promise.resolve(typeof window !== 'undefined' && window.localStorage.removeItem(key)),
+      }
+    : {
+        getItem: SecureStore.getItemAsync,
+        setItem: SecureStore.setItemAsync,
+        deleteItem: SecureStore.deleteItemAsync,
+      };
 
 // ─── Token helpers ───────────────────────────────────────────────────────────
 
@@ -237,7 +241,11 @@ const parseResponse = async (res: Response): Promise<unknown> => {
   if (res.status === 204) return null;
   const ct = res.headers.get('content-type') ?? '';
   if (ct.includes('application/json')) {
-    try { return await res.json(); } catch { return null; }
+    try {
+      return await res.json();
+    } catch {
+      return null;
+    }
   }
   return res.text();
 };
@@ -249,8 +257,10 @@ const shouldTryNextBaseUrl = (res: Response) => {
 
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
 
-  return (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504)
-    && contentType.includes('text/html');
+  return (
+    (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504) &&
+    contentType.includes('text/html')
+  );
 };
 
 let refreshPromise: Promise<boolean> | null = null;
@@ -281,7 +291,11 @@ export const refreshSession = async (): Promise<boolean> => {
   }
 };
 
-const doFetch = async (path: string, method: string, data?: unknown): Promise<{ res: Response; baseUrl: string }> => {
+const doFetch = async (
+  path: string,
+  method: string,
+  data?: unknown,
+): Promise<{ res: Response; baseUrl: string }> => {
   const headers = await buildHeaders(data !== undefined);
   const baseUrls = unique([API_BASE_URL, ...getApiBaseUrlCandidates()]);
   let networkError: unknown = null;
@@ -307,7 +321,7 @@ const doFetch = async (path: string, method: string, data?: unknown): Promise<{ 
 
   const message = networkError instanceof Error ? networkError.message : 'Unknown network error';
   throw new ApiError(
-    `Network error while reaching the backend. Tried ${baseUrls.join(', ')}. Confirm the droplet API is reachable from the device and that the public proxy is serving requests correctly. (${message})`,
+    `Network error while reaching the backend. Tried ${baseUrls.join(', ')}. Confirm the public API is reachable from the device and serving requests correctly. (${message})`,
     0,
     networkError,
   );
@@ -318,7 +332,9 @@ const request = async <T>(path: string, method: string, data?: unknown): Promise
 
   if (res.status === 401 && path !== '/auth/refresh' && path !== '/auth/login') {
     if (!refreshPromise) {
-      refreshPromise = refreshSession().finally(() => { refreshPromise = null; });
+      refreshPromise = refreshSession().finally(() => {
+        refreshPromise = null;
+      });
     }
 
     const refreshed = await refreshPromise;
@@ -327,7 +343,11 @@ const request = async <T>(path: string, method: string, data?: unknown): Promise
       const retry = await doFetch(path, method, data);
       const retryBody = await parseResponse(retry.res);
       if (!retry.res.ok) {
-        throw new ApiError((retryBody as { message?: string })?.message ?? `HTTP ${retry.res.status}`, retry.res.status, retryBody);
+        throw new ApiError(
+          (retryBody as { message?: string })?.message ?? `HTTP ${retry.res.status}`,
+          retry.res.status,
+          retryBody,
+        );
       }
       return retryBody as T;
     }
@@ -341,7 +361,7 @@ const request = async <T>(path: string, method: string, data?: unknown): Promise
   return body as T;
 };
 
-export const get  = <T>(url: string)                    => request<T>(url, 'GET');
-export const post = <T, P>(url: string, data: P)        => request<T>(url, 'POST', data);
-export const patch= <T, P>(url: string, data: P)        => request<T>(url, 'PATCH', data);
-export const del  = <T>(url: string)                    => request<T>(url, 'DELETE');
+export const get = <T>(url: string) => request<T>(url, 'GET');
+export const post = <T, P>(url: string, data: P) => request<T>(url, 'POST', data);
+export const patch = <T, P>(url: string, data: P) => request<T>(url, 'PATCH', data);
+export const del = <T>(url: string) => request<T>(url, 'DELETE');
