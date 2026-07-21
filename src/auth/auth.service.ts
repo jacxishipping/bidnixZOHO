@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ActivityEventType, Prisma, User } from '@prisma/client';
+import { ActivityEventType, Prisma, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 
@@ -17,7 +17,7 @@ import { RedisCacheService } from '../common/redis/redis-cache.service';
 import { AppConfigService } from '../config/app-config.service';
 import { PrismaService } from '../database/prisma.service';
 import { ActivityService } from '../modules/activity/activity.service';
-import { EmailService } from '../modules/notifications/email.service';
+import { EmailOutboxService } from '../modules/notifications/email-outbox.service';
 import { UsersService } from '../modules/users/users.service';
 
 import { AuthResponseDto, AuthSessionDto, AuthUserDto } from './dto/auth-response.dto';
@@ -30,6 +30,7 @@ import {
   type SessionMetadata,
 } from './refresh-token.service';
 import { RegisterDto } from './dto/register.dto';
+import { MfaService } from './mfa.service';
 import {
   ACCESS_TOKEN_INVALID_AFTER_TTL_SECONDS,
   getAccessTokenInvalidAfterKey,
@@ -66,8 +67,9 @@ export class AuthService {
     private readonly refreshTokenService: RefreshTokenService,
     private readonly activityService: ActivityService,
     private readonly redisCache: RedisCacheService,
-    private readonly emailService: EmailService,
+    private readonly emailOutbox: EmailOutboxService,
     private readonly configService: AppConfigService,
+    private readonly mfaService: MfaService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthStatusDto> {
@@ -117,7 +119,11 @@ export class AuthService {
         include: { user: true },
       });
 
-      if (broker?.user && broker.user.role === Role.BROKER) {
+      if (
+        broker?.user &&
+        broker.user.role === Role.BROKER &&
+        broker.user.status === UserStatus.active
+      ) {
         await this.loginRateLimitService.resetMany(rateLimitKeys);
         await this.logLoginEvent(broker.user.id, broker.user.email, true, 'access_code', clientIp);
         return this.buildAuthResponse(broker.user, metadata);
@@ -128,7 +134,12 @@ export class AuthService {
         include: { user: true },
       });
 
-      if (!customer || !customer.user || customer.user.role !== Role.CUSTOMER) {
+      if (
+        !customer ||
+        !customer.user ||
+        customer.user.role !== Role.CUSTOMER ||
+        customer.user.status !== UserStatus.active
+      ) {
         await this.recordAccessCodeFailure(rateLimitKeys);
         await this.logLoginEvent(undefined, accessCode, false, 'access_code', clientIp);
         throw new UnauthorizedException('Invalid access code');
@@ -159,6 +170,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    if (user.status !== UserStatus.active) {
+      await this.logLoginEvent(user.id, email, false, 'email', clientIp);
+      throw new ForbiddenException('This account is not active. Contact support for assistance.');
+    }
+
+    if (user.forcePasswordChangeAt) {
+      throw new ForbiddenException(
+        'Your administrator requires a password reset before you can sign in.',
+      );
+    }
+
     const passwordMatches = await bcrypt.compare(password, user.password);
 
     if (!passwordMatches) {
@@ -175,6 +197,13 @@ export class AuthService {
       throw new UnauthorizedException('Broker must login using 8-digit broker code');
     }
 
+    if ((user.role === Role.ADMIN || user.role === Role.DEALER) && user.mfaSecret) {
+      if (!dto.mfaCode || !(await this.mfaService.verifyUserCode(user.id, dto.mfaCode))) {
+        await this.logLoginEvent(user.id, email, false, 'email', clientIp);
+        throw new ForbiddenException('Enter a valid authenticator or recovery code to sign in.');
+      }
+    }
+
     await this.logLoginEvent(user.id, email, true, 'email', clientIp);
     return this.buildAuthResponse(user, metadata);
   }
@@ -186,6 +215,9 @@ export class AuthService {
 
     if (!user) {
       throw new UnauthorizedException('User not found');
+    }
+    if (user.status !== UserStatus.active) {
+      throw new UnauthorizedException('This account is no longer active');
     }
 
     return this.toAuthUserDto(
@@ -304,7 +336,7 @@ export class AuthService {
     await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Admin revoked session');
   }
 
-  async revokeAllSessions(userId: string): Promise<void> {
+  async revokeAllSessions(userId: string): Promise<number> {
     await this.markAccessTokensInvalid(userId);
     const revokedSessions = await this.refreshTokenService.revokeAllForUser(userId);
     await this.logBulkSessionRevocationEvent(
@@ -313,6 +345,7 @@ export class AuthService {
       'all_sessions',
       'All sessions revoked',
     );
+    return revokedSessions.length;
   }
 
   async impersonate(
@@ -442,27 +475,27 @@ export class AuthService {
     const tokenHash = this.hashVerificationToken(rawToken);
     const expiresAt = new Date(Date.now() + PASSWORD_RESET_EXPIRY_HOURS * 60 * 60 * 1000);
 
-    await this.prisma.$transaction([
-      this.prisma.passwordResetToken.updateMany({
+    const resetUrl = `${this.configService.appBaseUrl.replace(/\/$/, '')}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.passwordResetToken.updateMany({
         where: { userId: user.id, consumedAt: null },
         data: { consumedAt: new Date() },
-      }),
-      this.prisma.passwordResetToken.create({
+      });
+      await transaction.passwordResetToken.create({
         data: {
           userId: user.id,
           tokenHash,
           expiresAt,
         },
-      }),
-    ]);
-
-    const resetUrl = `${this.configService.appBaseUrl.replace(/\/$/, '')}/reset-password?token=${encodeURIComponent(rawToken)}`;
-
-    await this.emailService.send(
-      user.email,
-      'Reset your JX Bidding password',
-      `<h2>Reset your password</h2><p>Hello ${user.name},</p><p>Use the link below to choose a new password for your account.</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires in ${PASSWORD_RESET_EXPIRY_HOURS} hours. If you did not request this, you can ignore this email.</p>`,
-    );
+      });
+      await this.emailOutbox.enqueueInTransaction(transaction, {
+        userId: user.id,
+        to: user.email,
+        subject: 'Reset your JX Bidding password',
+        html: `<h2>Reset your password</h2><p>Hello ${user.name},</p><p>Use the link below to choose a new password for your account.</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires in ${PASSWORD_RESET_EXPIRY_HOURS} hours. If you did not request this, you can ignore this email.</p>`,
+      });
+    });
 
     return { message: responseMessage };
   }
@@ -500,7 +533,7 @@ export class AuthService {
       }),
       this.prisma.user.update({
         where: { id: token.userId },
-        data: { password: hashedPassword },
+        data: { password: hashedPassword, forcePasswordChangeAt: null },
       }),
       this.prisma.refreshToken.updateMany({
         where: { userId: token.userId, revokedAt: null },
@@ -606,27 +639,70 @@ export class AuthService {
     const tokenHash = this.hashVerificationToken(rawToken);
     const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_EXPIRY_HOURS * 60 * 60 * 1000);
 
-    await this.prisma.$transaction([
-      this.prisma.emailVerificationToken.updateMany({
+    const verificationUrl = `${this.configService.appBaseUrl.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(rawToken)}`;
+
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.emailVerificationToken.updateMany({
         where: { userId, consumedAt: null },
         data: { consumedAt: new Date() },
-      }),
-      this.prisma.emailVerificationToken.create({
+      });
+      await transaction.emailVerificationToken.create({
         data: {
           userId,
           tokenHash,
           expiresAt,
         },
-      }),
-    ]);
+      });
+      await this.emailOutbox.enqueueInTransaction(transaction, {
+        userId,
+        to: user.email,
+        subject: 'Verify your JX Bidding email',
+        html: `<h2>Verify your email</h2><p>Hello ${user.name},</p><p>Confirm your email address to secure your account.</p><p><a href="${verificationUrl}">Verify email</a></p><p>This link expires in ${EMAIL_VERIFICATION_EXPIRY_HOURS} hours.</p>`,
+      });
+    });
 
-    const verificationUrl = `${this.configService.appBaseUrl.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(rawToken)}`;
+    await this.activityService.record({
+      actorUserId: userId,
+      type: ActivityEventType.email_verification_issued,
+      title: 'Email verification issued',
+      metadata: { delivery: 'outbox' },
+    });
+  }
 
-    await this.emailService.send(
-      user.email,
-      'Verify your JX Bidding email',
-      `<h2>Verify your email</h2><p>Hello ${user.name},</p><p>Confirm your email address to secure your account.</p><p><a href="${verificationUrl}">Verify email</a></p><p>This link expires in ${EMAIL_VERIFICATION_EXPIRY_HOURS} hours.</p>`,
-    );
+  async startMfaSetup(user: AuthUser) {
+    if (user.role !== Role.ADMIN && user.role !== Role.DEALER) {
+      throw new ForbiddenException('MFA setup is available to administrators and dealer owners');
+    }
+    return this.mfaService.startSetup(user.id, user.email);
+  }
+
+  async confirmMfaSetup(user: AuthUser, code: string) {
+    if (user.role !== Role.ADMIN && user.role !== Role.DEALER) {
+      throw new ForbiddenException('MFA setup is available to administrators and dealer owners');
+    }
+    const result = await this.mfaService.confirmSetup(user.id, code);
+    await this.activityService.record({
+      actorUserId: user.id,
+      type: ActivityEventType.mfa_enabled,
+      title: 'Multi-factor authentication enabled',
+    });
+    return result;
+  }
+
+  async disableMfa(user: AuthUser, code: string, password: string) {
+    if (user.role !== Role.ADMIN && user.role !== Role.DEALER) {
+      throw new ForbiddenException('MFA setup is available to administrators and dealer owners');
+    }
+    const persistedUser = await this.usersService.findById(user.id);
+    if (!persistedUser || !(await bcrypt.compare(password, persistedUser.password))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    await this.mfaService.disable(user.id, code);
+    await this.activityService.record({
+      actorUserId: user.id,
+      type: ActivityEventType.mfa_disabled,
+      title: 'Multi-factor authentication disabled',
+    });
   }
 
   private async logLoginEvent(

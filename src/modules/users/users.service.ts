@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ActivityEventType, Prisma, User } from '@prisma/client';
+import { ActivityEventType, Prisma, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 import { Role } from '../../common/enums/role.enum';
@@ -29,6 +29,8 @@ export interface UserListItem {
   email: string;
   role: User['role'];
   emailVerifiedAt: Date | null;
+  status: UserStatus;
+  forcePasswordChangeAt: Date | null;
   createdAt: Date;
   activeSessionCount: number;
   lastSessionAt: Date | null;
@@ -66,6 +68,8 @@ export class UsersService {
           email: true,
           role: true,
           emailVerifiedAt: true,
+          status: true,
+          forcePasswordChangeAt: true,
           createdAt: true,
         },
         orderBy: [{ name: 'asc' }, { createdAt: 'desc' }],
@@ -130,6 +134,8 @@ export class UsersService {
             email: true,
             role: true,
             emailVerifiedAt: true,
+            status: true,
+            forcePasswordChangeAt: true,
             createdAt: true,
           },
         }),
@@ -246,6 +252,8 @@ export class UsersService {
           email: true,
           role: true,
           emailVerifiedAt: true,
+          status: true,
+          forcePasswordChangeAt: true,
           createdAt: true,
         },
       });
@@ -272,7 +280,7 @@ export class UsersService {
 
     await this.activityService.record({
       actorUserId: actor.id,
-      type: ActivityEventType.dealer_updated,
+      type: ActivityEventType.user_updated,
       title: 'User account updated',
       body: password
         ? 'Updated user profile and reset the user password.'
@@ -291,6 +299,124 @@ export class UsersService {
     });
 
     return result;
+  }
+
+  async suspend(id: string, actor: AuthUser): Promise<UserListItem> {
+    return this.updateLifecycle(id, UserStatus.suspended, actor, ActivityEventType.user_suspended);
+  }
+
+  async reactivate(id: string, actor: AuthUser): Promise<UserListItem> {
+    return this.updateLifecycle(id, UserStatus.active, actor, ActivityEventType.user_reactivated);
+  }
+
+  async archive(id: string, actor: AuthUser): Promise<UserListItem> {
+    return this.updateLifecycle(id, UserStatus.archived, actor, ActivityEventType.user_archived);
+  }
+
+  async revokeSessions(id: string, actor: AuthUser): Promise<{ revokedCount: number }> {
+    await this.ensureLifecycleTarget(id, actor, false);
+    const revokedCount = await this.authService.revokeAllSessions(id);
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: ActivityEventType.session_revoked,
+      title: 'Administrator revoked user sessions',
+      metadata: { targetUserId: id, revokedCount },
+    });
+    return { revokedCount };
+  }
+
+  async forcePasswordChange(id: string, actor: AuthUser): Promise<UserListItem> {
+    const target = await this.ensureLifecycleTarget(id, actor, false);
+    if (target.role === Role.BROKER) {
+      throw new BadRequestException(
+        'Broker accounts use access codes and cannot be forced to change a password',
+      );
+    }
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: { forcePasswordChangeAt: new Date() },
+      select: this.userListSelect(),
+    });
+    await this.authService.revokeAllSessions(id);
+    await this.authService.requestPasswordReset(target.email);
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: ActivityEventType.password_reset_by_admin,
+      title: 'User must change password',
+      metadata: { targetUserId: id },
+    });
+    return this.withSessionInfo(user);
+  }
+
+  private async updateLifecycle(
+    id: string,
+    status: UserStatus,
+    actor: AuthUser,
+    eventType: ActivityEventType,
+  ): Promise<UserListItem> {
+    const target = await this.ensureLifecycleTarget(id, actor, status !== UserStatus.active);
+    const [user] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id },
+        data: { status },
+        select: this.userListSelect(),
+      }),
+      ...(status === UserStatus.active
+        ? []
+        : [
+            this.prisma.refreshToken.updateMany({
+              where: { userId: id, revokedAt: null },
+              data: { revokedAt: new Date() },
+            }),
+          ]),
+    ]);
+    if (status !== UserStatus.active) await this.authService.revokeAllSessions(id);
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: eventType,
+      title: `User ${status}`,
+      metadata: { targetUserId: target.id, previousStatus: target.status, status },
+    });
+    return this.withSessionInfo(user);
+  }
+
+  private async ensureLifecycleTarget(id: string, actor: AuthUser, removesActiveAdmin: boolean) {
+    if (id === actor.id) {
+      throw new ForbiddenException('You cannot change lifecycle settings for your own account');
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, role: true, status: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    if (removesActiveAdmin && target.role === Role.ADMIN && target.status === UserStatus.active) {
+      const activeAdminCount = await this.prisma.user.count({
+        where: { role: Role.ADMIN, status: UserStatus.active },
+      });
+      if (activeAdminCount <= 1) {
+        throw new BadRequestException('At least one active administrator account must remain');
+      }
+    }
+    return target;
+  }
+
+  private userListSelect() {
+    return {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      emailVerifiedAt: true,
+      status: true,
+      forcePasswordChangeAt: true,
+      createdAt: true,
+    } as const;
+  }
+
+  private withSessionInfo(
+    user: Omit<UserListItem, 'activeSessionCount' | 'lastSessionAt'>,
+  ): UserListItem {
+    return { ...user, activeSessionCount: 0, lastSessionAt: null };
   }
 
   createUser(

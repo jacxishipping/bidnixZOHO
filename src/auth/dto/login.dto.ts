@@ -15,4 +15,10 @@ export class LoginDto {
     message: 'brokerCode must be exactly 8 digits',
   })
   brokerCode?: string;
+
+  @IsOptional()
+  @Matches(/^(\d{6}|[A-Fa-f0-9]{10})$/, {
+    message: 'mfaCode must be a 6-digit authenticator code or recovery code',
+  })
+  mfaCode?: string;
 }

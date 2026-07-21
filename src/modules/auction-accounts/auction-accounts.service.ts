@@ -1475,7 +1475,15 @@ export class AuctionAccountsService {
     };
   }
 
-  async update(id: string, dto: UpdateAuctionAccountDto): Promise<PublicAuctionAccount> {
+  async update(
+    id: string,
+    dto: UpdateAuctionAccountDto,
+    actor: AuthUser,
+  ): Promise<PublicAuctionAccount> {
+    if (dto.dealerId && actor.role !== Role.ADMIN) {
+      throw new ForbiddenException('Only administrators can reassign an auction account');
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const account = await tx.auctionAccount.findUnique({
         where: { id },
@@ -1507,13 +1515,49 @@ export class AuctionAccountsService {
         throw new NotFoundException('Auction account not found');
       }
 
-      const { email, password, status, platform, isDefault } = dto;
+      const { email, password, status, platform, isDefault, dealerId } = dto;
       const dataToUpdate: Prisma.AuctionAccountUpdateInput = {};
 
       if (platform) dataToUpdate.platform = platform;
       if (email) dataToUpdate.email = this.encrypt(email);
       if (password) dataToUpdate.password = this.encrypt(password);
       if (status) dataToUpdate.status = status;
+
+      if (dealerId && dealerId !== account.dealerId) {
+        const destinationDealer = await tx.dealer.findUnique({
+          where: { id: dealerId },
+          select: { id: true, defaultAuctionAccountId: true },
+        });
+
+        if (!destinationDealer) {
+          throw new BadRequestException('Destination dealer does not exist');
+        }
+
+        dataToUpdate.dealer = { connect: { id: dealerId } };
+        await tx.auctionAccountAccessGrant.updateMany({
+          where: { auctionAccountId: id, status: AccessGrantStatus.active },
+          data: { status: AccessGrantStatus.revoked },
+        });
+
+        if (account.dealer.defaultAuctionAccountId === id) {
+          const replacement = await tx.auctionAccount.findFirst({
+            where: { dealerId: account.dealerId, id: { not: id }, deletedAt: null },
+            orderBy: { updatedAt: 'desc' },
+            select: { id: true },
+          });
+          await tx.dealer.update({
+            where: { id: account.dealerId },
+            data: { defaultAuctionAccountId: replacement?.id ?? null },
+          });
+        }
+
+        if (!destinationDealer.defaultAuctionAccountId) {
+          await tx.dealer.update({
+            where: { id: dealerId },
+            data: { defaultAuctionAccountId: id },
+          });
+        }
+      }
 
       const updatedAccount = await tx.auctionAccount.update({
         where: { id },
@@ -1533,8 +1577,21 @@ export class AuctionAccountsService {
       return {
         account: updatedAccount,
         isDefault: defaultAuctionAccountId === updatedAccount.id,
+        reassigned: Boolean(dealerId && dealerId !== account.dealerId),
       };
     });
+
+    if (updated.reassigned && dto.dealerId) {
+      await this.activityService.record({
+        dealerId: dto.dealerId,
+        actorUserId: actor.id,
+        auctionAccountId: id,
+        type: 'access_grant_updated',
+        title: 'Auction account reassigned',
+        body: 'Auction account moved to a different dealer and active access grants were revoked.',
+        metadata: { accountId: id, reassignedToDealerId: dto.dealerId },
+      });
+    }
 
     return this.toPublic(updated.account, updated.isDefault);
   }

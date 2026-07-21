@@ -69,6 +69,7 @@ export interface CurrentUserProfile {
     email: string;
     role: AppRole;
     emailVerifiedAt: string | null;
+    mfaEnabledAt: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -371,7 +372,13 @@ export interface CreatePurchasePayload {
 }
 
 // ── Billing ────────────────────────────────────────────────────
-export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled';
+export type InvoiceStatus =
+  | 'draft'
+  | 'issued'
+  | 'partially_paid'
+  | 'paid'
+  | 'overdue'
+  | 'cancelled';
 export type PaymentStatus = 'pending' | 'posted' | 'failed' | 'reversed';
 
 export interface InvoiceRecord {

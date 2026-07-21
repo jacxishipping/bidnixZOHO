@@ -8,6 +8,7 @@ import { AdminOperationsService } from './admin-operations.service';
 import { AdminAccountHealthQueryDto } from './dto/admin-account-health-query.dto';
 import { AdminFailedJobsQueryDto } from './dto/admin-failed-jobs-query.dto';
 import { AdminInfrastructureService } from './admin-infrastructure.service';
+import { BrowserlessCapacityService } from '../auction-accounts/browserless-capacity.service';
 
 @UseGuards(JwtAuthGuard, AdminOnlyGuard)
 @Controller('admin-operations')
@@ -15,6 +16,7 @@ export class AdminOperationsController {
   constructor(
     private readonly adminOperationsService: AdminOperationsService,
     private readonly adminInfrastructureService: AdminInfrastructureService,
+    private readonly browserlessCapacityService: BrowserlessCapacityService,
   ) {}
 
   @Get('jobs/failed')
@@ -28,12 +30,25 @@ export class AdminOperationsController {
   }
 
   @Get('auction-account-health')
-  listAuctionAccountHealth(@Query() query: AdminAccountHealthQueryDto, @Req() req: { user: AuthUser }) {
+  listAuctionAccountHealth(
+    @Query() query: AdminAccountHealthQueryDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.adminOperationsService.listAuctionAccountHealth(query, req.user);
   }
 
   @Get('infrastructure')
   getInfrastructureOverview() {
     return this.adminInfrastructureService.getOverview();
+  }
+
+  @Get('browserless-pressure')
+  getBrowserlessPressure() {
+    return this.browserlessCapacityService.getPressureSnapshot();
+  }
+
+  @Get('security-posture')
+  getSecurityPosture() {
+    return this.adminOperationsService.getSecurityPosture();
   }
 }

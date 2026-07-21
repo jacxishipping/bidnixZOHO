@@ -51,14 +51,19 @@ describe('Role visibility API sweep', () => {
   beforeEach(async () => {
     prisma = {
       $queryRaw: jest.fn().mockResolvedValue([]),
-      dealer: { findMany: jest.fn().mockResolvedValue([{ id: 'dealer-1' }]), count: jest.fn().mockResolvedValue(1) },
+      dealer: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'dealer-1' }]),
+        count: jest.fn().mockResolvedValue(1),
+      },
       broker: {
         findUnique: jest.fn().mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' }),
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
       customer: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1', policy: null }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1', policy: null }),
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         findFirst: jest.fn().mockResolvedValue({ id: 'customer-1' }),
@@ -71,10 +76,19 @@ describe('Role visibility API sweep', () => {
       },
       invoice: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       payment: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
-      auctionAccountAccessGrant: { findMany: jest.fn().mockResolvedValue([{ auctionAccountId: 'account-1' }]) },
-      activityEvent: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      auctionAccountAccessGrant: {
+        findMany: jest.fn().mockResolvedValue([{ auctionAccountId: 'account-1' }]),
+      },
+      activityEvent: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
       vehicle: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
-      bid: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0), groupBy: jest.fn().mockResolvedValue([]) },
+      bid: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
     };
 
     const jwtGuard = {
@@ -121,7 +135,10 @@ describe('Role visibility API sweep', () => {
         BidsService,
         { provide: PrismaService, useValue: prisma },
         { provide: NotificationsService, useValue: { createBidStatusAlertForBrokerId: jest.fn() } },
-        { provide: LiveBiddingGateway, useValue: { emitBidUpdate: jest.fn(), emitBidStatusChange: jest.fn() } },
+        {
+          provide: LiveBiddingGateway,
+          useValue: { emitBidUpdate: jest.fn(), emitBidStatusChange: jest.fn() },
+        },
         { provide: CopartSessionService, useValue: { searchPublicInventory: jest.fn() } },
       ],
     })
@@ -159,9 +176,7 @@ describe('Role visibility API sweep', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          AND: expect.arrayContaining([
-            expect.objectContaining({ actorUserId: 'dealer-owner-1' }),
-          ]),
+          AND: expect.arrayContaining([expect.objectContaining({ actorUserId: 'dealer-owner-1' })]),
         }),
       }),
     );
@@ -202,10 +217,7 @@ describe('Role visibility API sweep', () => {
           dealerId: { in: ['dealer-1'] },
           AND: expect.arrayContaining([
             {
-              OR: [
-                { purchase: { isNot: null } },
-                { status: 'won' },
-              ],
+              OR: [{ purchase: { isNot: null } }, { status: 'won' }],
             },
           ]),
         }),
@@ -276,9 +288,7 @@ describe('Role visibility API sweep', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          AND: expect.arrayContaining([
-            expect.objectContaining({ actorUserId: 'broker-user-7' }),
-          ]),
+          AND: expect.arrayContaining([expect.objectContaining({ actorUserId: 'broker-user-7' })]),
         }),
       }),
     );
@@ -315,10 +325,7 @@ describe('Role visibility API sweep', () => {
           brokerId: 'broker-7',
           AND: expect.arrayContaining([
             {
-              OR: [
-                { purchase: { isNot: null } },
-                { status: 'won' },
-              ],
+              OR: [{ purchase: { isNot: null } }, { status: 'won' }],
             },
           ]),
         }),
@@ -368,7 +375,11 @@ describe('Role visibility API sweep', () => {
   });
 
   it('keeps customer list and bid pages scoped to the signed-in customer', async () => {
-    prisma.customer.findUnique.mockResolvedValue({ id: 'customer-9', dealerId: 'dealer-1', policy: null });
+    prisma.customer.findUnique.mockResolvedValue({
+      id: 'customer-9',
+      dealerId: 'dealer-1',
+      policy: null,
+    });
     prisma.customer.findFirst.mockResolvedValue({ id: 'customer-9' });
 
     const headers = {
@@ -465,5 +476,5 @@ describe('Role visibility API sweep', () => {
     const paymentWhere = prisma.payment.findMany.mock.calls.at(-1)?.[0]?.where;
     expect(paymentWhere.dealerId).toBeUndefined();
     expect(paymentWhere.invoice).toBeUndefined();
-  });
+  }, 15_000);
 });

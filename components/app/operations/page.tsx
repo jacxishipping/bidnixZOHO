@@ -28,7 +28,7 @@ import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { useToast } from '@/components/ui/toast-provider';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useGet } from '@/hooks/useApi';
-import { delete as deleteRequest, post, SESSION_ID_STORAGE_KEY } from '@/lib/api';
+import { delete as deleteRequest, patch, post, SESSION_ID_STORAGE_KEY } from '@/lib/api';
 import { getDefaultRouteForRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import type {
@@ -52,6 +52,8 @@ type OperationsUser = {
   email: string;
   role: 'admin' | 'dealer' | 'broker' | 'customer';
   emailVerifiedAt: string | null;
+  status: 'active' | 'suspended' | 'archived';
+  forcePasswordChangeAt: string | null;
   createdAt: string;
   activeSessionCount: number;
   lastSessionAt: string | null;
@@ -85,6 +87,18 @@ type AccountHealth = {
   accountName: string | null;
   extractedData: string | null;
   healthState: 'healthy' | 'attention' | 'failed' | 'inactive';
+};
+
+type SecurityPosture = {
+  email: { pending: number; retrying: number; exhausted: number };
+  users: { suspended: number; archived: number };
+  mfa: { eligible: number; enabled: number };
+};
+
+type BrowserlessPressure = {
+  configuredPerDealerLimit: number;
+  activeLeases: Array<{ dealerId: string; activeSessions: number }>;
+  unavailableDealers: Array<{ dealerId: string; retryAfterSeconds: number }>;
 };
 
 type OperationsTab = 'overview' | 'support' | 'queue' | 'account-health';
@@ -125,6 +139,7 @@ export default function OperationsPage() {
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
   const [jobTypeFilter, setJobTypeFilter] = useState<'all' | 'sync' | 'bid'>('all');
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+  const [lifecycleAction, setLifecycleAction] = useState<string | null>(null);
   const debouncedUserSearch = useDebounce(userSearch, 250);
 
   const {
@@ -137,6 +152,13 @@ export default function OperationsPage() {
     loading: activityLoading,
     error: activityError,
   } = useGet<PaginatedResponse<ActivityEvent>>('/activity?limit=6&offset=0', [refreshNonce]);
+  const { data: securityPosture } = useGet<SecurityPosture>('/admin-operations/security-posture', [
+    refreshNonce,
+  ]);
+  const { data: browserlessPressure } = useGet<BrowserlessPressure>(
+    '/admin-operations/browserless-pressure',
+    [refreshNonce],
+  );
 
   const usersUrl = useMemo(() => {
     const params = new URLSearchParams({ limit: '12', offset: '0' });
@@ -272,6 +294,34 @@ export default function OperationsPage() {
     }
   };
 
+  const handleLifecycleAction = async (
+    action: 'suspend' | 'reactivate' | 'archive' | 'revoke-sessions' | 'force-password-change',
+  ) => {
+    if (!selectedUser) return;
+    setLifecycleAction(action);
+    try {
+      await patch<unknown, Record<string, never>>(`/users/${selectedUser.id}/${action}`, {});
+      showToast({
+        title: 'User security updated',
+        description:
+          action === 'force-password-change'
+            ? 'Sessions were revoked and reset instructions were queued.'
+            : `The user action ${action.replace('-', ' ')} completed.`,
+        variant: 'success',
+      });
+      triggerRefresh();
+    } catch (error) {
+      showToast({
+        title: 'Unable to update user security',
+        description:
+          error instanceof Error ? error.message : 'The requested action could not be completed.',
+        variant: 'error',
+      });
+    } finally {
+      setLifecycleAction(null);
+    }
+  };
+
   const handleRetrySyncJob = async (jobId: string) => {
     setRetryingJobId(jobId);
 
@@ -386,6 +436,60 @@ export default function OperationsPage() {
               </Card>
 
               <Card className={activeTab === 'overview' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
+                <div className="space-y-1">
+                  <h2 className="text-lg font-semibold text-textPrimary">
+                    Security and Delivery Posture
+                  </h2>
+                  <p className="text-sm text-textSecondary">
+                    Lifecycle, privileged MFA adoption, email delivery, and Browserless pressure.
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-xl border border-border bg-background/60 p-4">
+                    <p className="text-xs font-medium uppercase text-textSecondary">Email outbox</p>
+                    <p className="mt-2 text-lg font-semibold text-textPrimary">
+                      {securityPosture?.email.pending ?? 0} pending
+                    </p>
+                    <p className="text-xs text-textSecondary">
+                      {securityPosture?.email.retrying ?? 0} retrying,{' '}
+                      {securityPosture?.email.exhausted ?? 0} exhausted
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-background/60 p-4">
+                    <p className="text-xs font-medium uppercase text-textSecondary">
+                      Account lifecycle
+                    </p>
+                    <p className="mt-2 text-lg font-semibold text-textPrimary">
+                      {securityPosture?.users.suspended ?? 0} suspended
+                    </p>
+                    <p className="text-xs text-textSecondary">
+                      {securityPosture?.users.archived ?? 0} archived
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-background/60 p-4">
+                    <p className="text-xs font-medium uppercase text-textSecondary">
+                      Privileged MFA
+                    </p>
+                    <p className="mt-2 text-lg font-semibold text-textPrimary">
+                      {securityPosture?.mfa.enabled ?? 0}/{securityPosture?.mfa.eligible ?? 0}
+                    </p>
+                    <p className="text-xs text-textSecondary">Active admins and dealers enrolled</p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-background/60 p-4">
+                    <p className="text-xs font-medium uppercase text-textSecondary">Browserless</p>
+                    <p className="mt-2 text-lg font-semibold text-textPrimary">
+                      {browserlessPressure?.activeLeases.length ?? 0} active dealer lease
+                      {(browserlessPressure?.activeLeases.length ?? 0) === 1 ? '' : 's'}
+                    </p>
+                    <p className="text-xs text-textSecondary">
+                      Limit {browserlessPressure?.configuredPerDealerLimit ?? 1}/dealer,{' '}
+                      {browserlessPressure?.unavailableDealers.length ?? 0} cooling down
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className={activeTab === 'overview' ? 'space-y-4 p-4 sm:p-6' : 'hidden'}>
                 <div className="flex items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold text-textPrimary">Recent Activity</h2>
@@ -493,6 +597,7 @@ export default function OperationsPage() {
                               <Badge tone={user.emailVerifiedAt ? 'success' : 'warning'}>
                                 {user.role}
                               </Badge>
+                              <p className="text-xs capitalize text-textSecondary">{user.status}</p>
                               <p className="text-xs text-textSecondary">
                                 {user.activeSessionCount} active session
                                 {user.activeSessionCount === 1 ? '' : 's'}
@@ -552,6 +657,83 @@ export default function OperationsPage() {
                               ? 'Opening support session…'
                               : 'Impersonate for support'}
                         </Button>
+
+                        <div className="space-y-3 border-t border-border pt-4">
+                          <div className="flex items-center justify-between gap-3">
+                            <h3 className="text-sm font-semibold text-textPrimary">
+                              Account Lifecycle
+                            </h3>
+                            <Badge tone={selectedUser.status === 'active' ? 'success' : 'warning'}>
+                              {selectedUser.status}
+                            </Badge>
+                          </div>
+                          {selectedUser.forcePasswordChangeAt ? (
+                            <p className="text-xs text-amber-700">
+                              Password reset required before the next sign-in.
+                            </p>
+                          ) : null}
+                          <div className="flex flex-wrap gap-2">
+                            {selectedUser.status === 'active' ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleLifecycleAction('suspend')}
+                                disabled={lifecycleAction !== null}
+                              >
+                                {lifecycleAction === 'suspend' ? 'Suspending...' : 'Suspend'}
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleLifecycleAction('reactivate')}
+                                disabled={lifecycleAction !== null}
+                              >
+                                {lifecycleAction === 'reactivate'
+                                  ? 'Reactivating...'
+                                  : 'Reactivate'}
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => void handleLifecycleAction('revoke-sessions')}
+                              disabled={lifecycleAction !== null}
+                            >
+                              {lifecycleAction === 'revoke-sessions'
+                                ? 'Revoking...'
+                                : 'Revoke all sessions'}
+                            </Button>
+                            {selectedUser.role !== 'broker' ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleLifecycleAction('force-password-change')}
+                                disabled={lifecycleAction !== null}
+                              >
+                                {lifecycleAction === 'force-password-change'
+                                  ? 'Queuing reset...'
+                                  : 'Require password reset'}
+                              </Button>
+                            ) : null}
+                            {selectedUser.status !== 'archived' ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => void handleLifecycleAction('archive')}
+                                disabled={lifecycleAction !== null}
+                              >
+                                {lifecycleAction === 'archive' ? 'Archiving...' : 'Archive'}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
 
                         <div className="space-y-3 border-t border-border pt-4">
                           <div className="flex items-center justify-between gap-3">

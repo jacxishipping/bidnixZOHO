@@ -345,7 +345,10 @@ export class DealersService {
       actorUserId: actor.id,
       brokerId: member.role === Role.broker ? member.profileId : undefined,
       customerId: member.role === Role.customer ? member.profileId : undefined,
-      type: ActivityEventType.dealer_updated,
+      type:
+        member.role === Role.broker
+          ? ActivityEventType.broker_updated
+          : ActivityEventType.customer_updated,
       title: 'Dealer team member updated',
       body: password
         ? `Updated ${member.role} profile and reset the account password.`

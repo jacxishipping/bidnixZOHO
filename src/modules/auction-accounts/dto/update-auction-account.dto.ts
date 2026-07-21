@@ -1,5 +1,5 @@
 import { AuctionPlatform } from '@prisma/client';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class UpdateAuctionAccountDto {
   @IsEnum(AuctionPlatform)
@@ -24,4 +24,8 @@ export class UpdateAuctionAccountDto {
   @IsBoolean()
   @IsOptional()
   isDefault?: boolean;
+
+  @IsUUID()
+  @IsOptional()
+  dealerId?: string;
 }

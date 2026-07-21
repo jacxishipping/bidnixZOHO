@@ -21,6 +21,7 @@ import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BrowserlessCapacityService } from './browserless-capacity.service';
 
 import {
   AuctionAutomationAccount,
@@ -359,6 +360,7 @@ export class CopartSessionService {
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
     private readonly notificationsService: NotificationsService,
+    private readonly browserlessCapacity: BrowserlessCapacityService,
     private readonly copartLiveBrowserlessViewerService: CopartLiveBrowserlessViewerService,
     private readonly copartLiveProxyService: CopartLiveProxyService,
   ) {}
@@ -2885,6 +2887,7 @@ export class CopartSessionService {
     const viewportWidth = Math.floor(Math.random() * (1920 - 1366 + 1)) + 1366;
     const viewportHeight = Math.floor(Math.random() * (1080 - 768 + 1)) + 768;
     const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight, {
+      dealerId: account.dealerId,
       requireBrowserless: options.requireBrowserless,
     });
     const page = await this.createConfiguredPage(browser, {
@@ -3816,7 +3819,7 @@ export class CopartSessionService {
     executablePath: string | undefined,
     viewportWidth: number,
     viewportHeight: number,
-    options: { requireBrowserless?: boolean } = {},
+    options: { dealerId?: string; requireBrowserless?: boolean } = {},
   ) {
     // Prefer Browserless remote connection if configured
     const browserlessUrl = this.configService.browserlessUrl;
@@ -3824,6 +3827,10 @@ export class CopartSessionService {
     const proxyServer = this.configService.proxyServer;
     const proxyArgs = useProxy && proxyServer ? [`--proxy-server=${proxyServer}`] : [];
     let browserlessError: unknown;
+    const releaseCapacity =
+      browserlessUrl && options.dealerId
+        ? await this.browserlessCapacity.acquire(options.dealerId)
+        : null;
 
     if (browserlessUrl) {
       const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs];
@@ -3866,7 +3873,9 @@ export class CopartSessionService {
             this.logger.log(
               `Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`,
             );
-            return browser;
+            return releaseCapacity
+              ? this.releaseBrowserlessCapacityWhenClosed(browser, releaseCapacity)
+              : browser;
           } catch (error) {
             browserlessError = error;
             candidateError = error;
@@ -3876,6 +3885,8 @@ export class CopartSessionService {
               this.isBrowserlessRateLimitError(error) &&
               attempt < BROWSERLESS_RETRY_DELAYS_MS.length
             ) {
+              if (options.dealerId)
+                await this.browserlessCapacity.recordRateLimit(options.dealerId);
               const delayMs = BROWSERLESS_RETRY_DELAYS_MS[attempt];
               this.logger.warn(
                 `Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`,
@@ -3904,6 +3915,8 @@ export class CopartSessionService {
 
         break;
       }
+
+      await releaseCapacity?.();
 
       if (options.requireBrowserless && browserlessError) {
         if (this.isBrowserlessRateLimitError(browserlessError)) {
@@ -3973,6 +3986,18 @@ export class CopartSessionService {
 
   private isBrowserlessRateLimitError(error: unknown): boolean {
     return /429|too many requests/i.test(this.describeBrowserlessError(error));
+  }
+
+  private releaseBrowserlessCapacityWhenClosed(browser: any, releaseCapacity: () => Promise<void>) {
+    const close = browser.close.bind(browser);
+    browser.close = async () => {
+      try {
+        return await close();
+      } finally {
+        await releaseCapacity();
+      }
+    };
+    return browser;
   }
 
   private normalizeBrowserlessTokenCandidate(rawValue: string | undefined): string | null {

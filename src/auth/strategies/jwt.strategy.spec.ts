@@ -2,6 +2,7 @@ import { UnauthorizedException } from '@nestjs/common';
 
 import { Role } from '../../common/enums/role.enum';
 import { AppConfigService } from '../../config/app-config.service';
+import { UserStatus } from '@prisma/client';
 
 import { JwtStrategy } from './jwt.strategy';
 
@@ -11,14 +12,30 @@ describe('JwtStrategy', () => {
       get: jest.fn().mockResolvedValue(String(Date.now())),
     };
 
-    const strategy = new JwtStrategy({ jwtSecret: 'x'.repeat(32) } as AppConfigService, redisCache as never);
+    const strategy = new JwtStrategy(
+      { jwtSecret: 'x'.repeat(32) } as AppConfigService,
+      redisCache as never,
+      {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({
+              status: UserStatus.active,
+              role: Role.ADMIN,
+              email: 'user@example.com',
+            }),
+        },
+      } as never,
+    );
 
-    await expect(strategy.validate({
-      sub: 'user-1',
-      email: 'user@example.com',
-      role: Role.ADMIN,
-      iat: Math.floor((Date.now() - 60_000) / 1000),
-    })).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(
+      strategy.validate({
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: Role.ADMIN,
+        iat: Math.floor((Date.now() - 60_000) / 1000),
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('accepts access tokens issued after the invalidation cutoff', async () => {
@@ -27,14 +44,30 @@ describe('JwtStrategy', () => {
       get: jest.fn().mockResolvedValue(String(cutoff)),
     };
 
-    const strategy = new JwtStrategy({ jwtSecret: 'x'.repeat(32) } as AppConfigService, redisCache as never);
+    const strategy = new JwtStrategy(
+      { jwtSecret: 'x'.repeat(32) } as AppConfigService,
+      redisCache as never,
+      {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({
+              status: UserStatus.active,
+              role: Role.ADMIN,
+              email: 'user@example.com',
+            }),
+        },
+      } as never,
+    );
 
-    await expect(strategy.validate({
-      sub: 'user-1',
-      email: 'user@example.com',
-      role: Role.ADMIN,
-      iat: Math.floor((Date.now() + 60_000) / 1000),
-    })).resolves.toMatchObject({
+    await expect(
+      strategy.validate({
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: Role.ADMIN,
+        iat: Math.floor((Date.now() + 60_000) / 1000),
+      }),
+    ).resolves.toMatchObject({
       id: 'user-1',
       email: 'user@example.com',
       role: Role.ADMIN,

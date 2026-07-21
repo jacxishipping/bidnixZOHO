@@ -14,6 +14,19 @@ enum Role {
   customer
 }
 
+enum UserStatus {
+  active
+  suspended
+  archived
+}
+
+enum EmailOutboxStatus {
+  pending
+  sending
+  sent
+  failed
+}
+
 enum AuctionPlatform {
   copart
   iaai
@@ -102,6 +115,14 @@ enum ActivityEventType {
   session_revoked
   impersonation_started
   impersonation_stopped
+  user_updated
+  password_reset_by_admin
+  email_verification_issued
+  user_suspended
+  user_reactivated
+  user_archived
+  mfa_enabled
+  mfa_disabled
 }
 
 model User {
@@ -110,7 +131,13 @@ model User {
   email    String @unique
   password String
   role     Role
+  status   UserStatus @default(active)
   emailVerifiedAt DateTime?
+  forcePasswordChangeAt DateTime?
+  mfaSecret String?
+  mfaPendingSecret String?
+  mfaEnabledAt DateTime?
+  mfaRecoveryCodeHashes String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -125,8 +152,10 @@ model User {
   passwordResetTokens PasswordResetToken[]
   customerDeviceSessions CustomerDeviceSession[]
   lotWatchlistItems LotWatchlistItem[]
+  emailOutbox EmailOutbox[]
 
   @@index([role])
+  @@index([status])
   @@index([createdAt])
 }
 
@@ -427,6 +456,27 @@ model AuctionAccountAccessGrant {
   @@index([brokerId])
   @@index([customerId])
   @@index([status])
+  @@index([createdAt])
+}
+
+model EmailOutbox {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String?           @db.Uuid
+  to          String
+  subject     String
+  html        String
+  status      EmailOutboxStatus @default(pending)
+  attempts    Int               @default(0)
+  availableAt DateTime          @default(now())
+  sentAt      DateTime?
+  lastError   String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, availableAt])
+  @@index([userId])
   @@index([createdAt])
 }
 

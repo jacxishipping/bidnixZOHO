@@ -13,6 +13,7 @@ import { AuthController } from './auth.controller';
 import { LoginRateLimitService } from './login-rate-limit.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { AuthService } from './auth.service';
+import { MfaService } from './mfa.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
@@ -34,6 +35,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   controllers: [AuthController],
   providers: [
     AuthService,
+    MfaService,
     LoginRateLimitService,
     RefreshTokenService,
     JwtStrategy,

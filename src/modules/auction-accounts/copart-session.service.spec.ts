@@ -93,6 +93,7 @@ describe('CopartSessionService', () => {
       prisma as unknown as PrismaService,
       activityService as unknown as ActivityService,
       {} as NotificationsService,
+      {} as never,
       copartLiveBrowserlessViewerService as any,
       copartLiveProxyService as any,
     );

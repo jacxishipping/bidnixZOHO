@@ -1,5 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AccessGrantStatus, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 import {
@@ -21,6 +26,23 @@ export type AuctionAccountAccessGrantListItem = Prisma.AuctionAccountAccessGrant
     broker: { select: { id: true; brokerCode: true; user: { select: { name: true } } } };
     customer: { select: { id: true; customerCode: true; user: { select: { name: true } } } };
   };
+}>;
+
+export type AuctionAccountAssignmentMatrix = Array<{
+  dealer: { id: string; name: string };
+  accounts: Array<{ id: string; platform: string; status: string }>;
+  members: Array<{
+    id: string;
+    name: string;
+    role: 'broker' | 'customer';
+    grants: Array<{
+      accountId: string;
+      canPlacePreBids: boolean;
+      canPlaceLiveBids: boolean;
+      canViewInvoices: boolean;
+      canViewPayments: boolean;
+    }>;
+  }>;
 }>;
 
 @Injectable()
@@ -187,6 +209,66 @@ export class AuctionAccountAccessGrantsService {
     }
 
     return { customer: { userId: actor.id } };
+  }
+
+  async assignmentMatrix(actor: AuthUser): Promise<AuctionAccountAssignmentMatrix> {
+    if (actor.role !== Role.ADMIN && actor.role !== Role.DEALER) {
+      throw new ForbiddenException('Only dealer owners and admins can view the assignment matrix');
+    }
+
+    const grants = await this.prisma.auctionAccountAccessGrant.findMany({
+      where: {
+        status: AccessGrantStatus.active,
+        ...this.buildActorScope(actor),
+      },
+      select: {
+        dealer: { select: { id: true, name: true } },
+        auctionAccount: { select: { id: true, platform: true, status: true } },
+        broker: { select: { user: { select: { id: true, name: true } } } },
+        customer: { select: { user: { select: { id: true, name: true } } } },
+        canPlacePreBids: true,
+        canPlaceLiveBids: true,
+        canViewInvoices: true,
+        canViewPayments: true,
+      },
+      orderBy: [{ dealerId: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    const dealers = new Map<string, AuctionAccountAssignmentMatrix[number]>();
+    for (const grant of grants) {
+      const dealer = dealers.get(grant.dealer.id) ?? {
+        dealer: grant.dealer,
+        accounts: [],
+        members: [],
+      };
+      if (!dealers.has(grant.dealer.id)) dealers.set(grant.dealer.id, dealer);
+
+      if (!dealer.accounts.some((account) => account.id === grant.auctionAccount.id)) {
+        dealer.accounts.push(grant.auctionAccount);
+      }
+
+      const assignee = grant.broker?.user ?? grant.customer?.user;
+      if (!assignee) continue;
+      const role = grant.broker ? 'broker' : 'customer';
+      const member = dealer.members.find((candidate) => candidate.id === assignee.id) ?? {
+        id: assignee.id,
+        name: assignee.name,
+        role,
+        grants: [],
+      };
+      if (!dealer.members.some((candidate) => candidate.id === assignee.id)) {
+        dealer.members.push(member);
+      }
+      member.grants.push({
+        accountId: grant.auctionAccount.id,
+        canPlacePreBids: grant.canPlacePreBids,
+        canPlaceLiveBids: grant.canPlaceLiveBids,
+        canViewInvoices: grant.canViewInvoices,
+        canViewPayments: grant.canViewPayments,
+      });
+    }
+
+    return [...dealers.values()];
   }
 
   async update(

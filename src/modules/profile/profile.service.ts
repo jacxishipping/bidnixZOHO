@@ -45,6 +45,7 @@ export type CurrentProfileResponse = {
     email: string;
     role: PrismaRole;
     emailVerifiedAt: Date | null;
+    mfaEnabledAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
   };
@@ -71,6 +72,7 @@ export class ProfileService {
         email: true,
         role: true,
         emailVerifiedAt: true,
+        mfaEnabledAt: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -143,7 +145,10 @@ export class ProfileService {
     };
   }
 
-  async updateCurrentProfile(actor: AuthUser, dto: UpdateProfileDto): Promise<CurrentProfileResponse> {
+  async updateCurrentProfile(
+    actor: AuthUser,
+    dto: UpdateProfileDto,
+  ): Promise<CurrentProfileResponse> {
     const user = await this.prisma.user.findUnique({
       where: { id: actor.id },
       select: {
@@ -158,7 +163,8 @@ export class ProfileService {
       throw new UnauthorizedException('User not found');
     }
 
-    const hasUserUpdates = dto.name !== undefined || dto.email !== undefined || dto.newPassword !== undefined;
+    const hasUserUpdates =
+      dto.name !== undefined || dto.email !== undefined || dto.newPassword !== undefined;
     const emailChanged = dto.email !== undefined && dto.email.trim().toLowerCase() !== user.email;
 
     if (!hasUserUpdates && dto.ownedDealers === undefined) {
@@ -204,11 +210,11 @@ export class ProfileService {
         if (!ownedDealerIds.has(dealer.id)) {
           throw new UnauthorizedException('You can only update your own dealerships');
         }
-
       }
     }
 
-    const userData: { name?: string; email?: string; password?: string; emailVerifiedAt?: null } = {};
+    const userData: { name?: string; email?: string; password?: string; emailVerifiedAt?: null } =
+      {};
 
     if (dto.name !== undefined) {
       userData.name = dto.name.trim();
@@ -235,10 +241,12 @@ export class ProfileService {
 
       if (dto.ownedDealers?.length) {
         await Promise.all(
-          dto.ownedDealers.map((dealer) => transaction.dealer.update({
-            where: { id: dealer.id },
-            data: { name: dealer.name.trim() },
-          })),
+          dto.ownedDealers.map((dealer) =>
+            transaction.dealer.update({
+              where: { id: dealer.id },
+              data: { name: dealer.name.trim() },
+            }),
+          ),
         );
       }
     });

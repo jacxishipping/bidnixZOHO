@@ -62,6 +62,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<'account' | 'broker'>('account');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
   const [brokerCode, setBrokerCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -103,7 +104,11 @@ export default function LoginPage() {
       if (mode === 'broker') {
         await login({ brokerCode: normalizedBrokerCode });
       } else {
-        await login({ email: normalizedEmail, password });
+        await login({
+          email: normalizedEmail,
+          password,
+          ...(mfaCode.trim() ? { mfaCode: mfaCode.trim() } : {}),
+        });
         if (normalizedEmail !== email) {
           setEmail(normalizedEmail);
         }
@@ -253,6 +258,22 @@ export default function LoginPage() {
                     Forgot password?
                   </Link>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-textPrimary" htmlFor="mfaCode">
+                  Authenticator or recovery code
+                </label>
+                <Input
+                  id="mfaCode"
+                  autoComplete="one-time-code"
+                  value={mfaCode}
+                  onChange={(event) =>
+                    setMfaCode(event.target.value.replace(/\s/g, '').toUpperCase())
+                  }
+                  placeholder="Only required when MFA is enabled"
+                  maxLength={10}
+                />
               </div>
             </>
           )}

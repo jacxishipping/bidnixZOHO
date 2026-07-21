@@ -52,6 +52,23 @@ type GrantListItem = {
   customer: { id: string; customerCode: string | null; user: { name: string } } | null;
 };
 
+type AssignmentMatrix = Array<{
+  dealer: { id: string; name: string };
+  accounts: Array<{ id: string; platform: string; status: string }>;
+  members: Array<{
+    id: string;
+    name: string;
+    role: 'broker' | 'customer';
+    grants: Array<{
+      accountId: string;
+      canPlacePreBids: boolean;
+      canPlaceLiveBids: boolean;
+      canViewInvoices: boolean;
+      canViewPayments: boolean;
+    }>;
+  }>;
+}>;
+
 const DEFAULT_PAGE_SIZE = 12;
 
 const statusToneMap: Record<AccessGrantStatus, 'success' | 'warning' | 'danger'> = {
@@ -73,6 +90,7 @@ export default function AssignmentsPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
   const canManage = userRole === 'admin' || userRole === 'dealer' || userRole === 'broker';
+  const canViewMatrix = userRole === 'admin' || userRole === 'dealer';
 
   const [statusFilter, setStatusFilter] = useState<AccessGrantStatus | 'all'>('active');
   const [currentPage, setCurrentPage] = useState(1);
@@ -88,6 +106,10 @@ export default function AssignmentsPage() {
 
   const { data, loading, error } = useGet<PaginatedResponse<GrantListItem>>(
     `/auction-account-access-grants?${params.toString()}`,
+    [fetchKey],
+  );
+  const { data: matrix } = useGet<AssignmentMatrix>(
+    canViewMatrix ? '/auction-account-access-grants/matrix' : null,
     [fetchKey],
   );
 
@@ -213,6 +235,70 @@ export default function AssignmentsPage() {
             {serverTotal} grant{serverTotal !== 1 ? 's' : ''}
           </span>
         </div>
+
+        {matrix?.map((dealerMatrix) => (
+          <Card key={dealerMatrix.dealer.id} className="p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Access Matrix</h2>
+                <p className="text-sm text-textSecondary">{dealerMatrix.dealer.name}</p>
+              </div>
+              <span className="text-sm text-textSecondary">
+                {dealerMatrix.members.length} team members
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] border-separate border-spacing-0 text-left text-sm">
+                <thead>
+                  <tr>
+                    <th className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary">
+                      Team member
+                    </th>
+                    {dealerMatrix.accounts.map((account) => (
+                      <th
+                        key={account.id}
+                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                      >
+                        {platformLabel[account.platform] ?? account.platform}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {dealerMatrix.members.map((member) => (
+                    <tr key={member.id} className="transition-colors hover:bg-background/70">
+                      <td className="border-b border-border px-3 py-3">
+                        <p className="font-medium text-textPrimary">{member.name}</p>
+                        <p className="text-xs capitalize text-textSecondary">{member.role}</p>
+                      </td>
+                      {dealerMatrix.accounts.map((account) => {
+                        const grant = member.grants.find((item) => item.accountId === account.id);
+                        return (
+                          <td key={account.id} className="border-b border-border px-3 py-3">
+                            {grant ? (
+                              <div className="flex flex-wrap gap-1">
+                                {grant.canPlacePreBids ? <Badge tone="muted">Pre</Badge> : null}
+                                {grant.canPlaceLiveBids ? <Badge tone="muted">Live</Badge> : null}
+                                {grant.canViewInvoices ? (
+                                  <Badge tone="muted">Invoices</Badge>
+                                ) : null}
+                                {grant.canViewPayments ? (
+                                  <Badge tone="muted">Payments</Badge>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <span className="text-textSecondary">No access</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ))}
 
         {/* Grant cards */}
         <div className="space-y-3">

@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { EmailOutboxStatus, Role, UserStatus } from '@prisma/client';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { QueueJobSummary, QueueService } from '../queue/queue.service';
 import { AuctionAccountsService } from '../auction-accounts/auction-accounts.service';
@@ -36,7 +40,9 @@ export class AdminOperationsService {
     private readonly auctionAccountsService: AuctionAccountsService,
   ) {}
 
-  async listFailedJobs(query: AdminFailedJobsQueryDto): Promise<PaginatedResponse<QueueJobSummary>> {
+  async listFailedJobs(
+    query: AdminFailedJobsQueryDto,
+  ): Promise<PaginatedResponse<QueueJobSummary>> {
     const { limit, offset } = normalizePagination(query);
     const allJobs = await this.queueService.listFailedJobs({
       type: query.type,
@@ -53,6 +59,44 @@ export class AdminOperationsService {
 
   retrySyncJob(jobId: string) {
     return this.queueService.retrySyncJob(jobId);
+  }
+
+  async getSecurityPosture() {
+    const [
+      pendingEmail,
+      failedEmail,
+      exhaustedEmail,
+      suspendedUsers,
+      archivedUsers,
+      privilegedUsers,
+      mfaEnabledUsers,
+    ] = await Promise.all([
+      this.prisma.emailOutbox.count({ where: { status: EmailOutboxStatus.pending } }),
+      this.prisma.emailOutbox.count({
+        where: { status: EmailOutboxStatus.failed, attempts: { lt: 6 } },
+      }),
+      this.prisma.emailOutbox.count({
+        where: { status: EmailOutboxStatus.failed, attempts: { gte: 6 } },
+      }),
+      this.prisma.user.count({ where: { status: UserStatus.suspended } }),
+      this.prisma.user.count({ where: { status: UserStatus.archived } }),
+      this.prisma.user.count({
+        where: { role: { in: [Role.admin, Role.dealer] }, status: UserStatus.active },
+      }),
+      this.prisma.user.count({
+        where: {
+          role: { in: [Role.admin, Role.dealer] },
+          status: UserStatus.active,
+          mfaEnabledAt: { not: null },
+        },
+      }),
+    ]);
+
+    return {
+      email: { pending: pendingEmail, retrying: failedEmail, exhausted: exhaustedEmail },
+      users: { suspended: suspendedUsers, archived: archivedUsers },
+      mfa: { eligible: privilegedUsers, enabled: mfaEnabledUsers },
+    };
   }
 
   async listAuctionAccountHealth(
@@ -83,42 +127,55 @@ export class AdminOperationsService {
       take: 100,
     });
 
-    const mapped = await Promise.all(accounts.map(async (account) => {
-      const details = this.auctionAccountsService.parseAuctionRunDetails(account.lastRunDetails ?? null);
-      const automationAccount = await this.auctionAccountsService.getAutomationAccountById(account.id);
-      const checkedAt = details?.checkedAt ?? account.lastRunAt?.toISOString() ?? null;
-      const cookieExpiresAt = details?.cookieExpiresAt ?? account.lastSessionExpiresAt?.toISOString() ?? null;
-      const expiresAtMs = cookieExpiresAt ? Date.parse(cookieExpiresAt) : Number.NaN;
-      const isExpired = !Number.isNaN(expiresAtMs) && expiresAtMs <= Date.now();
-      const isExpiringSoon = !Number.isNaN(expiresAtMs) && expiresAtMs > Date.now() && expiresAtMs - Date.now() <= 2 * 60 * 60 * 1000;
-      const healthState: AccountHealthState = account.status !== 'active'
-        ? 'inactive'
-        : account.lastRunStatus === 'failed'
-          ? 'failed'
-          : isExpired || isExpiringSoon
-            ? 'attention'
-            : 'healthy';
+    const mapped = await Promise.all(
+      accounts.map(async (account) => {
+        const details = this.auctionAccountsService.parseAuctionRunDetails(
+          account.lastRunDetails ?? null,
+        );
+        const automationAccount = await this.auctionAccountsService.getAutomationAccountById(
+          account.id,
+        );
+        const checkedAt = details?.checkedAt ?? account.lastRunAt?.toISOString() ?? null;
+        const cookieExpiresAt =
+          details?.cookieExpiresAt ?? account.lastSessionExpiresAt?.toISOString() ?? null;
+        const expiresAtMs = cookieExpiresAt ? Date.parse(cookieExpiresAt) : Number.NaN;
+        const isExpired = !Number.isNaN(expiresAtMs) && expiresAtMs <= Date.now();
+        const isExpiringSoon =
+          !Number.isNaN(expiresAtMs) &&
+          expiresAtMs > Date.now() &&
+          expiresAtMs - Date.now() <= 2 * 60 * 60 * 1000;
+        const healthState: AccountHealthState =
+          account.status !== 'active'
+            ? 'inactive'
+            : account.lastRunStatus === 'failed'
+              ? 'failed'
+              : isExpired || isExpiringSoon
+                ? 'attention'
+                : 'healthy';
 
-      return {
-        id: account.id,
-        dealerId: account.dealerId,
-        dealerName: account.dealer.name,
-        platform: account.platform,
-        status: account.status,
-        accountEmail: automationAccount.email,
-        accessGrantCount: account.accessGrants.length,
-        lastRunStatus: account.lastRunStatus,
-        checkedAt,
-        cookieExpiresAt,
-        loginMode: details?.loginMode ?? null,
-        accountName: details?.accountName ?? null,
-        extractedData: details?.extractedData ?? account.lastExtractedValue ?? null,
-        healthState,
-      } satisfies AdminAuctionAccountHealthItem;
-    }));
+        return {
+          id: account.id,
+          dealerId: account.dealerId,
+          dealerName: account.dealer.name,
+          platform: account.platform,
+          status: account.status,
+          accountEmail: automationAccount.email,
+          accessGrantCount: account.accessGrants.length,
+          lastRunStatus: account.lastRunStatus,
+          checkedAt,
+          cookieExpiresAt,
+          loginMode: details?.loginMode ?? null,
+          accountName: details?.accountName ?? null,
+          extractedData: details?.extractedData ?? account.lastExtractedValue ?? null,
+          healthState,
+        } satisfies AdminAuctionAccountHealthItem;
+      }),
+    );
 
     const filtered = query.failedOnly
-      ? mapped.filter((account) => account.healthState === 'failed' || account.healthState === 'attention')
+      ? mapped.filter(
+          (account) => account.healthState === 'failed' || account.healthState === 'attention',
+        )
       : mapped;
     const { limit, offset } = normalizePagination(query);
 

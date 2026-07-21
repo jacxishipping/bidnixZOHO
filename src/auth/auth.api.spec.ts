@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { User } from '@prisma/client';
+import { UserStatus, type User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 import { Role } from '../common/enums/role.enum';
@@ -9,6 +9,7 @@ import { AppConfigService } from '../config/app-config.service';
 import { PrismaService } from '../database/prisma.service';
 import { ActivityService } from '../modules/activity/activity.service';
 import { EmailService } from '../modules/notifications/email.service';
+import { EmailOutboxService } from '../modules/notifications/email-outbox.service';
 import { UsersService } from '../modules/users/users.service';
 import { createHttpTestApp } from '../test-utils/http-test-app';
 
@@ -18,6 +19,7 @@ import { AdminOnlyGuard } from '../common/guards/admin-only.guard';
 import { DealerOnlyGuard } from '../common/guards/dealer-only.guard';
 import { AuthService } from './auth.service';
 import { LoginRateLimitService } from './login-rate-limit.service';
+import { MfaService } from './mfa.service';
 import { RefreshTokenService } from './refresh-token.service';
 
 type Mocked<T> = {
@@ -30,13 +32,29 @@ const createUser = async (overrides: Partial<User> = {}): Promise<User> => ({
   email: 'dealer@example.com',
   password: await bcrypt.hash('Password123!', 4),
   role: Role.DEALER,
+  status: UserStatus.active,
   emailVerifiedAt: new Date('2024-01-01T00:00:00.000Z'),
+  forcePasswordChangeAt: null,
+  mfaSecret: null,
+  mfaPendingSecret: null,
+  mfaEnabledAt: null,
+  mfaRecoveryCodeHashes: [],
   createdAt: new Date('2024-01-01T00:00:00.000Z'),
   updatedAt: new Date('2024-01-01T00:00:00.000Z'),
   ...overrides,
 });
 
-const createSession = (overrides: Partial<{ id: string; createdAt: Date; expiresAt: Date; revokedAt: Date | null; lastUsedAt: Date; ipAddress: string | null; userAgent: string | null }> = {}) => ({
+const createSession = (
+  overrides: Partial<{
+    id: string;
+    createdAt: Date;
+    expiresAt: Date;
+    revokedAt: Date | null;
+    lastUsedAt: Date;
+    ipAddress: string | null;
+    userAgent: string | null;
+  }> = {},
+) => ({
   id: 'session-1',
   createdAt: new Date('2024-01-01T00:00:00.000Z'),
   expiresAt: new Date('2024-02-01T00:00:00.000Z'),
@@ -56,7 +74,9 @@ describe('Auth API', () => {
     broker: { findUnique: jest.Mock };
     customer: { findUnique: jest.Mock };
   };
-  let loginRateLimitService: Mocked<Pick<LoginRateLimitService, 'assertAllowed' | 'recordFailure' | 'resetMany'>>;
+  let loginRateLimitService: Mocked<
+    Pick<LoginRateLimitService, 'assertAllowed' | 'recordFailure' | 'resetMany'>
+  >;
   let refreshTokenService: Mocked<Pick<RefreshTokenService, 'createToken' | 'rotateToken'>>;
   let activityService: Mocked<Pick<ActivityService, 'record'>>;
 
@@ -110,7 +130,12 @@ describe('Auth API', () => {
         { provide: RefreshTokenService, useValue: refreshTokenService },
         { provide: ActivityService, useValue: activityService },
         { provide: EmailService, useValue: { send: jest.fn().mockResolvedValue(undefined) } },
-        { provide: AppConfigService, useValue: { authCookieSecure: false, appBaseUrl: 'http://localhost:3000' } },
+        { provide: EmailOutboxService, useValue: { enqueueInTransaction: jest.fn() } },
+        { provide: MfaService, useValue: { verifyUserCode: jest.fn().mockResolvedValue(true) } },
+        {
+          provide: AppConfigService,
+          useValue: { authCookieSecure: false, appBaseUrl: 'http://localhost:3000' },
+        },
         { provide: RedisCacheService, useValue: { set: jest.fn().mockResolvedValue(undefined) } },
       ],
     });
@@ -139,21 +164,25 @@ describe('Auth API', () => {
 
     expect(response.status).toBe(201);
     expect(usersService.findByEmail).toHaveBeenCalledWith('dealer@example.com');
-    expect(activityService.record).toHaveBeenCalledWith(expect.objectContaining({
-      actorUserId: 'user-1',
-      title: 'Login successful (email)',
-    }));
+    expect(activityService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorUserId: 'user-1',
+        title: 'Login successful (email)',
+      }),
+    );
 
     const setCookie = response.headers.get('set-cookie') ?? '';
     expect(setCookie).toContain('jxbidding_access_token=signed-access-token');
     expect(setCookie).toContain('jxbidding_refresh_token=refresh-token-1');
 
     const body = await response.json();
-    expect(body.user).toEqual(expect.objectContaining({
-      id: 'user-1',
-      role: Role.DEALER,
-      email: 'dealer@example.com',
-    }));
+    expect(body.user).toEqual(
+      expect.objectContaining({
+        id: 'user-1',
+        role: Role.DEALER,
+        email: 'dealer@example.com',
+      }),
+    );
     expect(body.session.id).toBe('session-1');
   });
 
@@ -184,10 +213,12 @@ describe('Auth API', () => {
     ]);
 
     const body = await response.json();
-    expect(body.user).toEqual(expect.objectContaining({
-      id: 'broker-user-1',
-      role: Role.BROKER,
-    }));
+    expect(body.user).toEqual(
+      expect.objectContaining({
+        id: 'broker-user-1',
+        role: Role.BROKER,
+      }),
+    );
   });
 
   it('refreshes auth from the refresh-token cookie and rotates the session', async () => {
@@ -241,9 +272,11 @@ describe('Auth API', () => {
     });
 
     expect(brokerResponse.status).toBe(403);
-    expect(await brokerResponse.json()).toEqual(expect.objectContaining({
-      message: 'Dealer access only',
-      statusCode: 403,
-    }));
+    expect(await brokerResponse.json()).toEqual(
+      expect.objectContaining({
+        message: 'Dealer access only',
+        statusCode: 403,
+      }),
+    );
   });
 });

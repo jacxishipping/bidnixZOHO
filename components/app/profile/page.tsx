@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -25,6 +26,11 @@ type ProfileFormState = {
   newPassword: string;
   confirmPassword: string;
   ownedDealers: DealerFormState[];
+};
+
+type MfaSetup = {
+  manualKey: string;
+  otpauthUrl: string;
 };
 
 const createEmptyForm = (): ProfileFormState => ({
@@ -188,6 +194,11 @@ export default function ProfilePage() {
   const [revokingAllSessions, setRevokingAllSessions] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [mfaSetup, setMfaSetup] = useState<MfaSetup | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaDisablePassword, setMfaDisablePassword] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [mfaLoading, setMfaLoading] = useState(false);
   const { data, loading, error } = useGet<CurrentUserProfile>('/profile');
   const {
     data: sessionsData,
@@ -349,6 +360,66 @@ export default function ProfilePage() {
   };
 
   const profileError = localError ?? saveError;
+  const mfaEligible = profile?.user.role === 'admin' || profile?.user.role === 'dealer';
+
+  const startMfaSetup = async () => {
+    setLocalError(null);
+    setMfaLoading(true);
+    try {
+      const setup = await post<MfaSetup, Record<string, never>>('/auth/mfa/setup', {});
+      setMfaSetup(setup);
+      setMfaCode('');
+      setRecoveryCodes(null);
+    } catch (mfaError) {
+      setLocalError(mfaError instanceof Error ? mfaError.message : 'Unable to start MFA setup.');
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const confirmMfaSetup = async () => {
+    setLocalError(null);
+    setMfaLoading(true);
+    try {
+      const result = await post<{ recoveryCodes: string[] }, { code: string }>(
+        '/auth/mfa/confirm',
+        { code: mfaCode },
+      );
+      setRecoveryCodes(result.recoveryCodes);
+      setMfaSetup(null);
+      setMfaCode('');
+      setProfile((current) =>
+        current
+          ? { ...current, user: { ...current.user, mfaEnabledAt: new Date().toISOString() } }
+          : current,
+      );
+    } catch (mfaError) {
+      setLocalError(mfaError instanceof Error ? mfaError.message : 'Unable to confirm MFA setup.');
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const disableMfa = async () => {
+    setLocalError(null);
+    setMfaLoading(true);
+    try {
+      await post<void, { code: string; password: string }>('/auth/mfa/disable', {
+        code: mfaCode,
+        password: mfaDisablePassword,
+      });
+      setMfaCode('');
+      setMfaDisablePassword('');
+      setProfile((current) =>
+        current ? { ...current, user: { ...current.user, mfaEnabledAt: null } } : current,
+      );
+      setSuccessMessage('Multi-factor authentication disabled.');
+    } catch (mfaError) {
+      setLocalError(mfaError instanceof Error ? mfaError.message : 'Unable to disable MFA.');
+    } finally {
+      setMfaLoading(false);
+    }
+  };
 
   return (
     <AppShell>
@@ -521,6 +592,113 @@ export default function ProfilePage() {
               </Card>
 
               <div className="space-y-4">
+                {mfaEligible ? (
+                  <Card className="space-y-4 p-4 sm:p-6">
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-semibold text-textPrimary">
+                        Multi-Factor Authentication
+                      </h2>
+                      <p className="text-sm text-textSecondary">
+                        Protect this privileged account with an authenticator app.
+                      </p>
+                    </div>
+                    {profile.user.mfaEnabledAt ? (
+                      <>
+                        <p className="text-sm font-medium text-green-700">
+                          Enabled {formatDate(profile.user.mfaEnabledAt)}
+                        </p>
+                        <Input
+                          type="password"
+                          value={mfaDisablePassword}
+                          onChange={(event) => setMfaDisablePassword(event.target.value)}
+                          placeholder="Current password"
+                          autoComplete="current-password"
+                        />
+                        <Input
+                          value={mfaCode}
+                          onChange={(event) =>
+                            setMfaCode(event.target.value.replace(/\s/g, '').toUpperCase())
+                          }
+                          placeholder="Authenticator or recovery code"
+                          maxLength={10}
+                          autoComplete="one-time-code"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => void disableMfa()}
+                          disabled={mfaLoading || !mfaCode || !mfaDisablePassword}
+                        >
+                          {mfaLoading ? 'Disabling...' : 'Disable MFA'}
+                        </Button>
+                      </>
+                    ) : mfaSetup ? (
+                      <div className="space-y-4">
+                        <div className="flex justify-center rounded-lg border border-border bg-white p-4">
+                          <QRCodeSVG value={mfaSetup.otpauthUrl} size={180} />
+                        </div>
+                        <p className="break-all rounded-lg bg-background p-3 font-mono text-xs text-textPrimary">
+                          {mfaSetup.manualKey}
+                        </p>
+                        <Input
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          value={mfaCode}
+                          onChange={(event) =>
+                            setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))
+                          }
+                          placeholder="6-digit authenticator code"
+                          maxLength={6}
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            onClick={() => void confirmMfaSetup()}
+                            disabled={mfaLoading || mfaCode.length !== 6}
+                          >
+                            {mfaLoading ? 'Confirming...' : 'Confirm MFA'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setMfaSetup(null)}
+                            disabled={mfaLoading}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        onClick={() => void startMfaSetup()}
+                        disabled={mfaLoading}
+                      >
+                        {mfaLoading ? 'Preparing...' : 'Set Up MFA'}
+                      </Button>
+                    )}
+                    {recoveryCodes ? (
+                      <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+                        <p className="text-sm font-semibold text-amber-900">
+                          Save your recovery codes now.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 font-mono text-sm text-amber-950">
+                          {recoveryCodes.map((code) => (
+                            <span key={code}>{code}</span>
+                          ))}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setRecoveryCodes(null)}
+                        >
+                          I Have Saved These Codes
+                        </Button>
+                      </div>
+                    ) : null}
+                  </Card>
+                ) : null}
                 <Card className="space-y-4 p-4 sm:p-6">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold text-textPrimary">Account Summary</h2>

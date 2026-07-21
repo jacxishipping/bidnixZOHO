@@ -40,6 +40,12 @@ export class AuctionAccountAccessGrantsController {
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'read')
+  @Get('matrix')
+  matrix(@Req() req: { user: AuthUser }) {
+    return this.accessGrantsService.assignmentMatrix(req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'read')
   @Get(':id')
   findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.accessGrantsService.findOne(id, req.user);

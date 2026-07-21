@@ -22,6 +22,7 @@ describe('AuthService', () => {
       redisCache as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await service.revokeAllSessions('user-1');

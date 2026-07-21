@@ -339,6 +339,14 @@ export class AppConfigService {
     return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 180 * 1000);
   }
 
+  get browserlessDealerConcurrency(): number {
+    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_DEALER_CONCURRENT'), 1);
+  }
+
+  get browserlessCircuitBreakSeconds(): number {
+    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_CIRCUIT_BREAK_SECONDS'), 60);
+  }
+
   get browserlessStealthEnabled(): boolean {
     return parseBooleanEnv(getOptionalEnv('BROWSERLESS_STEALTH'), false);
   }

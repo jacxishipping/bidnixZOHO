@@ -68,8 +68,12 @@ export class AuctionAccountsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
   @Patch(':id')
-  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateAuctionAccountDto) {
-    return this.auctionAccountsService.update(id, dto);
+  update(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateAuctionAccountDto,
+    @Req() req: { user: AuthUser },
+  ) {
+    return this.auctionAccountsService.update(id, dto, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
