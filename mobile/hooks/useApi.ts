@@ -135,7 +135,7 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
   };
 }
 
-export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
+export function useGetOne<T>(path: string | null, options: UseGetOneOptions = {}) {
   const params = options.params ?? EMPTY_QUERY_PARAMS;
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
@@ -151,6 +151,15 @@ export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
 
   const fetchResource = useCallback(
     async (mode: 'load' | 'refresh' = 'load') => {
+      if (!path) {
+        dataRef.current = null;
+        setData(null);
+        setLoading(false);
+        setRefreshing(false);
+        setError(null);
+        return;
+      }
+
       const hasExistingData = dataRef.current !== null;
 
       if (mode === 'refresh' || hasExistingData) {

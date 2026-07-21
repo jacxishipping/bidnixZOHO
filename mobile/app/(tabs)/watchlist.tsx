@@ -72,8 +72,10 @@ export default function WatchlistScreen() {
   const userRole = useAuthStore((state) => state.user?.role);
   const isCustomer = userRole === 'customer';
 
-  // State to toggle between the newly added Copart Search Watchlist (default) and assigned inventory watchlist
-  const [activeTab, setActiveTab] = useState<'copart' | 'inventory'>('copart');
+  // Customers can only access their assigned inventory watchlist.
+  const [activeTab, setActiveTab] = useState<'copart' | 'inventory'>(
+    isCustomer ? 'inventory' : 'copart',
+  );
 
   // Customers own their watchlist; brokers/dealers use the broker workspace endpoint
   const watchlistEndpoint = isCustomer
@@ -97,7 +99,13 @@ export default function WatchlistScreen() {
     error: errorCopart,
     refresh: refreshCopart,
     lastUpdatedAt: lastUpdatedAtCopart,
-  } = useGetOne<LotWatchlistItem[]>('/vehicles/watchlist');
+  } = useGetOne<LotWatchlistItem[]>(isCustomer ? null : '/vehicles/watchlist');
+
+  useEffect(() => {
+    if (isCustomer) {
+      setActiveTab('inventory');
+    }
+  }, [isCustomer]);
 
   // Map the LotWatchlistItem objects into standard WatchlistItem wrappers so they can use VehicleCard seamlessly
   const mappedCopartList = useMemo<WatchlistItem[]>(() => {
@@ -363,24 +371,26 @@ export default function WatchlistScreen() {
 
       {/* Segmented/Pill Tabs to switch watchlist scopes */}
       <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'copart' && styles.tabButtonActive]}
-          onPress={() => {
-            setActiveTab('copart');
-            setCompareIds([]);
-          }}
-        >
-          <Ionicons
-            name="search"
-            size={16}
-            color={activeTab === 'copart' ? Colors.gold : Colors.textSecondary}
-          />
-          <Text
-            style={[styles.tabButtonText, activeTab === 'copart' && styles.tabButtonTextActive]}
+        {!isCustomer ? (
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'copart' && styles.tabButtonActive]}
+            onPress={() => {
+              setActiveTab('copart');
+              setCompareIds([]);
+            }}
           >
-            Copart Search
-          </Text>
-        </TouchableOpacity>
+            <Ionicons
+              name="search"
+              size={16}
+              color={activeTab === 'copart' ? Colors.gold : Colors.textSecondary}
+            />
+            <Text
+              style={[styles.tabButtonText, activeTab === 'copart' && styles.tabButtonTextActive]}
+            >
+              Copart Search
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           style={[styles.tabButton, activeTab === 'inventory' && styles.tabButtonActive]}
           onPress={() => {

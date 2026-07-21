@@ -88,20 +88,6 @@ const nextConfig: NextConfig = {
   // Vercel manages the Next.js runtime itself. Keep standalone output for
   // Docker/self-hosted builds only so Vercel can use its native Next adapter.
   ...(isVercel ? {} : { output: 'standalone' as const }),
-  async redirects() {
-    return [
-      {
-        source: '/live-auction',
-        destination: '/live-bidding',
-        permanent: false,
-      },
-      {
-        source: '/live-auctions',
-        destination: '/live-bidding',
-        permanent: false,
-      },
-    ];
-  },
   async headers() {
     return [
       {

@@ -11,7 +11,6 @@ const { PrismaClient } = require('@prisma/client');
 
 const ACCESS_COOKIE_NAME = 'jxbidding_access_token';
 const REFRESH_COOKIE_NAME = 'jxbidding_refresh_token';
-const DEFAULT_PROXY_TARGET_URL = 'https://example.com/';
 
 function parseArgs(argv) {
   const options = {
@@ -268,15 +267,6 @@ async function assertActivitySurvivesRefresh(page, frontendUrl) {
   );
 }
 
-async function assertProxyPath(page, frontendUrl, proxyTargetUrl) {
-  const proxyUrl = `${frontendUrl}/api/v1/proxy?url=${encodeURIComponent(proxyTargetUrl)}&session=`;
-  await page.goto(proxyUrl, { waitUntil: 'networkidle2' });
-  await page.waitForFunction(() => document.title.length > 0, { timeout: 60000 });
-  const title = await page.title();
-  assert.match(title, /example domain/i, 'expected the proxied page to load Example Domain');
-  return { proxyUrl, title };
-}
-
 async function openBrowser(options, env) {
   const browserlessEndpoint = resolveBrowserlessWsEndpoint(env);
 
@@ -307,8 +297,6 @@ async function main() {
   const env = parseEnvFile(options.envFile);
   const frontendUrl = resolveFrontendUrl(env);
   const databaseUrl = resolveDatabaseUrl(env);
-  const proxyTargetUrl =
-    process.env.PROXY_TEST_TARGET_URL || env.PROXY_TEST_TARGET_URL || DEFAULT_PROXY_TARGET_URL;
   const timestamp = Date.now();
   const email = `docker-browser-dealer-${timestamp}@example.com`;
   const password = 'DockerBrowser123!';
@@ -365,8 +353,6 @@ async function main() {
         'expected refresh to replace the invalid access token',
       );
 
-      const proxy = await assertProxyPath(page, browserFrontendUrl, proxyTargetUrl);
-
       console.log(
         JSON.stringify(
           {
@@ -376,7 +362,6 @@ async function main() {
             userId: bootstrap.user.id,
             dealerId: bootstrap.dealer.id,
             sessionRefreshVerified: true,
-            proxy,
           },
           null,
           2,

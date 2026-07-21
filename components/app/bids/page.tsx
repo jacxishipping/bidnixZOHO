@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -63,7 +64,9 @@ const bidSourceLabels: Record<BidListItem['source'], string> = {
 export default function BidsPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
-  const [searchQuery, setSearchQuery] = useState('');
+  const searchParams = useSearchParams();
+  const globalSearchQuery = searchParams.get('search') ?? '';
+  const [searchQuery, setSearchQuery] = useState(globalSearchQuery);
   const [statusFilter, setStatusFilter] = useState<'all' | BidStatus>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
@@ -84,6 +87,11 @@ export default function BidsPage() {
   const { data, loading, error } = useGet<PaginatedResponse<BidListItem>>(
     query ? `/bids?${query}` : '/bids',
   );
+
+  useEffect(() => {
+    setSearchQuery(globalSearchQuery);
+    setCurrentPage(1);
+  }, [globalSearchQuery]);
 
   useEffect(() => {
     setBids(data?.data ?? []);

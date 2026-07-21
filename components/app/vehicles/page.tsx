@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Download, Eye, Search } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -39,8 +39,10 @@ const statusToneMap: Record<VehicleStatus, 'success' | 'danger' | 'warning' | 'm
 
 export default function VehiclesPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const [searchQuery, setSearchQuery] = useState('');
+  const globalSearchQuery = searchParams.get('search') ?? '';
+  const [searchQuery, setSearchQuery] = useState(globalSearchQuery);
   const [importLotInput, setImportLotInput] = useState('');
   const [platformFilter, setPlatformFilter] = useState<'all' | AuctionPlatform>('all');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -70,6 +72,11 @@ export default function VehiclesPage() {
   const { data, loading, error } = useGet<PaginatedResponse<Vehicle>>(
     `/vehicles?${params.toString()}`,
   );
+
+  useEffect(() => {
+    setSearchQuery(globalSearchQuery);
+    setCurrentPage(1);
+  }, [globalSearchQuery]);
 
   useEffect(() => {
     if (error) {

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Store, Trash2, UserPen } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -32,6 +33,7 @@ import type {
 export default function DealersPage() {
   const { showToast, undoToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
+  const searchParams = useSearchParams();
   const isAdmin = userRole === 'admin';
 
   const { lastPageSize, lastSearchQuery, setLastPageSize, setLastSearchQuery } =
@@ -39,7 +41,8 @@ export default function DealersPage() {
 
   const UNDO_DURATION_MS = 5000;
 
-  const [searchQuery, setSearchQuery] = useState(lastSearchQuery);
+  const globalSearchQuery = searchParams.get('search') ?? '';
+  const [searchQuery, setSearchQuery] = useState(globalSearchQuery || lastSearchQuery);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(lastPageSize);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -73,6 +76,13 @@ export default function DealersPage() {
   const [updating, setUpdating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [serverTotal, setServerTotal] = useState(0);
+
+  useEffect(() => {
+    if (globalSearchQuery) {
+      setSearchQuery(globalSearchQuery);
+      setCurrentPage(1);
+    }
+  }, [globalSearchQuery]);
 
   useEffect(() => {
     if (data) {

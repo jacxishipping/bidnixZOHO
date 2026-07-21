@@ -74,7 +74,7 @@ export const APP_ROUTES: AppRoute[] = [
   {
     path: '/watchlist',
     label: 'Watchlist',
-    roles: ['admin', 'dealer', 'broker', 'customer'],
+    roles: ['admin', 'dealer', 'broker'],
     navIcon: 'watchlist',
     navGroup: 'personal',
     mobilePriority: true,

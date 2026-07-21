@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
@@ -45,10 +46,12 @@ const usd = new Intl.NumberFormat('en-US', {
 export default function CustomersPage() {
   const { showToast } = useToast();
   const userRole = useAuthStore((state) => state.user?.role);
+  const searchParams = useSearchParams();
   const isDealerView = userRole === 'dealer';
   const isBrokerView = userRole === 'broker';
   const canManageCustomers = isBrokerView;
-  const [searchQuery, setSearchQuery] = useState('');
+  const globalSearchQuery = searchParams.get('search') ?? '';
+  const [searchQuery, setSearchQuery] = useState(globalSearchQuery);
   const [dealerIdFilter, setDealerIdFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -86,6 +89,11 @@ export default function CustomersPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedCustomerCode, setCopiedCustomerCode] = useState<string | null>(null);
   const [serverTotal, setServerTotal] = useState(0);
+
+  useEffect(() => {
+    setSearchQuery(globalSearchQuery);
+    setCurrentPage(1);
+  }, [globalSearchQuery]);
 
   useEffect(() => {
     if (data) {

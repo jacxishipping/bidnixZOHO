@@ -20,7 +20,6 @@ const SEARCH_CATEGORIES: SearchCategory[] = [
   { label: 'Vehicles', path: '/vehicles' },
   { label: 'Users', path: '/customers' },
   { label: 'Dealers', path: '/dealers' },
-  { label: 'Invoices', path: '/invoices' },
   { label: 'Bids', path: '/bids' },
 ];
 

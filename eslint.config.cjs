@@ -19,6 +19,7 @@ module.exports = [
       '.vercel/**',
       'coverage/**',
       'dist/**',
+      'extracted_app/**',
       'node_modules/**',
       'storage/**',
       'mobile/**',

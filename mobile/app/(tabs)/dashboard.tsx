@@ -495,7 +495,6 @@ export default function DashboardScreen() {
               router.push('/(tabs)/account');
             },
           },
-          { label: 'Document Upload', onPress: () => setMenuVisible(false) },
           {
             label: 'Auction Accounts',
             onPress: () => {
