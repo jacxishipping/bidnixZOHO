@@ -338,7 +338,7 @@ export default function LiveBiddingPage() {
               <Button
                 type="button"
                 disabled={joiningLiveAuction}
-                onClick={() => void joinLiveAuction}
+                onClick={() => void joinLiveAuction()}
               >
                 {joiningLiveAuction ? 'Joining...' : 'Join Live Auctions'}
               </Button>

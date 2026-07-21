@@ -51,8 +51,10 @@ export function SaleListBrowser({
   yardNumber,
   onBack,
 }: SaleListBrowserProps) {
-  const endpoint = `/auction-accounts/${accountId}/copart-sale-list?url=${encodeURIComponent(viewListUrl)}`;
-  const { data, loading, error } = useGet<SaleListResponse>(endpoint);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const endpoint = `/auction-accounts/${accountId}/copart-sale-list?url=${encodeURIComponent(viewListUrl)}&attempt=${retryNonce}`;
+  const { data, loading, error, errorInfo } = useGet<SaleListResponse>(endpoint, [retryNonce]);
+  const isTemporaryExtractionOutage = errorInfo?.status === 503;
 
   const formatMoney = (value: number | null) =>
     value == null ? 'N/A' : `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -98,10 +100,17 @@ export function SaleListBrowser({
           </div>
         ) : error ? (
           <div className="mx-auto max-w-lg">
-            <ApiFallback title="Unable to load sale list" message={error} />
+            <ApiFallback
+              title="Unable to load sale list"
+              message={
+                isTemporaryExtractionOutage
+                  ? 'Copart vehicle extraction is temporarily busy. Wait a moment, then retry the list.'
+                  : error
+              }
+            />
             <div className="mt-4 flex justify-center">
-              <Button onClick={() => window.open(viewListUrl, '_blank')} variant="outline">
-                Open in Browser
+              <Button onClick={() => setRetryNonce((current) => current + 1)} variant="outline">
+                Retry extraction
               </Button>
             </div>
           </div>
