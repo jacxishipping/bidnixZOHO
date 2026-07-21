@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ExternalLink, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -56,6 +56,18 @@ export function SaleListBrowser({
   const { data, loading, error, errorInfo } = useGet<SaleListResponse>(endpoint, [retryNonce]);
   const isTemporaryExtractionOutage = errorInfo?.status === 503;
 
+  useEffect(() => {
+    if (!isTemporaryExtractionOutage || retryNonce >= 3) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setRetryNonce((current) => current + 1);
+    }, 5000);
+
+    return () => window.clearTimeout(timer);
+  }, [isTemporaryExtractionOutage, retryNonce]);
+
   const formatMoney = (value: number | null) =>
     value == null ? 'N/A' : `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 
@@ -104,7 +116,7 @@ export function SaleListBrowser({
               title="Unable to load sale list"
               message={
                 isTemporaryExtractionOutage
-                  ? 'Copart vehicle extraction is temporarily busy. Wait a moment, then retry the list.'
+                  ? `Copart vehicle extraction is temporarily busy. Retrying automatically (${retryNonce}/3).`
                   : error
               }
             />
