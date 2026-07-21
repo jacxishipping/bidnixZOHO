@@ -4,7 +4,10 @@ import { ActivityEventType, BidStatus, Dealer, Role, User } from '@prisma/client
 
 import { Role as AppRole } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 
@@ -162,7 +165,10 @@ export class BrokersService {
     };
   }
 
-  async findAll(query: BrokerQueryDto, actor?: AuthUser): Promise<PaginatedResponse<EnrichedBroker>> {
+  async findAll(
+    query: BrokerQueryDto,
+    actor?: AuthUser,
+  ): Promise<PaginatedResponse<EnrichedBroker>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
     const scope = actor ? await this.resolveActorScope(actor, query.dealerId) : null;
@@ -282,9 +288,18 @@ export class BrokersService {
     };
   }
 
-  async findOne(id: string): Promise<EnrichedBroker> {
-    const broker = await this.prisma.broker.findUnique({
-      where: { id },
+  async findOne(id: string, actor?: AuthUser): Promise<EnrichedBroker> {
+    const scope = actor ? await this.resolveActorScope(actor) : null;
+
+    if (scope && !scope.hasAccess) {
+      throw new NotFoundException('Broker not found');
+    }
+
+    const broker = await this.prisma.broker.findFirst({
+      where: {
+        id,
+        ...(scope?.hasAccess ? scope.where : {}),
+      },
       include: {
         user: {
           select: {

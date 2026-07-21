@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -30,13 +42,17 @@ export class BrokersController {
 
   @AccessControl(AccessResource.BROKER, 'read')
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.brokersService.findOne(id);
+  findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.brokersService.findOne(id, req.user);
   }
 
   @AccessControl(AccessResource.BROKER, 'write')
   @Patch(':id')
-  update(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateBrokerDto) {
+  update(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateBrokerDto,
+  ) {
     return this.brokersService.update(id, dto, req.user.id);
   }
 
