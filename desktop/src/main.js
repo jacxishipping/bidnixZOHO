@@ -443,29 +443,6 @@ function getCookieUrl(cookie, parsedRoot) {
   return `${cookie.secure === false ? 'http' : 'https'}://${hostname}${pathname}`;
 }
 
-function getAuctionCookieVariants(cookie, parsedRoot) {
-  const variants = [cookie];
-  const sourceDomain = String(cookie.domain || '')
-    .replace(/^\./, '')
-    .toLowerCase();
-  const canShareAcrossCopartSubdomains =
-    sourceDomain.endsWith('copart.com') && !cookie.name.startsWith('__Host-');
-
-  if (canShareAcrossCopartSubdomains && sourceDomain !== 'copart.com') {
-    variants.push({
-      ...cookie,
-      domain: '.copart.com',
-      path: '/',
-      secure: true,
-    });
-  }
-
-  return variants.map((variant) => ({
-    ...variant,
-    url: getCookieUrl(variant, parsedRoot),
-  }));
-}
-
 async function applyAuctionWindowCookies(
   session,
   parsedRoot,
@@ -486,43 +463,35 @@ async function applyAuctionWindowCookies(
   });
 
   await Promise.all(
-    incomingCookies
-      .flatMap((cookie) => getAuctionCookieVariants(cookie, parsedRoot))
-      .map(async (cookie) => {
-        try {
-          await session.cookies.set({
-            url: cookie.url,
-            name: cookie.name,
-            value: cookie.value,
-            domain: cookie.domain,
-            path: cookie.path || '/',
-            httpOnly: cookie.httpOnly,
-            secure: cookie.secure,
-            sameSite: toElectronSameSite(cookie.sameSite),
-            ...(typeof cookie.expires === 'number' && cookie.expires > 0
-              ? { expirationDate: cookie.expires }
-              : {}),
-          });
-        } catch (error) {
-          const message = error?.message || String(error);
+    incomingCookies.map(async (cookie) => {
+      try {
+        await session.cookies.set({
+          url: getCookieUrl(cookie, parsedRoot),
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.domain,
+          path: cookie.path || '/',
+          httpOnly: cookie.httpOnly,
+          secure: cookie.secure,
+          sameSite: toElectronSameSite(cookie.sameSite),
+          ...(typeof cookie.expires === 'number' && cookie.expires > 0
+            ? { expirationDate: cookie.expires }
+            : {}),
+        });
+      } catch (error) {
+        const message = error?.message || String(error);
 
-          if (/EXCLUDE_OVERWRITE_HTTP_ONLY|HttpOnly/i.test(message)) {
-            // Keep existing protected cookie and continue with others.
-            return;
-          }
-
-          console.warn(`Failed to seed auction cookie ${cookie.name}: ${message}`);
+        if (/EXCLUDE_OVERWRITE_HTTP_ONLY|HttpOnly/i.test(message)) {
+          // Keep existing protected cookie and continue with others.
+          return;
         }
-      }),
+
+        console.warn(`Failed to seed auction cookie ${cookie.name}: ${message}`);
+      }
+    }),
   );
 
-  const seededCookies = await session.cookies.get({ url: parsedRoot.toString() });
-
-  console.info(`[desktop-auction ${flowId}] cookie apply completed`, {
-    g2CookieCount: seededCookies.length,
-    sharedCopartCookieCount: seededCookies.filter((cookie) => cookie.domain === '.copart.com')
-      .length,
-  });
+  console.info(`[desktop-auction ${flowId}] cookie apply completed`);
 }
 
 let activeAuctionWindow = null;

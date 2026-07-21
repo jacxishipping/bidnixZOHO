@@ -74,7 +74,6 @@ type CopartLiveFeed = {
 
 type CopartWebviewSession = {
   accountId: string;
-  targetUrl: string;
   cookieHeader: string;
   cookies: CopartWebviewSessionCookie[];
 };
@@ -286,14 +285,10 @@ export default function LiveBiddingPage() {
         '/auction-accounts/copart-live/webview-session',
         { accountId, targetUrl },
       );
-      const opened = await desktopBridge.openAuctionWindow(
-        session.targetUrl,
-        session.cookieHeader,
-        {
-          focusAuctionLayout: true,
-          cookies: session.cookies,
-        },
-      );
+      const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
+        focusAuctionLayout: true,
+        cookies: session.cookies,
+      });
 
       if (opened?.opened !== true) {
         throw new Error('Unable to open the authenticated Copart auction window.');
