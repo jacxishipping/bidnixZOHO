@@ -388,7 +388,9 @@ export default function SettingsPage() {
 
         if (lastRunStatus === 'failed') {
           throw new Error(
-            'Copart verification failed. Please confirm credentials and Browserless token configuration.',
+            account.lastRunDetails?.extractedData ??
+              account.lastExtractedValue ??
+              'Copart verification failed. Confirm the account credentials and complete any Copart verification requirements before retrying.',
           );
         }
 

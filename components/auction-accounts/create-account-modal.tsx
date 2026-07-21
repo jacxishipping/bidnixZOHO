@@ -22,7 +22,9 @@ type AuctionAccountStatusRow = {
   lastRunDetails?: {
     authenticated?: boolean;
     cookieExpiresAt?: string | null;
+    extractedData?: string | null;
   } | null;
+  lastExtractedValue?: string | null;
 };
 
 type AuctionAccountStatusResponse = {
@@ -152,7 +154,9 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
 
         if (lastRunStatus === 'failed') {
           throw new Error(
-            'Copart verification failed. Please confirm login credentials, Browserless token config, and try again.',
+            account.lastRunDetails?.extractedData ??
+              account.lastExtractedValue ??
+              'Copart verification failed. Confirm the account credentials and complete any Copart verification requirements before retrying.',
           );
         }
 
