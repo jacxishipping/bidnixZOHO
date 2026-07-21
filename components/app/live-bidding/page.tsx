@@ -72,19 +72,29 @@ type CopartLiveFeed = {
   lanes: LiveLane[];
 };
 
-type CopartBrowserlessViewerSession = {
-  viewerSessionId: string;
-  viewerDevtoolsPath: string;
-  viewerWebSocketPath: string;
-  viewerFramePath: string;
-  viewerInteractionPath: string;
-  viewerStatusPath: string;
-  viewerDebuggerVersion: string;
+type CopartWebviewSession = {
+  accountId: string;
+  targetUrl: string;
+  cookieHeader: string;
+  cookies: CopartWebviewSessionCookie[];
+};
+
+type CopartWebviewSessionCookie = {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  expires?: number;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None' | 'Default';
 };
 
 type DesktopBridge = {
-  openBrowserlessAuctionWindow?: (
-    session: CopartBrowserlessViewerSession,
+  openAuctionWindow?: (
+    url: string,
+    cookieHeader?: string,
+    options?: { focusAuctionLayout?: boolean; cookies?: CopartWebviewSessionCookie[] },
   ) => Promise<{ opened?: boolean }>;
 };
 
@@ -249,9 +259,8 @@ export default function LiveBiddingPage() {
 
   const joinLiveAuction = useCallback(async () => {
     const desktopBridge = getDesktopBridge();
-    const openBrowserlessAuctionWindow = desktopBridge?.openBrowserlessAuctionWindow;
 
-    if (!openBrowserlessAuctionWindow) {
+    if (!desktopBridge?.openAuctionWindow) {
       showToast({
         title: 'Desktop app required',
         description: 'Join Live Auctions is available in the JX Bidding desktop app.',
@@ -273,11 +282,18 @@ export default function LiveBiddingPage() {
 
     try {
       const targetUrl = buildCopartG2Url();
-      const session = await post<
-        CopartBrowserlessViewerSession,
-        { accountId: string; targetUrl: string }
-      >('/auction-accounts/copart-live/browserless-viewer-session', { accountId, targetUrl });
-      const opened = await openBrowserlessAuctionWindow(session);
+      const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
+        '/auction-accounts/copart-live/webview-session',
+        { accountId, targetUrl },
+      );
+      const opened = await desktopBridge.openAuctionWindow(
+        session.targetUrl,
+        session.cookieHeader,
+        {
+          focusAuctionLayout: true,
+          cookies: session.cookies,
+        },
+      );
 
       if (opened?.opened !== true) {
         throw new Error('Unable to open the authenticated Copart auction window.');
