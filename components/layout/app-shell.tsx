@@ -35,7 +35,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const closeMobileSidebar = useCallback(() => {
     setMobileSidebarOpen(false);
     requestAnimationFrame(() => {
-      menuButtonRef.current = document.getElementById('mobile-nav-trigger') as HTMLButtonElement | null;
+      menuButtonRef.current = document.getElementById(
+        'mobile-nav-trigger',
+      ) as HTMLButtonElement | null;
       menuButtonRef.current?.focus();
     });
   }, []);
@@ -44,7 +46,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     setStoppingImpersonation(true);
 
     try {
-      const response = await post<AuthResponse, Record<string, never>>('/auth/stop-impersonation', {});
+      const response = await post<AuthResponse, Record<string, never>>(
+        '/auth/stop-impersonation',
+        {},
+      );
       localStorage.setItem(SESSION_ID_STORAGE_KEY, response.session.id);
       setUser(response.user);
       showToast({
@@ -99,9 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background text-textPrimary md:flex">
       <Sidebar mobileOpen={mobileSidebarOpen} onMobileClose={closeMobileSidebar} />
       <div className="flex min-h-screen flex-1 flex-col">
-        <TopHeader
-          onMenuClick={() => setMobileSidebarOpen((current) => !current)}
-        />
+        <TopHeader onMenuClick={() => setMobileSidebarOpen((current) => !current)} />
         {user?.impersonatedBy ? (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 md:px-6">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -112,12 +115,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="space-y-1 text-sm">
                   <p className="font-semibold">Support impersonation active</p>
                   <p>
-                    Acting as <span className="font-medium">{user.email}</span> on behalf of <span className="font-medium">{user.impersonatedBy.email}</span>.
+                    Acting as <span className="font-medium">{user.email}</span> on behalf of{' '}
+                    <span className="font-medium">{user.impersonatedBy.email}</span>.
                   </p>
-                  {user.supportReason ? <p className="text-xs text-amber-800">Reason: {user.supportReason}</p> : null}
+                  {user.supportReason ? (
+                    <p className="text-xs text-amber-800">Reason: {user.supportReason}</p>
+                  ) : null}
                 </div>
               </div>
-              <Button type="button" variant="outline" className="gap-2 self-start" onClick={() => void stopImpersonation()} disabled={stoppingImpersonation}>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2 self-start"
+                onClick={() => void stopImpersonation()}
+                disabled={stoppingImpersonation}
+              >
                 <LifeBuoy className="h-4 w-4" />
                 {stoppingImpersonation ? 'Restoring admin…' : 'Return to admin'}
               </Button>

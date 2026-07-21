@@ -11,9 +11,7 @@
       "resizeMode": "contain",
       "backgroundColor": "#0d0d0f"
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.jxbidding.app",

@@ -1,21 +1,21 @@
-'use client'
+'use client';
 
-import Link from 'next/link'
-import { ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import Link from 'next/link';
+import { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 
 type EmptyStateAction = {
-  label: string
-  onClick?: () => void
-  href?: string
-}
+  label: string;
+  onClick?: () => void;
+  href?: string;
+};
 
 type EmptyStateProps = {
-  icon?: ReactNode
-  title: string
-  description?: string
-  action?: EmptyStateAction
-}
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  action?: EmptyStateAction;
+};
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
@@ -39,5 +39,5 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
         )
       ) : null}
     </div>
-  )
+  );
 }

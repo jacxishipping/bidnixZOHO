@@ -16,7 +16,9 @@ export class OxylabsScraperService {
     const password = this.configService.oxylabsPassword;
 
     if (!username || !password) {
-      this.logger.warn('OXYLABS_USERNAME or OXYLABS_PASSWORD is not configured. Oxylabs scraper cannot run.');
+      this.logger.warn(
+        'OXYLABS_USERNAME or OXYLABS_PASSWORD is not configured. Oxylabs scraper cannot run.',
+      );
       throw new Error('Oxylabs credentials are not configured');
     }
 
@@ -63,12 +65,16 @@ export class OxylabsScraperService {
   /**
    * Establishes a Copart session required to open the Live Lane via native frontend websocket connections.
    */
-  async getLiveLaneSessionCredentials(url: string, copartUsername: string, copartPassword?: string): Promise<{ cookies: Record<string, string>, accessToken?: string }> {
+  async getLiveLaneSessionCredentials(
+    url: string,
+    copartUsername: string,
+    copartPassword?: string,
+  ): Promise<{ cookies: Record<string, string>; accessToken?: string }> {
     // In order to perform the login, we likely need to send an action via Oxylabs
     // or just let the backend scrape a locked URL, grab the returned Set-Cookie, and send it to the frontend.
     this.logger.log(`Extracting live lane sesson via Oxylabs for user: ${copartUsername}...`);
-    
-    // Note: To successfully authenticate against Copart using Oxylabs, you would 
+
+    // Note: To successfully authenticate against Copart using Oxylabs, you would
     // typically pass cookies if you already have them, OR use custom `instructions`
     // (if supported by Oxylabs universal) to fill the login form OR just use a preset token.
     // For now, we will perform a basic query to the target URL to return the cookies the proxy establishes.
@@ -78,9 +84,9 @@ export class OxylabsScraperService {
     });
 
     // Dummy stub that returns cookies or tokens from the parsed result
-    // To properly join the live auction natively without Browserless, you typically need to grab `set-cookie` 
+    // To properly join the live auction natively without Browserless, you typically need to grab `set-cookie`
     // headers from the payload or the JSON response Oxylabs returns.
-    
+
     // Replace logic here according to exactly what the 'shkrcopart' preset replies with.
     return {
       cookies: result.results?.[0]?.cookies ?? {},

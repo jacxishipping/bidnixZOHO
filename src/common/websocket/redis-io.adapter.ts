@@ -95,7 +95,6 @@ export class RedisIoAdapter extends IoAdapter {
   createIOServer(port: number, options?: ServerOptions): unknown {
     const server = super.createIOServer(port, options);
     if (this.adapterConstructor) {
-       
       (server as any).adapter(this.adapterConstructor);
     }
     return server;

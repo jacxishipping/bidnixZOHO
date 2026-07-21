@@ -15,11 +15,23 @@ describe('VehiclesService', () => {
     broker: { findUnique: jest.Mock; findMany: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     auctionAccount: { findMany: jest.Mock };
-    vehicle: { findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock; findFirst: jest.Mock; update: jest.Mock; create: jest.Mock };
+    vehicle: {
+      findMany: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+      findFirst: jest.Mock;
+      update: jest.Mock;
+      create: jest.Mock;
+    };
     dealer: { findUnique: jest.Mock; findMany: jest.Mock };
   };
   let service: VehiclesService;
-  let copartSessionService: { fetchLotImageGallery: jest.Mock; fetchLotDetail: jest.Mock; fetchPublicLotDetail: jest.Mock; searchPublicInventory: jest.Mock };
+  let copartSessionService: {
+    fetchLotImageGallery: jest.Mock;
+    fetchLotDetail: jest.Mock;
+    fetchPublicLotDetail: jest.Mock;
+    searchPublicInventory: jest.Mock;
+  };
   let activityService: { record: jest.Mock };
 
   beforeEach(() => {
@@ -29,7 +41,14 @@ describe('VehiclesService', () => {
       broker: { findUnique: jest.fn(), findMany: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       auctionAccount: { findMany: jest.fn() },
-      vehicle: { findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
+      vehicle: {
+        findMany: jest.fn(),
+        count: jest.fn(),
+        findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        update: jest.fn(),
+        create: jest.fn(),
+      },
       dealer: { findUnique: jest.fn(), findMany: jest.fn() },
     };
 
@@ -64,7 +83,10 @@ describe('VehiclesService', () => {
     });
     prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([]);
 
-    const result = await service.findAll({ dealerId: 'dealer-1' }, { id: 'user-1', email: 'a@example.com', role: Role.CUSTOMER });
+    const result = await service.findAll(
+      { dealerId: 'dealer-1' },
+      { id: 'user-1', email: 'a@example.com', role: Role.CUSTOMER },
+    );
 
     expect(result.total).toBe(0);
     expect(result.data).toEqual([]);
@@ -75,7 +97,10 @@ describe('VehiclesService', () => {
     prisma.vehicle.findMany.mockResolvedValue([]);
     prisma.vehicle.count.mockResolvedValue(0);
 
-    await service.findAll({}, { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER });
+    await service.findAll(
+      {},
+      { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER },
+    );
 
     expect(prisma.vehicle.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -83,10 +108,7 @@ describe('VehiclesService', () => {
           dealerId: { in: ['dealer-1', 'dealer-2'] },
           AND: expect.arrayContaining([
             {
-              OR: [
-                { purchase: { isNot: null } },
-                { status: 'won' },
-              ],
+              OR: [{ purchase: { isNot: null } }, { status: 'won' }],
             },
           ]),
         }),
@@ -108,10 +130,7 @@ describe('VehiclesService', () => {
           brokerId: 'broker-1',
           AND: expect.arrayContaining([
             {
-              OR: [
-                { purchase: { isNot: null } },
-                { status: 'won' },
-              ],
+              OR: [{ purchase: { isNot: null } }, { status: 'won' }],
             },
           ]),
         }),
@@ -130,7 +149,9 @@ describe('VehiclesService', () => {
         canSeeUnscheduledVehicles: true,
       },
     });
-    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([{ auctionAccountId: 'account-1' }]);
+    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+      { auctionAccountId: 'account-1' },
+    ]);
     prisma.vehicle.findUnique.mockResolvedValue({
       id: 'vehicle-1',
       dealerId: 'dealer-1',
@@ -138,10 +159,16 @@ describe('VehiclesService', () => {
       saleTitle: 'Premium Lot',
       sellerName: 'Secret Seller',
       sellerHighlights: ['Fleet'],
-      bids: [{ id: 'bid-1', amount: new Decimal(5000), status: 'submitted', createdAt: new Date() }],
+      bids: [
+        { id: 'bid-1', amount: new Decimal(5000), status: 'submitted', createdAt: new Date() },
+      ],
     });
 
-    const result = await service.findOneDetailed('vehicle-1', { id: 'user-1', email: 'a@example.com', role: Role.CUSTOMER });
+    const result = await service.findOneDetailed('vehicle-1', {
+      id: 'user-1',
+      email: 'a@example.com',
+      role: Role.CUSTOMER,
+    });
 
     expect(result.saleTitle).toBeNull();
     expect(result.sellerName).toBeNull();
@@ -171,16 +198,17 @@ describe('VehiclesService', () => {
           dueAt: new Date('2024-01-20T00:00:00.000Z'),
           issuedAt: new Date('2024-01-16T00:00:00.000Z'),
           paidAt: null,
-          payments: [
-            { amount: new Decimal(5000) },
-            { amount: new Decimal(2850) },
-          ],
+          payments: [{ amount: new Decimal(5000) }, { amount: new Decimal(2850) }],
         },
       },
       bids: [],
     });
 
-    const result = await service.findOneDetailed('vehicle-1', { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.ADMIN });
+    const result = await service.findOneDetailed('vehicle-1', {
+      id: 'dealer-owner-1',
+      email: 'dealer@test.com',
+      role: Role.ADMIN,
+    });
 
     expect(result.purchase).toEqual(
       expect.objectContaining({
@@ -210,9 +238,20 @@ describe('VehiclesService', () => {
       },
     });
     prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([]);
-    prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: 'dealer-1', auctionAccountId: 'account-1', bids: [] });
+    prisma.vehicle.findUnique.mockResolvedValue({
+      id: 'vehicle-1',
+      dealerId: 'dealer-1',
+      auctionAccountId: 'account-1',
+      bids: [],
+    });
 
-    await expect(service.findOneDetailed('vehicle-1', { id: 'user-1', email: 'a@example.com', role: Role.CUSTOMER })).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.findOneDetailed('vehicle-1', {
+        id: 'user-1',
+        email: 'a@example.com',
+        role: Role.CUSTOMER,
+      }),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('uses public search fields as fallback when the public lot detail scrape is sparse', async () => {
@@ -290,7 +329,13 @@ describe('VehiclesService', () => {
     });
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
 
-    await expect(service.findOneDetailed('vehicle-1', { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER })).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.findOneDetailed('vehicle-1', {
+        id: 'broker-user-1',
+        email: 'broker@test.com',
+        role: Role.BROKER,
+      }),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('refreshes and persists live Copart lot details when a vehicle is opened', async () => {
@@ -335,13 +380,13 @@ describe('VehiclesService', () => {
       sellerHighlights: ['Run and Drive'],
     });
 
-    const result = await service.findOneDetailed('vehicle-1', { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN });
+    const result = await service.findOneDetailed('vehicle-1', {
+      id: 'admin-1',
+      email: 'admin@example.com',
+      role: Role.ADMIN,
+    });
 
-    expect(copartSessionService.fetchLotDetail).toHaveBeenCalledWith(
-      'account-1',
-      '74029845',
-      null,
-    );
+    expect(copartSessionService.fetchLotDetail).toHaveBeenCalledWith('account-1', '74029845', null);
     expect(prisma.vehicle.update).toHaveBeenCalledWith({
       where: { id: 'vehicle-1' },
       data: expect.objectContaining({
@@ -403,22 +448,20 @@ describe('VehiclesService', () => {
       'https://images.example.com/2.jpg',
     ]);
 
-    const result = await service.findGallery('vehicle-1', { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN });
+    const result = await service.findGallery('vehicle-1', {
+      id: 'admin-1',
+      email: 'admin@example.com',
+      role: Role.ADMIN,
+    });
 
     expect(result).toEqual({
-      images: [
-        'https://images.example.com/1.jpg',
-        'https://images.example.com/2.jpg',
-      ],
+      images: ['https://images.example.com/1.jpg', 'https://images.example.com/2.jpg'],
     });
     expect(prisma.vehicle.update).toHaveBeenCalledWith({
       where: { id: 'vehicle-1' },
       data: {
         imageUrl: 'https://images.example.com/1.jpg',
-        imageUrls: [
-          'https://images.example.com/1.jpg',
-          'https://images.example.com/2.jpg',
-        ],
+        imageUrls: ['https://images.example.com/1.jpg', 'https://images.example.com/2.jpg'],
       },
     });
     expect(copartSessionService.fetchLotImageGallery).toHaveBeenCalledWith(

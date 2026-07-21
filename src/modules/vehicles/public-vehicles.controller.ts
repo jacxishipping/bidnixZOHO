@@ -16,7 +16,10 @@ export class PublicVehiclesController {
 
     const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
 
-    return this.vehiclesService.searchPublicCopartInventory(trimmedQuery, Number.isFinite(parsedLimit) ? parsedLimit : undefined);
+    return this.vehiclesService.searchPublicCopartInventory(
+      trimmedQuery,
+      Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    );
   }
 
   @Get('copart-lot')

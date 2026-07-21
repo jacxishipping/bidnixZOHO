@@ -1,18 +1,22 @@
-import { Check } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Check } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 type StepProgressProps = {
-  steps: string[]
-  currentStep: number
-  className?: string
-}
+  steps: string[];
+  currentStep: number;
+  className?: string;
+};
 
 export function StepProgress({ steps, currentStep, className }: StepProgressProps) {
   return (
-    <div className={cn('flex items-center gap-0', className)} role="list" aria-label="Progress steps">
+    <div
+      className={cn('flex items-center gap-0', className)}
+      role="list"
+      aria-label="Progress steps"
+    >
       {steps.map((step, index) => {
-        const isCompleted = index < currentStep
-        const isCurrent = index === currentStep
+        const isCompleted = index < currentStep;
+        const isCurrent = index === currentStep;
 
         return (
           <div key={index} className="flex flex-1 items-center" role="listitem">
@@ -47,8 +51,8 @@ export function StepProgress({ steps, currentStep, className }: StepProgressProp
               />
             ) : null}
           </div>
-        )
+        );
       })}
     </div>
-  )
+  );
 }

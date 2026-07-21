@@ -5,7 +5,7 @@ let content = fs.readFileSync(file, 'utf8');
 // 1. Fix the evaluate filter for cardRows
 content = content.replace(
   /\}\)\.filter\(\(row\) => Boolean\(row\.values\['Lot #'\]\) \|\| \(Boolean\(row\.values\['Lane'\]\) && Boolean\(row\.values\['Current Bid'\]\)\)\);/,
-  `}).filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));`
+  `}).filter((row) => Boolean(row.values['Lot #']) || Boolean(row.values['Lane']));`,
 );
 
 // 2. Fix the evaluate filter for bestTable.rows filtering (wait, there was a filter earlier for bestTable rows?)
@@ -17,21 +17,20 @@ content = content.replace(
             .filter((row: any) => {
               const lot = row.values['Lot #'];
               return Boolean(lot) || Boolean(row.values['Lane']);
-            })`
+            })`,
 );
-
 
 // 3. Fix noAuctionsAvailable
 content = content.replace(
   /const noAuctionsAvailable = bodyText\.includes\('There are no auctions available at this time\.'\);/,
-  `const noAuctionsAvailable = bodyText.includes('There are no auctions available at this time.') && finalRows.length === 0;`
+  `const noAuctionsAvailable = bodyText.includes('There are no auctions available at this time.') && finalRows.length === 0;`,
 );
 
 // 4. Update parseLotNumber mapping for todays-auctions lanes
 content = content.replace(
   /lotNumber: this\.parseLotNumber\(values\['Lot #'\] \?\? values\['Lot'\] \?\? values\['Item Numbers'\] \?\? combinedText\),/,
-  `lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? combinedText) \n          || (lane && location ? \`lane-\${location.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-\${lane}\` : null) \n          || (lane ? \`lane-\${lane.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}\` : null),`
+  `lotNumber: this.parseLotNumber(values['Lot #'] ?? values['Lot'] ?? values['Item Numbers'] ?? combinedText) \n          || (lane && location ? \`lane-\${location.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-\${lane}\` : null) \n          || (lane ? \`lane-\${lane.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}\` : null),`,
 );
 
 fs.writeFileSync(file, content);
-console.log("Patched successfully");
+console.log('Patched successfully');

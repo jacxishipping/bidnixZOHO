@@ -155,7 +155,7 @@ const SERVICE_ACCOUNT_NAMESPACE_PATH = `${SERVICE_ACCOUNT_ROOT}/namespace`;
 const LOG_WORKLOADS = ['backend', 'frontend', 'browserless'] as const;
 const LOG_TAIL_LINES = 20;
 
-type LogWorkload = typeof LOG_WORKLOADS[number];
+type LogWorkload = (typeof LOG_WORKLOADS)[number];
 
 type LogCandidate = {
   workload: LogWorkload;
@@ -202,11 +202,16 @@ export class AdminInfrastructureService {
           connection,
           `/apis/apps/v1/namespaces/${connection.namespace}/deployments`,
         ),
-        this.getJson<KubernetesListResponse<KubernetesPod>>(connection, `/api/v1/namespaces/${connection.namespace}/pods`),
+        this.getJson<KubernetesListResponse<KubernetesPod>>(
+          connection,
+          `/api/v1/namespaces/${connection.namespace}/pods`,
+        ),
       ]);
 
       const nodes = (nodesResponse.items ?? []).map((node) => this.mapNode(node));
-      const workloads = (workloadsResponse.items ?? []).map((deployment) => this.mapWorkload(deployment));
+      const workloads = (workloadsResponse.items ?? []).map((deployment) =>
+        this.mapWorkload(deployment),
+      );
       const pods = (podsResponse.items ?? [])
         .map((pod) => this.mapPod(pod))
         .sort((left, right) => left.name.localeCompare(right.name));
@@ -341,7 +346,8 @@ export class AdminInfrastructureService {
       .filter((label) => label.startsWith('node-role.kubernetes.io/'))
       .map((label) => label.replace('node-role.kubernetes.io/', ''))
       .filter(Boolean);
-    const internalIp = node.status?.addresses?.find((address) => address.type === 'InternalIP')?.address ?? null;
+    const internalIp =
+      node.status?.addresses?.find((address) => address.type === 'InternalIP')?.address ?? null;
 
     return {
       name: node.metadata?.name ?? 'unknown-node',
@@ -382,7 +388,8 @@ export class AdminInfrastructureService {
     const readyContainers = containerStatuses.filter((container) => container.ready).length;
     const totalContainers = containerStatuses.length || pod.spec?.containers?.length || 0;
     const readyCondition = pod.status?.conditions?.find((condition) => condition.type === 'Ready');
-    const workload = pod.metadata?.labels?.app ?? pod.metadata?.labels?.['app.kubernetes.io/name'] ?? null;
+    const workload =
+      pod.metadata?.labels?.app ?? pod.metadata?.labels?.['app.kubernetes.io/name'] ?? null;
 
     return {
       name: pod.metadata?.name ?? 'unknown-pod',
@@ -391,7 +398,10 @@ export class AdminInfrastructureService {
       ready: readyCondition?.status === 'True',
       readyContainers,
       totalContainers,
-      restartCount: containerStatuses.reduce((total, container) => total + (container.restartCount ?? 0), 0),
+      restartCount: containerStatuses.reduce(
+        (total, container) => total + (container.restartCount ?? 0),
+        0,
+      ),
       nodeName: pod.spec?.nodeName ?? null,
       podIp: pod.status?.podIP ?? null,
       startedAt: pod.status?.startTime ?? null,
@@ -408,8 +418,14 @@ export class AdminInfrastructureService {
 
     for (const workload of LOG_WORKLOADS) {
       const pod = [...pods]
-        .filter((entry) => entry.metadata?.labels?.app === workload && entry.status?.phase === 'Running')
-        .sort((left, right) => (right.metadata?.creationTimestamp ?? '').localeCompare(left.metadata?.creationTimestamp ?? ''))[0];
+        .filter(
+          (entry) => entry.metadata?.labels?.app === workload && entry.status?.phase === 'Running',
+        )
+        .sort((left, right) =>
+          (right.metadata?.creationTimestamp ?? '').localeCompare(
+            left.metadata?.creationTimestamp ?? '',
+          ),
+        )[0];
 
       if (!pod?.metadata?.name) {
         continue;

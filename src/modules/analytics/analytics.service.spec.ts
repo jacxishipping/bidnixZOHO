@@ -20,7 +20,10 @@ describe('AnalyticsService', () => {
   beforeEach(() => {
     prisma = {
       dealer: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
-      broker: { count: jest.fn().mockResolvedValue(0), findUnique: jest.fn().mockResolvedValue(null) },
+      broker: {
+        count: jest.fn().mockResolvedValue(0),
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
       customer: { findUnique: jest.fn().mockResolvedValue(null) },
       auctionAccountAccessGrant: { findMany: jest.fn().mockResolvedValue([]) },
       bid: { count: jest.fn().mockResolvedValue(0), groupBy: jest.fn().mockResolvedValue([]) },
@@ -32,9 +35,17 @@ describe('AnalyticsService', () => {
 
   describe('getDashboard', () => {
     const adminActor: AuthUser = { id: 'admin-1', email: 'admin@test.com', role: Role.ADMIN };
-    const dealerActor: AuthUser = { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER };
+    const dealerActor: AuthUser = {
+      id: 'dealer-owner-1',
+      email: 'dealer@test.com',
+      role: Role.DEALER,
+    };
     const brokerActor: AuthUser = { id: 'broker-1', email: 'broker@test.com', role: Role.BROKER };
-    const customerActor: AuthUser = { id: 'customer-1', email: 'customer@test.com', role: Role.CUSTOMER };
+    const customerActor: AuthUser = {
+      id: 'customer-1',
+      email: 'customer@test.com',
+      role: Role.CUSTOMER,
+    };
 
     it('returns dashboard data for admin with global scope', async () => {
       prisma.dealer.count.mockResolvedValue(5);
@@ -80,8 +91,12 @@ describe('AnalyticsService', () => {
     });
 
     it('scopes broker analytics to the assigned dealer and granted auction accounts', async () => {
-      prisma.broker.findUnique.mockResolvedValueOnce({ dealerId: 'dealer-1' }).mockResolvedValueOnce({ id: 'broker-profile-1' });
-      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([{ auctionAccountId: 'account-1' }]);
+      prisma.broker.findUnique
+        .mockResolvedValueOnce({ dealerId: 'dealer-1' })
+        .mockResolvedValueOnce({ id: 'broker-profile-1' });
+      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+        { auctionAccountId: 'account-1' },
+      ]);
       prisma.broker.count.mockResolvedValue(4);
       prisma.bid.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
       prisma.bid.groupBy.mockResolvedValue([{ status: 'won', _count: { _all: 3 } }]);
@@ -112,8 +127,12 @@ describe('AnalyticsService', () => {
     });
 
     it('scopes customer analytics to the assigned dealer and granted auction accounts', async () => {
-      prisma.customer.findUnique.mockResolvedValueOnce({ dealerId: 'dealer-9' }).mockResolvedValueOnce({ id: 'customer-profile-1' });
-      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([{ auctionAccountId: 'account-9' }]);
+      prisma.customer.findUnique
+        .mockResolvedValueOnce({ dealerId: 'dealer-9' })
+        .mockResolvedValueOnce({ id: 'customer-profile-1' });
+      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+        { auctionAccountId: 'account-9' },
+      ]);
       prisma.broker.count.mockResolvedValue(2);
       prisma.bid.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
       prisma.bid.groupBy.mockResolvedValue([{ status: 'lost', _count: { _all: 2 } }]);

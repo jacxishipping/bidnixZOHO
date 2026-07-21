@@ -79,7 +79,9 @@ async function requestJson(url, options = {}) {
   }
 
   if (!response.ok) {
-    throw new Error(`${options.method || 'GET'} ${url} failed: ${response.status} ${JSON.stringify(body)}`);
+    throw new Error(
+      `${options.method || 'GET'} ${url} failed: ${response.status} ${JSON.stringify(body)}`,
+    );
   }
 
   return body;
@@ -88,7 +90,11 @@ async function requestJson(url, options = {}) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const env = parseEnvFile(options.envFile);
-  const apiBaseUrl = (process.env.API_BASE_URL || env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').replace(/\/$/, '');
+  const apiBaseUrl = (
+    process.env.API_BASE_URL ||
+    env.NEXT_PUBLIC_API_URL ||
+    'http://localhost:4000/api'
+  ).replace(/\/$/, '');
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
   const proxyEnabled = String(env.SCRAPER_USE_PROXY || '').toLowerCase() === 'true';
   const timestamp = Date.now();
@@ -105,7 +111,9 @@ async function main() {
     throw new Error(`Backend health is not ok: ${JSON.stringify(health)}`);
   }
   if (health.dependencies?.browserless?.status !== 'ok') {
-    throw new Error(`Browserless dependency is not healthy: ${JSON.stringify(health.dependencies?.browserless)}`);
+    throw new Error(
+      `Browserless dependency is not healthy: ${JSON.stringify(health.dependencies?.browserless)}`,
+    );
   }
   summary.health = health;
 
@@ -166,7 +174,9 @@ async function main() {
 
   if (options.liveCopart) {
     if (!env.ACCOUNT_EMAIL || !env.ACCOUNT_PASSWORD) {
-      throw new Error('Live Copart smoke requires ACCOUNT_EMAIL and ACCOUNT_PASSWORD in the env file');
+      throw new Error(
+        'Live Copart smoke requires ACCOUNT_EMAIL and ACCOUNT_PASSWORD in the env file',
+      );
     }
 
     let auctionAccount;
@@ -201,12 +211,15 @@ async function main() {
       dealerId: auctionAccount.dealerId,
     };
 
-    const copartRun = await requestJson(`${apiBaseUrl}/auction-accounts/${auctionAccount.id}/copart-session`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${dealerAuth.accessToken}`,
+    const copartRun = await requestJson(
+      `${apiBaseUrl}/auction-accounts/${auctionAccount.id}/copart-session`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${dealerAuth.accessToken}`,
+        },
       },
-    });
+    );
 
     if (!copartRun.authenticated || copartRun.lastRunStatus !== 'success') {
       throw new Error(`Copart session run did not succeed: ${JSON.stringify(copartRun)}`);

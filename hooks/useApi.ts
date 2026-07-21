@@ -77,7 +77,12 @@ export const useGet = <T>(url: string | null, deps: ReadonlyArray<unknown> = [])
         }
       } catch (error) {
         if (isMounted) {
-          setState((prev) => ({ ...prev, loading: false, error: toErrorMessage(error), errorInfo: toErrorInfo(error) }));
+          setState((prev) => ({
+            ...prev,
+            loading: false,
+            error: toErrorMessage(error),
+            errorInfo: toErrorInfo(error),
+          }));
         }
       }
     };
@@ -108,7 +113,12 @@ const useMutation = <TData, TVariables>(
         return data;
       } catch (error) {
         const message = toErrorMessage(error);
-        setState((prev) => ({ ...prev, loading: false, error: message, errorInfo: toErrorInfo(error) }));
+        setState((prev) => ({
+          ...prev,
+          loading: false,
+          error: message,
+          errorInfo: toErrorInfo(error),
+        }));
         throw error;
       }
     },
@@ -122,8 +132,10 @@ const useMutation = <TData, TVariables>(
   return { ...state, execute, reset };
 };
 
-export const usePost = <TData, TVariables = unknown>(url: string): MutationHook<TData, TVariables> =>
-  useMutation<TData, TVariables>(post, url);
+export const usePost = <TData, TVariables = unknown>(
+  url: string,
+): MutationHook<TData, TVariables> => useMutation<TData, TVariables>(post, url);
 
-export const usePatch = <TData, TVariables = unknown>(url: string): MutationHook<TData, TVariables> =>
-  useMutation<TData, TVariables>(patch, url);
+export const usePatch = <TData, TVariables = unknown>(
+  url: string,
+): MutationHook<TData, TVariables> => useMutation<TData, TVariables>(patch, url);

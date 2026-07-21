@@ -61,19 +61,20 @@ export class BrokerWorkspaceService {
     }
 
     const item = await this.prisma.watchlistItem.upsert({
-      where: actor.kind === 'broker'
-        ? {
-            brokerId_vehicleId: {
-              brokerId: actor.id,
-              vehicleId: dto.vehicleId,
+      where:
+        actor.kind === 'broker'
+          ? {
+              brokerId_vehicleId: {
+                brokerId: actor.id,
+                vehicleId: dto.vehicleId,
+              },
+            }
+          : {
+              customerId_vehicleId: {
+                customerId: actor.id,
+                vehicleId: dto.vehicleId,
+              },
             },
-          }
-        : {
-            customerId_vehicleId: {
-              customerId: actor.id,
-              vehicleId: dto.vehicleId,
-            },
-          },
       update: {
         notes: dto.notes,
       },
@@ -108,7 +109,10 @@ export class BrokerWorkspaceService {
     const actor = await this.resolveWatchlistActor(userId);
 
     const existing = await this.prisma.watchlistItem.findFirst({
-      where: actor.kind === 'broker' ? { brokerId: actor.id, vehicleId } : { customerId: actor.id, vehicleId },
+      where:
+        actor.kind === 'broker'
+          ? { brokerId: actor.id, vehicleId }
+          : { customerId: actor.id, vehicleId },
       include: {
         vehicle: {
           select: {
@@ -136,7 +140,8 @@ export class BrokerWorkspaceService {
         customerId: actor.kind === 'customer' ? actor.id : existing.vehicle.customerId,
         vehicleId: existing.vehicle.id,
         type: 'watchlist_removed',
-        title: actor.kind === 'customer' ? 'Customer watchlist updated' : 'Broker watchlist updated',
+        title:
+          actor.kind === 'customer' ? 'Customer watchlist updated' : 'Broker watchlist updated',
         body: `Lot ${existing.vehicle.lotNumber} was removed from the watchlist.`,
         metadata: {
           actorType: actor.kind,
@@ -173,7 +178,9 @@ export class BrokerWorkspaceService {
   async updateSavedSearch(userId: string, id: string, dto: CreateSavedSearchDto) {
     const broker = await this.resolveBroker(userId);
 
-    const existing = await this.prisma.savedSearch.findFirst({ where: { id, brokerId: broker.id } });
+    const existing = await this.prisma.savedSearch.findFirst({
+      where: { id, brokerId: broker.id },
+    });
 
     if (!existing) {
       throw new NotFoundException('Saved search not found');
@@ -191,7 +198,9 @@ export class BrokerWorkspaceService {
   async deleteSavedSearch(userId: string, id: string) {
     const broker = await this.resolveBroker(userId);
 
-    const existing = await this.prisma.savedSearch.findFirst({ where: { id, brokerId: broker.id } });
+    const existing = await this.prisma.savedSearch.findFirst({
+      where: { id, brokerId: broker.id },
+    });
 
     if (!existing) {
       throw new NotFoundException('Saved search not found');
@@ -203,7 +212,10 @@ export class BrokerWorkspaceService {
   }
 
   private async resolveBroker(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
 
     if (!user || user.role !== Role.broker) {
       throw new ForbiddenException('Broker access is required');
@@ -222,7 +234,10 @@ export class BrokerWorkspaceService {
   }
 
   private async resolveWatchlistActor(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
 
     if (!user) {
       throw new ForbiddenException('Authenticated user not found');

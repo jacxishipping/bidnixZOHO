@@ -5,7 +5,10 @@ import { VehiclesController } from './vehicles.controller';
 
 describe('VehiclesController', () => {
   it('keeps the authenticated Copart lot import endpoint as a write action', () => {
-    const metadata = Reflect.getMetadata(ACCESS_CONTROL_KEY, VehiclesController.prototype.importCopartLot);
+    const metadata = Reflect.getMetadata(
+      ACCESS_CONTROL_KEY,
+      VehiclesController.prototype.importCopartLot,
+    );
 
     expect(metadata).toEqual({
       resource: AccessResource.VEHICLE,

@@ -6,7 +6,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
-import { addNotificationResponseListener, initializeNotifications, registerForPushNotifications, savePushTokenToServer } from '@/lib/notifications';
+import {
+  addNotificationResponseListener,
+  initializeNotifications,
+  registerForPushNotifications,
+  savePushTokenToServer,
+} from '@/lib/notifications';
 import { navigateFromAlert } from '@/lib/alert-navigation';
 import { initMobileSentry } from '@/lib/sentry';
 
@@ -82,7 +87,9 @@ export default function RootLayout() {
           </View>
           <ActivityIndicator size="small" color={Colors.highlightSoft} />
           <Text style={styles.loaderTitle}>Preparing mobile workspace</Text>
-          <Text style={styles.loaderText}>Restoring your session and route access before the app opens.</Text>
+          <Text style={styles.loaderText}>
+            Restoring your session and route access before the app opens.
+          </Text>
         </View>
       </GestureHandlerRootView>
     );

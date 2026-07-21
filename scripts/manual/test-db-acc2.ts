@@ -1,4 +1,5 @@
-import * as dotenv from "dotenv"; dotenv.config();
+import * as dotenv from 'dotenv';
+dotenv.config();
 import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 async function main() {
@@ -9,8 +10,10 @@ async function main() {
       email: acc.email,
       lastRunAt: acc.lastRunAt,
       lastRunStatus: acc.lastRunStatus,
-      lastRunDetailsLength: acc.lastRunDetails ? JSON.stringify(acc.lastRunDetails).length : 0
+      lastRunDetailsLength: acc.lastRunDetails ? JSON.stringify(acc.lastRunDetails).length : 0,
     });
   }
 }
-main().catch(console.error).finally(() => prisma.$disconnect());
+main()
+  .catch(console.error)
+  .finally(() => prisma.$disconnect());

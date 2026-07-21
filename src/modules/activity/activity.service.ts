@@ -3,7 +3,10 @@ import { ActivityEvent, ActivityEventType, Prisma } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 
 import { ActivityQueryDto } from './dto/activity-query.dto';
@@ -64,7 +67,10 @@ export class ActivityService {
     });
   }
 
-  async findAll(query: ActivityQueryDto, actor?: AuthUser): Promise<PaginatedResponse<ActivityFeedItem>> {
+  async findAll(
+    query: ActivityQueryDto,
+    actor?: AuthUser,
+  ): Promise<PaginatedResponse<ActivityFeedItem>> {
     const { limit, offset } = normalizePagination(query);
     const baseWhere: Prisma.ActivityEventWhereInput = {
       dealerId: query.dealerId,
@@ -112,10 +118,7 @@ export class ActivityService {
     }
 
     return {
-      AND: [
-        baseWhere,
-        { actorUserId: actor.id },
-      ],
+      AND: [baseWhere, { actorUserId: actor.id }],
     };
   }
 
@@ -128,65 +131,69 @@ export class ActivityService {
     const vehicleIds = this.collectIds(events.map((event) => event.vehicleId));
     const bidIds = this.collectIds(events.map((event) => event.bidId));
 
-    const [actors, dealers, brokers, customers, auctionAccounts, vehicles, bids] = await Promise.all([
-      actorIds.length > 0
-        ? this.prisma.user.findMany({
-            where: { id: { in: actorIds } },
-            select: { id: true, name: true, email: true, role: true },
-          })
-        : Promise.resolve([]),
-      dealerIds.length > 0
-        ? this.prisma.dealer.findMany({
-            where: { id: { in: dealerIds } },
-            select: { id: true, name: true },
-          })
-        : Promise.resolve([]),
-      brokerIds.length > 0
-        ? this.prisma.broker.findMany({
-            where: { id: { in: brokerIds } },
-            select: { id: true, brokerCode: true, user: { select: { name: true } } },
-          })
-        : Promise.resolve([]),
-      customerIds.length > 0
-        ? this.prisma.customer.findMany({
-            where: { id: { in: customerIds } },
-            select: { id: true, customerCode: true, user: { select: { name: true } } },
-          })
-        : Promise.resolve([]),
-      auctionAccountIds.length > 0
-        ? this.prisma.auctionAccount.findMany({
-            where: { id: { in: auctionAccountIds } },
-            select: { id: true, platform: true, status: true },
-          })
-        : Promise.resolve([]),
-      vehicleIds.length > 0
-        ? this.prisma.vehicle.findMany({
-            where: { id: { in: vehicleIds } },
-            select: { id: true, lotNumber: true, year: true, make: true, model: true },
-          })
-        : Promise.resolve([]),
-      bidIds.length > 0
-        ? this.prisma.bid.findMany({
-            where: { id: { in: bidIds } },
-            select: { id: true, amount: true, status: true },
-          })
-        : Promise.resolve([]),
-    ]);
+    const [actors, dealers, brokers, customers, auctionAccounts, vehicles, bids] =
+      await Promise.all([
+        actorIds.length > 0
+          ? this.prisma.user.findMany({
+              where: { id: { in: actorIds } },
+              select: { id: true, name: true, email: true, role: true },
+            })
+          : Promise.resolve([]),
+        dealerIds.length > 0
+          ? this.prisma.dealer.findMany({
+              where: { id: { in: dealerIds } },
+              select: { id: true, name: true },
+            })
+          : Promise.resolve([]),
+        brokerIds.length > 0
+          ? this.prisma.broker.findMany({
+              where: { id: { in: brokerIds } },
+              select: { id: true, brokerCode: true, user: { select: { name: true } } },
+            })
+          : Promise.resolve([]),
+        customerIds.length > 0
+          ? this.prisma.customer.findMany({
+              where: { id: { in: customerIds } },
+              select: { id: true, customerCode: true, user: { select: { name: true } } },
+            })
+          : Promise.resolve([]),
+        auctionAccountIds.length > 0
+          ? this.prisma.auctionAccount.findMany({
+              where: { id: { in: auctionAccountIds } },
+              select: { id: true, platform: true, status: true },
+            })
+          : Promise.resolve([]),
+        vehicleIds.length > 0
+          ? this.prisma.vehicle.findMany({
+              where: { id: { in: vehicleIds } },
+              select: { id: true, lotNumber: true, year: true, make: true, model: true },
+            })
+          : Promise.resolve([]),
+        bidIds.length > 0
+          ? this.prisma.bid.findMany({
+              where: { id: { in: bidIds } },
+              select: { id: true, amount: true, status: true },
+            })
+          : Promise.resolve([]),
+      ]);
 
     const actorMap = new Map(actors.map((actor) => [actor.id, actor] as const));
     const dealerMap = new Map(dealers.map((dealer) => [dealer.id, dealer] as const));
     const brokerMap = new Map(brokers.map((broker) => [broker.id, broker] as const));
     const customerMap = new Map(customers.map((customer) => [customer.id, customer] as const));
-    const auctionAccountMap = new Map(auctionAccounts.map((account) => [account.id, account] as const));
+    const auctionAccountMap = new Map(
+      auctionAccounts.map((account) => [account.id, account] as const),
+    );
     const vehicleMap = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle] as const));
     const bidMap = new Map(bids.map((bid) => [bid.id, bid] as const));
 
     return events.map((event) => {
-      const actor = event.actorUserId ? actorMap.get(event.actorUserId) ?? null : null;
+      const actor = event.actorUserId ? (actorMap.get(event.actorUserId) ?? null) : null;
       const references: ActivityReference[] = [];
-      const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata)
-        ? (event.metadata as Record<string, unknown>)
-        : null;
+      const metadata =
+        event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata)
+          ? (event.metadata as Record<string, unknown>)
+          : null;
 
       if (event.dealerId) {
         const dealer = dealerMap.get(event.dealerId);
@@ -202,7 +209,9 @@ export class ActivityService {
         references.push({
           id: event.brokerId,
           kind: 'broker',
-          label: broker ? `${broker.user.name}${broker.brokerCode ? ` (${broker.brokerCode})` : ''}` : `Broker ${event.brokerId.slice(0, 8)}`,
+          label: broker
+            ? `${broker.user.name}${broker.brokerCode ? ` (${broker.brokerCode})` : ''}`
+            : `Broker ${event.brokerId.slice(0, 8)}`,
         });
       }
 
@@ -211,7 +220,9 @@ export class ActivityService {
         references.push({
           id: event.customerId,
           kind: 'customer',
-          label: customer ? `${customer.user.name}${customer.customerCode ? ` (${customer.customerCode})` : ''}` : `Customer ${event.customerId.slice(0, 8)}`,
+          label: customer
+            ? `${customer.user.name}${customer.customerCode ? ` (${customer.customerCode})` : ''}`
+            : `Customer ${event.customerId.slice(0, 8)}`,
         });
       }
 
@@ -220,14 +231,18 @@ export class ActivityService {
         references.push({
           id: event.auctionAccountId,
           kind: 'auctionAccount',
-          label: auctionAccount ? `${String(auctionAccount.platform).toUpperCase()} account (${auctionAccount.status})` : `Account ${event.auctionAccountId.slice(0, 8)}`,
+          label: auctionAccount
+            ? `${String(auctionAccount.platform).toUpperCase()} account (${auctionAccount.status})`
+            : `Account ${event.auctionAccountId.slice(0, 8)}`,
         });
       }
 
       if (event.vehicleId) {
         const vehicle = vehicleMap.get(event.vehicleId);
         const vehicleLabel = vehicle
-          ? [vehicle.year, vehicle.make, vehicle.model].filter((value): value is string | number => Boolean(value)).join(' ') || `Lot ${vehicle.lotNumber}`
+          ? [vehicle.year, vehicle.make, vehicle.model]
+              .filter((value): value is string | number => Boolean(value))
+              .join(' ') || `Lot ${vehicle.lotNumber}`
           : `Vehicle ${event.vehicleId.slice(0, 8)}`;
         references.push({
           id: event.vehicleId,
@@ -241,7 +256,9 @@ export class ActivityService {
         references.push({
           id: event.bidId,
           kind: 'bid',
-          label: bid ? `$${Number(bid.amount).toLocaleString('en-US')} bid (${bid.status})` : `Bid ${event.bidId.slice(0, 8)}`,
+          label: bid
+            ? `$${Number(bid.amount).toLocaleString('en-US')} bid (${bid.status})`
+            : `Bid ${event.bidId.slice(0, 8)}`,
         });
       }
 
@@ -254,7 +271,9 @@ export class ActivityService {
           references.push({
             id: `${platform}:${lotNumber}`,
             kind: 'vehicle',
-            label: saleTitle ? `${saleTitle} • ${platform.toUpperCase()} lot ${lotNumber}` : `${platform.toUpperCase()} lot ${lotNumber}`,
+            label: saleTitle
+              ? `${saleTitle} • ${platform.toUpperCase()} lot ${lotNumber}`
+              : `${platform.toUpperCase()} lot ${lotNumber}`,
           });
         }
       }

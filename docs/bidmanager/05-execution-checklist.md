@@ -59,9 +59,9 @@
 ### F. Watchlists and Mobile Fit
 
 1. Confirm customer watchlist flows still work through [src/modules/broker-workspace/broker-workspace.controller.ts](src/modules/broker-workspace/broker-workspace.controller.ts)
-2. Update mobile wording from broker-only to actor-aware in [mobile/app/(tabs)/watchlist.tsx](mobile/app/(tabs)/watchlist.tsx)
+2. Update mobile wording from broker-only to actor-aware in [mobile/app/(tabs)/watchlist.tsx](<mobile/app/(tabs)/watchlist.tsx>)
 3. Update lot-detail watchlist interactions in [mobile/app/lot/[id].tsx](mobile/app/lot/[id].tsx)
-4. Update lots browsing watchlist assumptions in [mobile/app/(tabs)/lots.tsx](mobile/app/(tabs)/lots.tsx)
+4. Update lots browsing watchlist assumptions in [mobile/app/(tabs)/lots.tsx](<mobile/app/(tabs)/lots.tsx>)
 
 ### G. RBAC Hardening
 

@@ -8,8 +8,6 @@ if (dsn) {
     dsn,
     environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
     release: process.env.APP_RELEASE ?? process.env.NEXT_PUBLIC_APP_RELEASE,
-    tracesSampleRate: Number.parseFloat(
-      process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1',
-    ) || 0.1,
+    tracesSampleRate: Number.parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1') || 0.1,
   });
 }

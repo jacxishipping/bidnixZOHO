@@ -89,15 +89,19 @@ export function CreateDealerModal({
 
   const title = mode === 'edit' ? 'Edit Dealer' : 'Create Dealer';
   const submitLabel = mode === 'edit' ? 'Save Changes' : 'Create Dealer';
-  const helperText = mode === 'edit'
-    ? owners.length === 0
-      ? 'No dealer-owner accounts are available yet.'
-      : 'Select an existing dealer-role user as the account owner.'
-    : 'Create the dealership and its owner login in one step.';
+  const helperText =
+    mode === 'edit'
+      ? owners.length === 0
+        ? 'No dealer-owner accounts are available yet.'
+        : 'Select an existing dealer-role user as the account owner.'
+      : 'Create the dealership and its owner login in one step.';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-      <div className="w-full max-w-xl rounded-xl border border-border bg-card p-6 shadow-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="w-full max-w-xl rounded-xl border border-border bg-card p-6 shadow-card"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="mb-5">
           <h2 className="text-lg font-semibold">{title}</h2>
           <p className="text-sm text-textSecondary">
@@ -117,7 +121,9 @@ export function CreateDealerModal({
               disabled={ownersLoading || owners.length === 0 || submitting}
               required
             >
-              <option value="">{ownersLoading ? 'Loading owners...' : 'Select dealer owner'}</option>
+              <option value="">
+                {ownersLoading ? 'Loading owners...' : 'Select dealer owner'}
+              </option>
               {owners.map((owner) => (
                 <option key={owner.id} value={owner.id}>
                   {owner.name} ({owner.email})
@@ -126,7 +132,12 @@ export function CreateDealerModal({
             </FilterSelect>
           ) : (
             <>
-              <Input name="ownerName" defaultValue={values.ownerName} placeholder="Owner name" required />
+              <Input
+                name="ownerName"
+                defaultValue={values.ownerName}
+                placeholder="Owner name"
+                required
+              />
               <Input
                 name="ownerEmail"
                 type="email"
@@ -156,8 +167,7 @@ export function CreateDealerModal({
             <Button
               type="submit"
               disabled={
-                submitting
-                || (mode === 'edit' ? ownersLoading || owners.length === 0 : false)
+                submitting || (mode === 'edit' ? ownersLoading || owners.length === 0 : false)
               }
             >
               {submitting ? (mode === 'edit' ? 'Saving...' : 'Creating...') : submitLabel}

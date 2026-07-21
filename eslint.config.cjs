@@ -4,13 +4,9 @@ const path = require('path');
 // eslint-config-next. Resolve it via the nested node_modules path so the
 // React rule overrides below can attach to it without the host project
 // having to declare it directly.
-const reactPlugin = require(path.join(
-  __dirname,
-  'node_modules',
-  'eslint-config-next',
-  'node_modules',
-  'eslint-plugin-react',
-));
+const reactPlugin = require(
+  path.join(__dirname, 'node_modules', 'eslint-config-next', 'node_modules', 'eslint-plugin-react'),
+);
 
 const nextCoreWebVitals = require('eslint-config-next/core-web-vitals');
 const nextTypeScript = require('eslint-config-next/typescript');

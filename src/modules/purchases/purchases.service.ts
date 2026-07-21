@@ -1,9 +1,17 @@
-import { BadRequestException, Injectable, MethodNotAllowedException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  MethodNotAllowedException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AccessGrantStatus, Prisma, Purchase } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 
@@ -73,7 +81,9 @@ export class PurchasesService {
     }
 
     if (vehicle.dealerId !== dto.dealerId || customer.dealerId !== dto.dealerId) {
-      throw new BadRequestException('Vehicle and customer must belong to the same dealer as purchase');
+      throw new BadRequestException(
+        'Vehicle and customer must belong to the same dealer as purchase',
+      );
     }
 
     const resolvedAuctionAccountId = dto.auctionAccountId ?? vehicle.auctionAccountId ?? null;
@@ -82,7 +92,9 @@ export class PurchasesService {
       throw new BadRequestException('Auction account provenance is required for new purchases');
     }
 
-    const auctionAccount = await this.prisma.auctionAccount.findUnique({ where: { id: resolvedAuctionAccountId } });
+    const auctionAccount = await this.prisma.auctionAccount.findUnique({
+      where: { id: resolvedAuctionAccountId },
+    });
     if (!auctionAccount || auctionAccount.dealerId !== dto.dealerId) {
       throw new BadRequestException('Auction account must belong to the same dealer as purchase');
     }
@@ -140,16 +152,32 @@ export class PurchasesService {
     const search = query.search?.trim();
     const visibility = actor ? await this.resolveVisibility(actor) : null;
 
-    if (visibility?.ownedDealerIds && query.dealerId && !visibility.ownedDealerIds.includes(query.dealerId)) {
-      return { data: [], total: 0, limit, offset, ...(query.includeSummary ? { summary: { totalRevenue: 0, totalPurchases: 0 } } : {}) };
+    if (
+      visibility?.ownedDealerIds &&
+      query.dealerId &&
+      !visibility.ownedDealerIds.includes(query.dealerId)
+    ) {
+      return {
+        data: [],
+        total: 0,
+        limit,
+        offset,
+        ...(query.includeSummary ? { summary: { totalRevenue: 0, totalPurchases: 0 } } : {}),
+      };
     }
 
     if (visibility && !visibility.ownedDealerIds && visibility.accountIds?.length === 0) {
-      return { data: [], total: 0, limit, offset, ...(query.includeSummary ? { summary: { totalRevenue: 0, totalPurchases: 0 } } : {}) };
+      return {
+        data: [],
+        total: 0,
+        limit,
+        offset,
+        ...(query.includeSummary ? { summary: { totalRevenue: 0, totalPurchases: 0 } } : {}),
+      };
     }
 
     const roleScopedDealerFilter = visibility?.ownedDealerIds
-      ? query.dealerId ?? { in: visibility.ownedDealerIds }
+      ? (query.dealerId ?? { in: visibility.ownedDealerIds })
       : query.dealerId;
 
     const where: Prisma.PurchaseWhereInput = {
@@ -160,7 +188,11 @@ export class PurchasesService {
         ? {
             OR: [
               { vehicle: { lotNumber: { contains: search, mode: 'insensitive' } } },
-              { customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+              {
+                customer: {
+                  is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } },
+                },
+              },
               { dealer: { is: { name: { contains: search, mode: 'insensitive' } } } },
             ],
           }
@@ -235,11 +267,17 @@ export class PurchasesService {
   }
 
   async findAllForUser(userId: string, query: PurchaseQueryDto): Promise<PurchaseListResponse> {
-    const customer = await this.prisma.customer.findFirst({ where: { userId }, select: { id: true } });
+    const customer = await this.prisma.customer.findFirst({
+      where: { userId },
+      select: { id: true },
+    });
     if (!customer) {
       return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
     }
-    return this.findAll({ ...query, customerId: customer.id }, { id: userId, email: '', role: Role.CUSTOMER });
+    return this.findAll(
+      { ...query, customerId: customer.id },
+      { id: userId, email: '', role: Role.CUSTOMER },
+    );
   }
 
   async findOne(id: string, actor?: AuthUser): Promise<Purchase> {
@@ -254,14 +292,19 @@ export class PurchasesService {
       throw new NotFoundException('Purchase not found');
     }
 
-    if (visibility?.accountIds && (!purchase.auctionAccountId || !visibility.accountIds.includes(purchase.auctionAccountId))) {
+    if (
+      visibility?.accountIds &&
+      (!purchase.auctionAccountId || !visibility.accountIds.includes(purchase.auctionAccountId))
+    ) {
       throw new NotFoundException('Purchase not found');
     }
 
     return purchase;
   }
 
-  private async resolveVisibility(actor: AuthUser): Promise<{ accountIds?: string[]; ownedDealerIds?: string[] } | null> {
+  private async resolveVisibility(
+    actor: AuthUser,
+  ): Promise<{ accountIds?: string[]; ownedDealerIds?: string[] } | null> {
     if (actor.role === Role.ADMIN) {
       return null;
     }
@@ -276,7 +319,10 @@ export class PurchasesService {
     }
 
     if (actor.role === Role.BROKER) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId: actor.id }, select: { id: true, dealerId: true } });
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true, dealerId: true },
+      });
       if (!broker) {
         return { accountIds: [] };
       }
@@ -297,7 +343,10 @@ export class PurchasesService {
       return { accountIds: Array.from(new Set(grants.map((grant) => grant.auctionAccountId))) };
     }
 
-    const customer = await this.prisma.customer.findUnique({ where: { userId: actor.id }, select: { id: true, dealerId: true } });
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId: actor.id },
+      select: { id: true, dealerId: true },
+    });
     if (!customer) {
       return { accountIds: [] };
     }
@@ -319,10 +368,14 @@ export class PurchasesService {
   }
 
   update(id: string): never {
-    throw new MethodNotAllowedException(`Purchases are immutable ledger entries. Update is not allowed for purchase ${id}.`);
+    throw new MethodNotAllowedException(
+      `Purchases are immutable ledger entries. Update is not allowed for purchase ${id}.`,
+    );
   }
 
   remove(id: string): never {
-    throw new MethodNotAllowedException(`Purchases are immutable ledger entries. Delete is not allowed for purchase ${id}.`);
+    throw new MethodNotAllowedException(
+      `Purchases are immutable ledger entries. Delete is not allowed for purchase ${id}.`,
+    );
   }
 }

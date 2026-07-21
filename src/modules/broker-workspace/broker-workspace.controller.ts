@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -23,7 +34,10 @@ export class BrokerWorkspaceController {
   }
 
   @Delete('watchlist/:vehicleId')
-  removeFromWatchlist(@Req() req: { user: AuthUser }, @Param('vehicleId', new ParseUUIDPipe()) vehicleId: string) {
+  removeFromWatchlist(
+    @Req() req: { user: AuthUser },
+    @Param('vehicleId', new ParseUUIDPipe()) vehicleId: string,
+  ) {
     return this.brokerWorkspaceService.removeFromWatchlist(req.user.id, vehicleId);
   }
 

@@ -6,83 +6,83 @@ version: 2
 updates:
   # ── App: Next.js + NestJS monorepo ──────────────────────────────
   - package-ecosystem: npm
-    directory: "/"
+    directory: '/'
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
-      timezone: "Etc/UTC"
+      time: '06:00'
+      timezone: 'Etc/UTC'
     open-pull-requests-limit: 3
     versioning-strategy: increase
-    labels: ["dependencies", "npm"]
+    labels: ['dependencies', 'npm']
     groups:
       # One catch-all for safe bumps. Stays green most weeks.
       app-minor:
         applies-to: version-updates
-        update-types: ["minor", "patch"]
-        patterns: ["*"]
+        update-types: ['minor', 'patch']
+        patterns: ['*']
       # Security advisories always group together regardless of semver.
       app-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
     ignore:
       # Catch-all: never auto-open major version bumps. We review them
       # manually so the PR queue stays predictable and CI stays green.
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
 
   # ── Mobile (Expo) ───────────────────────────────────────────────
   # Expo SDK bumps must be coordinated, so we group EVERY mobile
   # update into one PR and ignore stand-alone majors that would
   # otherwise spam the queue (eslint-config-expo, zustand v5, etc.).
   - package-ecosystem: npm
-    directory: "/mobile"
+    directory: '/mobile'
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
-      timezone: "Etc/UTC"
+      time: '06:00'
+      timezone: 'Etc/UTC'
     open-pull-requests-limit: 2
     versioning-strategy: increase
-    labels: ["dependencies", "npm", "mobile"]
+    labels: ['dependencies', 'npm', 'mobile']
     groups:
       mobile-minor:
         applies-to: version-updates
-        update-types: ["minor", "patch"]
-        patterns: ["*"]
+        update-types: ['minor', 'patch']
+        patterns: ['*']
       mobile-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
     ignore:
       # Catch-all: never auto-open major bumps for mobile either —
       # Expo SDK + react-native majors must be coordinated by hand.
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
 
   # ── GitHub Actions ──────────────────────────────────────────────
   - package-ecosystem: github-actions
-    directory: "/"
+    directory: '/'
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
-      timezone: "Etc/UTC"
+      time: '06:00'
+      timezone: 'Etc/UTC'
     open-pull-requests-limit: 1
-    labels: ["dependencies", "github-actions"]
+    labels: ['dependencies', 'github-actions']
     groups:
       actions:
-        patterns: ["*"]
+        patterns: ['*']
 
   # ── Docker base images ──────────────────────────────────────────
   - package-ecosystem: docker
-    directory: "/"
+    directory: '/'
     schedule:
       interval: weekly
       day: monday
-      time: "06:00"
-      timezone: "Etc/UTC"
+      time: '06:00'
+      timezone: 'Etc/UTC'
     open-pull-requests-limit: 1
-    labels: ["dependencies", "docker"]
+    labels: ['dependencies', 'docker']
     groups:
       docker:
-        patterns: ["*"]
+        patterns: ['*']

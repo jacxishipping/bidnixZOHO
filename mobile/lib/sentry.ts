@@ -23,9 +23,8 @@ export async function initMobileSentry(): Promise<void> {
       dsn,
       environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT ?? 'production',
       release: process.env.EXPO_PUBLIC_APP_RELEASE,
-      tracesSampleRate: Number.parseFloat(
-        process.env.EXPO_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? '0.1',
-      ) || 0.1,
+      tracesSampleRate:
+        Number.parseFloat(process.env.EXPO_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? '0.1') || 0.1,
       enableNative: true,
     });
   } catch {

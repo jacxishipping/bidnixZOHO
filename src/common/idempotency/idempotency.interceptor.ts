@@ -59,7 +59,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const res = context.switchToHttp().getResponse<Response>();
 
     const method = req.method?.toUpperCase();
-    const isUnsafe = method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE';
+    const isUnsafe =
+      method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE';
     if (!isUnsafe) return next.handle();
 
     const explicitlyOptedIn = this.reflector.getAllAndOverride<boolean>(IDEMPOTENT_KEY, [
@@ -81,7 +82,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const route = req.route?.path ?? req.url;
     const cacheKey = `idem:${method}:${userId}:${route}:${rawKey}`;
 
-    return from(this.cache.getClient().set(cacheKey, IN_FLIGHT_VALUE, 'EX', TTL_SECONDS, 'NX')).pipe(
+    return from(
+      this.cache.getClient().set(cacheKey, IN_FLIGHT_VALUE, 'EX', TTL_SECONDS, 'NX'),
+    ).pipe(
       switchMap((reservation) => {
         if (reservation === 'OK') {
           // We won the race — run the handler then cache the result.
@@ -91,7 +94,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
                 const payload: CachedResponse = { status: res.statusCode || 200, body };
                 this.cache
                   .set(cacheKey, JSON.stringify(payload), TTL_SECONDS)
-                  .catch((err) => this.logger.warn(`Idempotency cache write failed: ${(err as Error).message}`));
+                  .catch((err) =>
+                    this.logger.warn(`Idempotency cache write failed: ${(err as Error).message}`),
+                  );
               },
               error: () => {
                 // Free the slot on failure so the client can safely retry.

@@ -1,7 +1,10 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BidStatus, NotificationEvent, NotificationType, Prisma } from '@prisma/client';
 
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 
 import { EmailService } from './email.service';
@@ -45,7 +48,10 @@ export class NotificationsService {
     return { saved: true };
   }
 
-  async findAllForUser(userId: string, query: NotificationsQueryDto): Promise<PaginatedResponse<NotificationEvent>> {
+  async findAllForUser(
+    userId: string,
+    query: NotificationsQueryDto,
+  ): Promise<PaginatedResponse<NotificationEvent>> {
     const { limit, offset } = normalizePagination(query);
     const where: Prisma.NotificationEventWhereInput = {
       userId,
@@ -161,11 +167,7 @@ export class NotificationsService {
       });
       if (user?.email) {
         void this.emailService
-          .send(
-            user.email,
-            params.title,
-            `<h2>${params.title}</h2><p>${params.body}</p>`,
-          )
+          .send(user.email, params.title, `<h2>${params.title}</h2><p>${params.body}</p>`)
           .catch((err: unknown) => {
             const msg = err instanceof Error ? err.message : 'Unknown email error';
             this.logger.warn(`Email delivery failed: ${msg}`);

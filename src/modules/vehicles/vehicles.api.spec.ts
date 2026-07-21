@@ -19,7 +19,13 @@ type PrismaMock = {
 };
 
 type VehiclesResponse = {
-  data: Array<{ id: string; lotNumber: string; brokerId: string; dealerId: string; status: string }>;
+  data: Array<{
+    id: string;
+    lotNumber: string;
+    brokerId: string;
+    dealerId: string;
+    status: string;
+  }>;
   total: number;
   limit: number;
   offset: number;
@@ -122,10 +128,7 @@ describe('Vehicles API', () => {
           dealerId: { in: ['dealer-1'] },
           AND: expect.arrayContaining([
             {
-              OR: [
-                { purchase: { isNot: null } },
-                { status: 'won' },
-              ],
+              OR: [{ purchase: { isNot: null } }, { status: 'won' }],
             },
           ]),
         }),
@@ -136,7 +139,9 @@ describe('Vehicles API', () => {
   it('returns only broker-owned purchased inventory through GET /vehicles', async () => {
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-7', dealerId: 'dealer-1' });
     prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([]);
-    prisma.vehicle.findMany.mockResolvedValue([createVehicleRecord({ id: 'vehicle-7', brokerId: 'broker-7' })]);
+    prisma.vehicle.findMany.mockResolvedValue([
+      createVehicleRecord({ id: 'vehicle-7', brokerId: 'broker-7' }),
+    ]);
     prisma.vehicle.count.mockResolvedValue(1);
 
     const response = await fetch(`${baseUrl}/vehicles`, {
@@ -163,10 +168,7 @@ describe('Vehicles API', () => {
           brokerId: 'broker-7',
           AND: expect.arrayContaining([
             {
-              OR: [
-                { purchase: { isNot: null } },
-                { status: 'won' },
-              ],
+              OR: [{ purchase: { isNot: null } }, { status: 'won' }],
             },
           ]),
         }),

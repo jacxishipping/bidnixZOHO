@@ -7,13 +7,17 @@ import type { Duplex } from 'stream';
 import * as httpProxy from 'http-proxy';
 
 import { AppConfigService } from '../../config/app-config.service';
-import { BrowserlessViewerInteractionDto, BrowserlessViewerInteractionType } from './dto/browserless-viewer-interaction.dto';
+import {
+  BrowserlessViewerInteractionDto,
+  BrowserlessViewerInteractionType,
+} from './dto/browserless-viewer-interaction.dto';
 
 const VIEWER_SESSION_TTL_MS = 15 * 60 * 1000;
 const VIEWER_HTTP_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer/';
 const VIEWER_WS_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-ws/';
 const VIEWER_FRAME_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-frame/';
-const VIEWER_INTERACTION_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-interaction/';
+const VIEWER_INTERACTION_PATH_PREFIX =
+  '/api/auction-accounts/copart-live/browserless-viewer-interaction/';
 const VIEWER_STATUS_PATH_PREFIX = '/api/auction-accounts/copart-live/browserless-viewer-status/';
 const VIEWER_STREAM_BOUNDARY = 'frame';
 const VIEWER_STREAM_MAX_WIDTH = 1280;
@@ -21,9 +25,18 @@ const VIEWER_STREAM_MAX_HEIGHT = 720;
 
 type BrowserlessViewerCdpSession = {
   send: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  on: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
-  off?: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
-  removeListener?: (event: 'Page.screencastFrame', listener: (payload: BrowserlessViewerScreencastFrame) => void) => void;
+  on: (
+    event: 'Page.screencastFrame',
+    listener: (payload: BrowserlessViewerScreencastFrame) => void,
+  ) => void;
+  off?: (
+    event: 'Page.screencastFrame',
+    listener: (payload: BrowserlessViewerScreencastFrame) => void,
+  ) => void;
+  removeListener?: (
+    event: 'Page.screencastFrame',
+    listener: (payload: BrowserlessViewerScreencastFrame) => void,
+  ) => void;
   detach?: () => Promise<void>;
 };
 
@@ -34,7 +47,13 @@ type BrowserlessViewerScreencastFrame = {
 
 type BrowserlessViewerPage = {
   createCDPSession: () => Promise<BrowserlessViewerCdpSession>;
-  goto: (url: string, options?: { waitUntil?: 'domcontentloaded' | 'load' | 'networkidle0' | 'networkidle2'; timeout?: number }) => Promise<unknown>;
+  goto: (
+    url: string,
+    options?: {
+      waitUntil?: 'domcontentloaded' | 'load' | 'networkidle0' | 'networkidle2';
+      timeout?: number;
+    },
+  ) => Promise<unknown>;
   mouse: {
     click: (x: number, y: number) => Promise<void>;
     wheel: (options: { deltaY: number }) => Promise<void>;
@@ -95,7 +114,9 @@ export class CopartLiveBrowserlessViewerService {
 
   constructor(private readonly configService: AppConfigService) {
     this.httpProxy.on('error', (error, _req, res) => {
-      this.logger.warn(`Browserless viewer HTTP proxy failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Browserless viewer HTTP proxy failed: ${error instanceof Error ? error.message : error}`,
+      );
 
       if (res && 'headersSent' in res && !res.headersSent) {
         (res as ServerResponse).writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -107,7 +128,9 @@ export class CopartLiveBrowserlessViewerService {
     });
 
     this.wsProxy.on('error', (error, _req, socket) => {
-      this.logger.warn(`Browserless viewer websocket proxy failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Browserless viewer websocket proxy failed: ${error instanceof Error ? error.message : error}`,
+      );
 
       if (socket && 'writable' in socket && socket.writable) {
         try {
@@ -119,7 +142,9 @@ export class CopartLiveBrowserlessViewerService {
     });
   }
 
-  async createSession(input: CreateBrowserlessViewerSessionInput): Promise<BrowserlessViewerSessionResult> {
+  async createSession(
+    input: CreateBrowserlessViewerSessionInput,
+  ): Promise<BrowserlessViewerSessionResult> {
     this.cleanupExpiredSessions();
 
     const cdpClient = await input.page.createCDPSession();
@@ -257,7 +282,9 @@ export class CopartLiveBrowserlessViewerService {
   async navigateSession(sessionId: string, targetUrl: string) {
     const session = this.requireSession(sessionId);
 
-    if (this.normalizeComparableUrl(session.page.url()) === this.normalizeComparableUrl(targetUrl)) {
+    if (
+      this.normalizeComparableUrl(session.page.url()) === this.normalizeComparableUrl(targetUrl)
+    ) {
       return;
     }
 
@@ -303,9 +330,8 @@ export class CopartLiveBrowserlessViewerService {
 
     const requestedPath = pathParts.join('/');
     const normalizedPath = requestedPath.replace(/^\/+|\/+$/g, '');
-    const upstreamViewerPath = !normalizedPath || normalizedPath === 'devtools'
-      ? 'devtools/inspector.html'
-      : normalizedPath;
+    const upstreamViewerPath =
+      !normalizedPath || normalizedPath === 'devtools' ? 'devtools/inspector.html' : normalizedPath;
     const upstreamPath = `/${upstreamViewerPath}${requestUrl.search}`;
     req.url = upstreamPath;
 
@@ -420,7 +446,9 @@ export class CopartLiveBrowserlessViewerService {
     try {
       await session.browser.close();
     } catch (error) {
-      this.logger.warn(`Failed to close expired Browserless viewer session ${sessionId}: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Failed to close expired Browserless viewer session ${sessionId}: ${error instanceof Error ? error.message : error}`,
+      );
     }
   }
 
@@ -526,11 +554,16 @@ export class CopartLiveBrowserlessViewerService {
         }
       }
     } catch (error) {
-      this.logger.warn(`Failed to capture initial Browserless viewer frame: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(
+        `Failed to capture initial Browserless viewer frame: ${error instanceof Error ? error.message : error}`,
+      );
     }
   }
 
-  private async handleScreencastFrame(sessionId: string, payload: BrowserlessViewerScreencastFrame) {
+  private async handleScreencastFrame(
+    sessionId: string,
+    payload: BrowserlessViewerScreencastFrame,
+  ) {
     const session = this.sessions.get(sessionId);
 
     if (!session) {
@@ -560,7 +593,9 @@ export class CopartLiveBrowserlessViewerService {
     }
 
     if (typeof payload.sessionId === 'number') {
-      await session.cdpClient.send('Page.screencastFrameAck', { sessionId: payload.sessionId }).catch(() => undefined);
+      await session.cdpClient
+        .send('Page.screencastFrameAck', { sessionId: payload.sessionId })
+        .catch(() => undefined);
     }
   }
 
@@ -652,10 +687,12 @@ export class CopartLiveBrowserlessViewerService {
 
   private async resolveBrowserlessDebuggerVersion() {
     if (!this.browserlessDebuggerVersionPromise) {
-      this.browserlessDebuggerVersionPromise = this.fetchBrowserlessDebuggerVersion().catch((error) => {
-        this.browserlessDebuggerVersionPromise = null;
-        throw error;
-      });
+      this.browserlessDebuggerVersionPromise = this.fetchBrowserlessDebuggerVersion().catch(
+        (error) => {
+          this.browserlessDebuggerVersionPromise = null;
+          throw error;
+        },
+      );
     }
 
     return this.browserlessDebuggerVersionPromise;
@@ -684,8 +721,9 @@ export class CopartLiveBrowserlessViewerService {
       throw new Error(`Browserless metadata request failed with ${response.status}`);
     }
 
-    const payload = await response.json() as { 'Debugger-Version'?: unknown };
-    const debuggerVersion = typeof payload['Debugger-Version'] === 'string' ? payload['Debugger-Version'].trim() : '';
+    const payload = (await response.json()) as { 'Debugger-Version'?: unknown };
+    const debuggerVersion =
+      typeof payload['Debugger-Version'] === 'string' ? payload['Debugger-Version'].trim() : '';
 
     if (!debuggerVersion) {
       throw new Error('Browserless metadata did not include Debugger-Version');

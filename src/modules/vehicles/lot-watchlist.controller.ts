@@ -22,7 +22,11 @@ export class LotWatchlistController {
   }
 
   @Delete(':lotNumber')
-  remove(@Req() req: { user: AuthUser }, @Param('lotNumber') lotNumber: string, @Query('platform') platform?: string) {
+  remove(
+    @Req() req: { user: AuthUser },
+    @Param('lotNumber') lotNumber: string,
+    @Query('platform') platform?: string,
+  ) {
     return this.vehiclesService.removeLotWatchlistItem(req.user, lotNumber, platform);
   }
 }

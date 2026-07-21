@@ -9,7 +9,12 @@ import { CustomerPoliciesService } from './customer-policies.service';
 describe('CustomerPoliciesService', () => {
   let prisma: {
     customer: { findUnique: jest.Mock };
-    customerAccountPolicy: { upsert: jest.Mock; findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock };
+    customerAccountPolicy: {
+      upsert: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+    };
   };
   let activity: { record: jest.Mock };
   let service: CustomerPoliciesService;
@@ -17,14 +22,22 @@ describe('CustomerPoliciesService', () => {
   beforeEach(() => {
     prisma = {
       customer: { findUnique: jest.fn() },
-      customerAccountPolicy: { upsert: jest.fn(), findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn() },
+      customerAccountPolicy: {
+        upsert: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        findUnique: jest.fn(),
+      },
     };
 
     activity = {
       record: jest.fn().mockResolvedValue(undefined),
     };
 
-    service = new CustomerPoliciesService(prisma as unknown as PrismaService, activity as unknown as ActivityService);
+    service = new CustomerPoliciesService(
+      prisma as unknown as PrismaService,
+      activity as unknown as ActivityService,
+    );
   });
 
   it('upserts a customer policy and records activity', async () => {
@@ -37,13 +50,18 @@ describe('CustomerPoliciesService', () => {
       customer: { id: 'customer-1', customerCode: '20000001', user: { name: 'Customer One' } },
     });
 
-    const result = await service.upsert({ customerId: 'customer-1', maxBidAmount: 5000 }, 'actor-1');
+    const result = await service.upsert(
+      { customerId: 'customer-1', maxBidAmount: 5000 },
+      'actor-1',
+    );
 
     expect(result.id).toBe('policy-1');
-    expect(activity.record).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'policy_updated',
-      customerId: 'customer-1',
-    }));
+    expect(activity.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'policy_updated',
+        customerId: 'customer-1',
+      }),
+    );
   });
 
   it('rejects unknown customers', async () => {

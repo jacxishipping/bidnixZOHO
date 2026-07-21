@@ -1,18 +1,24 @@
-'use client'
+'use client';
 
-import { Heart } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Heart } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 type WatchlistToggleProps = {
-  lotNumber: string
-  platform: string
-  isWatching: boolean
-  onToggle: () => void
-  className?: string
-}
+  lotNumber: string;
+  platform: string;
+  isWatching: boolean;
+  onToggle: () => void;
+  className?: string;
+};
 
-export function WatchlistToggle({ lotNumber, platform, isWatching, onToggle, className }: WatchlistToggleProps) {
+export function WatchlistToggle({
+  lotNumber,
+  platform,
+  isWatching,
+  onToggle,
+  className,
+}: WatchlistToggleProps) {
   return (
     <Button
       type="button"
@@ -23,7 +29,11 @@ export function WatchlistToggle({ lotNumber, platform, isWatching, onToggle, cla
         isWatching ? 'text-red-500 hover:text-red-600' : 'text-textSecondary hover:text-red-400',
         className,
       )}
-      aria-label={isWatching ? `Remove lot ${lotNumber} (${platform}) from watchlist` : `Add lot ${lotNumber} (${platform}) to watchlist`}
+      aria-label={
+        isWatching
+          ? `Remove lot ${lotNumber} (${platform}) from watchlist`
+          : `Add lot ${lotNumber} (${platform}) to watchlist`
+      }
       onClick={onToggle}
     >
       <Heart
@@ -32,5 +42,5 @@ export function WatchlistToggle({ lotNumber, platform, isWatching, onToggle, cla
         fill={isWatching ? 'currentColor' : 'none'}
       />
     </Button>
-  )
+  );
 }

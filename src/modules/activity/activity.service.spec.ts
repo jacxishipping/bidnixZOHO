@@ -35,7 +35,10 @@ describe('ActivityService', () => {
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);
 
-    await service.findAll({}, { id: 'dealer-owner-1', email: 'dealer@example.com', role: Role.DEALER });
+    await service.findAll(
+      {},
+      { id: 'dealer-owner-1', email: 'dealer@example.com', role: Role.DEALER },
+    );
 
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -50,7 +53,10 @@ describe('ActivityService', () => {
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);
 
-    await service.findAll({}, { id: 'broker-user-1', email: 'broker@example.com', role: Role.BROKER });
+    await service.findAll(
+      {},
+      { id: 'broker-user-1', email: 'broker@example.com', role: Role.BROKER },
+    );
 
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -65,7 +71,10 @@ describe('ActivityService', () => {
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);
 
-    const result = await service.findAll({}, { id: 'dealer-owner-1', email: 'dealer@example.com', role: Role.DEALER });
+    const result = await service.findAll(
+      {},
+      { id: 'dealer-owner-1', email: 'dealer@example.com', role: Role.DEALER },
+    );
 
     expect(result).toEqual({ data: [], total: 0, limit: 10, offset: 0 });
     expect(prisma.activityEvent.findMany).toHaveBeenCalled();
@@ -97,7 +106,10 @@ describe('ActivityService', () => {
     ]);
     prisma.activityEvent.count.mockResolvedValue(1);
 
-    const result = await service.findAll({}, { id: 'admin-user-1', email: 'admin@example.com', role: Role.ADMIN });
+    const result = await service.findAll(
+      {},
+      { id: 'admin-user-1', email: 'admin@example.com', role: Role.ADMIN },
+    );
 
     expect(result.data[0]?.references).toEqual([
       {

@@ -3,13 +3,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 
 import { AppConfigService } from '../config/app-config.service';
 
-const SOFT_DELETE_MODELS = new Set([
-  'Dealer',
-  'Broker',
-  'Customer',
-  'Vehicle',
-  'AuctionAccount',
-]);
+const SOFT_DELETE_MODELS = new Set(['Dealer', 'Broker', 'Customer', 'Vehicle', 'AuctionAccount']);
 
 function softDeleteWhere(existing?: Record<string, unknown>): Record<string, unknown> {
   const where = existing ?? {};
@@ -19,14 +13,16 @@ function softDeleteWhere(existing?: Record<string, unknown>): Record<string, unk
   return where;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 function createSoftDeleteReadExtension() {
-  const wrap = (fn: any) => async ({ model, args, query }: any) => {
-    if (SOFT_DELETE_MODELS.has(model)) {
-      args.where = softDeleteWhere(args.where);
-    }
-    return query(args);
-  };
+  const wrap =
+    (fn: any) =>
+    async ({ model, args, query }: any) => {
+      if (SOFT_DELETE_MODELS.has(model)) {
+        args.where = softDeleteWhere(args.where);
+      }
+      return query(args);
+    };
 
   return Prisma.defineExtension({
     query: {
@@ -43,7 +39,7 @@ function createSoftDeleteReadExtension() {
     },
   });
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
+ 
 
 type SoftDeleteModel = 'dealer' | 'broker' | 'customer' | 'vehicle' | 'auctionAccount';
 
@@ -79,7 +75,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
    * Use this instead of prisma.model.delete() for soft-deletable models.
    */
   async softDelete(model: SoftDeleteModel, where: Record<string, unknown>): Promise<void> {
-    await (this[model] as any).update({ // eslint-disable-line @typescript-eslint/no-explicit-any
+    await (this[model] as any).update({
+       
       where,
       data: { deletedAt: new Date() },
     });
@@ -107,7 +104,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
         return;
       } catch (error) {
         lastError = error;
-        const message = error instanceof Error ? error.message : 'Unknown database connection error';
+        const message =
+          error instanceof Error ? error.message : 'Unknown database connection error';
 
         this.logger.warn(
           `Database connection attempt ${attempt}/${maxAttempts} failed: ${message}`,

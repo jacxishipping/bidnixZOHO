@@ -62,7 +62,10 @@ export function BrowserlessAuctionFrame({
 }: BrowserlessAuctionFrameProps) {
   const [viewerOrigin, setViewerOrigin] = useState<string | null>(null);
   const [hasLoadedFrame, setHasLoadedFrame] = useState(false);
-  const [naturalFrameSize, setNaturalFrameSize] = useState<{ width: number; height: number } | null>(null);
+  const [naturalFrameSize, setNaturalFrameSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [frameAgeMs, setFrameAgeMs] = useState<number | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const wheelLockRef = useRef(false);
@@ -93,7 +96,8 @@ export function BrowserlessAuctionFrame({
     source.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data) as { latestFrameAtMs?: number | null };
-        const latestFrameAtMs = typeof payload.latestFrameAtMs === 'number' ? payload.latestFrameAtMs : null;
+        const latestFrameAtMs =
+          typeof payload.latestFrameAtMs === 'number' ? payload.latestFrameAtMs : null;
         if (latestFrameAtMs != null) {
           setHasLoadedFrame(true);
         }
@@ -150,8 +154,16 @@ export function BrowserlessAuctionFrame({
     };
   };
 
-  const loginModeLabel = loginMode === 'fresh' ? 'Fresh login' : loginMode === 'cached' ? 'Cached session' : 'Session active';
-  const loginModeTone = loginMode === 'fresh' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  const loginModeLabel =
+    loginMode === 'fresh'
+      ? 'Fresh login'
+      : loginMode === 'cached'
+        ? 'Cached session'
+        : 'Session active';
+  const loginModeTone =
+    loginMode === 'fresh'
+      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
   const cookieExpiryLabel = formatCookieExpiry(cookieExpiresAt);
   const isConnected = connectionPhase === 'connected';
   const connectionLabel = isConnected
@@ -164,37 +176,46 @@ export function BrowserlessAuctionFrame({
   const loading = !hasLoadedFrame;
 
   return (
-    <Card className="relative w-full h-[800px] overflow-hidden border-border flex flex-col shadow-none">
+    <Card className="relative flex h-[800px] w-full flex-col overflow-hidden border-border shadow-none">
       {loading ? (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-background/95 backdrop-blur">
-          <div className="h-16 w-16 relative mb-6">
-            <div className="absolute inset-0 border-4 border-gold/30 rounded-full"></div>
-            <div className="absolute inset-0 border-4 border-gold rounded-full border-t-transparent animate-spin"></div>
+          <div className="relative mb-6 h-16 w-16">
+            <div className="absolute inset-0 rounded-full border-4 border-gold/30"></div>
+            <div className="absolute inset-0 animate-spin rounded-full border-4 border-gold border-t-transparent"></div>
           </div>
-          <h3 className="text-xl font-bold tracking-tight text-textPrimary mb-2">Opening Copart live view</h3>
-          <p className="text-sm font-medium text-textSecondary text-center max-w-md">
-            Rendering the real Copart browser session as a page-only live view while keeping DevTools available as a fallback.
+          <h3 className="mb-2 text-xl font-bold tracking-tight text-textPrimary">
+            Opening Copart live view
+          </h3>
+          <p className="max-w-md text-center text-sm font-medium text-textSecondary">
+            Rendering the real Copart browser session as a page-only live view while keeping
+            DevTools available as a fallback.
           </p>
         </div>
       ) : null}
 
-      <div className="bg-background border-b border-border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] ${loginModeTone}`}>
+            <span
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] ${loginModeTone}`}
+            >
               {loginModeLabel}
             </span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-textSecondary">
-              {isConnected ? <Wifi className="h-3.5 w-3.5 text-success" /> : <WifiOff className="h-3.5 w-3.5 text-amber-300" />}
+            <span className="bg-surface inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-textSecondary">
+              {isConnected ? (
+                <Wifi className="text-success h-3.5 w-3.5" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5 text-amber-300" />
+              )}
               {connectionLabel}
             </span>
             {latencyMs != null ? (
-              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-textSecondary">
+              <span className="bg-surface inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs font-medium text-textSecondary">
                 Realtime RTT {latencyMs}ms
               </span>
             ) : null}
             {frameAgeMs != null ? (
-              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-textSecondary">
+              <span className="bg-surface inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs font-medium text-textSecondary">
                 Frame age {frameAgeMs}ms
               </span>
             ) : null}
@@ -210,14 +231,21 @@ export function BrowserlessAuctionFrame({
             ) : null}
           </div>
           <div className="mt-2 text-xs text-textSecondary">
-            <p>{accountEmail || 'Authenticated Copart session'} • {cookieExpiryLabel}</p>
-            <p>Showing the Copart page directly. Open DevTools only when you need debugging controls.</p>
+            <p>
+              {accountEmail || 'Authenticated Copart session'} • {cookieExpiryLabel}
+            </p>
+            <p>
+              Showing the Copart page directly. Open DevTools only when you need debugging controls.
+            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {viewerUrl ? (
-            <Button variant="outline" onClick={() => window.open(viewerUrl, '_blank', 'noopener,noreferrer')}>
+            <Button
+              variant="outline"
+              onClick={() => window.open(viewerUrl, '_blank', 'noopener,noreferrer')}
+            >
               <ExternalLink className="mr-2 h-4 w-4" /> Open DevTools
             </Button>
           ) : null}

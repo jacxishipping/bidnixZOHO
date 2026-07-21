@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -36,7 +48,11 @@ export class CustomersController {
 
   @AccessControl(AccessResource.CUSTOMER, 'write')
   @Patch(':id')
-  update(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateCustomerDto) {
+  update(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateCustomerDto,
+  ) {
     return this.customersService.update(id, dto, req.user.id);
   }
 

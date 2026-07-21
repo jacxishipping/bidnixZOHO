@@ -38,7 +38,10 @@ describe('CustomersService', () => {
     prisma.customer.count.mockResolvedValue(0);
     prisma.purchase.groupBy.mockResolvedValue([]);
 
-    await service.findAll({}, { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER });
+    await service.findAll(
+      {},
+      { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER },
+    );
 
     expect(prisma.customer.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -72,7 +75,10 @@ describe('CustomersService', () => {
     prisma.customer.count.mockResolvedValue(0);
     prisma.purchase.groupBy.mockResolvedValue([]);
 
-    await service.findAll({}, { id: 'customer-user-1', email: 'customer@test.com', role: Role.CUSTOMER });
+    await service.findAll(
+      {},
+      { id: 'customer-user-1', email: 'customer@test.com', role: Role.CUSTOMER },
+    );
 
     expect(prisma.customer.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

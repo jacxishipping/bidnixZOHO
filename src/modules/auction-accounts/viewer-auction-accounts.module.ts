@@ -14,7 +14,12 @@ import { ViewerAuctionAccountsController } from './viewer-auction-accounts.contr
 @Module({
   imports: [DatabaseModule, RedisCacheModule, NotificationsModule, ActivityModule],
   controllers: [ViewerAuctionAccountsController],
-  providers: [AuctionAccountsService, CopartSessionService, CopartLiveProxyService, CopartLiveBrowserlessViewerService],
+  providers: [
+    AuctionAccountsService,
+    CopartSessionService,
+    CopartLiveProxyService,
+    CopartLiveBrowserlessViewerService,
+  ],
   exports: [CopartLiveBrowserlessViewerService, CopartLiveProxyService],
 })
 export class ViewerAuctionAccountsModule {}

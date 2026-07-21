@@ -20,7 +20,11 @@ export default function ReferenceSegmentTabs({ tabs, activeKey, onChange }: Prop
         const active = tab.key === activeKey;
 
         return (
-          <TouchableOpacity key={tab.key} style={[styles.tab, active && styles.tabActive]} onPress={() => onChange(tab.key)}>
+          <TouchableOpacity
+            key={tab.key}
+            style={[styles.tab, active && styles.tabActive]}
+            onPress={() => onChange(tab.key)}
+          >
             <Text style={[styles.label, active && styles.labelActive]}>{tab.label}</Text>
             <View style={[styles.indicator, active && styles.indicatorActive]} />
           </TouchableOpacity>

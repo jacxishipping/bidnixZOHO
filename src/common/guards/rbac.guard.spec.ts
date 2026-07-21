@@ -25,15 +25,16 @@ describe('RbacGuard', () => {
   };
   let guard: RbacGuard;
 
-  const createContext = (request: Record<string, unknown>): ExecutionContext => ({
-    getHandler: () => ({}),
-    getClass: () => class TestClass {},
-    switchToHttp: () => ({
-      getRequest: () => request,
-      getResponse: () => undefined,
-      getNext: () => undefined,
-    }),
-  } as ExecutionContext);
+  const createContext = (request: Record<string, unknown>): ExecutionContext =>
+    ({
+      getHandler: () => ({}),
+      getClass: () => class TestClass {},
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => undefined,
+        getNext: () => undefined,
+      }),
+    }) as ExecutionContext;
 
   beforeEach(() => {
     reflector = {
@@ -59,7 +60,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks dealer access to a vehicle outside owned dealers by path id', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.VEHICLE, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.VEHICLE,
+      action: 'read',
+    });
     prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
     prisma.vehicle.findUnique.mockResolvedValue({ dealerId: 'dealer-2' });
 
@@ -74,7 +78,10 @@ describe('RbacGuard', () => {
   });
 
   it('allows dealer access to a vehicle inside owned dealers by path id', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.VEHICLE, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.VEHICLE,
+      action: 'read',
+    });
     prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
     prisma.vehicle.findUnique.mockResolvedValue({ dealerId: 'dealer-1' });
 
@@ -107,7 +114,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks customer access to another customers purchase by path id', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.PURCHASE, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.PURCHASE,
+      action: 'read',
+    });
     prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
     prisma.purchase.findUnique.mockResolvedValue({
       dealerId: 'dealer-1',
@@ -125,7 +135,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks broker write access to auction account grants', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT,
+      action: 'write',
+    });
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
 
     const context = createContext({
@@ -139,7 +152,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks customer access to another customers invoice by path id', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.INVOICE, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.INVOICE,
+      action: 'read',
+    });
     prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
     prisma.invoice.findUnique.mockResolvedValue({ dealerId: 'dealer-1', customerId: 'customer-2' });
 
@@ -154,12 +170,18 @@ describe('RbacGuard', () => {
   });
 
   it('allows customer access to own policy by path id', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.CUSTOMER_POLICY, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.CUSTOMER_POLICY,
+      action: 'read',
+    });
     prisma.customer.findUnique
       .mockResolvedValueOnce({ id: 'customer-1', dealerId: 'dealer-1' })
       .mockResolvedValueOnce({ id: 'customer-1', dealerId: 'dealer-1' })
       .mockResolvedValueOnce({ id: 'customer-1', dealerId: 'dealer-1' });
-    prisma.customerAccountPolicy.findUnique.mockResolvedValue({ dealerId: 'dealer-1', customerId: 'customer-1' });
+    prisma.customerAccountPolicy.findUnique.mockResolvedValue({
+      dealerId: 'dealer-1',
+      customerId: 'customer-1',
+    });
 
     const context = createContext({
       params: { id: 'policy-1' },
@@ -172,7 +194,10 @@ describe('RbacGuard', () => {
   });
 
   it('allows customer to write own policy and injects customerId into the request body', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.CUSTOMER_POLICY, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.CUSTOMER_POLICY,
+      action: 'write',
+    });
     prisma.customer.findUnique
       .mockResolvedValueOnce({ dealerId: 'dealer-1' })
       .mockResolvedValueOnce({ id: 'customer-1', dealerId: 'dealer-1' });
@@ -211,7 +236,10 @@ describe('RbacGuard', () => {
   });
 
   it('allows admin read access to vehicles', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.VEHICLE, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.VEHICLE,
+      action: 'read',
+    });
 
     const context = createContext({
       params: {},
@@ -224,7 +252,10 @@ describe('RbacGuard', () => {
   });
 
   it('allows admin write access to auction accounts', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.AUCTION_ACCOUNT, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.AUCTION_ACCOUNT,
+      action: 'write',
+    });
 
     const context = createContext({
       params: {},
@@ -250,7 +281,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks admin from creating brokers directly', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.BROKER, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.BROKER,
+      action: 'write',
+    });
 
     const context = createContext({
       params: {},
@@ -263,7 +297,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks admin from creating customers directly', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.CUSTOMER, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.CUSTOMER,
+      action: 'write',
+    });
 
     const context = createContext({
       params: {},
@@ -276,7 +313,10 @@ describe('RbacGuard', () => {
   });
 
   it('allows admin write access to auction account access grants', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT,
+      action: 'write',
+    });
 
     const context = createContext({
       params: {},
@@ -304,7 +344,10 @@ describe('RbacGuard', () => {
   // ── Dealer hierarchy tests ─────────────────────────────────────────
 
   it('blocks dealer from creating customers directly', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.CUSTOMER, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.CUSTOMER,
+      action: 'write',
+    });
     prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
 
     const context = createContext({
@@ -318,7 +361,10 @@ describe('RbacGuard', () => {
   });
 
   it('blocks customer write access to vehicles', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.VEHICLE, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.VEHICLE,
+      action: 'write',
+    });
 
     const context = createContext({
       params: {},
@@ -331,7 +377,10 @@ describe('RbacGuard', () => {
   });
 
   it('rejects unauthenticated requests', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.VEHICLE, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.VEHICLE,
+      action: 'read',
+    });
 
     const context = createContext({
       params: {},
@@ -346,7 +395,10 @@ describe('RbacGuard', () => {
   // ── ACTIVITY resource tests ─────────────────────────────────────────
 
   it('blocks broker write to ACTIVITY (system-managed)', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'write' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.ACTIVITY,
+      action: 'write',
+    });
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
 
     const context = createContext({
@@ -360,9 +412,17 @@ describe('RbacGuard', () => {
   });
 
   it('allows broker read access to own activity event', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.ACTIVITY,
+      action: 'read',
+    });
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
-    prisma.activityEvent.findUnique.mockResolvedValue({ id: 'event-1', dealerId: 'dealer-1', brokerId: 'broker-1', customerId: null });
+    prisma.activityEvent.findUnique.mockResolvedValue({
+      id: 'event-1',
+      dealerId: 'dealer-1',
+      brokerId: 'broker-1',
+      customerId: null,
+    });
 
     const context = createContext({
       params: { id: 'event-1' },
@@ -375,9 +435,17 @@ describe('RbacGuard', () => {
   });
 
   it('blocks broker read access to another brokers activity event', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.ACTIVITY,
+      action: 'read',
+    });
     prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
-    prisma.activityEvent.findUnique.mockResolvedValue({ id: 'event-2', dealerId: 'dealer-1', brokerId: 'broker-2', customerId: null });
+    prisma.activityEvent.findUnique.mockResolvedValue({
+      id: 'event-2',
+      dealerId: 'dealer-1',
+      brokerId: 'broker-2',
+      customerId: null,
+    });
 
     const context = createContext({
       params: { id: 'event-2' },
@@ -390,7 +458,10 @@ describe('RbacGuard', () => {
   });
 
   it('allows dealer read access to activity events', async () => {
-    reflector.getAllAndOverride.mockReturnValue({ resource: AccessResource.ACTIVITY, action: 'read' });
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.ACTIVITY,
+      action: 'read',
+    });
     prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
 
     const context = createContext({

@@ -17,7 +17,10 @@ export class ProfileController {
   }
 
   @Patch()
-  updateCurrent(@Req() req: { user: AuthUser }, @Body() dto: UpdateProfileDto): Promise<CurrentProfileResponse> {
+  updateCurrent(
+    @Req() req: { user: AuthUser },
+    @Body() dto: UpdateProfileDto,
+  ): Promise<CurrentProfileResponse> {
     return this.profileService.updateCurrentProfile(req.user, dto);
   }
 }

@@ -76,7 +76,10 @@ function parseEnvFile(filePath) {
 }
 
 function resolveFrontendUrl(env) {
-  return (process.env.FRONTEND_URL || env.FRONTEND_URL || 'http://127.0.0.1:3000').replace(/\/$/, '');
+  return (process.env.FRONTEND_URL || env.FRONTEND_URL || 'http://127.0.0.1:3000').replace(
+    /\/$/,
+    '',
+  );
 }
 
 function resolveBrowserFrontendUrl(frontendUrl, browserlessWsEndpoint, env) {
@@ -87,7 +90,11 @@ function resolveBrowserFrontendUrl(frontendUrl, browserlessWsEndpoint, env) {
   try {
     const parsed = new URL(frontendUrl);
     if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
-      return (process.env.BROWSER_FRONTEND_URL || env.BROWSER_FRONTEND_URL || 'http://frontend:3000').replace(/\/$/, '');
+      return (
+        process.env.BROWSER_FRONTEND_URL ||
+        env.BROWSER_FRONTEND_URL ||
+        'http://frontend:3000'
+      ).replace(/\/$/, '');
     }
   } catch {
     return frontendUrl;
@@ -97,7 +104,8 @@ function resolveBrowserFrontendUrl(frontendUrl, browserlessWsEndpoint, env) {
 }
 
 function resolveBrowserlessWsEndpoint(env) {
-  const configuredUrl = process.env.BROWSERLESS_WS_URL || env.BROWSERLESS_WS_URL || env.BROWSERLESS_URL;
+  const configuredUrl =
+    process.env.BROWSERLESS_WS_URL || env.BROWSERLESS_WS_URL || env.BROWSERLESS_URL;
 
   if (!configuredUrl) {
     return null;
@@ -203,7 +211,9 @@ async function clearAppSession(page, frontendUrl) {
   await page.goto(frontendUrl, { waitUntil: 'domcontentloaded' });
 
   const cookies = await page.cookies(frontendUrl);
-  const authCookies = cookies.filter((cookie) => cookie.name === ACCESS_COOKIE_NAME || cookie.name === REFRESH_COOKIE_NAME);
+  const authCookies = cookies.filter(
+    (cookie) => cookie.name === ACCESS_COOKIE_NAME || cookie.name === REFRESH_COOKIE_NAME,
+  );
 
   if (authCookies.length > 0) {
     await page.deleteCookie(
@@ -249,10 +259,13 @@ async function overwriteAccessCookie(page, frontendUrl, cookie) {
 async function assertActivitySurvivesRefresh(page, frontendUrl) {
   await page.goto(`${frontendUrl}/activity`, { waitUntil: 'networkidle2' });
   await page.waitForFunction(() => window.location.pathname === '/activity', { timeout: 60000 });
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('h1');
-    return heading && /activity/i.test(heading.textContent || '');
-  }, { timeout: 60000 });
+  await page.waitForFunction(
+    () => {
+      const heading = document.querySelector('h1');
+      return heading && /activity/i.test(heading.textContent || '');
+    },
+    { timeout: 60000 },
+  );
 }
 
 async function assertProxyPath(page, frontendUrl, proxyTargetUrl) {
@@ -274,7 +287,9 @@ async function openBrowser(options, env) {
         browserlessEndpoint,
       };
     } catch (error) {
-      console.warn(`Browserless connection failed, falling back to local Chromium: ${error.message || error}`);
+      console.warn(
+        `Browserless connection failed, falling back to local Chromium: ${error.message || error}`,
+      );
     }
   }
 
@@ -292,7 +307,8 @@ async function main() {
   const env = parseEnvFile(options.envFile);
   const frontendUrl = resolveFrontendUrl(env);
   const databaseUrl = resolveDatabaseUrl(env);
-  const proxyTargetUrl = process.env.PROXY_TEST_TARGET_URL || env.PROXY_TEST_TARGET_URL || DEFAULT_PROXY_TARGET_URL;
+  const proxyTargetUrl =
+    process.env.PROXY_TEST_TARGET_URL || env.PROXY_TEST_TARGET_URL || DEFAULT_PROXY_TARGET_URL;
   const timestamp = Date.now();
   const email = `docker-browser-dealer-${timestamp}@example.com`;
   const password = 'DockerBrowser123!';
@@ -312,7 +328,11 @@ async function main() {
 
     const browserSession = await openBrowser(options, env);
     const browser = browserSession.browser;
-    const browserFrontendUrl = resolveBrowserFrontendUrl(frontendUrl, browserSession.browserlessEndpoint, env);
+    const browserFrontendUrl = resolveBrowserFrontendUrl(
+      frontendUrl,
+      browserSession.browserlessEndpoint,
+      env,
+    );
 
     try {
       const context = await browser.createBrowserContext();
@@ -332,21 +352,36 @@ async function main() {
       await assertActivitySurvivesRefresh(page, browserFrontendUrl);
 
       const refreshedCookies = await page.cookies(browserFrontendUrl);
-      const refreshedAccessCookie = refreshedCookies.find((cookie) => cookie.name === ACCESS_COOKIE_NAME);
-      assert(refreshedAccessCookie, 'expected the access-token cookie to be restored after refresh');
-      assert.notEqual(refreshedAccessCookie.value, 'expired-access-token', 'expected refresh to replace the invalid access token');
+      const refreshedAccessCookie = refreshedCookies.find(
+        (cookie) => cookie.name === ACCESS_COOKIE_NAME,
+      );
+      assert(
+        refreshedAccessCookie,
+        'expected the access-token cookie to be restored after refresh',
+      );
+      assert.notEqual(
+        refreshedAccessCookie.value,
+        'expired-access-token',
+        'expected refresh to replace the invalid access token',
+      );
 
       const proxy = await assertProxyPath(page, browserFrontendUrl, proxyTargetUrl);
 
-      console.log(JSON.stringify({
-        frontendUrl,
-        browserFrontendUrl,
-        databaseUrl: databaseUrl.replace(/:[^:@/]+@/, ':***@'),
-        userId: bootstrap.user.id,
-        dealerId: bootstrap.dealer.id,
-        sessionRefreshVerified: true,
-        proxy,
-      }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            frontendUrl,
+            browserFrontendUrl,
+            databaseUrl: databaseUrl.replace(/:[^:@/]+@/, ':***@'),
+            userId: bootstrap.user.id,
+            dealerId: bootstrap.dealer.id,
+            sessionRefreshVerified: true,
+            proxy,
+          },
+          null,
+          2,
+        ),
+      );
 
       await context.close();
     } finally {

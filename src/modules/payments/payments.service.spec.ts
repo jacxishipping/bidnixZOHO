@@ -12,7 +12,13 @@ describe('PaymentsService', () => {
     invoice: { findUnique: jest.Mock; update: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     customer: { findUnique: jest.Mock; findFirst: jest.Mock };
-    payment: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock; aggregate: jest.Mock };
+    payment: {
+      create: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+      aggregate: jest.Mock;
+    };
     broker: { findUnique: jest.Mock };
     auctionAccount: { findUnique: jest.Mock };
   };
@@ -24,7 +30,13 @@ describe('PaymentsService', () => {
       invoice: { findUnique: jest.fn(), update: jest.fn().mockResolvedValue({}) },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       customer: { findUnique: jest.fn(), findFirst: jest.fn() },
-      payment: { create: jest.fn(), findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn(), aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }) },
+      payment: {
+        create: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        findUnique: jest.fn(),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }),
+      },
       broker: { findUnique: jest.fn() },
       auctionAccount: { findUnique: jest.fn() },
     };
@@ -33,11 +45,19 @@ describe('PaymentsService', () => {
       record: jest.fn().mockResolvedValue(undefined),
     };
 
-    service = new PaymentsService(prisma as unknown as PrismaService, activity as unknown as ActivityService);
+    service = new PaymentsService(
+      prisma as unknown as PrismaService,
+      activity as unknown as ActivityService,
+    );
   });
 
   it('creates a payment and records activity', async () => {
-    prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1', dealerId: 'dealer-1', customerId: 'customer-1', auctionAccountId: 'account-1' });
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      customerId: 'customer-1',
+      auctionAccountId: 'account-1',
+    });
     prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
     prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: null } });
     prisma.payment.create.mockResolvedValue({
@@ -49,7 +69,13 @@ describe('PaymentsService', () => {
       status: PaymentStatus.posted,
       method: 'wire',
       reference: 'REF-1',
-      invoice: { id: 'invoice-1', total: new Decimal(2500), status: 'issued', auctionAccountId: 'account-1', vehicle: { auctionAccountId: 'account-1' } },
+      invoice: {
+        id: 'invoice-1',
+        total: new Decimal(2500),
+        status: 'issued',
+        auctionAccountId: 'account-1',
+        vehicle: { auctionAccountId: 'account-1' },
+      },
       customer: { id: 'customer-1', customerCode: '20000001', user: { name: 'Customer One' } },
     });
 
@@ -63,16 +89,24 @@ describe('PaymentsService', () => {
     });
 
     expect(result.id).toBe('payment-1');
-    expect(activity.record).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'payment_recorded',
-      invoiceId: 'invoice-1',
-    }));
+    expect(activity.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'payment_recorded',
+        invoiceId: 'invoice-1',
+      }),
+    );
   });
 
   it('rejects payments for invoices from another dealer', async () => {
-    prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1', dealerId: 'dealer-2', customerId: null });
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-2',
+      customerId: null,
+    });
 
-    await expect(service.create({ dealerId: 'dealer-1', invoiceId: 'invoice-1', amount: 200 })).rejects.toThrow(BadRequestException);
+    await expect(
+      service.create({ dealerId: 'dealer-1', invoiceId: 'invoice-1', amount: 200 }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('throws when payment is not found', async () => {
@@ -83,22 +117,41 @@ describe('PaymentsService', () => {
 
   it('hides payments outside the customer grant scope', async () => {
     prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
-    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([{ auctionAccountId: 'account-1' }]);
+    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+      { auctionAccountId: 'account-1' },
+    ]);
     prisma.payment.findUnique.mockResolvedValue({
       id: 'payment-1',
       invoiceId: 'invoice-1',
       amount: new Decimal(2500),
       status: PaymentStatus.posted,
-      invoice: { id: 'invoice-1', total: new Decimal(2500), status: 'issued', auctionAccountId: 'account-2', vehicle: { auctionAccountId: 'account-2' } },
+      invoice: {
+        id: 'invoice-1',
+        total: new Decimal(2500),
+        status: 'issued',
+        auctionAccountId: 'account-2',
+        vehicle: { auctionAccountId: 'account-2' },
+      },
       customer: { id: 'customer-1', customerCode: '20000001', user: { name: 'Customer One' } },
     });
 
-    await expect(service.findOne('payment-1', { id: 'user-1', email: 'customer@example.com', role: 'customer' as never })).rejects.toThrow(NotFoundException);
+    await expect(
+      service.findOne('payment-1', {
+        id: 'user-1',
+        email: 'customer@example.com',
+        role: 'customer' as never,
+      }),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('reconciles invoice to paid when posted payments cover total', async () => {
     const invoiceTotal = new Decimal(5000);
-    prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1', dealerId: 'dealer-1', customerId: null, auctionAccountId: 'account-1' });
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      customerId: null,
+      auctionAccountId: 'account-1',
+    });
     prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: new Decimal(5000) } });
     prisma.payment.create.mockResolvedValue({
       id: 'payment-2',
@@ -109,20 +162,38 @@ describe('PaymentsService', () => {
       status: PaymentStatus.posted,
       method: 'wire',
       reference: null,
-      invoice: { id: 'invoice-1', total: invoiceTotal, status: 'issued', auctionAccountId: 'account-1', vehicle: null },
+      invoice: {
+        id: 'invoice-1',
+        total: invoiceTotal,
+        status: 'issued',
+        auctionAccountId: 'account-1',
+        vehicle: null,
+      },
       customer: null,
     });
 
-    await service.create({ dealerId: 'dealer-1', invoiceId: 'invoice-1', amount: 5000, status: PaymentStatus.posted });
-    expect(prisma.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'invoice-1' },
-      data: expect.objectContaining({ status: 'paid' }),
-    }));
+    await service.create({
+      dealerId: 'dealer-1',
+      invoiceId: 'invoice-1',
+      amount: 5000,
+      status: PaymentStatus.posted,
+    });
+    expect(prisma.invoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'invoice-1' },
+        data: expect.objectContaining({ status: 'paid' }),
+      }),
+    );
   });
 
   it('reconciles invoice to partially_paid when posted payments are partial', async () => {
     const invoiceTotal = new Decimal(5000);
-    prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1', dealerId: 'dealer-1', customerId: null, auctionAccountId: 'account-1' });
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      customerId: null,
+      auctionAccountId: 'account-1',
+    });
     prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: new Decimal(2000) } });
     prisma.payment.create.mockResolvedValue({
       id: 'payment-3',
@@ -133,14 +204,27 @@ describe('PaymentsService', () => {
       status: PaymentStatus.posted,
       method: 'check',
       reference: null,
-      invoice: { id: 'invoice-1', total: invoiceTotal, status: 'issued', auctionAccountId: 'account-1', vehicle: null },
+      invoice: {
+        id: 'invoice-1',
+        total: invoiceTotal,
+        status: 'issued',
+        auctionAccountId: 'account-1',
+        vehicle: null,
+      },
       customer: null,
     });
 
-    await service.create({ dealerId: 'dealer-1', invoiceId: 'invoice-1', amount: 2000, status: PaymentStatus.posted });
-    expect(prisma.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'invoice-1' },
-      data: expect.objectContaining({ status: 'partially_paid' }),
-    }));
+    await service.create({
+      dealerId: 'dealer-1',
+      invoiceId: 'invoice-1',
+      amount: 2000,
+      status: PaymentStatus.posted,
+    });
+    expect(prisma.invoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'invoice-1' },
+        data: expect.objectContaining({ status: 'partially_paid' }),
+      }),
+    );
   });
 });

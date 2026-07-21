@@ -30,7 +30,11 @@ export function BulkActionsBar({
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
-      <Button variant="ghost" className="h-8 gap-2 px-2" onClick={allSelected ? onDeselectAll : onSelectAll}>
+      <Button
+        variant="ghost"
+        className="h-8 gap-2 px-2"
+        onClick={allSelected ? onDeselectAll : onSelectAll}
+      >
         {allSelected ? <CheckSquare size={16} /> : <Square size={16} />}
         {allSelected ? 'Deselect all' : `Select all (${totalCount})`}
       </Button>
@@ -41,7 +45,12 @@ export function BulkActionsBar({
           <div className="h-4 w-px bg-border" />
 
           {onBulkDelete ? (
-            <Button variant="ghost" className="h-8 gap-2 px-2 text-red-600 hover:text-red-700" onClick={onBulkDelete} disabled={deleting}>
+            <Button
+              variant="ghost"
+              className="h-8 gap-2 px-2 text-red-600 hover:text-red-700"
+              onClick={onBulkDelete}
+              disabled={deleting}
+            >
               <Trash2 size={14} />
               Delete selected
             </Button>
@@ -57,7 +66,11 @@ export function BulkActionsBar({
       ) : null}
 
       {onExport ? (
-        <Button variant="ghost" className={`h-8 gap-2 px-2 ${selectedCount === 0 ? 'ml-auto' : ''}`} onClick={onExport}>
+        <Button
+          variant="ghost"
+          className={`h-8 gap-2 px-2 ${selectedCount === 0 ? 'ml-auto' : ''}`}
+          onClick={onExport}
+        >
           <Download size={14} />
           Export CSV
         </Button>

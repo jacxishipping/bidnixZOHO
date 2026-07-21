@@ -109,14 +109,17 @@ async function bootstrap() {
   });
 
   const logger = app.get(PinoLogger);
-  logger.log({
-    event: 'app_started',
-    port,
-    environment: configService.nodeEnv,
-    release: configService.appRelease,
-    gitSha: configService.appGitSha ?? null,
-    buildTimestamp: configService.appBuildTimestamp ?? null,
-  }, 'Bootstrap');
+  logger.log(
+    {
+      event: 'app_started',
+      port,
+      environment: configService.nodeEnv,
+      release: configService.appRelease,
+      gitSha: configService.appGitSha ?? null,
+      buildTimestamp: configService.appBuildTimestamp ?? null,
+    },
+    'Bootstrap',
+  );
 }
 
 bootstrap();

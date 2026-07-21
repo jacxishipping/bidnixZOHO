@@ -3,7 +3,10 @@ import { Invoice, InvoiceStatus, Prisma } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 
@@ -14,7 +17,12 @@ import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 // Valid status transitions: key = current, value = allowed next statuses
 const INVOICE_STATUS_TRANSITIONS: Record<InvoiceStatus, InvoiceStatus[]> = {
   draft: [InvoiceStatus.issued, InvoiceStatus.cancelled],
-  issued: [InvoiceStatus.partially_paid, InvoiceStatus.paid, InvoiceStatus.overdue, InvoiceStatus.cancelled],
+  issued: [
+    InvoiceStatus.partially_paid,
+    InvoiceStatus.paid,
+    InvoiceStatus.overdue,
+    InvoiceStatus.cancelled,
+  ],
   partially_paid: [InvoiceStatus.paid, InvoiceStatus.overdue, InvoiceStatus.cancelled],
   paid: [],
   overdue: [InvoiceStatus.paid, InvoiceStatus.partially_paid, InvoiceStatus.cancelled],
@@ -49,7 +57,9 @@ export class InvoicesService {
 
     const [dealer, auctionAccount, broker, customer, vehicle, purchase] = await Promise.all([
       this.prisma.dealer.findUnique({ where: { id: dto.dealerId } }),
-      dto.auctionAccountId ? this.prisma.auctionAccount.findUnique({ where: { id: dto.auctionAccountId } }) : null,
+      dto.auctionAccountId
+        ? this.prisma.auctionAccount.findUnique({ where: { id: dto.auctionAccountId } })
+        : null,
       dto.brokerId ? this.prisma.broker.findUnique({ where: { id: dto.brokerId } }) : null,
       dto.customerId ? this.prisma.customer.findUnique({ where: { id: dto.customerId } }) : null,
       dto.vehicleId ? this.prisma.vehicle.findUnique({ where: { id: dto.vehicleId } }) : null,
@@ -87,7 +97,9 @@ export class InvoicesService {
     }
 
     if (!auctionAccount || auctionAccount.id !== resolvedAuctionAccountId) {
-      const resolvedAuctionAccount = await this.prisma.auctionAccount.findUnique({ where: { id: resolvedAuctionAccountId } });
+      const resolvedAuctionAccount = await this.prisma.auctionAccount.findUnique({
+        where: { id: resolvedAuctionAccountId },
+      });
       if (!resolvedAuctionAccount || resolvedAuctionAccount.dealerId !== dto.dealerId) {
         throw new BadRequestException('Auction account must belong to the same dealer');
       }
@@ -139,11 +151,18 @@ export class InvoicesService {
     return invoice;
   }
 
-  async findAll(query: InvoiceQueryDto, actor?: AuthUser): Promise<PaginatedResponse<InvoiceListItem>> {
+  async findAll(
+    query: InvoiceQueryDto,
+    actor?: AuthUser,
+  ): Promise<PaginatedResponse<InvoiceListItem>> {
     const { limit, offset } = normalizePagination(query);
     const visibility = actor ? await this.resolveVisibility(actor) : null;
 
-    if (visibility?.ownedDealerIds && query.dealerId && !visibility.ownedDealerIds.includes(query.dealerId)) {
+    if (
+      visibility?.ownedDealerIds &&
+      query.dealerId &&
+      !visibility.ownedDealerIds.includes(query.dealerId)
+    ) {
       return { data: [], total: 0, limit, offset };
     }
 
@@ -152,7 +171,7 @@ export class InvoicesService {
     }
 
     const roleScopedDealerFilter = visibility?.ownedDealerIds
-      ? query.dealerId ?? { in: visibility.ownedDealerIds }
+      ? (query.dealerId ?? { in: visibility.ownedDealerIds })
       : query.dealerId;
 
     const where: Prisma.InvoiceWhereInput = {
@@ -196,13 +215,22 @@ export class InvoicesService {
     };
   }
 
-  async findAllForUser(userId: string, query: InvoiceQueryDto): Promise<PaginatedResponse<InvoiceListItem>> {
-    const customer = await this.prisma.customer.findFirst({ where: { userId }, select: { id: true } });
+  async findAllForUser(
+    userId: string,
+    query: InvoiceQueryDto,
+  ): Promise<PaginatedResponse<InvoiceListItem>> {
+    const customer = await this.prisma.customer.findFirst({
+      where: { userId },
+      select: { id: true },
+    });
     if (!customer) {
       return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
     }
 
-    return this.findAll({ ...query, customerId: customer.id }, { id: userId, email: '', role: Role.CUSTOMER });
+    return this.findAll(
+      { ...query, customerId: customer.id },
+      { id: userId, email: '', role: Role.CUSTOMER },
+    );
   }
 
   async findOne(id: string, actor?: AuthUser): Promise<InvoiceListItem> {
@@ -272,7 +300,10 @@ export class InvoicesService {
         select: { auctionAccountId: true },
       });
 
-      return { accountIds: Array.from(new Set(grants.map((grant) => grant.auctionAccountId))), canSeeExactFees: true };
+      return {
+        accountIds: Array.from(new Set(grants.map((grant) => grant.auctionAccountId))),
+        canSeeExactFees: true,
+      };
     }
 
     const customer = await this.prisma.customer.findUnique({
@@ -318,12 +349,15 @@ export class InvoicesService {
     }
 
     return Boolean(
-      (invoice.auctionAccountId && accountIds.includes(invoice.auctionAccountId))
-      || (invoice.vehicle?.auctionAccountId && accountIds.includes(invoice.vehicle.auctionAccountId)),
+      (invoice.auctionAccountId && accountIds.includes(invoice.auctionAccountId)) ||
+      (invoice.vehicle?.auctionAccountId && accountIds.includes(invoice.vehicle.auctionAccountId)),
     );
   }
 
-  private applyVisibility(invoice: InvoiceListItem, visibility: InvoiceVisibility | null): InvoiceListItem {
+  private applyVisibility(
+    invoice: InvoiceListItem,
+    visibility: InvoiceVisibility | null,
+  ): InvoiceListItem {
     if (!visibility || visibility.canSeeExactFees) {
       return invoice;
     }
@@ -352,13 +386,17 @@ export class InvoicesService {
       }
     }
 
-    const issuedAt = dto.issuedAt ? new Date(dto.issuedAt)
-      : dto.status === InvoiceStatus.issued && !existing.issuedAt ? new Date()
-      : undefined;
+    const issuedAt = dto.issuedAt
+      ? new Date(dto.issuedAt)
+      : dto.status === InvoiceStatus.issued && !existing.issuedAt
+        ? new Date()
+        : undefined;
 
-    const paidAt = dto.paidAt ? new Date(dto.paidAt)
-      : dto.status === InvoiceStatus.paid && !existing.paidAt ? new Date()
-      : undefined;
+    const paidAt = dto.paidAt
+      ? new Date(dto.paidAt)
+      : dto.status === InvoiceStatus.paid && !existing.paidAt
+        ? new Date()
+        : undefined;
 
     const invoice = await this.prisma.invoice.update({
       where: { id },

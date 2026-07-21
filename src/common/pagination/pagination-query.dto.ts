@@ -26,7 +26,9 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-export const normalizePagination = (query: PaginationQueryDto): { limit: number; offset: number } => {
+export const normalizePagination = (
+  query: PaginationQueryDto,
+): { limit: number; offset: number } => {
   const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
   const offset = query.offset ?? 0;
 

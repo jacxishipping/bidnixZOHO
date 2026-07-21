@@ -27,7 +27,15 @@ const roleConfigs = {
       email: process.env.JXBIDDING_DEALER_EMAIL,
       password: process.env.JXBIDDING_DEALER_PASSWORD,
     },
-    present: ['Overview', 'Auction Accounts', 'Customers', 'Purchases', 'Invoices', 'Payments', 'Settings'],
+    present: [
+      'Overview',
+      'Auction Accounts',
+      'Customers',
+      'Purchases',
+      'Invoices',
+      'Payments',
+      'Settings',
+    ],
     absent: ['Dealers', 'Analytics', 'Operations', 'Broker Dashboard', 'My Purchases'],
     routeChecks: [
       { label: 'Auction Accounts', path: '/auction-accounts', heading: 'Auction Accounts' },
@@ -41,7 +49,14 @@ const roleConfigs = {
     credentials: {
       code: process.env.JXBIDDING_BROKER_CODE,
     },
-    present: ['Broker Dashboard', 'Auction Accounts', 'Customers', 'Invoices', 'Payments', 'Activity'],
+    present: [
+      'Broker Dashboard',
+      'Auction Accounts',
+      'Customers',
+      'Invoices',
+      'Payments',
+      'Activity',
+    ],
     absent: ['Settings', 'Purchases', 'Dealers', 'Analytics', 'Operations', 'My Purchases'],
     routeChecks: [
       { label: 'Invoices', path: '/invoices', heading: 'Invoices' },
@@ -70,12 +85,21 @@ const roleConfigs = {
 function ensureCredentials() {
   for (const [role, config] of Object.entries(roleConfigs)) {
     if (config.mode === 'email') {
-      assert(config.credentials.email, `Missing email credential for ${role}. Set the matching JXBIDDING_* env vars.`);
-      assert(config.credentials.password, `Missing password credential for ${role}. Set the matching JXBIDDING_* env vars.`);
+      assert(
+        config.credentials.email,
+        `Missing email credential for ${role}. Set the matching JXBIDDING_* env vars.`,
+      );
+      assert(
+        config.credentials.password,
+        `Missing password credential for ${role}. Set the matching JXBIDDING_* env vars.`,
+      );
       continue;
     }
 
-    assert(config.credentials.code, `Missing access code credential for ${role}. Set the matching JXBIDDING_* env vars.`);
+    assert(
+      config.credentials.code,
+      `Missing access code credential for ${role}. Set the matching JXBIDDING_* env vars.`,
+    );
   }
 }
 
@@ -98,31 +122,49 @@ async function loginForRole(page, role, config) {
 
   await page.click('button[type="submit"]');
   await page.waitForFunction(() => window.location.pathname !== '/login', { timeout: 60000 });
-  await page.waitForFunction((expectedPath) => window.location.pathname === expectedPath, { timeout: 60000 }, config.defaultPath);
+  await page.waitForFunction(
+    (expectedPath) => window.location.pathname === expectedPath,
+    { timeout: 60000 },
+    config.defaultPath,
+  );
 
-  assert.equal(await page.evaluate(() => window.location.pathname), config.defaultPath, `${role} did not land on the expected default route`);
+  assert.equal(
+    await page.evaluate(() => window.location.pathname),
+    config.defaultPath,
+    `${role} did not land on the expected default route`,
+  );
   await page.waitForSelector('nav[aria-label="Primary navigation"]');
 }
 
 async function getNavLabels(page) {
-  return page.$$eval('nav[aria-label="Primary navigation"] a', (links) => links.map((link) => link.textContent.trim()).filter(Boolean));
+  return page.$$eval('nav[aria-label="Primary navigation"] a', (links) =>
+    links.map((link) => link.textContent.trim()).filter(Boolean),
+  );
 }
 
 async function clickNavLabel(page, label) {
-  await page.$$eval('nav[aria-label="Primary navigation"] a', (links, wanted) => {
-    const match = links.find((link) => link.textContent.trim() === wanted);
-    if (!match) {
-      throw new Error(`Navigation label not found: ${wanted}`);
-    }
-    match.click();
-  }, label);
+  await page.$$eval(
+    'nav[aria-label="Primary navigation"] a',
+    (links, wanted) => {
+      const match = links.find((link) => link.textContent.trim() === wanted);
+      if (!match) {
+        throw new Error(`Navigation label not found: ${wanted}`);
+      }
+      match.click();
+    },
+    label,
+  );
 }
 
 async function assertHeading(page, heading) {
-  await page.waitForFunction((expectedHeading) => {
-    const headingNode = document.querySelector('h1');
-    return headingNode && headingNode.textContent.trim() === expectedHeading;
-  }, {}, heading);
+  await page.waitForFunction(
+    (expectedHeading) => {
+      const headingNode = document.querySelector('h1');
+      return headingNode && headingNode.textContent.trim() === expectedHeading;
+    },
+    {},
+    heading,
+  );
 }
 
 async function runRoleCheck(browser, role, config) {
@@ -144,7 +186,11 @@ async function runRoleCheck(browser, role, config) {
 
     for (const routeCheck of config.routeChecks) {
       await clickNavLabel(page, routeCheck.label);
-      await page.waitForFunction((expectedPath) => window.location.pathname === expectedPath, {}, routeCheck.path);
+      await page.waitForFunction(
+        (expectedPath) => window.location.pathname === expectedPath,
+        {},
+        routeCheck.path,
+      );
       await assertHeading(page, routeCheck.heading);
     }
 
@@ -156,7 +202,10 @@ async function runRoleCheck(browser, role, config) {
 
 async function main() {
   ensureCredentials();
-  const browser = await puppeteer.launch({ headless, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  const browser = await puppeteer.launch({
+    headless,
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  });
 
   try {
     for (const [role, config] of Object.entries(roleConfigs)) {

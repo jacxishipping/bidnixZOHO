@@ -19,5 +19,8 @@ dump.json
 clean-dump.json
 live-feed.json
 webview_resp.json
+*.har
+lot.html
+temp.html
 *.log
 .husky/_

@@ -2,11 +2,11 @@ import { PaginationQueryDto } from '../../../common/pagination/pagination-query.
 import { IsOptional, IsString } from 'class-validator';
 
 export class DealerQueryDto extends PaginationQueryDto {
-	@IsOptional()
-	@IsString()
-	search?: string;
+  @IsOptional()
+  @IsString()
+  search?: string;
 
-	@IsOptional()
-	@IsString()
-	ownerId?: string;
+  @IsOptional()
+  @IsString()
+  ownerId?: string;
 }

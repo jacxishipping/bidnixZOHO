@@ -17,9 +17,7 @@ function readEnvFile(fileName: string): EnvValues {
 }
 
 function firstDefinedValue(...values: Array<string | undefined>): string | undefined {
-  return values
-    .map((value) => value?.trim())
-    .find((value): value is string => Boolean(value));
+  return values.map((value) => value?.trim()).find((value): value is string => Boolean(value));
 }
 
 function resolveDatabaseUrl(): string {

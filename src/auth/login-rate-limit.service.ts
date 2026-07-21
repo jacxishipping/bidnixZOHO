@@ -39,7 +39,10 @@ export class LoginRateLimitService {
       return;
     }
 
-    const retryAfterSeconds = Math.max(1, Math.ceil((attempt.resetAt.getTime() - Date.now()) / 1000));
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((attempt.resetAt.getTime() - Date.now()) / 1000),
+    );
     throw new HttpException(
       `${policy.message} Try again in ${retryAfterSeconds} seconds.`,
       HttpStatus.TOO_MANY_REQUESTS,
@@ -108,9 +111,11 @@ export class LoginRateLimitService {
     }
 
     if (attempt.resetAt.getTime() <= Date.now()) {
-      await this.prisma.loginRateLimit.delete({
-        where: { key },
-      }).catch(() => undefined);
+      await this.prisma.loginRateLimit
+        .delete({
+          where: { key },
+        })
+        .catch(() => undefined);
       return null;
     }
 

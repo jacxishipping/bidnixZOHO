@@ -1,6 +1,15 @@
 import { Type } from 'class-transformer';
 import { InvoiceStatus } from '@prisma/client';
-import { IsDateString, IsEnum, IsNumber, IsObject, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
 export class CreateInvoiceDto {
   @IsOptional()

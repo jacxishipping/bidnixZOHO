@@ -41,10 +41,14 @@ export class RbacGuard implements CanActivate {
       // Admin can only create dealers — not brokers or customers directly
       if (meta.action === 'write') {
         if (meta.resource === AccessResource.BROKER) {
-          throw new ForbiddenException('Admins cannot create brokers directly. Dealers create broker accounts.');
+          throw new ForbiddenException(
+            'Admins cannot create brokers directly. Dealers create broker accounts.',
+          );
         }
         if (meta.resource === AccessResource.CUSTOMER) {
-          throw new ForbiddenException('Admins cannot create customers directly. Brokers create customer accounts.');
+          throw new ForbiddenException(
+            'Admins cannot create customers directly. Brokers create customer accounts.',
+          );
         }
         if (meta.resource === AccessResource.BID) {
           throw new ForbiddenException('Admins cannot place bids. Only dealers and brokers can.');
@@ -53,7 +57,11 @@ export class RbacGuard implements CanActivate {
       return true;
     }
 
-    if (user.role === Role.customer && meta.action === 'write' && meta.resource !== AccessResource.CUSTOMER_POLICY) {
+    if (
+      user.role === Role.customer &&
+      meta.action === 'write' &&
+      meta.resource !== AccessResource.CUSTOMER_POLICY
+    ) {
       throw new ForbiddenException('Customers have read-only access');
     }
 
@@ -95,36 +103,58 @@ export class RbacGuard implements CanActivate {
 
   private async resolveDealerIds(userId: string, role: Role): Promise<string[]> {
     if (role === Role.dealer) {
-      const dealers = await this.prisma.dealer.findMany({ where: { ownerId: userId }, select: { id: true } });
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: userId },
+        select: { id: true },
+      });
       return dealers.map((d) => d.id);
     }
 
     if (role === Role.broker) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId }, select: { dealerId: true } });
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId },
+        select: { dealerId: true },
+      });
       return broker ? [broker.dealerId] : [];
     }
 
     if (role === Role.customer) {
-      const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { dealerId: true } });
+      const customer = await this.prisma.customer.findUnique({
+        where: { userId },
+        select: { dealerId: true },
+      });
       return customer ? [customer.dealerId] : [];
     }
 
     return [];
   }
 
-  private checkAnalyticsAccess(role: Role, dealerIds: string[], query: Record<string, string>): boolean {
+  private checkAnalyticsAccess(
+    role: Role,
+    dealerIds: string[],
+    query: Record<string, string>,
+  ): boolean {
     if (role === Role.dealer && query.dealerId && !dealerIds.includes(query.dealerId)) {
       throw new ForbiddenException('Dealer can only access own analytics');
     }
 
-    if ((role === Role.broker || role === Role.customer) && query.dealerId && !dealerIds.includes(query.dealerId)) {
+    if (
+      (role === Role.broker || role === Role.customer) &&
+      query.dealerId &&
+      !dealerIds.includes(query.dealerId)
+    ) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
 
     return true;
   }
 
-  private async checkDealerAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkDealerAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     if (user.role !== Role.dealer && user.role !== Role.broker && user.role !== Role.customer) {
       return false;
     }
@@ -155,7 +185,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkBrokerAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkBrokerAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     if (user.role === Role.dealer) {
@@ -226,7 +261,12 @@ export class RbacGuard implements CanActivate {
     return false;
   }
 
-  private async checkCustomerAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkCustomerAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     if (user.role === Role.customer) {
@@ -250,7 +290,9 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.dealer) {
       if (action === 'write') {
-        throw new ForbiddenException('Dealers cannot create customers directly. Brokers create customer accounts.');
+        throw new ForbiddenException(
+          'Dealers cannot create customers directly. Brokers create customer accounts.',
+        );
       }
     }
 
@@ -276,7 +318,12 @@ export class RbacGuard implements CanActivate {
     return false;
   }
 
-  private async checkVehicleAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkVehicleAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     const vehicleId = this.getPathResourceId(request);
@@ -327,7 +374,11 @@ export class RbacGuard implements CanActivate {
           select: { dealerId: true, customerId: true },
         });
 
-        if (!vehicle || !dealerIds.includes(vehicle.dealerId) || vehicle.customerId !== customerId) {
+        if (
+          !vehicle ||
+          !dealerIds.includes(vehicle.dealerId) ||
+          vehicle.customerId !== customerId
+        ) {
           throw new ForbiddenException('Customer can only access assigned vehicles');
         }
       }
@@ -352,7 +403,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkBidAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkBidAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     const bidId = this.getPathResourceId(request);
@@ -448,7 +504,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkPurchaseAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkPurchaseAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     const purchaseId = this.getPathResourceId(request);
@@ -469,7 +530,11 @@ export class RbacGuard implements CanActivate {
           select: { dealerId: true, customerId: true },
         });
 
-        if (!purchase || !dealerIds.includes(purchase.dealerId) || purchase.customerId !== customerId) {
+        if (
+          !purchase ||
+          !dealerIds.includes(purchase.dealerId) ||
+          purchase.customerId !== customerId
+        ) {
           throw new ForbiddenException('Customer can only access own purchases');
         }
       }
@@ -494,7 +559,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkAuctionAccountAccess(user: { role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkAuctionAccountAccess(
+    user: { role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     if (request.body?.accountId && Object.prototype.hasOwnProperty.call(request.body, 'dealerId')) {
@@ -526,7 +596,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkAuctionAccountAccessGrantAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkAuctionAccountAccessGrantAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     // For nested routes like /auction-accounts/:id/access-grants/:grantId,
@@ -604,7 +679,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkCustomerPolicyAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkCustomerPolicyAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     const policyId = this.getPathResourceId(request);
@@ -642,7 +722,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkInvoiceAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkInvoiceAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     const invoiceId = this.getPathResourceId(request);
@@ -688,7 +773,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkPaymentAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkPaymentAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     const paymentId = this.getPathResourceId(request);
@@ -734,7 +824,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkLiveLaneAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkLiveLaneAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     if (user.role === Role.customer) {
@@ -766,7 +861,12 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private async checkActivityAccess(user: { id: string; role: Role }, dealerIds: string[], action: AccessAction, request: any): Promise<boolean> {
+  private async checkActivityAccess(
+    user: { id: string; role: Role },
+    dealerIds: string[],
+    action: AccessAction,
+    request: any,
+  ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
     if (action === 'write') {
@@ -781,7 +881,12 @@ export class RbacGuard implements CanActivate {
 
       if (activityId) {
         const activity = await this.prisma.activityEvent.findUnique({ where: { id: activityId } });
-        if (!activity || !activity.dealerId || !dealerIds.includes(activity.dealerId) || activity.brokerId !== brokerId) {
+        if (
+          !activity ||
+          !activity.dealerId ||
+          !dealerIds.includes(activity.dealerId) ||
+          activity.brokerId !== brokerId
+        ) {
           throw new ForbiddenException('Broker can only access own activity');
         }
       }
@@ -795,7 +900,12 @@ export class RbacGuard implements CanActivate {
 
       if (activityId) {
         const activity = await this.prisma.activityEvent.findUnique({ where: { id: activityId } });
-        if (!activity || !activity.dealerId || !dealerIds.includes(activity.dealerId) || activity.customerId !== customerId) {
+        if (
+          !activity ||
+          !activity.dealerId ||
+          !dealerIds.includes(activity.dealerId) ||
+          activity.customerId !== customerId
+        ) {
           throw new ForbiddenException('Customer can only access own activity');
         }
       }
@@ -826,7 +936,10 @@ export class RbacGuard implements CanActivate {
   }
 
   private async resolveCustomerProfileId(userId: string): Promise<string> {
-    const customer = await this.prisma.customer.findUnique({ where: { userId }, select: { id: true } });
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
     if (!customer) {
       throw new ForbiddenException('Customer profile not found');
     }
@@ -844,7 +957,12 @@ export class RbacGuard implements CanActivate {
     };
   }
 
-  private enforceDealerScope(role: Role, dealerIds: string[], request: any, action: AccessAction): void {
+  private enforceDealerScope(
+    role: Role,
+    dealerIds: string[],
+    request: any,
+    action: AccessAction,
+  ): void {
     const dealerIdFromRequest = request.body?.dealerId ?? request.query?.dealerId;
     const pathResourceId = this.getPathResourceId(request);
 

@@ -2,10 +2,13 @@ type RouterLike = {
   push: (path: string) => void;
 };
 
-type AlertRouteData = {
-  id?: string;
-  route?: string;
-} | null | undefined;
+type AlertRouteData =
+  | {
+      id?: string;
+      route?: string;
+    }
+  | null
+  | undefined;
 
 export function destinationLabelForAlert(type: string, data?: AlertRouteData) {
   if (data?.route === '/lot/[id]' && data.id) {
@@ -19,13 +22,19 @@ export function destinationLabelForAlert(type: string, data?: AlertRouteData) {
   return 'Open bids';
 }
 
-export function navigateFromAlert(router: RouterLike, options: { type?: string | null; data?: AlertRouteData }) {
+export function navigateFromAlert(
+  router: RouterLike,
+  options: { type?: string | null; data?: AlertRouteData },
+) {
   if (options.data?.route === '/lot/[id]' && typeof options.data.id === 'string') {
     router.push(`/lot/${options.data.id}?source=alert`);
     return;
   }
 
-  if (typeof options.type === 'string' && (options.type.includes('won') || options.type.includes('lost'))) {
+  if (
+    typeof options.type === 'string' &&
+    (options.type.includes('won') || options.type.includes('lost'))
+  ) {
     router.push('/(tabs)/invoices');
     return;
   }

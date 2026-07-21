@@ -18,13 +18,19 @@ export class ViewerAuctionAccountsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-session')
-  getCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+  getCopartBrowserlessViewerSession(
+    @Body() dto: GetCopartWebviewSessionDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.getBrowserlessViewerSessionForActor(dto, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-session/prewarm')
-  prewarmCopartBrowserlessViewerSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
+  prewarmCopartBrowserlessViewerSession(
+    @Body() dto: GetCopartWebviewSessionDto,
+    @Req() req: { user: AuthUser },
+  ) {
     return this.copartSessionService.prewarmBrowserlessViewerSessionForActor(dto, req.user);
   }
 
@@ -34,7 +40,10 @@ export class ViewerAuctionAccountsController {
     @Param('sessionId') sessionId: string,
     @Res() res: ExpressResponse,
   ) {
-    await this.copartSessionService['copartLiveBrowserlessViewerService'].streamFrames(sessionId, res);
+    await this.copartSessionService['copartLiveBrowserlessViewerService'].streamFrames(
+      sessionId,
+      res,
+    );
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')

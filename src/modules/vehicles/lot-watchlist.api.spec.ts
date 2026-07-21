@@ -40,7 +40,10 @@ describe('Lot watchlist API', () => {
       providers: [
         VehiclesService,
         { provide: PrismaService, useValue: prisma },
-        { provide: CopartSessionService, useValue: { searchPublicInventory: jest.fn(), fetchPublicLotDetail: jest.fn() } },
+        {
+          provide: CopartSessionService,
+          useValue: { searchPublicInventory: jest.fn(), fetchPublicLotDetail: jest.fn() },
+        },
         { provide: ActivityService, useValue: activityService },
       ],
     });
@@ -78,30 +81,36 @@ describe('Lot watchlist API', () => {
     });
 
     expect(response.status).toBe(201);
-    expect(prisma.lotWatchlistItem.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: {
-        userId_platform_lotNumber: {
-          userId: 'dealer-1',
-          platform: AuctionPlatform.copart,
-          lotNumber: '12345678',
+    expect(prisma.lotWatchlistItem.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId_platform_lotNumber: {
+            userId: 'dealer-1',
+            platform: AuctionPlatform.copart,
+            lotNumber: '12345678',
+          },
         },
-      },
-      create: expect.objectContaining({
-        sourceUrl: 'https://www.copart.com/lot/12345678',
+        create: expect.objectContaining({
+          sourceUrl: 'https://www.copart.com/lot/12345678',
+        }),
       }),
-    }));
-    expect(activityService.record).toHaveBeenCalledWith(expect.objectContaining({
-      actorUserId: 'dealer-1',
-      type: 'watchlist_added',
-      title: 'Lot watchlist item added',
-    }));
+    );
+    expect(activityService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorUserId: 'dealer-1',
+        type: 'watchlist_added',
+        title: 'Lot watchlist item added',
+      }),
+    );
 
     const body = await response.json();
-    expect(body).toEqual(expect.objectContaining({
-      id: 'watch-1',
-      lotNumber: '12345678',
-      isOwnItem: true,
-    }));
+    expect(body).toEqual(
+      expect.objectContaining({
+        id: 'watch-1',
+        lotNumber: '12345678',
+        isOwnItem: true,
+      }),
+    );
   });
 
   it('removes a watchlist entry for a broker and records the removal event', async () => {
@@ -127,11 +136,16 @@ describe('Lot watchlist API', () => {
         lotNumber: '12345678',
       },
     });
-    expect(activityService.record).toHaveBeenCalledWith(expect.objectContaining({
-      actorUserId: 'broker-1',
-      type: 'watchlist_removed',
-      metadata: expect.objectContaining({ lotNumber: '12345678', platform: AuctionPlatform.copart }),
-    }));
+    expect(activityService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorUserId: 'broker-1',
+        type: 'watchlist_removed',
+        metadata: expect.objectContaining({
+          lotNumber: '12345678',
+          platform: AuctionPlatform.copart,
+        }),
+      }),
+    );
 
     expect(await response.json()).toEqual({ removed: true });
   });
@@ -148,9 +162,11 @@ describe('Lot watchlist API', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual(expect.objectContaining({
-      message: 'Watchlist access is limited to admin, dealer, and broker users',
-      statusCode: 403,
-    }));
+    expect(await response.json()).toEqual(
+      expect.objectContaining({
+        message: 'Watchlist access is limited to admin, dealer, and broker users',
+        statusCode: 403,
+      }),
+    );
   });
 });

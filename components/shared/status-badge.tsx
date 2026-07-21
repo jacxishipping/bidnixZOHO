@@ -7,7 +7,7 @@ const toneMap: Record<StatusTone, string> = {
   danger: 'border-red-200 bg-red-50 text-red-700',
   warning: 'border-amber-200 bg-amber-50 text-amber-700',
   muted: 'border-gray-200 bg-gray-50 text-gray-700',
-  highlight: 'border-gold/40 bg-gold/10 text-gold'
+  highlight: 'border-gold/40 bg-gold/10 text-gold',
 };
 
 type StatusEntry = { label: string; tone: string };

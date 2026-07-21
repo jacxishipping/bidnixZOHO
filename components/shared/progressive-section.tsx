@@ -1,21 +1,21 @@
-'use client'
+'use client';
 
-import { ReactNode, useState } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ReactNode, useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 type ProgressiveSectionProps = {
-  children: ReactNode
-  advancedContent: ReactNode
-  label?: string
-}
+  children: ReactNode;
+  advancedContent: ReactNode;
+  label?: string;
+};
 
 export function ProgressiveSection({
   children,
   advancedContent,
   label = 'Show advanced options',
 }: ProgressiveSectionProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(false);
 
   return (
     <div className="space-y-4">
@@ -34,5 +34,5 @@ export function ProgressiveSection({
 
       {expanded ? <div className="space-y-4">{advancedContent}</div> : null}
     </div>
-  )
+  );
 }

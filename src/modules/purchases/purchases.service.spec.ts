@@ -15,7 +15,13 @@ describe('PurchasesService', () => {
     broker: { findUnique: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     invoice: { create: jest.Mock };
-    purchase: { findUnique: jest.Mock; create: jest.Mock; findMany: jest.Mock; count: jest.Mock; aggregate: jest.Mock };
+    purchase: {
+      findUnique: jest.Mock;
+      create: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
+      aggregate: jest.Mock;
+    };
   };
   let service: PurchasesService;
   let activity: { record: jest.Mock };
@@ -31,14 +37,23 @@ describe('PurchasesService', () => {
       broker: { findUnique: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       invoice: { create: jest.fn() },
-      purchase: { findUnique: jest.fn(), create: jest.fn(), findMany: jest.fn(), count: jest.fn(), aggregate: jest.fn() },
+      purchase: {
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        aggregate: jest.fn(),
+      },
     };
 
     activity = {
       record: jest.fn().mockResolvedValue(undefined),
     };
 
-    service = new PurchasesService(prisma as unknown as PrismaService, activity as unknown as ActivityService);
+    service = new PurchasesService(
+      prisma as unknown as PrismaService,
+      activity as unknown as ActivityService,
+    );
   });
 
   describe('create', () => {
@@ -78,7 +93,11 @@ describe('PurchasesService', () => {
     });
 
     it('creates purchase with computed totalCost', async () => {
-      prisma.vehicle.findUnique.mockResolvedValue({ id: 'vehicle-1', dealerId: dealer1, auctionAccountId: 'account-1' });
+      prisma.vehicle.findUnique.mockResolvedValue({
+        id: 'vehicle-1',
+        dealerId: dealer1,
+        auctionAccountId: 'account-1',
+      });
       prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: dealer1 });
       prisma.dealer.findUnique.mockResolvedValue({ id: dealer1 });
       prisma.auctionAccount.findUnique.mockResolvedValue({ id: 'account-1', dealerId: dealer1 });

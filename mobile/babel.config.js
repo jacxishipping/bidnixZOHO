@@ -3,11 +3,14 @@ module.exports = function (api) {
 
   return {
     presets: [
-      ['babel-preset-expo', {
-        web: {
-          unstable_transformImportMeta: true,
+      [
+        'babel-preset-expo',
+        {
+          web: {
+            unstable_transformImportMeta: true,
+          },
         },
-      }],
+      ],
     ],
   };
 };

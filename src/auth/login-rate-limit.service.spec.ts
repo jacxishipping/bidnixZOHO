@@ -26,7 +26,12 @@ describe('LoginRateLimitService', () => {
         findUnique: jest.fn(async ({ where: { key } }) => records.get(key) ?? null),
         upsert: jest.fn(async ({ where: { key }, update, create }) => {
           const existing = records.get(key);
-          records.set(key, existing ? { count: update.count, resetAt: update.resetAt } : { count: create.count, resetAt: create.resetAt });
+          records.set(
+            key,
+            existing
+              ? { count: update.count, resetAt: update.resetAt }
+              : { count: create.count, resetAt: create.resetAt },
+          );
         }),
         update: jest.fn(async ({ where: { key }, data }) => {
           const existing = records.get(key);
@@ -39,11 +44,17 @@ describe('LoginRateLimitService', () => {
             resetAt: existing.resetAt,
           });
         }),
-        deleteMany: jest.fn(async ({ where: { key: { in: keys } } }) => {
-          for (const key of keys) {
-            records.delete(key);
-          }
-        }),
+        deleteMany: jest.fn(
+          async ({
+            where: {
+              key: { in: keys },
+            },
+          }) => {
+            for (const key of keys) {
+              records.delete(key);
+            }
+          },
+        ),
         delete: jest.fn(async ({ where: { key } }) => {
           records.delete(key);
         }),

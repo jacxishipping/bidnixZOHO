@@ -9,7 +9,8 @@ let notificationsModulePromise: Promise<ExpoNotificationsModule | null> | null =
 let notificationHandlerConfigured = false;
 
 const isExpoGo = () => {
-  const executionEnvironment = (Constants as typeof Constants & { executionEnvironment?: string }).executionEnvironment;
+  const executionEnvironment = (Constants as typeof Constants & { executionEnvironment?: string })
+    .executionEnvironment;
   const appOwnership = (Constants as typeof Constants & { appOwnership?: string }).appOwnership;
 
   return executionEnvironment === 'storeClient' || appOwnership === 'expo';
@@ -93,10 +94,11 @@ export const registerForPushNotifications = async (): Promise<string | null> => 
   if (finalStatus !== 'granted') return null;
 
   try {
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId
-      ?? Constants.easConfig?.projectId
-      ?? undefined;
-    const tokenData = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? undefined;
+    const tokenData = await Notifications.getExpoPushTokenAsync(
+      projectId ? { projectId } : undefined,
+    );
     return tokenData.data;
   } catch {
     return null;
@@ -111,22 +113,22 @@ export const savePushTokenToServer = async (token: string): Promise<void> => {
   }
 };
 
-export const addNotificationReceivedListener = (
-  handler: (notification: unknown) => void,
-) => getNotificationsModule().then((Notifications) => {
-  if (!Notifications) {
-    return null;
-  }
+export const addNotificationReceivedListener = (handler: (notification: unknown) => void) =>
+  getNotificationsModule().then((Notifications) => {
+    if (!Notifications) {
+      return null;
+    }
 
-  return Notifications.addNotificationReceivedListener(handler) as NotificationSubscription;
-});
+    return Notifications.addNotificationReceivedListener(handler) as NotificationSubscription;
+  });
 
-export const addNotificationResponseListener = (
-  handler: (response: unknown) => void,
-) => getNotificationsModule().then((Notifications) => {
-  if (!Notifications) {
-    return null;
-  }
+export const addNotificationResponseListener = (handler: (response: unknown) => void) =>
+  getNotificationsModule().then((Notifications) => {
+    if (!Notifications) {
+      return null;
+    }
 
-  return Notifications.addNotificationResponseReceivedListener(handler) as NotificationSubscription;
-});
+    return Notifications.addNotificationResponseReceivedListener(
+      handler,
+    ) as NotificationSubscription;
+  });

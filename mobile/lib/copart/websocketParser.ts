@@ -1,8 +1,8 @@
 /**
  * Copart G2 WebSocket Parser
- * 
- * Copart's G2 WebSocket transmits messages often wrapped in multi-layered arrays 
- * or objects, with the actual payload base64-encoded. 
+ *
+ * Copart's G2 WebSocket transmits messages often wrapped in multi-layered arrays
+ * or objects, with the actual payload base64-encoded.
  * This utility recursively decodes those base64 structures to extract actual bid updates,
  * timer updates, and auction states.
  */
@@ -15,14 +15,16 @@ function decodeBase64(input: string): string {
   if (str.length % 4 == 1) {
     throw new Error("'atob' failed: The string to be decoded is not correctly encoded.");
   }
-  for (let bc = 0, bs = 0, buffer, i = 0;
-    buffer = str.charAt(i++);
-    ~buffer && (bs = bc % 4 ? bs * 64 + buffer : buffer,
-      bc++ % 4) ? output += String.fromCharCode(255 & bs >> (-2 * bc & 6)) : 0
+  for (
+    let bc = 0, bs = 0, buffer, i = 0;
+    (buffer = str.charAt(i++));
+    ~buffer && ((bs = bc % 4 ? bs * 64 + buffer : buffer), bc++ % 4)
+      ? (output += String.fromCharCode(255 & (bs >> ((-2 * bc) & 6))))
+      : 0
   ) {
     buffer = chars.indexOf(buffer);
   }
-  
+
   // Handle UTF-8 decoding properly
   try {
     return decodeURIComponent(escape(output));
@@ -57,7 +59,7 @@ export function drillDownBase64(data: any): any {
   }
 
   if (Array.isArray(data)) {
-    return data.map(item => drillDownBase64(item));
+    return data.map((item) => drillDownBase64(item));
   }
 
   if (data !== null && typeof data === 'object') {

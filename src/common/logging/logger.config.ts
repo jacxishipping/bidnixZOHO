@@ -23,7 +23,7 @@ export function buildLoggerOptions(opts: {
       genReqId: (req: IncomingMessage, res: ServerResponse) => {
         const headerVal = req.headers['x-request-id'];
         const incoming = Array.isArray(headerVal) ? headerVal[0] : headerVal;
-        const id = (incoming?.trim() || randomUUID());
+        const id = incoming?.trim() || randomUUID();
         res.setHeader('X-Request-Id', id);
         return id;
       },

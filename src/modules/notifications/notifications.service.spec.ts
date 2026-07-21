@@ -23,10 +23,7 @@ describe('NotificationsService', () => {
       },
     };
 
-    service = new NotificationsService(
-      prisma as unknown as PrismaService,
-      {} as EmailService,
-    );
+    service = new NotificationsService(prisma as unknown as PrismaService, {} as EmailService);
   });
 
   it('skips alert creation when the user does not exist', async () => {

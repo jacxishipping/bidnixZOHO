@@ -32,7 +32,9 @@ export default function ReferenceTopBar({
         ) : null}
       </View>
 
-      <Text style={styles.title} numberOfLines={1}>{title}</Text>
+      <Text style={styles.title} numberOfLines={1}>
+        {title}
+      </Text>
 
       <View style={[styles.side, styles.sideRight]}>
         {rightNode ? rightNode : null}

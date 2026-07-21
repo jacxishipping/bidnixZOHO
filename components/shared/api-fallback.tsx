@@ -30,7 +30,7 @@ export function ApiFallback({ title, message, dataSafe = true, nextAction }: Api
       </div>
 
       {dataSafe ? (
-        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 border border-emerald-200">
+        <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
           Your data is safe — no changes were made.
         </p>
       ) : null}
@@ -42,7 +42,9 @@ export function ApiFallback({ title, message, dataSafe = true, nextAction }: Api
         {nextAction ? (
           nextAction.href ? (
             <Link href={nextAction.href}>
-              <Button variant="outline" className="w-fit">{nextAction.label}</Button>
+              <Button variant="outline" className="w-fit">
+                {nextAction.label}
+              </Button>
             </Link>
           ) : (
             <Button variant="outline" className="w-fit" onClick={nextAction.onClick}>

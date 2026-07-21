@@ -1,6 +1,12 @@
 import 'dotenv/config';
 
-import { AccessGrantStatus, ActivityEventType, BidStatus, InvoiceStatus, PrismaClient } from '@prisma/client';
+import {
+  AccessGrantStatus,
+  ActivityEventType,
+  BidStatus,
+  InvoiceStatus,
+  PrismaClient,
+} from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -46,15 +52,17 @@ async function backfillVehicleAuctionAccounts() {
         })
       : null;
 
-    const fallbackAccount = !latestBid && !latestInvoice
-      ? await prisma.auctionAccount.findFirst({
-          where: { dealerId: vehicle.dealerId },
-          orderBy: [{ lastRunAt: 'desc' }, { createdAt: 'asc' }],
-          select: { id: true },
-        })
-      : null;
+    const fallbackAccount =
+      !latestBid && !latestInvoice
+        ? await prisma.auctionAccount.findFirst({
+            where: { dealerId: vehicle.dealerId },
+            orderBy: [{ lastRunAt: 'desc' }, { createdAt: 'asc' }],
+            select: { id: true },
+          })
+        : null;
 
-    const auctionAccountId = latestBid?.auctionAccountId ?? latestInvoice?.auctionAccountId ?? fallbackAccount?.id ?? null;
+    const auctionAccountId =
+      latestBid?.auctionAccountId ?? latestInvoice?.auctionAccountId ?? fallbackAccount?.id ?? null;
 
     if (!auctionAccountId) {
       continue;
@@ -218,10 +226,12 @@ async function backfillInvoicesFromPurchases() {
 
 async function backfillBidActivity() {
   const existingBidIds = new Set(
-    (await prisma.activityEvent.findMany({
-      where: { bidId: { not: null } },
-      select: { bidId: true },
-    }))
+    (
+      await prisma.activityEvent.findMany({
+        where: { bidId: { not: null } },
+        select: { bidId: true },
+      })
+    )
       .map((entry) => entry.bidId)
       .filter((bidId): bidId is string => Boolean(bidId)),
   );
@@ -250,7 +260,12 @@ async function backfillBidActivity() {
         vehicleId: bid.vehicleId,
         bidId: bid.id,
         type: getBidActivityType(bid.status),
-        title: bid.status === BidStatus.pending ? 'Customer bid requested' : bid.status === BidStatus.submitted ? 'Bid submitted' : 'Historical bid status imported',
+        title:
+          bid.status === BidStatus.pending
+            ? 'Customer bid requested'
+            : bid.status === BidStatus.submitted
+              ? 'Bid submitted'
+              : 'Historical bid status imported',
         body: `Backfilled bid activity for lot ${bid.vehicle.lotNumber}.`,
         metadata: {
           status: bid.status,
@@ -268,13 +283,15 @@ async function backfillBidActivity() {
 
 async function backfillPurchaseActivity() {
   const existingVehicleIds = new Set(
-    (await prisma.activityEvent.findMany({
-      where: {
-        type: ActivityEventType.purchase_recorded,
-        vehicleId: { not: null },
-      },
-      select: { vehicleId: true },
-    }))
+    (
+      await prisma.activityEvent.findMany({
+        where: {
+          type: ActivityEventType.purchase_recorded,
+          vehicleId: { not: null },
+        },
+        select: { vehicleId: true },
+      })
+    )
       .map((entry) => entry.vehicleId)
       .filter((vehicleId): vehicleId is string => Boolean(vehicleId)),
   );

@@ -85,66 +85,68 @@ export class AnalyticsService {
       return this.emptyDashboard();
     }
 
-    const bidScope = accountIds.length > 0
-      ? {
-          vehicle: {
-            auctionAccountId: {
-              in: accountIds,
+    const bidScope =
+      accountIds.length > 0
+        ? {
+            vehicle: {
+              auctionAccountId: {
+                in: accountIds,
+              },
             },
-          },
-        }
-      : dealerIds
-      ? {
-          vehicle: {
-            dealerId: {
-              in: dealerIds,
-            },
-          },
-        }
-      : undefined;
-
-    const [totalDealers, totalBrokers, bidsToday, winsToday, bidsOverTimeRaw, winsLosses] = await Promise.all([
-      dealerIds ? dealerIds.length : this.prisma.dealer.count(),
-      this.prisma.broker.count({
-        where: dealerIds
+          }
+        : dealerIds
           ? {
-              dealerId: {
-                in: dealerIds,
+              vehicle: {
+                dealerId: {
+                  in: dealerIds,
+                },
               },
             }
-          : undefined,
-      }),
-      this.prisma.bid.count({
-        where: {
-          ...bidScope,
-          createdAt: {
-            gte: todayStart,
+          : undefined;
+
+    const [totalDealers, totalBrokers, bidsToday, winsToday, bidsOverTimeRaw, winsLosses] =
+      await Promise.all([
+        dealerIds ? dealerIds.length : this.prisma.dealer.count(),
+        this.prisma.broker.count({
+          where: dealerIds
+            ? {
+                dealerId: {
+                  in: dealerIds,
+                },
+              }
+            : undefined,
+        }),
+        this.prisma.bid.count({
+          where: {
+            ...bidScope,
+            createdAt: {
+              gte: todayStart,
+            },
           },
-        },
-      }),
-      this.prisma.bid.count({
-        where: {
-          ...bidScope,
-          status: BidStatus.won,
-          createdAt: {
-            gte: todayStart,
+        }),
+        this.prisma.bid.count({
+          where: {
+            ...bidScope,
+            status: BidStatus.won,
+            createdAt: {
+              gte: todayStart,
+            },
           },
-        },
-      }),
-      this.getBidsOverTimeRows(dealerIds, accountIds),
-      this.prisma.bid.groupBy({
-        by: ['status'],
-        where: {
-          ...bidScope,
-          status: {
-            in: [BidStatus.won, BidStatus.lost],
+        }),
+        this.getBidsOverTimeRows(dealerIds, accountIds),
+        this.prisma.bid.groupBy({
+          by: ['status'],
+          where: {
+            ...bidScope,
+            status: {
+              in: [BidStatus.won, BidStatus.lost],
+            },
           },
-        },
-        _count: {
-          _all: true,
-        },
-      }),
-    ]);
+          _count: {
+            _all: true,
+          },
+        }),
+      ]);
 
     const wins = winsLosses.find((row) => row.status === BidStatus.won)?._count._all ?? 0;
     const losses = winsLosses.find((row) => row.status === BidStatus.lost)?._count._all ?? 0;
@@ -207,7 +209,10 @@ export class AnalyticsService {
     return [];
   }
 
-  private async getBidsOverTimeRows(dealerIds: string[] | null, accountIds: string[]): Promise<TimeSeriesRow[]> {
+  private async getBidsOverTimeRows(
+    dealerIds: string[] | null,
+    accountIds: string[],
+  ): Promise<TimeSeriesRow[]> {
     if (accountIds.length > 0) {
       return this.prisma.$queryRaw<TimeSeriesRow[]>(Prisma.sql`
         SELECT
@@ -215,7 +220,7 @@ export class AnalyticsService {
           COUNT(*)::bigint AS total
         FROM "Bid" AS bid
         INNER JOIN "Vehicle" AS vehicle ON vehicle."id" = bid."vehicleId"
-        WHERE vehicle."auctionAccountId" IN (${Prisma.join(accountIds.map(id => Prisma.sql`${id}::uuid`))})
+        WHERE vehicle."auctionAccountId" IN (${Prisma.join(accountIds.map((id) => Prisma.sql`${id}::uuid`))})
           AND vehicle."deletedAt" IS NULL
           AND bid."createdAt" >= NOW() - INTERVAL '13 days'
         GROUP BY DATE_TRUNC('day', bid."createdAt")
@@ -245,7 +250,7 @@ export class AnalyticsService {
         COUNT(*)::bigint AS total
       FROM "Bid" AS bid
       INNER JOIN "Vehicle" AS vehicle ON vehicle."id" = bid."vehicleId"
-      WHERE vehicle."dealerId" IN (${Prisma.join(dealerIds.map(id => Prisma.sql`${id}::uuid`))})
+      WHERE vehicle."dealerId" IN (${Prisma.join(dealerIds.map((id) => Prisma.sql`${id}::uuid`))})
         AND vehicle."deletedAt" IS NULL
         AND bid."createdAt" >= NOW() - INTERVAL '13 days'
       GROUP BY DATE_TRUNC('day', bid."createdAt")
@@ -253,7 +258,10 @@ export class AnalyticsService {
     `);
   }
 
-  private async resolveAccessibleAuctionAccountIds(actor: AuthUser, dealerIds: string[] | null): Promise<string[]> {
+  private async resolveAccessibleAuctionAccountIds(
+    actor: AuthUser,
+    dealerIds: string[] | null,
+  ): Promise<string[]> {
     if (actor.role === Role.ADMIN || actor.role === Role.DEALER) {
       return [];
     }
@@ -265,7 +273,10 @@ export class AnalyticsService {
     const now = new Date();
 
     if (actor.role === Role.BROKER) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId: actor.id }, select: { id: true } });
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
       if (!broker) {
         return [];
       }
@@ -286,7 +297,10 @@ export class AnalyticsService {
       return Array.from(new Set(grants.map((grant) => grant.auctionAccountId)));
     }
 
-    const customer = await this.prisma.customer.findUnique({ where: { userId: actor.id }, select: { id: true } });
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId: actor.id },
+      select: { id: true },
+    });
     if (!customer) {
       return [];
     }
@@ -313,21 +327,35 @@ export class AnalyticsService {
     const dealerIds = dealerScope ?? [];
 
     if (dealerIds.length === 0 && actor.role !== Role.ADMIN) {
-      return { activeGrantsCount: 0, customersWithGrants: 0, accountsShared: 0, suspendedGrantsCount: 0, revokedGrantsCount: 0 };
+      return {
+        activeGrantsCount: 0,
+        customersWithGrants: 0,
+        accountsShared: 0,
+        suspendedGrantsCount: 0,
+        revokedGrantsCount: 0,
+      };
     }
 
     const whereBase = dealerIds.length > 0 ? { dealerId: { in: dealerIds } } : {};
 
     const [active, suspended, revoked] = await Promise.all([
       this.prisma.auctionAccountAccessGrant.findMany({
-        where: { ...whereBase, status: AccessGrantStatus.active, AND: [
-          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-        ] },
+        where: {
+          ...whereBase,
+          status: AccessGrantStatus.active,
+          AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          ],
+        },
         select: { customerId: true, auctionAccountId: true },
       }),
-      this.prisma.auctionAccountAccessGrant.count({ where: { ...whereBase, status: AccessGrantStatus.suspended } }),
-      this.prisma.auctionAccountAccessGrant.count({ where: { ...whereBase, status: AccessGrantStatus.revoked } }),
+      this.prisma.auctionAccountAccessGrant.count({
+        where: { ...whereBase, status: AccessGrantStatus.suspended },
+      }),
+      this.prisma.auctionAccountAccessGrant.count({
+        where: { ...whereBase, status: AccessGrantStatus.revoked },
+      }),
     ]);
 
     const uniqueCustomers = new Set(active.filter((g) => g.customerId).map((g) => g.customerId!));
@@ -360,14 +388,14 @@ export class AnalyticsService {
     };
   }
 
-  private fillMissingDays(rows: TimeSeriesRow[], days: number): Array<{ date: string; bids: number }> {
+  private fillMissingDays(
+    rows: TimeSeriesRow[],
+    days: number,
+  ): Array<{ date: string; bids: number }> {
     const now = new Date();
     const result: Array<{ date: string; bids: number }> = [];
     const rowMap = new Map(
-      rows.map((row) => [
-        new Date(row.day).toISOString().slice(0, 10),
-        Number(row.total),
-      ]),
+      rows.map((row) => [new Date(row.day).toISOString().slice(0, 10), Number(row.total)]),
     );
 
     for (let i = days - 1; i >= 0; i -= 1) {

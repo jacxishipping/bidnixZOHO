@@ -70,31 +70,34 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
     setPage(1);
   }, [staticKey]);
 
-  const fetchPage = useCallback(async (mode: 'load' | 'refresh' = 'load') => {
-    const hasExistingData = dataRef.current !== null;
+  const fetchPage = useCallback(
+    async (mode: 'load' | 'refresh' = 'load') => {
+      const hasExistingData = dataRef.current !== null;
 
-    if (mode === 'refresh' || hasExistingData) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+      if (mode === 'refresh' || hasExistingData) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-    setError(null);
+      setError(null);
 
-    try {
-      const offset = (page - 1) * pageSize;
-      const query = toSearchParams({ ...stableParams, limit: pageSize, offset });
-      const response = await get<PaginatedResponse<T>>(withQuery(path, query));
-      dataRef.current = response;
-      setData(response);
-      setLastUpdatedAt(Date.now());
-    } catch (fetchError) {
-      setError(toErrorMessage(fetchError));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [page, pageSize, path, paramsKey, stableParams]);
+      try {
+        const offset = (page - 1) * pageSize;
+        const query = toSearchParams({ ...stableParams, limit: pageSize, offset });
+        const response = await get<PaginatedResponse<T>>(withQuery(path, query));
+        dataRef.current = response;
+        setData(response);
+        setLastUpdatedAt(Date.now());
+      } catch (fetchError) {
+        setError(toErrorMessage(fetchError));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [page, pageSize, path, paramsKey, stableParams],
+  );
 
   useEffect(() => {
     void fetchPage();
@@ -146,30 +149,33 @@ export function useGetOne<T>(path: string, options: UseGetOneOptions = {}) {
 
   const staticKey = JSON.stringify({ path, params: stableParams });
 
-  const fetchResource = useCallback(async (mode: 'load' | 'refresh' = 'load') => {
-    const hasExistingData = dataRef.current !== null;
+  const fetchResource = useCallback(
+    async (mode: 'load' | 'refresh' = 'load') => {
+      const hasExistingData = dataRef.current !== null;
 
-    if (mode === 'refresh' || hasExistingData) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+      if (mode === 'refresh' || hasExistingData) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-    setError(null);
+      setError(null);
 
-    try {
-      const query = toSearchParams(stableParams);
-      const response = await get<T>(withQuery(path, query));
-      dataRef.current = response;
-      setData(response);
-      setLastUpdatedAt(Date.now());
-    } catch (fetchError) {
-      setError(toErrorMessage(fetchError));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [path, staticKey, stableParams]);
+      try {
+        const query = toSearchParams(stableParams);
+        const response = await get<T>(withQuery(path, query));
+        dataRef.current = response;
+        setData(response);
+        setLastUpdatedAt(Date.now());
+      } catch (fetchError) {
+        setError(toErrorMessage(fetchError));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [path, staticKey, stableParams],
+  );
 
   useEffect(() => {
     void fetchResource();

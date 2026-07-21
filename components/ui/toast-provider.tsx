@@ -21,7 +21,12 @@ type ToastContextValue = {
   showToast: (toast: ShowToastInput) => string;
   dismissToast: (id: string) => void;
   showPendingToast: (title: string, description?: string) => () => void;
-  undoToast: (opts: { title: string; description?: string; onUndo: () => void; duration?: number }) => void;
+  undoToast: (opts: {
+    title: string;
+    description?: string;
+    onUndo: () => void;
+    duration?: number;
+  }) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -57,38 +62,58 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  const showToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
-    const id = createToastId();
+  const showToast = useCallback(
+    (toast: Omit<ToastItem, 'id'>) => {
+      const id = createToastId();
 
-    setToasts((prev) => [...prev, { ...toast, id }]);
+      setToasts((prev) => [...prev, { ...toast, id }]);
 
-    if (toast.variant !== 'pending') {
-      window.setTimeout(() => removeToast(id), DEFAULT_TOAST_DURATION);
-    }
+      if (toast.variant !== 'pending') {
+        window.setTimeout(() => removeToast(id), DEFAULT_TOAST_DURATION);
+      }
 
-    return id;
-  }, [removeToast]);
+      return id;
+    },
+    [removeToast],
+  );
 
-  const dismissToast = useCallback((id: string) => {
-    removeToast(id);
-  }, [removeToast]);
+  const dismissToast = useCallback(
+    (id: string) => {
+      removeToast(id);
+    },
+    [removeToast],
+  );
 
-  const showPendingToast = useCallback((title: string, description?: string): () => void => {
-    const id = showToast({ title, description, variant: 'pending' });
-    return () => removeToast(id);
-  }, [showToast, removeToast]);
+  const showPendingToast = useCallback(
+    (title: string, description?: string): (() => void) => {
+      const id = showToast({ title, description, variant: 'pending' });
+      return () => removeToast(id);
+    },
+    [showToast, removeToast],
+  );
 
-  const undoToast = useCallback(({
-    title,
-    description,
-    onUndo,
-    duration = 5000,
-  }: { title: string; description?: string; onUndo: () => void; duration?: number }) => {
-    const id = crypto.randomUUID();
-    setToasts((prev) => [...prev, { id, title, description, variant: 'info', undoLabel: 'Undo', onUndo }]);
+  const undoToast = useCallback(
+    ({
+      title,
+      description,
+      onUndo,
+      duration = 5000,
+    }: {
+      title: string;
+      description?: string;
+      onUndo: () => void;
+      duration?: number;
+    }) => {
+      const id = crypto.randomUUID();
+      setToasts((prev) => [
+        ...prev,
+        { id, title, description, variant: 'info', undoLabel: 'Undo', onUndo },
+      ]);
 
-    window.setTimeout(() => removeToast(id), duration);
-  }, [removeToast]);
+      window.setTimeout(() => removeToast(id), duration);
+    },
+    [removeToast],
+  );
 
   const value = useMemo(
     () => ({ showToast, dismissToast, showPendingToast, undoToast }),
@@ -118,12 +143,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{toast.title}</p>
-                  {toast.description ? <p className="mt-1 text-xs opacity-90">{toast.description}</p> : null}
+                  {toast.description ? (
+                    <p className="mt-1 text-xs opacity-90">{toast.description}</p>
+                  ) : null}
                 </div>
                 {toast.onUndo ? (
                   <button
                     type="button"
-                    className="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold opacity-90 hover:opacity-100 underline"
+                    className="flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold underline opacity-90 hover:opacity-100"
                     onClick={() => {
                       toast.onUndo?.();
                       removeToast(toast.id);

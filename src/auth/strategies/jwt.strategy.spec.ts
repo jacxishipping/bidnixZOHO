@@ -17,13 +17,11 @@ describe('JwtStrategy', () => {
       redisCache as never,
       {
         user: {
-          findUnique: jest
-            .fn()
-            .mockResolvedValue({
-              status: UserStatus.active,
-              role: Role.ADMIN,
-              email: 'user@example.com',
-            }),
+          findUnique: jest.fn().mockResolvedValue({
+            status: UserStatus.active,
+            role: Role.ADMIN,
+            email: 'user@example.com',
+          }),
         },
       } as never,
     );
@@ -49,13 +47,11 @@ describe('JwtStrategy', () => {
       redisCache as never,
       {
         user: {
-          findUnique: jest
-            .fn()
-            .mockResolvedValue({
-              status: UserStatus.active,
-              role: Role.ADMIN,
-              email: 'user@example.com',
-            }),
+          findUnique: jest.fn().mockResolvedValue({
+            status: UserStatus.active,
+            role: Role.ADMIN,
+            email: 'user@example.com',
+          }),
         },
       } as never,
     );

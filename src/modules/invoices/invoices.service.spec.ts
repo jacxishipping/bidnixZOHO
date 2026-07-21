@@ -16,7 +16,13 @@ describe('InvoicesService', () => {
     customer: { findUnique: jest.Mock; findFirst: jest.Mock };
     vehicle: { findUnique: jest.Mock };
     purchase: { findUnique: jest.Mock };
-    invoice: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock; update: jest.Mock };
+    invoice: {
+      create: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+      update: jest.Mock;
+    };
   };
   let activity: { record: jest.Mock };
   let service: InvoicesService;
@@ -30,14 +36,23 @@ describe('InvoicesService', () => {
       customer: { findUnique: jest.fn(), findFirst: jest.fn() },
       vehicle: { findUnique: jest.fn() },
       purchase: { findUnique: jest.fn() },
-      invoice: { create: jest.fn(), findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+      invoice: {
+        create: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
     };
 
     activity = {
       record: jest.fn().mockResolvedValue(undefined),
     };
 
-    service = new InvoicesService(prisma as unknown as PrismaService, activity as unknown as ActivityService);
+    service = new InvoicesService(
+      prisma as unknown as PrismaService,
+      activity as unknown as ActivityService,
+    );
   });
 
   it('creates an invoice and records activity', async () => {
@@ -75,10 +90,12 @@ describe('InvoicesService', () => {
     });
 
     expect(result.id).toBe('invoice-1');
-    expect(activity.record).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'invoice_created',
-      invoiceId: 'invoice-1',
-    }));
+    expect(activity.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'invoice_created',
+        invoiceId: 'invoice-1',
+      }),
+    );
   });
 
   it('rejects cross-dealer account relationships', async () => {
@@ -89,7 +106,9 @@ describe('InvoicesService', () => {
     prisma.vehicle.findUnique.mockResolvedValue(null);
     prisma.purchase.findUnique.mockResolvedValue(null);
 
-    await expect(service.create({ dealerId: 'dealer-1', auctionAccountId: 'account-1', total: 1000 })).rejects.toThrow(BadRequestException);
+    await expect(
+      service.create({ dealerId: 'dealer-1', auctionAccountId: 'account-1', total: 1000 }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('throws when invoice is not found', async () => {
@@ -104,7 +123,9 @@ describe('InvoicesService', () => {
       dealerId: 'dealer-1',
       policy: { canSeeExactFees: false },
     });
-    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([{ auctionAccountId: 'account-1' }]);
+    prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+      { auctionAccountId: 'account-1' },
+    ]);
     prisma.invoice.findUnique.mockResolvedValue({
       id: 'invoice-1',
       dealerId: 'dealer-1',
@@ -118,7 +139,11 @@ describe('InvoicesService', () => {
       vehicle: { id: 'vehicle-1', lotNumber: 'LOT123', auctionAccountId: 'account-1' },
     });
 
-    const result = await service.findOne('invoice-1', { id: 'user-1', email: 'customer@example.com', role: 'customer' as never });
+    const result = await service.findOne('invoice-1', {
+      id: 'user-1',
+      email: 'customer@example.com',
+      role: 'customer' as never,
+    });
 
     expect(result.subtotal).toBeNull();
     expect(result.fees).toBeNull();
@@ -149,9 +174,11 @@ describe('InvoicesService', () => {
 
     const result = await service.update('invoice-1', { status: InvoiceStatus.issued });
     expect(result.status).toBe(InvoiceStatus.issued);
-    expect(prisma.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: InvoiceStatus.issued }),
-    }));
+    expect(prisma.invoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: InvoiceStatus.issued }),
+      }),
+    );
   });
 
   it('rejects invalid invoice status transition (paid -> cancelled)', async () => {
@@ -161,12 +188,16 @@ describe('InvoicesService', () => {
       status: InvoiceStatus.paid,
     });
 
-    await expect(service.update('invoice-1', { status: InvoiceStatus.cancelled })).rejects.toThrow(BadRequestException);
+    await expect(service.update('invoice-1', { status: InvoiceStatus.cancelled })).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('throws NotFoundException when updating a missing invoice', async () => {
     prisma.invoice.findUnique.mockResolvedValue(null);
 
-    await expect(service.update('missing', { status: InvoiceStatus.issued })).rejects.toThrow(NotFoundException);
+    await expect(service.update('missing', { status: InvoiceStatus.issued })).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

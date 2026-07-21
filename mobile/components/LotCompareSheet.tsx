@@ -31,7 +31,8 @@ type Props = {
   onOpenLot: (vehicleId: string) => void;
 };
 
-const formatStatus = (status: string) => status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+const formatStatus = (status: string) =>
+  status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 
 const formatSaleDate = (value?: string | null) => {
   if (!value) {
@@ -43,10 +44,16 @@ const formatSaleDate = (value?: string | null) => {
     return 'Pending';
   }
 
-  return parsed.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return parsed.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 };
 
-const formatCurrency = (value?: number | null) => (value != null ? `$${value.toLocaleString()}` : 'Pending');
+const formatCurrency = (value?: number | null) =>
+  value != null ? `$${value.toLocaleString()}` : 'Pending';
 
 export default function LotCompareSheet({
   visible,
@@ -72,9 +79,15 @@ export default function LotCompareSheet({
             </TouchableOpacity>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.compareScrollContent}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.compareScrollContent}
+          >
             {vehicles.map((vehicle) => {
-              const vehicleName = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ');
+              const vehicleName = [vehicle.year, vehicle.make, vehicle.model]
+                .filter(Boolean)
+                .join(' ');
               const compareSignals = [
                 { label: 'Status', value: formatStatus(vehicle.status) },
                 { label: 'Sale', value: formatSaleDate(vehicle.auctionDate) },
@@ -83,7 +96,10 @@ export default function LotCompareSheet({
                 { label: 'Title', value: vehicle.titleCode ?? 'Pending' },
                 { label: 'Damage', value: vehicle.damage ?? 'Pending' },
                 { label: 'Odometer', value: vehicle.odometer ?? 'Pending' },
-                { label: 'Watch', value: watchlistedIds.has(vehicle.id) ? 'On watchlist' : 'Not saved' },
+                {
+                  label: 'Watch',
+                  value: watchlistedIds.has(vehicle.id) ? 'On watchlist' : 'Not saved',
+                },
               ];
 
               return (
@@ -91,14 +107,21 @@ export default function LotCompareSheet({
                   <View style={styles.compareLotHeader}>
                     <View style={styles.compareLotTitleBlock}>
                       <Text style={styles.compareLotNumber}>Lot {vehicle.lotNumber}</Text>
-                      <Text style={styles.compareLotName} numberOfLines={2}>{vehicleName || 'Vehicle pending'}</Text>
+                      <Text style={styles.compareLotName} numberOfLines={2}>
+                        {vehicleName || 'Vehicle pending'}
+                      </Text>
                     </View>
-                    <TouchableOpacity style={styles.compareLotRemoveButton} onPress={() => onRemove(vehicle.id)}>
+                    <TouchableOpacity
+                      style={styles.compareLotRemoveButton}
+                      onPress={() => onRemove(vehicle.id)}
+                    >
                       <Ionicons name="close" size={14} color={Colors.textSecondary} />
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.compareLotMeta} numberOfLines={2}>{vehicle.saleTitle ?? vehicle.location ?? 'Sale details pending'}</Text>
+                  <Text style={styles.compareLotMeta} numberOfLines={2}>
+                    {vehicle.saleTitle ?? vehicle.location ?? 'Sale details pending'}
+                  </Text>
 
                   <View style={styles.compareSignalList}>
                     {compareSignals.map((signal) => (
@@ -112,14 +135,20 @@ export default function LotCompareSheet({
                   {vehicle.sellerHighlights?.length ? (
                     <View style={styles.compareHighlightWrap}>
                       {vehicle.sellerHighlights.slice(0, 3).map((highlight) => (
-                        <View key={`${vehicle.id}-${highlight}`} style={styles.compareHighlightChip}>
+                        <View
+                          key={`${vehicle.id}-${highlight}`}
+                          style={styles.compareHighlightChip}
+                        >
                           <Text style={styles.compareHighlightText}>{highlight}</Text>
                         </View>
                       ))}
                     </View>
                   ) : null}
 
-                  <TouchableOpacity style={styles.compareLotOpenButton} onPress={() => onOpenLot(vehicle.id)}>
+                  <TouchableOpacity
+                    style={styles.compareLotOpenButton}
+                    onPress={() => onOpenLot(vehicle.id)}
+                  >
                     <Text style={styles.compareLotOpenText}>Open Lot</Text>
                   </TouchableOpacity>
                 </View>

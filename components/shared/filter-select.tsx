@@ -13,7 +13,7 @@ export function FilterSelect({ label, className, children, ...props }: FilterSel
         aria-label={label}
         className={cn(
           'h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gold',
-          className
+          className,
         )}
         {...props}
       >

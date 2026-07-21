@@ -39,7 +39,10 @@ const getPendingPrewarmMap = (): BrowserlessPendingMap | null => {
   }
 
   if (!window.__browserlessViewerPrewarmPending) {
-    window.__browserlessViewerPrewarmPending = new Map<string, Promise<BrowserlessViewerSessionSnapshot | null>>();
+    window.__browserlessViewerPrewarmPending = new Map<
+      string,
+      Promise<BrowserlessViewerSessionSnapshot | null>
+    >();
   }
 
   return window.__browserlessViewerPrewarmPending;
@@ -61,13 +64,20 @@ const isExpired = (session: StoredBrowserlessViewerSessionSnapshot) => {
   return Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
 };
 
-export const buildBrowserlessViewerPrewarmKey = (accountId: string, targetUrl: string, lotNumber?: string | null) => [
-  normalizePrewarmPart(accountId),
-  normalizePrewarmPart(targetUrl),
-  normalizePrewarmPart(lotNumber),
-].join('::');
+export const buildBrowserlessViewerPrewarmKey = (
+  accountId: string,
+  targetUrl: string,
+  lotNumber?: string | null,
+) =>
+  [
+    normalizePrewarmPart(accountId),
+    normalizePrewarmPart(targetUrl),
+    normalizePrewarmPart(lotNumber),
+  ].join('::');
 
-export const getStoredBrowserlessViewerSession = (cacheKey: string): BrowserlessViewerSessionSnapshot | null => {
+export const getStoredBrowserlessViewerSession = (
+  cacheKey: string,
+): BrowserlessViewerSessionSnapshot | null => {
   if (typeof window === 'undefined') {
     return null;
   }
@@ -94,7 +104,9 @@ export const getStoredBrowserlessViewerSession = (cacheKey: string): Browserless
   }
 };
 
-export const consumeStoredBrowserlessViewerSession = (cacheKey: string): BrowserlessViewerSessionSnapshot | null => {
+export const consumeStoredBrowserlessViewerSession = (
+  cacheKey: string,
+): BrowserlessViewerSessionSnapshot | null => {
   const session = getStoredBrowserlessViewerSession(cacheKey);
 
   if (typeof window !== 'undefined') {
@@ -104,7 +116,8 @@ export const consumeStoredBrowserlessViewerSession = (cacheKey: string): Browser
   return session;
 };
 
-export const getPendingBrowserlessViewerPrewarm = (cacheKey: string) => getPendingPrewarmMap()?.get(cacheKey) ?? null;
+export const getPendingBrowserlessViewerPrewarm = (cacheKey: string) =>
+  getPendingPrewarmMap()?.get(cacheKey) ?? null;
 
 export const startBrowserlessViewerPrewarm = (
   cacheKey: string,
@@ -128,7 +141,10 @@ export const startBrowserlessViewerPrewarm = (
       if (typeof window !== 'undefined') {
         window.sessionStorage.setItem(
           getStorageKey(cacheKey),
-          JSON.stringify({ ...session, cachedAtMs: Date.now() } satisfies StoredBrowserlessViewerSessionSnapshot),
+          JSON.stringify({
+            ...session,
+            cachedAtMs: Date.now(),
+          } satisfies StoredBrowserlessViewerSessionSnapshot),
         );
       }
 

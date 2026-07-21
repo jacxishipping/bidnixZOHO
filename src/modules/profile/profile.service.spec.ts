@@ -24,7 +24,10 @@ describe('ProfileService', () => {
       revokeAllSessions: jest.fn().mockResolvedValue(undefined),
     };
 
-    service = new ProfileService(prisma as unknown as PrismaService, authService as unknown as AuthService);
+    service = new ProfileService(
+      prisma as unknown as PrismaService,
+      authService as unknown as AuthService,
+    );
   });
 
   it('revokes all sessions after a successful password change', async () => {
@@ -46,13 +49,15 @@ describe('ProfileService', () => {
         updatedAt: new Date('2026-01-02T00:00:00.000Z'),
       });
 
-    prisma.$transaction.mockImplementation(async (callback: (transaction: { user: { update: jest.Mock } }) => Promise<void>) => {
-      const transaction = {
-        user: { update: jest.fn().mockResolvedValue(undefined) },
-      };
+    prisma.$transaction.mockImplementation(
+      async (callback: (transaction: { user: { update: jest.Mock } }) => Promise<void>) => {
+        const transaction = {
+          user: { update: jest.fn().mockResolvedValue(undefined) },
+        };
 
-      await callback(transaction);
-    });
+        await callback(transaction);
+      },
+    );
 
     await service.updateCurrentProfile(
       { id: 'user-1', email: 'user@example.com', role: Role.ADMIN },

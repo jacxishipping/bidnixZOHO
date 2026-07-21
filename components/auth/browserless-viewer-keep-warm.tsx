@@ -14,9 +14,13 @@ type WarmableAuctionAccount = {
   status: string;
 };
 
-const canKeepWarmBrowserlessViewer = (role: string | undefined) => role === 'admin' || role === 'dealer' || role === 'broker';
+const canKeepWarmBrowserlessViewer = (role: string | undefined) =>
+  role === 'admin' || role === 'dealer' || role === 'broker';
 
-const isWarmableAccountStatus = (status: string) => !['deleted', 'disabled', 'disconnected', 'inactive', 'revoked'].includes(status.trim().toLowerCase());
+const isWarmableAccountStatus = (status: string) =>
+  !['deleted', 'disabled', 'disconnected', 'inactive', 'revoked'].includes(
+    status.trim().toLowerCase(),
+  );
 
 export function BrowserlessViewerKeepWarm() {
   const user = useAuthStore((state) => state.user);
@@ -37,9 +41,13 @@ export function BrowserlessViewerKeepWarm() {
 
       const nextTask = (async () => {
         try {
-          const response = await get<PaginatedResponse<WarmableAuctionAccount>>('/auction-accounts?platform=copart&limit=50&offset=0');
+          const response = await get<PaginatedResponse<WarmableAuctionAccount>>(
+            '/auction-accounts?platform=copart&limit=50&offset=0',
+          );
           const accounts = response.data
-            .filter((account) => account.platform === 'copart' && isWarmableAccountStatus(account.status))
+            .filter(
+              (account) => account.platform === 'copart' && isWarmableAccountStatus(account.status),
+            )
             .sort((left, right) => Number(right.isDefault) - Number(left.isDefault));
 
           for (const account of accounts) {

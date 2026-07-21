@@ -18,7 +18,13 @@ export const StatCard = ({ label, value, icon, tint, accent = false }: Props) =>
   const iconBg = color + '22';
   const valueColor = accent || Boolean(tint) ? color : Colors.textPrimary;
   return (
-    <View style={[styles.card, accent && styles.cardAccent, tint ? { borderColor: `${tint}30` } : undefined]}>
+    <View
+      style={[
+        styles.card,
+        accent && styles.cardAccent,
+        tint ? { borderColor: `${tint}30` } : undefined,
+      ]}
+    >
       <View style={styles.row}>
         <Text style={styles.label}>{label}</Text>
         <View style={[styles.iconWrap, { backgroundColor: iconBg }]}>
@@ -77,4 +83,3 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
 });
-

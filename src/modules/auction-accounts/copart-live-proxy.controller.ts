@@ -10,7 +10,11 @@ export class CopartLiveProxyController {
   constructor(private readonly copartLiveProxyService: CopartLiveProxyService) {}
 
   @All('proxy/:sessionId')
-  proxyHttp(@Param('sessionId') sessionId: string, @Req() req: ExpressRequest, @Res() res: ExpressResponse) {
+  proxyHttp(
+    @Param('sessionId') sessionId: string,
+    @Req() req: ExpressRequest,
+    @Res() res: ExpressResponse,
+  ) {
     return this.copartLiveProxyService.proxyHttp(sessionId, req, res);
   }
 }

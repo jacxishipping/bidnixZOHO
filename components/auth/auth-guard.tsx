@@ -14,7 +14,8 @@ type AuthGuardProps = {
 const LOGIN_ROUTE = '/login';
 const PUBLIC_ROUTES = new Set(['/login', '/reset-password', '/verify-email', '/vehicle-search']);
 
-const isPublicRoute = (pathname: string) => pathname === '/vehicle-search' || pathname.startsWith('/vehicle-search/');
+const isPublicRoute = (pathname: string) =>
+  pathname === '/vehicle-search' || pathname.startsWith('/vehicle-search/');
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
@@ -25,7 +26,10 @@ export function AuthGuard({ children }: AuthGuardProps) {
     const onAuthExpired = () => {
       useAuthStore.setState({ user: null, token: null, hydrated: true });
 
-      if (!isPublicRoute(window.location.pathname) && !PUBLIC_ROUTES.has(window.location.pathname)) {
+      if (
+        !isPublicRoute(window.location.pathname) &&
+        !PUBLIC_ROUTES.has(window.location.pathname)
+      ) {
         router.replace(LOGIN_ROUTE);
       }
     };
@@ -64,7 +68,12 @@ export function AuthGuard({ children }: AuthGuardProps) {
       return;
     }
 
-    if (isAuthenticated && !isLoginRoute && !isCurrentPublicRoute && !hasRouteAccess(user?.role, pathname)) {
+    if (
+      isAuthenticated &&
+      !isLoginRoute &&
+      !isCurrentPublicRoute &&
+      !hasRouteAccess(user?.role, pathname)
+    ) {
       router.replace(getDefaultRouteForRole(user?.role));
     }
   }, [hydrated, pathname, router, token, user]);

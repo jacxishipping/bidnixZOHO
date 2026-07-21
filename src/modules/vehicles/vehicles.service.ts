@@ -1,9 +1,17 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AccessGrantStatus, AuctionPlatform, Prisma, Vehicle } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { CopartSessionService } from '../auction-accounts/copart-session.service';
 import { ActivityService } from '../activity/activity.service';
@@ -34,7 +42,9 @@ type CopartVehicleFields = {
   sellerHighlights?: string[] | null;
 };
 
-type CopartPublicSearchResult = Awaited<ReturnType<CopartSessionService['searchPublicInventory']>>['results'][number];
+type CopartPublicSearchResult = Awaited<
+  ReturnType<CopartSessionService['searchPublicInventory']>
+>['results'][number];
 
 type CopartLotImportContext = {
   dealerId: string;
@@ -75,8 +85,11 @@ export class VehiclesService {
       this.copartSessionService.searchPublicInventory(lotNumber, 24).catch(() => null),
       this.copartSessionService.fetchPublicLotDetail(lotNumber),
     ]);
-    const searchMatch = searchPayload?.results.find((result) => result.lotNumber === lotNumber) ?? null;
-    const searchFallback = searchMatch ? this.buildCopartVehicleDataFromPublicSearchResult(searchMatch) : {};
+    const searchMatch =
+      searchPayload?.results.find((result) => result.lotNumber === lotNumber) ?? null;
+    const searchFallback = searchMatch
+      ? this.buildCopartVehicleDataFromPublicSearchResult(searchMatch)
+      : {};
 
     return {
       lotNumber,
@@ -96,7 +109,8 @@ export class VehiclesService {
   async getLotWatchlist(actor: AuthUser, requestedScope?: string) {
     this.assertLotWatchlistActor(actor);
 
-    const scope: LotWatchlistScope = actor.role === Role.ADMIN && requestedScope === 'all' ? 'all' : 'mine';
+    const scope: LotWatchlistScope =
+      actor.role === Role.ADMIN && requestedScope === 'all' ? 'all' : 'mine';
     const where: Prisma.LotWatchlistItemWhereInput = scope === 'all' ? {} : { userId: actor.id };
 
     const items = await this.prisma.lotWatchlistItem.findMany({
@@ -144,7 +158,9 @@ export class VehiclesService {
       throw new BadRequestException('Auction date is invalid');
     }
 
-    const sourceUrl = dto.sourceUrl?.trim() || (platform === AuctionPlatform.copart ? this.buildCopartLotUrl(lotNumber) : null);
+    const sourceUrl =
+      dto.sourceUrl?.trim() ||
+      (platform === AuctionPlatform.copart ? this.buildCopartLotUrl(lotNumber) : null);
 
     const item = await this.prisma.lotWatchlistItem.upsert({
       where: {
@@ -269,7 +285,11 @@ export class VehiclesService {
     return { removed: true };
   }
 
-  private buildVehicleDescription(parts: { location?: string | null; titleCode?: string | null; damage?: string | null }) {
+  private buildVehicleDescription(parts: {
+    location?: string | null;
+    titleCode?: string | null;
+    damage?: string | null;
+  }) {
     const description = [
       parts.location ? `Location: ${parts.location}` : null,
       parts.titleCode ? `Title: ${parts.titleCode}` : null,
@@ -280,7 +300,13 @@ export class VehiclesService {
   }
 
   private collectGalleryImages(vehicle: { imageUrl?: string | null; imageUrls?: string[] | null }) {
-    return Array.from(new Set([vehicle.imageUrl, ...(vehicle.imageUrls ?? [])].filter((value): value is string => Boolean(value))));
+    return Array.from(
+      new Set(
+        [vehicle.imageUrl, ...(vehicle.imageUrls ?? [])].filter((value): value is string =>
+          Boolean(value),
+        ),
+      ),
+    );
   }
 
   private async persistGalleryImages(id: string, imageUrls: string[]) {
@@ -367,21 +393,24 @@ export class VehiclesService {
     base: CopartVehicleFields,
     liveDetail: Awaited<ReturnType<CopartSessionService['fetchLotDetail']>>,
   ) {
-    const imageUrls = liveDetail.imageUrls.length > 0
-      ? liveDetail.imageUrls
-      : this.collectGalleryImages(base);
-    const description = liveDetail.description
-      ?? this.buildVehicleDescription({
+    const imageUrls =
+      liveDetail.imageUrls.length > 0 ? liveDetail.imageUrls : this.collectGalleryImages(base);
+    const description =
+      liveDetail.description ??
+      this.buildVehicleDescription({
         location: liveDetail.location ?? base.location,
         titleCode: liveDetail.titleCode ?? base.titleCode,
         damage: liveDetail.damage ?? base.damage,
-      })
-      ?? base.description
-      ?? null;
-    const auctionDate = liveDetail.auctionDate ? new Date(liveDetail.auctionDate) : base.auctionDate ?? null;
-    const sellerHighlights = liveDetail.sellerHighlights.length > 0
-      ? liveDetail.sellerHighlights
-      : base.sellerHighlights ?? [];
+      }) ??
+      base.description ??
+      null;
+    const auctionDate = liveDetail.auctionDate
+      ? new Date(liveDetail.auctionDate)
+      : (base.auctionDate ?? null);
+    const sellerHighlights =
+      liveDetail.sellerHighlights.length > 0
+        ? liveDetail.sellerHighlights
+        : (base.sellerHighlights ?? []);
 
     return {
       sourceUrl: liveDetail.sourceUrl ?? base.sourceUrl ?? null,
@@ -404,7 +433,9 @@ export class VehiclesService {
     };
   }
 
-  private buildCopartVehicleDataFromPublicSearchResult(result: CopartPublicSearchResult): CopartVehicleFields {
+  private buildCopartVehicleDataFromPublicSearchResult(
+    result: CopartPublicSearchResult,
+  ): CopartVehicleFields {
     const title = result.title?.trim() || null;
     const titleMatch = title?.match(/^(\d{4})\s+([^\s]+)\s*(.*)$/i) ?? null;
 
@@ -445,10 +476,14 @@ export class VehiclesService {
     }
 
     if (items.length === 0) {
-      throw new BadRequestException(`No ${entityLabel.toLowerCase()} is available in the selected workspace`);
+      throw new BadRequestException(
+        `No ${entityLabel.toLowerCase()} is available in the selected workspace`,
+      );
     }
 
-    throw new BadRequestException(`Multiple ${entityLabel.toLowerCase()} records are available; provide ${entityLabel.toLowerCase()}Id`);
+    throw new BadRequestException(
+      `Multiple ${entityLabel.toLowerCase()} records are available; provide ${entityLabel.toLowerCase()}Id`,
+    );
   }
 
   private async resolveImportDealerId(actor: AuthUser, requestedDealerId?: string) {
@@ -463,7 +498,9 @@ export class VehiclesService {
       }
 
       if (requestedDealerId && requestedDealerId !== broker.dealerId) {
-        throw new BadRequestException('Broker can only import lots into the assigned dealer workspace');
+        throw new BadRequestException(
+          'Broker can only import lots into the assigned dealer workspace',
+        );
       }
 
       return broker.dealerId;
@@ -480,7 +517,9 @@ export class VehiclesService {
       }
 
       if (requestedDealerId && requestedDealerId !== customer.dealerId) {
-        throw new BadRequestException('Customer can only import lots into the assigned dealer workspace');
+        throw new BadRequestException(
+          'Customer can only import lots into the assigned dealer workspace',
+        );
       }
 
       return customer.dealerId;
@@ -506,7 +545,11 @@ export class VehiclesService {
     return (await this.pickSingleRelation(dealers, requestedDealerId, 'Dealer')).id;
   }
 
-  private async resolveImportBrokerId(actor: AuthUser, dealerId: string, requestedBrokerId?: string) {
+  private async resolveImportBrokerId(
+    actor: AuthUser,
+    dealerId: string,
+    requestedBrokerId?: string,
+  ) {
     if (actor.role === Role.BROKER) {
       const broker = await this.prisma.broker.findUnique({
         where: { userId: actor.id },
@@ -518,7 +561,9 @@ export class VehiclesService {
       }
 
       if (requestedBrokerId && requestedBrokerId !== broker.id) {
-        throw new BadRequestException('Broker can only import lots into the assigned broker workspace');
+        throw new BadRequestException(
+          'Broker can only import lots into the assigned broker workspace',
+        );
       }
 
       return broker.id;
@@ -535,7 +580,11 @@ export class VehiclesService {
     return (await this.pickSingleRelation(brokers, requestedBrokerId, 'Broker')).id;
   }
 
-  private async resolveImportCustomerId(actor: AuthUser, dealerId: string, requestedCustomerId?: string) {
+  private async resolveImportCustomerId(
+    actor: AuthUser,
+    dealerId: string,
+    requestedCustomerId?: string,
+  ) {
     if (actor.role === Role.CUSTOMER) {
       const customer = await this.prisma.customer.findUnique({
         where: { userId: actor.id },
@@ -547,7 +596,9 @@ export class VehiclesService {
       }
 
       if (requestedCustomerId && requestedCustomerId !== customer.id) {
-        throw new BadRequestException('Customer can only import lots into the assigned customer workspace');
+        throw new BadRequestException(
+          'Customer can only import lots into the assigned customer workspace',
+        );
       }
 
       return customer.id;
@@ -606,10 +657,7 @@ export class VehiclesService {
               { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
               { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
             ],
-            OR: [
-              { brokerId: broker.id },
-              { brokerId: null, customerId: null },
-            ],
+            OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
           },
         },
       };
@@ -634,10 +682,7 @@ export class VehiclesService {
               { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
               { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
             ],
-            OR: [
-              { customerId: customer.id },
-              { brokerId: null, customerId: null },
-            ],
+            OR: [{ customerId: customer.id }, { brokerId: null, customerId: null }],
           },
         },
       };
@@ -646,21 +691,21 @@ export class VehiclesService {
     const accounts = await this.prisma.auctionAccount.findMany({
       where: accessibleWhere,
       select: { id: true },
-      orderBy: [
-        { lastRunAt: 'desc' },
-        { updatedAt: 'desc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ lastRunAt: 'desc' }, { updatedAt: 'desc' }, { createdAt: 'desc' }],
     });
-    const defaultAccountId = dealer.defaultAuctionAccountId && accounts.some((account) => account.id === dealer.defaultAuctionAccountId)
-      ? dealer.defaultAuctionAccountId
-      : undefined;
+    const defaultAccountId =
+      dealer.defaultAuctionAccountId &&
+      accounts.some((account) => account.id === dealer.defaultAuctionAccountId)
+        ? dealer.defaultAuctionAccountId
+        : undefined;
 
     if (requestedAuctionAccountId) {
       const requested = accounts.find((account) => account.id === requestedAuctionAccountId);
 
       if (!requested) {
-        throw new BadRequestException('Requested Copart account is not available in the selected workspace');
+        throw new BadRequestException(
+          'Requested Copart account is not available in the selected workspace',
+        );
       }
 
       return requested.id;
@@ -678,10 +723,15 @@ export class VehiclesService {
       throw new BadRequestException('No Copart account is available for the selected workspace');
     }
 
-    throw new BadRequestException('Multiple Copart accounts are available; provide auctionAccountId');
+    throw new BadRequestException(
+      'Multiple Copart accounts are available; provide auctionAccountId',
+    );
   }
 
-  private async resolveCopartLotImportContext(dto: ImportCopartLotDto, actor: AuthUser): Promise<CopartLotImportContext> {
+  private async resolveCopartLotImportContext(
+    dto: ImportCopartLotDto,
+    actor: AuthUser,
+  ): Promise<CopartLotImportContext> {
     const dealerId = await this.resolveImportDealerId(actor, dto.dealerId);
     const [brokerId, customerId, auctionAccountId] = await Promise.all([
       this.resolveImportBrokerId(actor, dealerId, dto.brokerId),
@@ -697,34 +747,32 @@ export class VehiclesService {
     };
   }
 
-  private async refreshCopartVehicleDetails<T extends {
-    id: string;
-    platform?: string | null;
-    auctionAccountId?: string | null;
-    lotNumber?: string | null;
-    sourceUrl?: string | null;
-    year?: number | null;
-    make?: string | null;
-    model?: string | null;
-    vin?: string | null;
-    location?: string | null;
-    titleCode?: string | null;
-    damage?: string | null;
-    odometer?: string | null;
-    estimatedValue?: number | null;
-    auctionDate?: Date | null;
-    description?: string | null;
-    imageUrl?: string | null;
-    imageUrls?: string[] | null;
-    sellerName?: string | null;
-    saleTitle?: string | null;
-    sellerHighlights?: string[] | null;
-  }>(vehicle: T): Promise<T> {
-    if (
-      vehicle.platform !== 'copart'
-      || !vehicle.auctionAccountId
-      || !vehicle.lotNumber
-    ) {
+  private async refreshCopartVehicleDetails<
+    T extends {
+      id: string;
+      platform?: string | null;
+      auctionAccountId?: string | null;
+      lotNumber?: string | null;
+      sourceUrl?: string | null;
+      year?: number | null;
+      make?: string | null;
+      model?: string | null;
+      vin?: string | null;
+      location?: string | null;
+      titleCode?: string | null;
+      damage?: string | null;
+      odometer?: string | null;
+      estimatedValue?: number | null;
+      auctionDate?: Date | null;
+      description?: string | null;
+      imageUrl?: string | null;
+      imageUrls?: string[] | null;
+      sellerName?: string | null;
+      saleTitle?: string | null;
+      sellerHighlights?: string[] | null;
+    },
+  >(vehicle: T): Promise<T> {
+    if (vehicle.platform !== 'copart' || !vehicle.auctionAccountId || !vehicle.lotNumber) {
       return vehicle;
     }
 
@@ -820,16 +868,10 @@ export class VehiclesService {
       status: AccessGrantStatus.active,
       AND: [
         {
-          OR: [
-            { startsAt: null },
-            { startsAt: { lte: now } },
-          ],
+          OR: [{ startsAt: null }, { startsAt: { lte: now } }],
         },
         {
-          OR: [
-            { endsAt: null },
-            { endsAt: { gt: now } },
-          ],
+          OR: [{ endsAt: null }, { endsAt: { gt: now } }],
         },
       ],
     } satisfies Prisma.AuctionAccountAccessGrantWhereInput;
@@ -874,7 +916,11 @@ export class VehiclesService {
     },
   } satisfies Prisma.VehicleInclude;
 
-  private async resolveActorVisibility(actor: AuthUser, requestedDealerId?: string | null, requestedBrokerId?: string | null): Promise<VehicleVisibility | null> {
+  private async resolveActorVisibility(
+    actor: AuthUser,
+    requestedDealerId?: string | null,
+    requestedBrokerId?: string | null,
+  ): Promise<VehicleVisibility | null> {
     if (actor.role === Role.ADMIN) {
       return null;
     }
@@ -887,7 +933,10 @@ export class VehiclesService {
 
       const ownedDealerIds = dealers.map((dealer) => dealer.id);
 
-      if (ownedDealerIds.length === 0 || (requestedDealerId && !ownedDealerIds.includes(requestedDealerId))) {
+      if (
+        ownedDealerIds.length === 0 ||
+        (requestedDealerId && !ownedDealerIds.includes(requestedDealerId))
+      ) {
         return { hasGrantAccess: false, ownedDealerIds: [] };
       }
 
@@ -903,7 +952,11 @@ export class VehiclesService {
         select: { id: true, dealerId: true },
       });
 
-      if (!broker || (requestedDealerId && broker.dealerId !== requestedDealerId) || (requestedBrokerId && broker.id !== requestedBrokerId)) {
+      if (
+        !broker ||
+        (requestedDealerId && broker.dealerId !== requestedDealerId) ||
+        (requestedBrokerId && broker.id !== requestedBrokerId)
+      ) {
         return { hasGrantAccess: false, hideUnscheduled: false };
       }
 
@@ -921,7 +974,9 @@ export class VehiclesService {
         select: { auctionAccountId: true },
       });
 
-      const accessibleAuctionAccountIds = Array.from(new Set(grants.map((g) => g.auctionAccountId)));
+      const accessibleAuctionAccountIds = Array.from(
+        new Set(grants.map((g) => g.auctionAccountId)),
+      );
 
       return {
         hasGrantAccess: true,
@@ -949,24 +1004,27 @@ export class VehiclesService {
       });
 
       if (!customer || (requestedDealerId && customer.dealerId !== requestedDealerId)) {
-        return { hasGrantAccess: false, accessibleAuctionAccountIds: [] as string[], hideUnscheduled: false };
+        return {
+          hasGrantAccess: false,
+          accessibleAuctionAccountIds: [] as string[],
+          hideUnscheduled: false,
+        };
       }
 
       const grants = await this.prisma.auctionAccountAccessGrant.findMany({
         where: {
           dealerId: customer.dealerId,
           ...this.activeGrantWhere(),
-          OR: [
-            { customerId: customer.id },
-            { brokerId: null, customerId: null },
-          ],
+          OR: [{ customerId: customer.id }, { brokerId: null, customerId: null }],
         },
         select: {
           auctionAccountId: true,
         },
       });
 
-      const accessibleAuctionAccountIds = Array.from(new Set(grants.map((grant) => grant.auctionAccountId)));
+      const accessibleAuctionAccountIds = Array.from(
+        new Set(grants.map((grant) => grant.auctionAccountId)),
+      );
 
       return {
         hasGrantAccess: accessibleAuctionAccountIds.length > 0,
@@ -1003,7 +1061,9 @@ export class VehiclesService {
   async findAll(query: VehicleQueryDto, actor?: AuthUser): Promise<PaginatedResponse<Vehicle>> {
     const { limit, offset } = normalizePagination(query);
     const search = query.search?.trim();
-    const visibility = actor ? await this.resolveActorVisibility(actor, query.dealerId, query.brokerId) : null;
+    const visibility = actor
+      ? await this.resolveActorVisibility(actor, query.dealerId, query.brokerId)
+      : null;
 
     if (visibility && !visibility.hasGrantAccess) {
       return {
@@ -1026,10 +1086,7 @@ export class VehiclesService {
 
     if (actor && actor.role !== Role.CUSTOMER && !query.status) {
       andFilters.push({
-        OR: [
-          { purchase: { isNot: null } },
-          { status: 'won' },
-        ],
+        OR: [{ purchase: { isNot: null } }, { status: 'won' }],
       });
     }
 
@@ -1044,7 +1101,9 @@ export class VehiclesService {
           { damage: { contains: search, mode: 'insensitive' } },
           { dealer: { is: { name: { contains: search, mode: 'insensitive' } } } },
           { broker: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
-          { customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } } },
+          {
+            customer: { is: { user: { is: { name: { contains: search, mode: 'insensitive' } } } } },
+          },
         ],
       });
     }
@@ -1083,23 +1142,35 @@ export class VehiclesService {
     };
   }
 
-  async findAllForUser(userId: string, query: VehicleQueryDto): Promise<PaginatedResponse<Vehicle>> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, email: true } });
+  async findAllForUser(
+    userId: string,
+    query: VehicleQueryDto,
+  ): Promise<PaginatedResponse<Vehicle>> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, email: true },
+    });
     if (!user) {
       return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
     }
 
     if (user.role === Role.CUSTOMER) {
-      const customer = await this.prisma.customer.findFirst({ where: { userId }, select: { id: true } });
+      const customer = await this.prisma.customer.findFirst({
+        where: { userId },
+        select: { id: true },
+      });
       if (!customer) {
         return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
       }
 
-      return this.findAll({ ...query, customerId: customer.id }, {
-        id: user.id,
-        email: user.email,
-        role: user.role as Role,
-      });
+      return this.findAll(
+        { ...query, customerId: customer.id },
+        {
+          id: user.id,
+          email: user.email,
+          role: user.role as Role,
+        },
+      );
     }
 
     return this.findAll(query, {
@@ -1191,7 +1262,10 @@ export class VehiclesService {
     if (actor?.role === Role.DEALER) {
       const dealerVisibility = await this.resolveActorVisibility(actor, vehicle.dealerId);
 
-      if (!dealerVisibility?.hasGrantAccess || !dealerVisibility.ownedDealerIds?.includes(vehicle.dealerId)) {
+      if (
+        !dealerVisibility?.hasGrantAccess ||
+        !dealerVisibility.ownedDealerIds?.includes(vehicle.dealerId)
+      ) {
         throw new ForbiddenException('You do not have access to this vehicle view');
       }
 
@@ -1201,7 +1275,11 @@ export class VehiclesService {
     }
 
     if (actor?.role === Role.BROKER) {
-      const brokerVisibility = await this.resolveActorVisibility(actor, vehicle.dealerId, vehicle.brokerId);
+      const brokerVisibility = await this.resolveActorVisibility(
+        actor,
+        vehicle.dealerId,
+        vehicle.brokerId,
+      );
 
       if (!brokerVisibility?.hasGrantAccess || brokerVisibility.brokerId !== vehicle.brokerId) {
         throw new ForbiddenException('You do not have access to this vehicle view');
@@ -1214,8 +1292,16 @@ export class VehiclesService {
 
     const visibility = actor ? await this.resolveActorVisibility(actor, vehicle.dealerId) : null;
 
-    if (actor?.role === Role.CUSTOMER && visibility && (!visibility.hasGrantAccess || !vehicle.auctionAccountId || !visibility.accessibleAuctionAccountIds?.includes(vehicle.auctionAccountId))) {
-      throw new ForbiddenException('You do not have an active auction account grant for this vehicle view');
+    if (
+      actor?.role === Role.CUSTOMER &&
+      visibility &&
+      (!visibility.hasGrantAccess ||
+        !vehicle.auctionAccountId ||
+        !visibility.accessibleAuctionAccountIds?.includes(vehicle.auctionAccountId))
+    ) {
+      throw new ForbiddenException(
+        'You do not have an active auction account grant for this vehicle view',
+      );
     }
 
     detailedVehicle = await this.refreshCopartVehicleDetails(detailedVehicle);
@@ -1224,7 +1310,7 @@ export class VehiclesService {
   }
 
   async findGallery(id: string, actor?: AuthUser) {
-    const vehicle = await this.findOneDetailed(id, actor) as {
+    const vehicle = (await this.findOneDetailed(id, actor)) as {
       id: string;
       auctionAccountId?: string | null;
       imageUrl?: string | null;
@@ -1237,10 +1323,10 @@ export class VehiclesService {
     const persistedImages = this.collectGalleryImages(vehicle);
 
     if (
-      vehicle.platform !== 'copart'
-      || !vehicle.auctionAccountId
-      || !vehicle.lotNumber
-      || persistedImages.length > 1
+      vehicle.platform !== 'copart' ||
+      !vehicle.auctionAccountId ||
+      !vehicle.lotNumber ||
+      persistedImages.length > 1
     ) {
       return { images: persistedImages };
     }
@@ -1306,12 +1392,19 @@ export class VehiclesService {
     await this.prisma.softDelete('vehicle', { id });
   }
 
-  private async ensureRelations(dealerId: string, brokerId: string, customerId: string, auctionAccountId?: string | null): Promise<void> {
+  private async ensureRelations(
+    dealerId: string,
+    brokerId: string,
+    customerId: string,
+    auctionAccountId?: string | null,
+  ): Promise<void> {
     const [dealer, broker, customer, auctionAccount] = await Promise.all([
       this.prisma.dealer.findUnique({ where: { id: dealerId } }),
       this.prisma.broker.findUnique({ where: { id: brokerId } }),
       this.prisma.customer.findUnique({ where: { id: customerId } }),
-      auctionAccountId ? this.prisma.auctionAccount.findUnique({ where: { id: auctionAccountId } }) : null,
+      auctionAccountId
+        ? this.prisma.auctionAccount.findUnique({ where: { id: auctionAccountId } })
+        : null,
     ]);
 
     if (!dealer) {
@@ -1339,13 +1432,16 @@ export class VehiclesService {
     }
   }
 
-  private applyVisibility(vehicle: any, visibility: {
-    hasGrantAccess: boolean;
-    hideAuctionName?: boolean;
-    hideSellerName?: boolean;
-    hideMaxBid?: boolean;
-    hideUnscheduled?: boolean;
-  } | null) {
+  private applyVisibility(
+    vehicle: any,
+    visibility: {
+      hasGrantAccess: boolean;
+      hideAuctionName?: boolean;
+      hideSellerName?: boolean;
+      hideMaxBid?: boolean;
+      hideUnscheduled?: boolean;
+    } | null,
+  ) {
     if (!visibility || !visibility.hasGrantAccess) {
       return vehicle;
     }
@@ -1389,9 +1485,12 @@ export class VehiclesService {
       return null;
     }
 
-    const amountPaid = invoice.payments.reduce((sum: number, payment: { amount: Prisma.Decimal | number | string }) => {
-      return sum + Number(payment.amount);
-    }, 0);
+    const amountPaid = invoice.payments.reduce(
+      (sum: number, payment: { amount: Prisma.Decimal | number | string }) => {
+        return sum + Number(payment.amount);
+      },
+      0,
+    );
     const total = Number(invoice.total ?? 0);
     const { payments, ...invoiceWithoutPayments } = invoice;
 

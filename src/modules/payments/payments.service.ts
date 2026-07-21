@@ -3,7 +3,10 @@ import { Payment, Prisma } from '@prisma/client';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 
@@ -11,7 +14,13 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentQueryDto } from './dto/payment-query.dto';
 
 export type PaymentListItem = Payment & {
-  invoice: { id: string; total: Prisma.Decimal; status: string; auctionAccountId: string | null; vehicle: { auctionAccountId: string | null } | null };
+  invoice: {
+    id: string;
+    total: Prisma.Decimal;
+    status: string;
+    auctionAccountId: string | null;
+    vehicle: { auctionAccountId: string | null } | null;
+  };
   customer: { id: string; customerCode: string | null; user: { name: string } } | null;
 };
 
@@ -43,11 +52,15 @@ export class PaymentsService {
 
     const resolvedAuctionAccountId = invoice.auctionAccountId ?? dto.auctionAccountId ?? null;
     if (!resolvedAuctionAccountId) {
-      throw new BadRequestException('auctionAccountId is required when the invoice has no account provenance');
+      throw new BadRequestException(
+        'auctionAccountId is required when the invoice has no account provenance',
+      );
     }
 
     if (!invoice.auctionAccountId) {
-      const account = await this.prisma.auctionAccount.findUnique({ where: { id: resolvedAuctionAccountId } });
+      const account = await this.prisma.auctionAccount.findUnique({
+        where: { id: resolvedAuctionAccountId },
+      });
       if (!account || account.dealerId !== dto.dealerId) {
         throw new BadRequestException('Auction account must belong to the same dealer');
       }
@@ -80,7 +93,15 @@ export class PaymentsService {
         receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : undefined,
       },
       include: {
-        invoice: { select: { id: true, total: true, status: true, auctionAccountId: true, vehicle: { select: { auctionAccountId: true } } } },
+        invoice: {
+          select: {
+            id: true,
+            total: true,
+            status: true,
+            auctionAccountId: true,
+            vehicle: { select: { auctionAccountId: true } },
+          },
+        },
         customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
       },
     });
@@ -101,17 +122,28 @@ export class PaymentsService {
 
     // Reconcile invoice status when a payment is posted
     if (payment.status === 'posted') {
-      await this.reconcileInvoiceStatus(payment.invoiceId, payment.invoice.total, payment.invoice.status);
+      await this.reconcileInvoiceStatus(
+        payment.invoiceId,
+        payment.invoice.total,
+        payment.invoice.status,
+      );
     }
 
     return payment;
   }
 
-  async findAll(query: PaymentQueryDto, actor?: AuthUser): Promise<PaginatedResponse<PaymentListItem>> {
+  async findAll(
+    query: PaymentQueryDto,
+    actor?: AuthUser,
+  ): Promise<PaginatedResponse<PaymentListItem>> {
     const { limit, offset } = normalizePagination(query);
     const visibility = actor ? await this.resolveVisibility(actor) : null;
 
-    if (visibility?.ownedDealerIds && query.dealerId && !visibility.ownedDealerIds.includes(query.dealerId)) {
+    if (
+      visibility?.ownedDealerIds &&
+      query.dealerId &&
+      !visibility.ownedDealerIds.includes(query.dealerId)
+    ) {
       return { data: [], total: 0, limit, offset };
     }
 
@@ -120,7 +152,7 @@ export class PaymentsService {
     }
 
     const roleScopedDealerFilter = visibility?.ownedDealerIds
-      ? query.dealerId ?? { in: visibility.ownedDealerIds }
+      ? (query.dealerId ?? { in: visibility.ownedDealerIds })
       : query.dealerId;
 
     const where: Prisma.PaymentWhereInput = {
@@ -144,7 +176,15 @@ export class PaymentsService {
       this.prisma.payment.findMany({
         where,
         include: {
-          invoice: { select: { id: true, total: true, status: true, auctionAccountId: true, vehicle: { select: { auctionAccountId: true } } } },
+          invoice: {
+            select: {
+              id: true,
+              total: true,
+              status: true,
+              auctionAccountId: true,
+              vehicle: { select: { auctionAccountId: true } },
+            },
+          },
           customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
         },
         orderBy: { createdAt: 'desc' },
@@ -157,20 +197,37 @@ export class PaymentsService {
     return { data, total, limit, offset };
   }
 
-  async findAllForUser(userId: string, query: PaymentQueryDto): Promise<PaginatedResponse<PaymentListItem>> {
-    const customer = await this.prisma.customer.findFirst({ where: { userId }, select: { id: true } });
+  async findAllForUser(
+    userId: string,
+    query: PaymentQueryDto,
+  ): Promise<PaginatedResponse<PaymentListItem>> {
+    const customer = await this.prisma.customer.findFirst({
+      where: { userId },
+      select: { id: true },
+    });
     if (!customer) {
       return { data: [], total: 0, limit: query.limit ?? 10, offset: query.offset ?? 0 };
     }
 
-    return this.findAll({ ...query, customerId: customer.id }, { id: userId, email: '', role: Role.CUSTOMER });
+    return this.findAll(
+      { ...query, customerId: customer.id },
+      { id: userId, email: '', role: Role.CUSTOMER },
+    );
   }
 
   async findOne(id: string, actor?: AuthUser): Promise<PaymentListItem> {
     const payment = await this.prisma.payment.findUnique({
       where: { id },
       include: {
-        invoice: { select: { id: true, total: true, status: true, auctionAccountId: true, vehicle: { select: { auctionAccountId: true } } } },
+        invoice: {
+          select: {
+            id: true,
+            total: true,
+            status: true,
+            auctionAccountId: true,
+            vehicle: { select: { auctionAccountId: true } },
+          },
+        },
         customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
       },
     });
@@ -207,7 +264,10 @@ export class PaymentsService {
     }
 
     if (actor.role === Role.BROKER) {
-      const broker = await this.prisma.broker.findUnique({ where: { userId: actor.id }, select: { id: true, dealerId: true } });
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true, dealerId: true },
+      });
       if (!broker) {
         return { accountIds: [] };
       }
@@ -229,7 +289,10 @@ export class PaymentsService {
       return { accountIds: Array.from(new Set(grants.map((grant) => grant.auctionAccountId))) };
     }
 
-    const customer = await this.prisma.customer.findUnique({ where: { userId: actor.id }, select: { id: true, dealerId: true } });
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId: actor.id },
+      select: { id: true, dealerId: true },
+    });
     if (!customer) {
       return { accountIds: [] };
     }
@@ -257,12 +320,17 @@ export class PaymentsService {
     }
 
     return Boolean(
-      (payment.invoice.auctionAccountId && accountIds.includes(payment.invoice.auctionAccountId))
-      || (payment.invoice.vehicle?.auctionAccountId && accountIds.includes(payment.invoice.vehicle.auctionAccountId)),
+      (payment.invoice.auctionAccountId && accountIds.includes(payment.invoice.auctionAccountId)) ||
+      (payment.invoice.vehicle?.auctionAccountId &&
+        accountIds.includes(payment.invoice.vehicle.auctionAccountId)),
     );
   }
 
-  private async reconcileInvoiceStatus(invoiceId: string, invoiceTotal: Prisma.Decimal, currentStatus: string): Promise<void> {
+  private async reconcileInvoiceStatus(
+    invoiceId: string,
+    invoiceTotal: Prisma.Decimal,
+    currentStatus: string,
+  ): Promise<void> {
     // Only reconcile if the invoice is in a payable state
     if (currentStatus === 'paid' || currentStatus === 'cancelled') {
       return;

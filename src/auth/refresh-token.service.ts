@@ -26,7 +26,10 @@ export type RevokedSessionInfo = {
 export class RefreshTokenService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createToken(userId: string, metadata?: SessionMetadata): Promise<{ rawToken: string; session: AuthSessionDto }> {
+  async createToken(
+    userId: string,
+    metadata?: SessionMetadata,
+  ): Promise<{ rawToken: string; session: AuthSessionDto }> {
     const rawToken = randomBytes(48).toString('hex');
     const tokenHash = this.hashToken(rawToken);
     const expiresAt = new Date(Date.now() + REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
@@ -59,7 +62,10 @@ export class RefreshTokenService {
     return { rawToken, session };
   }
 
-  async rotateToken(rawToken: string, metadata?: SessionMetadata): Promise<{ userId: string; newToken: string; session: AuthSessionDto } | null> {
+  async rotateToken(
+    rawToken: string,
+    metadata?: SessionMetadata,
+  ): Promise<{ userId: string; newToken: string; session: AuthSessionDto } | null> {
     const tokenHash = this.hashToken(rawToken);
 
     const existing = await this.prisma.refreshToken.findUnique({
@@ -101,7 +107,8 @@ export class RefreshTokenService {
           expiresAt,
           ipAddress: metadata?.clientIp ?? existing.ipAddress,
           userAgent: metadata?.userAgent?.slice(0, 512) ?? existing.userAgent,
-          impersonatedByUserId: metadata?.impersonatedByUserId ?? existing.impersonatedByUserId ?? null,
+          impersonatedByUserId:
+            metadata?.impersonatedByUserId ?? existing.impersonatedByUserId ?? null,
           supportReason: metadata?.supportReason?.slice(0, 240) ?? existing.supportReason ?? null,
           lastUsedAt: new Date(),
         },

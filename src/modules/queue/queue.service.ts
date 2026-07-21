@@ -4,11 +4,7 @@ import { Job, Queue } from 'bullmq';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../database/prisma.service';
-import {
-  QUEUE_NAMES,
-  CopartBidJobData,
-  AuctionSyncJobData,
-} from './queue.constants';
+import { QUEUE_NAMES, CopartBidJobData, AuctionSyncJobData } from './queue.constants';
 
 const QUEUE_OPERATION_TIMEOUT_MS = 3000;
 
@@ -41,7 +37,10 @@ export class QueueService {
     return kind === 'bid' ? this.bidQueue : this.syncQueue;
   }
 
-  private async toJobSummary(kind: QueueKind, job: Job<CopartBidJobData | AuctionSyncJobData>): Promise<QueueJobSummary> {
+  private async toJobSummary(
+    kind: QueueKind,
+    job: Job<CopartBidJobData | AuctionSyncJobData>,
+  ): Promise<QueueJobSummary> {
     const state = await this.withTimeout(job.getState(), `${kind} queue state`);
 
     return {
@@ -58,7 +57,11 @@ export class QueueService {
     };
   }
 
-  private async withTimeout<T>(promise: Promise<T>, label: string, timeoutMs = QUEUE_OPERATION_TIMEOUT_MS): Promise<T> {
+  private async withTimeout<T>(
+    promise: Promise<T>,
+    label: string,
+    timeoutMs = QUEUE_OPERATION_TIMEOUT_MS,
+  ): Promise<T> {
     return Promise.race([
       promise,
       new Promise<T>((_, reject) => {
@@ -106,25 +109,28 @@ export class QueueService {
 
     await this.ensureQueueAvailable(this.bidQueue, 'Copart bid queue');
 
-    const job = await this.withTimeout(this.bidQueue.add(
-      'place-bid',
-      {
-        accountId: params.accountId,
-        vehicleId: params.vehicleId,
-        lotNumber: params.lotNumber,
-        amount: params.amount,
-        actorId: params.actor.id,
-        actorEmail: params.actor.email,
-        actorRole: params.actor.role,
-        dealerId,
-      },
-      {
-        attempts: 2,
-        backoff: { type: 'exponential', delay: 5000 },
-        removeOnComplete: { count: 100 },
-        removeOnFail: { count: 50 },
-      },
-    ), 'Copart bid queue add');
+    const job = await this.withTimeout(
+      this.bidQueue.add(
+        'place-bid',
+        {
+          accountId: params.accountId,
+          vehicleId: params.vehicleId,
+          lotNumber: params.lotNumber,
+          amount: params.amount,
+          actorId: params.actor.id,
+          actorEmail: params.actor.email,
+          actorRole: params.actor.role,
+          dealerId,
+        },
+        {
+          attempts: 2,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: { count: 100 },
+          removeOnFail: { count: 50 },
+        },
+      ),
+      'Copart bid queue add',
+    );
 
     this.logger.log(`Enqueued bid job ${job.id}: lot=${params.lotNumber ?? params.vehicleId}`);
 
@@ -135,22 +141,28 @@ export class QueueService {
     };
   }
 
-  async enqueueSync(params: {
-    accountId: string;
-    actor: AuthUser;
-    source: 'manual' | 'cron';
-  }) {
+  async enqueueSync(params: { accountId: string; actor: AuthUser; source: 'manual' | 'cron' }) {
     const dealerId = await this.resolveSyncDealerId(params.actor, params.accountId);
     const jobId = `sync-${params.accountId}`;
 
     await this.ensureQueueAvailable(this.syncQueue, 'Auction sync queue');
 
-    const existingJob = await this.withTimeout(this.syncQueue.getJob(jobId), 'Auction sync queue get');
+    const existingJob = await this.withTimeout(
+      this.syncQueue.getJob(jobId),
+      'Auction sync queue get',
+    );
 
     if (existingJob) {
-      const existingState = await this.withTimeout(existingJob.getState(), 'Auction sync queue state');
+      const existingState = await this.withTimeout(
+        existingJob.getState(),
+        'Auction sync queue state',
+      );
 
-      if (['active', 'waiting', 'delayed', 'prioritized', 'paused', 'waiting-children'].includes(existingState)) {
+      if (
+        ['active', 'waiting', 'delayed', 'prioritized', 'paused', 'waiting-children'].includes(
+          existingState,
+        )
+      ) {
         return {
           jobId: existingJob.id,
           status: existingState === 'active' ? 'active' : 'queued',
@@ -163,24 +175,27 @@ export class QueueService {
       }
     }
 
-    const job = await this.withTimeout(this.syncQueue.add(
-      'sync-account',
-      {
-        accountId: params.accountId,
-        actorId: params.actor.id,
-        actorEmail: params.actor.email,
-        actorRole: params.actor.role,
-        dealerId,
-        source: params.source,
-      },
-      {
-        jobId,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 10000 },
-        removeOnComplete: { count: 50 },
-        removeOnFail: { count: 25 },
-      },
-    ), 'Auction sync queue add');
+    const job = await this.withTimeout(
+      this.syncQueue.add(
+        'sync-account',
+        {
+          accountId: params.accountId,
+          actorId: params.actor.id,
+          actorEmail: params.actor.email,
+          actorRole: params.actor.role,
+          dealerId,
+          source: params.source,
+        },
+        {
+          jobId,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 10000 },
+          removeOnComplete: { count: 50 },
+          removeOnFail: { count: 25 },
+        },
+      ),
+      'Auction sync queue add',
+    );
 
     this.logger.log(`Enqueued sync job ${job.id}: account=${params.accountId}`);
 
@@ -232,7 +247,9 @@ export class QueueService {
         const queue = this.resolveQueue(kind);
         await this.ensureQueueAvailable(queue, `${kind} queue`);
         const failedJobs = await this.withTimeout(
-          queue.getJobs(['failed'], 0, Math.max(options.limit - 1, 0), true) as Promise<Array<Job<CopartBidJobData | AuctionSyncJobData>>>,
+          queue.getJobs(['failed'], 0, Math.max(options.limit - 1, 0), true) as Promise<
+            Array<Job<CopartBidJobData | AuctionSyncJobData>>
+          >,
           `${kind} queue failed jobs`,
         );
 
@@ -242,7 +259,10 @@ export class QueueService {
 
     return jobs
       .flat()
-      .sort((left, right) => (right.finishedOn ?? right.processedOn ?? 0) - (left.finishedOn ?? left.processedOn ?? 0))
+      .sort(
+        (left, right) =>
+          (right.finishedOn ?? right.processedOn ?? 0) - (left.finishedOn ?? left.processedOn ?? 0),
+      )
       .slice(0, options.limit);
   }
 

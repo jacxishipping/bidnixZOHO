@@ -5,7 +5,7 @@ const config: Config = {
     './app/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
     './lib/**/*.{js,ts,jsx,tsx,mdx}',
-    './store/**/*.{js,ts,jsx,tsx,mdx}'
+    './store/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
     extend: {
@@ -15,14 +15,14 @@ const config: Config = {
         border: 'hsl(var(--border))',
         gold: 'hsl(var(--gold))',
         textPrimary: 'hsl(var(--text-primary))',
-        textSecondary: 'hsl(var(--text-secondary))'
+        textSecondary: 'hsl(var(--text-secondary))',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(28, 28, 30, 0.04), 0 8px 24px rgba(28, 28, 30, 0.06)'
-      }
-    }
+        card: '0 1px 2px rgba(28, 28, 30, 0.04), 0 8px 24px rgba(28, 28, 30, 0.06)',
+      },
+    },
   },
-  plugins: []
+  plugins: [],
 };
 
 export default config;

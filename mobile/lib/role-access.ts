@@ -29,5 +29,4 @@ export const isCustomerRole = (role: string | undefined): boolean => role === 'c
 export const canManageCustomers = (role: string | undefined): boolean =>
   role === 'broker' || role === 'dealer';
 
-export const canManageWatchlist = (role: string | undefined): boolean =>
-  isMobileAllowedRole(role);
+export const canManageWatchlist = (role: string | undefined): boolean => isMobileAllowedRole(role);

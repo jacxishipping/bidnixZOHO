@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { PaginatedResponse, normalizePagination } from '../../common/pagination/pagination-query.dto';
+import {
+  PaginatedResponse,
+  normalizePagination,
+} from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 
@@ -21,7 +24,10 @@ export class CustomerPoliciesService {
     private readonly activityService: ActivityService,
   ) {}
 
-  async upsert(dto: UpsertCustomerPolicyDto, actorUserId?: string): Promise<CustomerPolicyListItem> {
+  async upsert(
+    dto: UpsertCustomerPolicyDto,
+    actorUserId?: string,
+  ): Promise<CustomerPolicyListItem> {
     const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId } });
 
     if (!customer) {
@@ -33,7 +39,8 @@ export class CustomerPoliciesService {
       create: {
         customerId: dto.customerId,
         dealerId: customer.dealerId,
-        maxBidAmount: dto.maxBidAmount === undefined ? undefined : new Prisma.Decimal(dto.maxBidAmount),
+        maxBidAmount:
+          dto.maxBidAmount === undefined ? undefined : new Prisma.Decimal(dto.maxBidAmount),
         maxActiveVehicles: dto.maxActiveVehicles,
         maxDailyBids: dto.maxDailyBids,
         allowLiveBidding: dto.allowLiveBidding,
@@ -46,7 +53,8 @@ export class CustomerPoliciesService {
         notes: dto.notes,
       },
       update: {
-        maxBidAmount: dto.maxBidAmount === undefined ? undefined : new Prisma.Decimal(dto.maxBidAmount),
+        maxBidAmount:
+          dto.maxBidAmount === undefined ? undefined : new Prisma.Decimal(dto.maxBidAmount),
         maxActiveVehicles: dto.maxActiveVehicles,
         maxDailyBids: dto.maxDailyBids,
         allowLiveBidding: dto.allowLiveBidding,

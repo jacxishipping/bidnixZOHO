@@ -36,7 +36,10 @@ function getTouchDistance(touches: React.TouchList) {
   }
 
   const [firstTouch, secondTouch] = [touches[0], touches[1]];
-  return Math.hypot(secondTouch.clientX - firstTouch.clientX, secondTouch.clientY - firstTouch.clientY);
+  return Math.hypot(
+    secondTouch.clientX - firstTouch.clientX,
+    secondTouch.clientY - firstTouch.clientY,
+  );
 }
 
 export function FullscreenImageGallery({
@@ -55,7 +58,9 @@ export function FullscreenImageGallery({
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const preloadedImagesRef = useRef<Set<string>>(new Set());
   const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
-  const panStartRef = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
+  const panStartRef = useRef<{ x: number; y: number; originX: number; originY: number } | null>(
+    null,
+  );
   const pinchStartRef = useRef<{ distance: number; zoom: number } | null>(null);
   const lastTapAtRef = useRef(0);
 
@@ -104,7 +109,12 @@ export function FullscreenImageGallery({
   const shouldShowInlineThumbnails = showInlineThumbnails ?? variant === 'detail';
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !isFullscreenOpen || images.length < 2 || activeIndex < 0) {
+    if (
+      typeof window === 'undefined' ||
+      !isFullscreenOpen ||
+      images.length < 2 ||
+      activeIndex < 0
+    ) {
       return;
     }
 
@@ -303,14 +313,21 @@ export function FullscreenImageGallery({
     const deltaY = touch.clientY - swipeStartRef.current.y;
     const duration = Date.now() - swipeStartRef.current.time;
 
-    if (Math.abs(deltaX) >= SWIPE_DISTANCE_PX && Math.abs(deltaX) > Math.abs(deltaY) && duration < 700) {
+    if (
+      Math.abs(deltaX) >= SWIPE_DISTANCE_PX &&
+      Math.abs(deltaX) > Math.abs(deltaY) &&
+      duration < 700
+    ) {
       moveSelection(deltaX < 0 ? 1 : -1);
     }
 
     swipeStartRef.current = null;
   };
 
-  const fullscreenMeta = useMemo(() => `${activeImageNumber} / ${Math.max(images.length, 1)}`, [activeImageNumber, images.length]);
+  const fullscreenMeta = useMemo(
+    () => `${activeImageNumber} / ${Math.max(images.length, 1)}`,
+    [activeImageNumber, images.length],
+  );
 
   if (!activeImage) {
     return null;
@@ -324,7 +341,9 @@ export function FullscreenImageGallery({
           onClick={openFullscreen}
           className={cn(
             'group relative block w-full overflow-hidden bg-background text-left',
-            variant === 'detail' ? 'rounded-xl border border-border' : 'rounded-lg border border-border',
+            variant === 'detail'
+              ? 'rounded-xl border border-border'
+              : 'rounded-lg border border-border',
             previewClassName,
           )}
         >
@@ -363,7 +382,11 @@ export function FullscreenImageGallery({
                     onClick={() => selectImage(imageUrl, true)}
                     className={`overflow-hidden rounded-lg border bg-background text-left transition ${isSelected ? 'border-gold ring-1 ring-gold/50' : 'border-border hover:border-gold/60'}`}
                   >
-                    <img src={imageUrl} alt={`${vehicleName} preview ${index + 1}`} className="h-24 w-full object-cover" />
+                    <img
+                      src={imageUrl}
+                      alt={`${vehicleName} preview ${index + 1}`}
+                      className="h-24 w-full object-cover"
+                    />
                   </button>
                 );
               })}
@@ -386,10 +409,14 @@ export function FullscreenImageGallery({
           >
             <div className="flex items-start justify-between gap-4 text-white">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/60">Fullscreen Gallery</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/60">
+                  Fullscreen Gallery
+                </p>
                 <h2 className="mt-1 text-lg font-semibold sm:text-xl">{vehicleName}</h2>
                 <p className="mt-1 text-sm text-white/70">{fullscreenMeta}</p>
-                <p className="mt-1 text-xs text-white/50">Swipe to change photos. Pinch, double tap, or use + and - to zoom.</p>
+                <p className="mt-1 text-xs text-white/50">
+                  Swipe to change photos. Pinch, double tap, or use + and - to zoom.
+                </p>
               </div>
               <button
                 type="button"
@@ -481,7 +508,11 @@ export function FullscreenImageGallery({
                         className={`overflow-hidden rounded-xl border transition ${isSelected ? 'border-gold ring-2 ring-gold/50' : 'border-white/10 hover:border-white/40'}`}
                         aria-label={`Show photo ${index + 1}`}
                       >
-                        <img src={imageUrl} alt={`${vehicleName} fullscreen preview ${index + 1}`} className="h-20 w-32 object-cover sm:h-24 sm:w-40" />
+                        <img
+                          src={imageUrl}
+                          alt={`${vehicleName} fullscreen preview ${index + 1}`}
+                          className="h-20 w-32 object-cover sm:h-24 sm:w-40"
+                        />
                       </button>
                     );
                   })}

@@ -1,4 +1,11 @@
-import { ExecutionContext, INestApplication, UnauthorizedException, ValidationPipe, type Provider, type Type } from '@nestjs/common';
+import {
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+  type Provider,
+  type Type,
+} from '@nestjs/common';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 
 import { Role } from '../common/enums/role.enum';
@@ -51,7 +58,9 @@ export async function createHttpTestApp(options: HttpTestAppOptions) {
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+  );
   await app.listen(0);
 
   return {

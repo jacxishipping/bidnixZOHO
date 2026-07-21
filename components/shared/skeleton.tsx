@@ -1,12 +1,12 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/utils';
 
 // ── SkeletonText ──────────────────────────────────────────────
 
 type SkeletonTextProps = {
-  width?: string
-  lines?: number
-  className?: string
-}
+  width?: string;
+  lines?: number;
+  className?: string;
+};
 
 export function SkeletonText({ width = 'w-full', lines = 1, className }: SkeletonTextProps) {
   return (
@@ -14,36 +14,31 @@ export function SkeletonText({ width = 'w-full', lines = 1, className }: Skeleto
       {Array.from({ length: lines }).map((_, i) => (
         <div
           key={i}
-          className={cn(
-            'h-4 rounded-md bg-border',
-            i === lines - 1 && lines > 1 ? 'w-4/5' : width,
-          )}
+          className={cn('h-4 rounded-md bg-border', i === lines - 1 && lines > 1 ? 'w-4/5' : width)}
         />
       ))}
     </div>
-  )
+  );
 }
 
 // ── SkeletonCard ───────────────────────────────────────────────
 
 type SkeletonCardProps = {
-  height?: string
-  className?: string
-}
+  height?: string;
+  className?: string;
+};
 
 export function SkeletonCard({ height = 'h-32', className }: SkeletonCardProps) {
-  return (
-    <div className={cn('rounded-xl border border-border bg-card', height, className)} />
-  )
+  return <div className={cn('rounded-xl border border-border bg-card', height, className)} />;
 }
 
 // ── SkeletonTable ──────────────────────────────────────────────
 
 type SkeletonTableProps = {
-  rows?: number
-  cols?: number
-  className?: string
-}
+  rows?: number;
+  cols?: number;
+  className?: string;
+};
 
 export function SkeletonTable({ rows = 5, cols = 4, className }: SkeletonTableProps) {
   return (
@@ -71,16 +66,16 @@ export function SkeletonTable({ rows = 5, cols = 4, className }: SkeletonTablePr
         </tbody>
       </table>
     </div>
-  )
+  );
 }
 
 // ── SkeletonAvatar ─────────────────────────────────────────────
 
 type SkeletonAvatarProps = {
-  size?: string
-  className?: string
-}
+  size?: string;
+  className?: string;
+};
 
 export function SkeletonAvatar({ size = 'h-10 w-10', className }: SkeletonAvatarProps) {
-  return <div className={cn('shrink-0 rounded-full bg-border', size, className)} />
+  return <div className={cn('shrink-0 rounded-full bg-border', size, className)} />;
 }

@@ -30,7 +30,11 @@ describe('CustomersController', () => {
 
     await controller.update(req as any, '22222222-2222-4222-8222-222222222222', payload as any);
 
-    expect(service.update).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', payload, 'actor-1');
+    expect(service.update).toHaveBeenCalledWith(
+      '22222222-2222-4222-8222-222222222222',
+      payload,
+      'actor-1',
+    );
   });
 
   it('returns success message on delete', async () => {

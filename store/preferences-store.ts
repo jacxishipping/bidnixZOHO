@@ -1,18 +1,18 @@
-'use client'
+'use client';
 
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
 type PreferencesState = {
-  lastDealerFilter: string
-  lastDateRange: string
-  lastPageSize: number
-  lastSearchQuery: string
-  setLastDealerFilter: (filter: string) => void
-  setLastDateRange: (range: string) => void
-  setLastPageSize: (size: number) => void
-  setLastSearchQuery: (query: string) => void
-}
+  lastDealerFilter: string;
+  lastDateRange: string;
+  lastPageSize: number;
+  lastSearchQuery: string;
+  setLastDealerFilter: (filter: string) => void;
+  setLastDateRange: (range: string) => void;
+  setLastPageSize: (size: number) => void;
+  setLastSearchQuery: (query: string) => void;
+};
 
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
@@ -28,4 +28,4 @@ export const usePreferencesStore = create<PreferencesState>()(
     }),
     { name: 'jx-preferences' },
   ),
-)
+);

@@ -80,14 +80,17 @@ async function bootstrap() {
   });
 
   const logger = app.get(PinoLogger);
-  logger.log({
-    event: 'viewer_app_started',
-    port,
-    environment: configService.nodeEnv,
-    release: configService.appRelease,
-    gitSha: configService.appGitSha ?? null,
-    buildTimestamp: configService.appBuildTimestamp ?? null,
-  }, 'ViewerBootstrap');
+  logger.log(
+    {
+      event: 'viewer_app_started',
+      port,
+      environment: configService.nodeEnv,
+      release: configService.appRelease,
+      gitSha: configService.appGitSha ?? null,
+      buildTimestamp: configService.appBuildTimestamp ?? null,
+    },
+    'ViewerBootstrap',
+  );
 }
 
 bootstrap();

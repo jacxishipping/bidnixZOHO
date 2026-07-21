@@ -119,7 +119,11 @@ export class AuditInterceptor implements NestInterceptor {
   }
 
   private pickDealerId(
-    req: { params: Record<string, string>; query: Record<string, unknown>; body: Record<string, unknown> },
+    req: {
+      params: Record<string, string>;
+      query: Record<string, unknown>;
+      body: Record<string, unknown>;
+    },
     result?: unknown,
   ): string | undefined {
     const resultRecord = this.toRecord(result);
@@ -167,7 +171,11 @@ export class AuditInterceptor implements NestInterceptor {
       const target: Record<string, unknown> = {};
 
       for (const [key, fieldValue] of Object.entries(source)) {
-        if (/password|token|secret|authorization|cookie|credential|apikey|api_key|accesstoken|refreshtoken|ssn|creditcard|cvv|encryptedtext|privatekey/i.test(key)) {
+        if (
+          /password|token|secret|authorization|cookie|credential|apikey|api_key|accesstoken|refreshtoken|ssn|creditcard|cvv|encryptedtext|privatekey/i.test(
+            key,
+          )
+        ) {
           target[key] = '[REDACTED]';
           continue;
         }
