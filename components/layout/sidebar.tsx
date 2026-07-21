@@ -35,8 +35,6 @@ import {
 import { useUiStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/button';
-import { get, post } from '@/lib/api';
-import { buildCopartG2Url } from '@/lib/copart-url';
 import { cn } from '@/lib/utils';
 
 const iconMap: Record<AppRouteIcon, ComponentType<{ size?: number; className?: string }>> = {
@@ -74,42 +72,6 @@ type SidebarContentProps = {
   mobile?: boolean;
 };
 
-type DesktopBridge = {
-  openAuctionWindow?: (
-    url: string,
-    cookieHeader?: string,
-    options?: {
-      focusAuctionLayout?: boolean;
-      cookies?: CopartWebviewSessionCookie[];
-    },
-  ) => Promise<{ opened?: boolean }>;
-};
-
-type CopartLiveFeed = {
-  accountId: string;
-};
-
-type CopartWebviewSession = {
-  cookieHeader: string;
-  cookies: CopartWebviewSessionCookie[];
-};
-
-type CopartWebviewSessionCookie = {
-  name: string;
-  value: string;
-  domain?: string;
-  path?: string;
-  expires?: number;
-  secure?: boolean;
-  httpOnly?: boolean;
-  sameSite?: 'Strict' | 'Lax' | 'None' | 'Default';
-};
-
-const getDesktopBridge = () =>
-  typeof window !== 'undefined'
-    ? (window as Window & { jxbiddingDesktop?: DesktopBridge }).jxbiddingDesktop
-    : undefined;
-
 function NavItem({
   route,
   pathname,
@@ -125,52 +87,11 @@ function NavItem({
   const href = route.path;
   const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
 
-  const openDesktopLiveAuction = async (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (href !== '/live-bidding') {
-      onLinkClick?.();
-      return;
-    }
-
-    const desktopBridge = getDesktopBridge();
-    if (!desktopBridge?.openAuctionWindow) {
-      onLinkClick?.();
-      return;
-    }
-
-    event.preventDefault();
-
-    try {
-      const liveFeed = await get<CopartLiveFeed>('/auction-accounts/copart-live');
-      const targetUrl = buildCopartG2Url();
-      const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
-        '/auction-accounts/copart-live/webview-session',
-        {
-          accountId: liveFeed.accountId,
-          targetUrl,
-        },
-      );
-      const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
-        focusAuctionLayout: true,
-        cookies: session.cookies,
-      });
-
-      if (opened?.opened !== true) {
-        window.location.assign(href);
-        return;
-      }
-
-      onLinkClick?.();
-    } catch (error) {
-      console.error('[desktop-live-auctions] unable to open authenticated Copart window', error);
-      window.location.assign(href);
-    }
-  };
-
   return (
     <Link
       href={href}
       title={collapsed ? route.label : undefined}
-      onClick={(event) => void openDesktopLiveAuction(event)}
+      onClick={onLinkClick}
       className={cn(
         'group relative flex w-full items-center overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
         isActive
