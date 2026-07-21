@@ -39,7 +39,7 @@ SSH to the VM, then install Docker and the Compose plugin:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y ca-certificates curl git rsync
+sudo apt-get install -y ca-certificates curl git
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker "$USER"
 exit

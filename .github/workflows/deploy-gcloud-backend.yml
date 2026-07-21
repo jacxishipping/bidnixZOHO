@@ -89,26 +89,18 @@ jobs:
           cp -R docker prisma shared src .deploy-context/
           cp docker-compose.gcloud.yml .deploy-context/
 
-      - name: Ensure VM file-sync prerequisite
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" \
-            'command -v rsync >/dev/null 2>&1 || { sudo -n apt-get update && sudo -n apt-get install -y rsync; }'
-
       - name: Upload backend deployment files
         shell: bash
         run: |
           set -euo pipefail
 
           ssh -i ~/.ssh/gcloud_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" 'install -d -m 0750 "$HOME/jxbidding"'
+            "${GCLOUD_SSH_USER}@${GCLOUD_HOST}" \
+            'install -d -m 0750 "$HOME/jxbidding"; find "$HOME/jxbidding" -mindepth 1 -maxdepth 1 ! -name .env.gcloud -exec rm -rf -- {} +'
 
-          rsync -az --delete --exclude '.env.gcloud' \
-            -e "ssh -i ~/.ssh/gcloud_deploy_key -p ${DEPLOY_PORT} -o BatchMode=yes -o StrictHostKeyChecking=yes" \
-            .deploy-context/ "${GCLOUD_SSH_USER}@${GCLOUD_HOST}:jxbidding/"
+          scp -pr -P "$DEPLOY_PORT" -i ~/.ssh/gcloud_deploy_key \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            .deploy-context/. "${GCLOUD_SSH_USER}@${GCLOUD_HOST}:jxbidding/"
 
       - name: Configure private backend environment
         shell: bash
