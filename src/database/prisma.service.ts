@@ -13,7 +13,6 @@ function softDeleteWhere(existing?: Record<string, unknown>): Record<string, unk
   return where;
 }
 
- 
 function createSoftDeleteReadExtension() {
   const wrap =
     (fn: any) =>
@@ -39,7 +38,6 @@ function createSoftDeleteReadExtension() {
     },
   });
 }
- 
 
 type SoftDeleteModel = 'dealer' | 'broker' | 'customer' | 'vehicle' | 'auctionAccount';
 
@@ -76,7 +74,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
    */
   async softDelete(model: SoftDeleteModel, where: Record<string, unknown>): Promise<void> {
     await (this[model] as any).update({
-       
       where,
       data: { deletedAt: new Date() },
     });
