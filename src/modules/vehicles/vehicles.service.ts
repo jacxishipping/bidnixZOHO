@@ -83,7 +83,12 @@ export class VehiclesService {
     const sourceUrl = this.buildCopartLotUrl(lotNumber);
     const [searchPayload, liveDetail] = await Promise.all([
       this.copartSessionService.searchPublicInventory(lotNumber, 24).catch(() => null),
-      this.copartSessionService.fetchPublicLotDetail(lotNumber),
+      this.copartSessionService.fetchPublicLotDetail(lotNumber).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+         
+        console.warn(`[VehiclesService] fetchPublicLotDetail failed for ${lotNumber}: ${message}`);
+        return null;
+      }),
     ]);
     const searchMatch =
       searchPayload?.results.find((result) => result.lotNumber === lotNumber) ?? null;
@@ -391,44 +396,67 @@ export class VehiclesService {
 
   private buildCopartVehicleData(
     base: CopartVehicleFields,
-    liveDetail: Awaited<ReturnType<CopartSessionService['fetchLotDetail']>>,
+    liveDetail: Awaited<ReturnType<CopartSessionService['fetchLotDetail']>> | null,
   ) {
+    const safeLiveDetail: Awaited<ReturnType<CopartSessionService['fetchLotDetail']>> =
+      liveDetail ?? {
+        lotNumber: base.sourceUrl?.match(/\/lot\/(\d+)/i)?.[1] ?? '',
+        sourceUrl: null,
+        year: null,
+        make: null,
+        model: null,
+        vin: null,
+        location: null,
+        titleCode: null,
+        damage: null,
+        odometer: null,
+        estimatedValue: null,
+        auctionDate: null,
+        description: null,
+        imageUrl: null,
+        imageUrls: [],
+        sellerName: null,
+        saleTitle: null,
+        sellerHighlights: [],
+      };
     const imageUrls =
-      liveDetail.imageUrls.length > 0 ? liveDetail.imageUrls : this.collectGalleryImages(base);
+      safeLiveDetail.imageUrls.length > 0
+        ? safeLiveDetail.imageUrls
+        : this.collectGalleryImages(base);
     const description =
-      liveDetail.description ??
+      safeLiveDetail.description ??
       this.buildVehicleDescription({
-        location: liveDetail.location ?? base.location,
-        titleCode: liveDetail.titleCode ?? base.titleCode,
-        damage: liveDetail.damage ?? base.damage,
+        location: safeLiveDetail.location ?? base.location,
+        titleCode: safeLiveDetail.titleCode ?? base.titleCode,
+        damage: safeLiveDetail.damage ?? base.damage,
       }) ??
       base.description ??
       null;
-    const auctionDate = liveDetail.auctionDate
-      ? new Date(liveDetail.auctionDate)
+    const auctionDate = safeLiveDetail.auctionDate
+      ? new Date(safeLiveDetail.auctionDate)
       : (base.auctionDate ?? null);
     const sellerHighlights =
-      liveDetail.sellerHighlights.length > 0
-        ? liveDetail.sellerHighlights
+      safeLiveDetail.sellerHighlights.length > 0
+        ? safeLiveDetail.sellerHighlights
         : (base.sellerHighlights ?? []);
 
     return {
-      sourceUrl: liveDetail.sourceUrl ?? base.sourceUrl ?? null,
-      year: liveDetail.year ?? base.year ?? null,
-      make: liveDetail.make ?? base.make ?? null,
-      model: liveDetail.model ?? base.model ?? null,
-      vin: liveDetail.vin ?? base.vin ?? null,
-      location: liveDetail.location ?? base.location ?? null,
-      titleCode: liveDetail.titleCode ?? base.titleCode ?? null,
-      damage: liveDetail.damage ?? base.damage ?? null,
-      odometer: liveDetail.odometer ?? base.odometer ?? null,
-      estimatedValue: liveDetail.estimatedValue ?? base.estimatedValue ?? null,
+      sourceUrl: safeLiveDetail.sourceUrl ?? base.sourceUrl ?? null,
+      year: safeLiveDetail.year ?? base.year ?? null,
+      make: safeLiveDetail.make ?? base.make ?? null,
+      model: safeLiveDetail.model ?? base.model ?? null,
+      vin: safeLiveDetail.vin ?? base.vin ?? null,
+      location: safeLiveDetail.location ?? base.location ?? null,
+      titleCode: safeLiveDetail.titleCode ?? base.titleCode ?? null,
+      damage: safeLiveDetail.damage ?? base.damage ?? null,
+      odometer: safeLiveDetail.odometer ?? base.odometer ?? null,
+      estimatedValue: safeLiveDetail.estimatedValue ?? base.estimatedValue ?? null,
       auctionDate,
       description,
-      imageUrl: imageUrls[0] ?? liveDetail.imageUrl ?? base.imageUrl ?? null,
+      imageUrl: imageUrls[0] ?? safeLiveDetail.imageUrl ?? base.imageUrl ?? null,
       imageUrls,
-      sellerName: liveDetail.sellerName ?? base.sellerName ?? null,
-      saleTitle: liveDetail.saleTitle ?? base.saleTitle ?? null,
+      sellerName: safeLiveDetail.sellerName ?? base.sellerName ?? null,
+      saleTitle: safeLiveDetail.saleTitle ?? base.saleTitle ?? null,
       sellerHighlights,
     };
   }

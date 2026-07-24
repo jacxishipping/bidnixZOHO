@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronRight, ExternalLink, Loader2, MapPin, RefreshCw } from 'lucide-react';
+import { CalendarDays, ChevronRight, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 
 import { useGet } from '@/hooks/useApi';
 import { Card } from '@/components/ui/card';
@@ -203,94 +203,99 @@ export function AuctionCalendar({ accountId, onSelectSaleList }: AuctionCalendar
                   </span>
                 </div>
 
-                <div className="divide-y divide-border">
-                  {day.entries.map((entry, index) => {
-                    const label =
-                      entry.saleName ||
-                      [entry.location, entry.yardNumber && `Yard ${entry.yardNumber}`]
-                        .filter(Boolean)
-                        .join(' - ') ||
-                      'Copart Auction';
-                    const subtitle = [
-                      entry.laneName && `Lane ${entry.laneName}`,
-                      entry.yardNumber && `Yard ${entry.yardNumber}`,
-                      entry.itemCount && `${entry.itemCount} items`,
-                    ]
-                      .filter(Boolean)
-                      .join(' | ');
-
-                    return (
-                      <button
-                        key={`${entry.yardNumber ?? 'yard'}-${entry.laneName ?? 'lane'}-${index}`}
-                        type="button"
-                        onClick={() => {
-                          if (entry.viewListUrl && onSelectSaleList) {
-                            onSelectSaleList(entry);
-                          }
-                        }}
-                        className={cn(
-                          'group grid w-full grid-cols-[1fr_auto] gap-3 px-5 py-4 text-left transition-colors',
-                          entry.viewListUrl
-                            ? 'hover:bg-primaryLight/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold'
-                            : 'cursor-default',
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-textPrimary">
-                              {label}
-                            </p>
-                            <span
-                              className={cn(
-                                'rounded border px-1.5 py-0.5 text-xs font-medium',
-                                stateStyles[entry.auctionState],
+                {/* Tabular layout */}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="bg-surface/60 border-b border-border text-xs uppercase tracking-wide text-textSecondary">
+                        <th className="px-4 py-2.5 font-semibold">Sale Name</th>
+                        <th className="px-4 py-2.5 font-semibold">Location</th>
+                        <th className="px-4 py-2.5 font-semibold">Yard #</th>
+                        <th className="px-4 py-2.5 font-semibold">Lane</th>
+                        <th className="px-4 py-2.5 font-semibold">Sale Time</th>
+                        <th className="px-4 py-2.5 font-semibold">Items</th>
+                        <th className="px-4 py-2.5 font-semibold">Status</th>
+                        <th className="px-4 py-2.5 text-right font-semibold">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {day.entries.map((entry, index) => {
+                        const label = entry.saleName || entry.location || 'Copart Auction';
+                        const clickable = Boolean(entry.viewListUrl && onSelectSaleList);
+                        return (
+                          <tr
+                            key={`${entry.yardNumber ?? 'yard'}-${entry.laneName ?? 'lane'}-${index}`}
+                            className={cn(
+                              'transition-colors',
+                              clickable
+                                ? 'hover:bg-primaryLight/60 focus-within:bg-primaryLight/60 cursor-pointer'
+                                : 'cursor-default',
+                            )}
+                            onClick={() => {
+                              if (clickable) {
+                                onSelectSaleList!(entry);
+                              }
+                            }}
+                            tabIndex={clickable ? 0 : -1}
+                            onKeyDown={(e) => {
+                              if (clickable && (e.key === 'Enter' || e.key === ' ')) {
+                                e.preventDefault();
+                                onSelectSaleList!(entry);
+                              }
+                            }}
+                          >
+                            <td className="px-4 py-3 font-medium text-textPrimary">{label}</td>
+                            <td className="px-4 py-3 text-textSecondary">
+                              {entry.location ?? '—'}
+                            </td>
+                            <td className="px-4 py-3 text-textSecondary">
+                              {entry.yardNumber ?? '—'}
+                            </td>
+                            <td className="px-4 py-3 text-textSecondary">
+                              {entry.laneName ?? '—'}
+                            </td>
+                            <td className="px-4 py-3 text-textSecondary">
+                              {entry.saleTime ?? '—'}
+                            </td>
+                            <td className="px-4 py-3 text-textSecondary">
+                              {entry.itemCount ?? '—'}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={cn(
+                                  'inline-block rounded border px-1.5 py-0.5 text-xs font-medium',
+                                  stateStyles[entry.auctionState],
+                                )}
+                              >
+                                {stateLabels[entry.auctionState]}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {entry.viewListUrl ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-gold">
+                                  View lots
+                                  <ChevronRight className="h-4 w-4" />
+                                </span>
+                              ) : entry.primaryUrl ? (
+                                <a
+                                  href={entry.primaryUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center text-textSecondary hover:text-gold"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title="Open auction on Copart"
+                                >
+                                  <ExternalLink size={16} />
+                                </a>
+                              ) : (
+                                <span className="text-xs text-textSecondary">—</span>
                               )}
-                            >
-                              {stateLabels[entry.auctionState]}
-                            </span>
-                          </div>
-                          <p className="mt-1 truncate text-xs text-textSecondary">
-                            {subtitle || 'Details unavailable'}
-                          </p>
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-textSecondary">
-                            {entry.saleTime ? (
-                              <span className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5">
-                                <CalendarDays className="h-3 w-3" />
-                                {entry.saleTime}
-                              </span>
-                            ) : null}
-                            {entry.location ? (
-                              <span className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5">
-                                <MapPin className="h-3 w-3" />
-                                {entry.location}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 text-right">
-                          {entry.viewListUrl ? (
-                            <>
-                              <span className="text-xs font-semibold text-textSecondary">
-                                View lots
-                              </span>
-                              <ChevronRight className="h-4 w-4 text-textSecondary transition-transform group-hover:translate-x-0.5" />
-                            </>
-                          ) : entry.primaryUrl ? (
-                            <a
-                              href={entry.primaryUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-textSecondary hover:text-gold"
-                              onClick={(e) => e.stopPropagation()}
-                              title="Open auction on Copart"
-                            >
-                              <ExternalLink size={16} />
-                            </a>
-                          ) : null}
-                        </div>
-                      </button>
-                    );
-                  })}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </Card>
             );
