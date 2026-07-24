@@ -149,13 +149,21 @@ export function SaleListBrowser({
                   <div className="flex flex-1 flex-col p-4">
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <Link
-                        href={`/vehicle-search/${lot.lotNumber}`}
+                        href={
+                          /^\d{6,}$/.test(lot.lotNumber)
+                            ? `/vehicle-search/${lot.lotNumber}`
+                            : '/vehicle-search'
+                        }
                         className="font-semibold text-textPrimary hover:text-gold"
                       >
                         {label}
                       </Link>
                       <Link
-                        href={`/vehicle-search/${lot.lotNumber}`}
+                        href={
+                          /^\d{6,}$/.test(lot.lotNumber)
+                            ? `/vehicle-search/${lot.lotNumber}`
+                            : '/vehicle-search'
+                        }
                         className="shrink-0 text-textSecondary hover:text-gold"
                         title="View details"
                       >

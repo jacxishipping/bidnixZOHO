@@ -340,7 +340,7 @@ export class AppConfigService {
   }
 
   get browserlessDealerConcurrency(): number {
-    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_DEALER_CONCURRENT'), 1);
+    return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_DEALER_CONCURRENT'), 2);
   }
 
   get browserlessCircuitBreakSeconds(): number {

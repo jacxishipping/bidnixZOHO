@@ -433,7 +433,7 @@ export class CopartSessionService {
 
       const parsedRows = rows
         .map((row) => {
-          const lotNumber = (
+          const rawLotNumber = (
             row.normalized?.lotNumber ||
             row.values['Lot #'] ||
             row.values['Lot'] ||
@@ -443,6 +443,9 @@ export class CopartSessionService {
           )
             .toString()
             .trim();
+          // Copart lot numbers are always numeric (6+ digits). Strip any
+          // non-digit characters so values like "Lot #12345678" become "12345678".
+          const lotNumber = rawLotNumber.replace(/\D/g, '');
           const normalizedLocation =
             typeof row.normalized?.location === 'string' ? row.normalized.location : null;
           const normalizedTitleCode =
@@ -500,7 +503,7 @@ export class CopartSessionService {
               (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
           };
         })
-        .filter((entry) => Boolean(entry.lotNumber));
+        .filter((entry) => /^\d{6,}$/.test(entry.lotNumber));
 
       const snapshotLabel = enrichedSnapshots[0]?.label ?? null;
       const detailsTitle = snapshotLabel || 'Copart Sale List';

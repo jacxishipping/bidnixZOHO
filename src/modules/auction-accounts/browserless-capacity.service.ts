@@ -4,6 +4,8 @@ import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 
 const LEASE_TTL_SECONDS = 240;
+const ACQUIRE_RETRY_INTERVAL_MS = 1000;
+const ACQUIRE_RETRY_TIMEOUT_MS = 15000;
 
 export type BrowserlessPressureSnapshot = {
   configuredPerDealerLimit: number;
@@ -30,37 +32,58 @@ export class BrowserlessCapacityService {
     }
 
     const leaseKey = this.leaseKey(dealerId);
-    try {
-      const client = this.redisCache.getClient();
-      const activeSessions = await client.incr(leaseKey);
-      if (activeSessions === 1) await client.expire(leaseKey, LEASE_TTL_SECONDS);
+    const deadline = Date.now() + ACQUIRE_RETRY_TIMEOUT_MS;
 
-      if (activeSessions > this.config.browserlessDealerConcurrency) {
-        await client.decr(leaseKey);
+    // Retry loop: if the dealer's slot is currently occupied, wait briefly and
+    // retry instead of immediately failing with a 503. This handles transient
+    // overlaps (e.g. a sync running while the user opens the calendar tab).
+    for (;;) {
+      try {
+        const client = this.redisCache.getClient();
+        const activeSessions = await client.incr(leaseKey);
+        if (activeSessions === 1) await client.expire(leaseKey, LEASE_TTL_SECONDS);
+
+        if (activeSessions > this.config.browserlessDealerConcurrency) {
+          await client.decr(leaseKey);
+          // Fall through to the retry/wait logic below.
+        } else {
+          let released = false;
+          return async () => {
+            if (released) return;
+            released = true;
+            try {
+              const remaining = await client.decr(leaseKey);
+              if (remaining <= 0) await client.del(leaseKey);
+            } catch (error) {
+              this.logger.warn(
+                `Unable to release Browserless capacity for dealer ${dealerId}: ${this.describeError(error)}`,
+              );
+            }
+          };
+        }
+      } catch (error) {
+        if (error instanceof ServiceUnavailableException) throw error;
+        this.logger.warn(
+          `Browserless capacity check failed open for dealer ${dealerId}: ${this.describeError(error)}`,
+        );
+        return async () => undefined;
+      }
+
+      if (Date.now() >= deadline) {
         throw new ServiceUnavailableException(
           'A Browserless session is already active for this dealer. Wait for it to finish and try again.',
         );
       }
 
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        try {
-          const remaining = await client.decr(leaseKey);
-          if (remaining <= 0) await client.del(leaseKey);
-        } catch (error) {
-          this.logger.warn(
-            `Unable to release Browserless capacity for dealer ${dealerId}: ${this.describeError(error)}`,
-          );
-        }
-      };
-    } catch (error) {
-      if (error instanceof ServiceUnavailableException) throw error;
-      this.logger.warn(
-        `Browserless capacity check failed open for dealer ${dealerId}: ${this.describeError(error)}`,
-      );
-      return async () => undefined;
+      await new Promise((resolve) => setTimeout(resolve, ACQUIRE_RETRY_INTERVAL_MS));
+
+      // Re-check the circuit breaker after waiting.
+      const updatedCircuitTtl = await this.getTtl(circuitKey);
+      if (updatedCircuitTtl > 0) {
+        throw new ServiceUnavailableException(
+          `Browserless is temporarily cooling down for this dealer. Retry in ${updatedCircuitTtl} seconds.`,
+        );
+      }
     }
   }
 
