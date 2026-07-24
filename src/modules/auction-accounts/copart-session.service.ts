@@ -475,6 +475,22 @@ export class CopartSessionService {
               : null);
           const condition = row.values['Condition'] || row.values['Conditions'] || null;
           const saleInfo = row.values['Sale Info'] || row.values['Sale Date'] || null;
+          const engineType =
+            row.values['Engine'] || row.values['Engine Type'] || row.values['Engine type'] || null;
+          const cylinders = row.values['Cylinders'] || row.values['Cyl'] || null;
+          const vin = row.values['VIN'] || row.values['Vin'] || null;
+          const odometerDescription =
+            row.values['Odometer Description'] ||
+            row.values['Odometer Desc'] ||
+            row.values['Odom Branded'] ||
+            null;
+          const saleName = row.values['Sale Name'] || row.values['Sale name'] || null;
+          const autoGrade = row.values['Auto Grade'] || row.values['Grade'] || null;
+          const saleLight = row.values['Sale Light'] || row.values['SaleLight'] || null;
+          const announcements = row.values['Announcements'] || row.values['Announcement'] || null;
+          const itemNumber = row.values['Item #'] || row.values['Item Number'] || null;
+          const myBidMatch = (row.values['My Bid'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
+          const myBid = myBidMatch ? parseInt(myBidMatch[0].replace(/[^0-9]/g, ''), 10) : null;
 
           return {
             lotNumber,
@@ -501,6 +517,16 @@ export class CopartSessionService {
             imageUrl:
               row.imageUrl ??
               (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
+            engineType,
+            cylinders,
+            vin,
+            odometerDescription,
+            saleName,
+            autoGrade,
+            saleLight,
+            announcements,
+            itemNumber,
+            myBid,
           };
         })
         .filter((entry) => /^\d{6,}$/.test(entry.lotNumber));
@@ -529,6 +555,16 @@ export class CopartSessionService {
           sourceUrl: row.sourceUrl,
           imageUrl: row.imageUrl,
           auctionState: row.condition,
+          engineType: row.engineType,
+          cylinders: row.cylinders,
+          vin: row.vin,
+          odometerDescription: row.odometerDescription,
+          saleName: row.saleName,
+          autoGrade: row.autoGrade,
+          saleLight: row.saleLight,
+          announcements: row.announcements,
+          itemNumber: row.itemNumber,
+          myBid: row.myBid,
         })),
         rowCount: enrichedSnapshots[0]?.rowCount ?? parsedRows.length,
         rows: parsedRows,

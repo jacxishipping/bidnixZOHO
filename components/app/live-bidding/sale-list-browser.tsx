@@ -5,7 +5,6 @@ import { ArrowLeft, ExternalLink, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
 import { useGet } from '@/hooks/useApi';
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ApiFallback } from '@/components/shared/api-fallback';
@@ -25,6 +24,16 @@ type SaleListLot = {
   sourceUrl: string | null;
   imageUrl: string | null;
   auctionState: string | null;
+  engineType: string | null;
+  cylinders: string | null;
+  vin: string | null;
+  odometerDescription: string | null;
+  saleName: string | null;
+  autoGrade: string | null;
+  saleLight: string | null;
+  announcements: string | null;
+  itemNumber: string | null;
+  myBid: number | null;
 };
 
 type SaleListResponse = {
@@ -127,88 +136,109 @@ export function SaleListBrowser({
             </div>
           </div>
         ) : data?.lots && data.lots.length > 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {data.lots.map((lot) => {
-              const label =
-                [lot.year, lot.make, lot.model].filter(Boolean).join(' ') || `Lot ${lot.lotNumber}`;
-              return (
-                <Card
-                  key={lot.lotNumber}
-                  className="flex flex-col overflow-hidden shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <div className="relative aspect-video w-full bg-border/20">
-                    {lot.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={lot.imageUrl} alt={label} className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-sm text-textSecondary">
-                        No Image
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col p-4">
-                    <div className="mb-2 flex items-start justify-between gap-2">
-                      <Link
-                        href={
-                          /^\d{6,}$/.test(lot.lotNumber)
-                            ? `/vehicle-search/${lot.lotNumber}`
-                            : '/vehicle-search'
-                        }
-                        className="font-semibold text-textPrimary hover:text-gold"
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full min-w-[1800px] border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-surface border-b border-border text-xs uppercase tracking-wide text-textSecondary">
+                  <th className="px-3 py-2.5 font-semibold">Lot #</th>
+                  <th className="px-3 py-2.5 font-semibold">Est. Retail Value</th>
+                  <th className="px-3 py-2.5 font-semibold">Sale Date</th>
+                  <th className="px-3 py-2.5 font-semibold">Year</th>
+                  <th className="px-3 py-2.5 font-semibold">Make</th>
+                  <th className="px-3 py-2.5 font-semibold">Model</th>
+                  <th className="px-3 py-2.5 font-semibold">Engine Type</th>
+                  <th className="px-3 py-2.5 font-semibold">Cylinders</th>
+                  <th className="px-3 py-2.5 font-semibold">VIN</th>
+                  <th className="px-3 py-2.5 font-semibold">Title Code</th>
+                  <th className="px-3 py-2.5 font-semibold">Odometer</th>
+                  <th className="px-3 py-2.5 font-semibold">Odometer Desc</th>
+                  <th className="px-3 py-2.5 font-semibold">Damage</th>
+                  <th className="px-3 py-2.5 font-semibold">Current Bid</th>
+                  <th className="px-3 py-2.5 font-semibold">My Bid</th>
+                  <th className="px-3 py-2.5 font-semibold">Item #</th>
+                  <th className="px-3 py-2.5 font-semibold">Sale Name</th>
+                  <th className="px-3 py-2.5 font-semibold">Auto Grade</th>
+                  <th className="px-3 py-2.5 font-semibold">Sale Light</th>
+                  <th className="px-3 py-2.5 font-semibold">Announcements</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.lots.map((lot) => {
+                  const lotHref = /^\d{6,}$/.test(lot.lotNumber)
+                    ? `/vehicle-search/${lot.lotNumber}`
+                    : '/vehicle-search';
+                  return (
+                    <tr key={lot.lotNumber} className="hover:bg-primaryLight/40">
+                      <td className="px-3 py-2.5">
+                        <Link href={lotHref} className="font-semibold text-gold hover:underline">
+                          {lot.lotNumber}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2.5 text-textSecondary">
+                        {formatMoney(lot.estimatedValue)}
+                      </td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.auctionDate ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.year ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.make ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.model ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.engineType ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.cylinders ?? '—'}</td>
+                      <td
+                        className="max-w-[140px] truncate px-3 py-2.5 text-textSecondary"
+                        title={lot.vin ?? ''}
                       >
-                        {label}
-                      </Link>
-                      <Link
-                        href={
-                          /^\d{6,}$/.test(lot.lotNumber)
-                            ? `/vehicle-search/${lot.lotNumber}`
-                            : '/vehicle-search'
-                        }
-                        className="shrink-0 text-textSecondary hover:text-gold"
-                        title="View details"
+                        {lot.vin ?? '—'}
+                      </td>
+                      <td
+                        className="max-w-[160px] truncate px-3 py-2.5 text-textSecondary"
+                        title={lot.titleCode ?? ''}
                       >
-                        <ExternalLink size={16} />
-                      </Link>
-                    </div>
-
-                    <div className="mb-4 flex flex-wrap gap-1">
-                      <span className="bg-surface rounded px-2 py-0.5 text-xs text-textSecondary">
-                        Lot {lot.lotNumber}
-                      </span>
-                      {lot.location && (
-                        <span
-                          className="bg-surface max-w-[120px] truncate rounded px-2 py-0.5 text-xs text-textSecondary"
-                          title={lot.location}
+                        {lot.titleCode ?? '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.odometer ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">
+                        {lot.odometerDescription ?? '—'}
+                      </td>
+                      <td
+                        className="max-w-[140px] truncate px-3 py-2.5 text-textSecondary"
+                        title={lot.damage ?? ''}
+                      >
+                        {lot.damage ?? '—'}
+                      </td>
+                      <td className="px-3 py-2.5 font-semibold text-textPrimary">
+                        {formatMoney(lot.currentBid)}
+                      </td>
+                      <td className="px-3 py-2.5 text-textSecondary">{formatMoney(lot.myBid)}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.itemNumber ?? '—'}</td>
+                      <td
+                        className="max-w-[140px] truncate px-3 py-2.5 text-textSecondary"
+                        title={lot.saleName ?? ''}
+                      >
+                        {lot.saleName ?? '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.autoGrade ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-textSecondary">{lot.saleLight ?? '—'}</td>
+                      <td
+                        className="max-w-[160px] truncate px-3 py-2.5 text-textSecondary"
+                        title={lot.announcements ?? ''}
+                      >
+                        {lot.announcements ?? '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <Link
+                          href={lotHref}
+                          className="inline-flex items-center text-textSecondary hover:text-gold"
+                          title="View details"
                         >
-                          {lot.location}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-auto space-y-1 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-textSecondary">Est. Value:</span>
-                        <span className="font-medium">{formatMoney(lot.estimatedValue)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-textSecondary">Current Bid:</span>
-                        <span className="font-semibold text-textPrimary">
-                          {formatMoney(lot.currentBid)}
-                        </span>
-                      </div>
-                      {lot.damage && (
-                        <div className="flex justify-between">
-                          <span className="text-textSecondary">Damage:</span>
-                          <span className="truncate pl-2 text-right" title={lot.damage}>
-                            {lot.damage}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+                          <ExternalLink size={16} />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center text-textSecondary">
