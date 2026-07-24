@@ -475,7 +475,31 @@ export class CopartSessionService {
         })
         .filter((entry) => Boolean(entry.lotNumber));
 
+      const snapshotLabel = enrichedSnapshots[0]?.label ?? null;
+      const detailsTitle = snapshotLabel || 'Copart Sale List';
+
       return {
+        details: {
+          title: detailsTitle,
+          lane: null,
+          start_time: null,
+        },
+        lots: parsedRows.map((row) => ({
+          lotNumber: row.lotNumber,
+          year: row.year,
+          make: row.make,
+          model: row.model,
+          location: row.location,
+          auctionDate: row.saleInfo,
+          odometer: row.odometer,
+          titleCode: row.titleCode,
+          damage: row.damage,
+          estimatedValue: row.estimatedRetailValue,
+          currentBid: row.currentBid,
+          sourceUrl: row.sourceUrl,
+          imageUrl: row.imageUrl,
+          auctionState: row.condition,
+        })),
         rowCount: enrichedSnapshots[0]?.rowCount ?? parsedRows.length,
         rows: parsedRows,
       };
@@ -5578,6 +5602,9 @@ export class CopartSessionService {
                   )}&lane=${encodeURIComponent(laneName)}`
                 : null);
 
+            const viewListUrlFromLinks =
+              links.find((link) => link.includes('saleListResult')) || null;
+
             return {
               values: {
                 'Lot #': lotNumber,
@@ -5592,7 +5619,7 @@ export class CopartSessionService {
                 'Item Numbers': itemNumbers,
               } as Record<string, string>,
               primaryUrl,
-              viewListUrl: null,
+              viewListUrl: viewListUrlFromLinks,
               imageUrl: images[0] || null,
             };
           })
