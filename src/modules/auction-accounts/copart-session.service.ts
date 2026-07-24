@@ -466,33 +466,50 @@ export class CopartSessionService {
 
       const parsedRows = rows
         .map((row, index) => {
+          const normalized = row.normalized ?? {};
           const lotNumber = extractSaleListLotNumber(row, index);
           const normalizedLocation =
-            typeof row.normalized?.location === 'string' ? row.normalized.location : null;
+            typeof normalized.location === 'string' ? normalized.location : null;
           const normalizedTitleCode =
-            typeof row.normalized?.titleCode === 'string' ? row.normalized.titleCode : null;
+            typeof normalized.titleCode === 'string' ? normalized.titleCode : null;
           const normalizedOdometer =
-            typeof row.normalized?.odometer === 'string' ? row.normalized.odometer : null;
-          const damage = row.values['Damage'] || row.values['Primary Damage'] || null;
+            typeof normalized.odometer === 'string' ? normalized.odometer : null;
+          const normalizedVin = typeof normalized.vin === 'string' ? normalized.vin : null;
+          const normalizedYear = typeof normalized.year === 'number' ? normalized.year : null;
+          const normalizedMake = typeof normalized.make === 'string' ? normalized.make : null;
+          const normalizedModel = typeof normalized.model === 'string' ? normalized.model : null;
+          const normalizedEstimatedValue =
+            typeof normalized.estimatedValue === 'number' ? normalized.estimatedValue : null;
+          const normalizedCurrentBid =
+            typeof normalized.currentBid === 'number' ? normalized.currentBid : null;
+          const normalizedAuctionDateDisplay =
+            typeof normalized.auctionDate === 'string'
+              ? this.formatCopartSaleDate(normalized.auctionDate)
+              : null;
+          const damage =
+            (typeof normalized.damage === 'string' ? normalized.damage : null) ||
+            row.values['Damage'] ||
+            row.values['Primary Damage'] ||
+            null;
           const estRetailMatch = (
             row.values['Est. Retail Value'] ||
             row.values['Retail Value'] ||
             ''
           ).match(/\$[\d,]+(?:\.\d{2})?/);
-          const estRetail = estRetailMatch
-            ? parseInt(estRetailMatch[0].replace(/[^0-9]/g, ''), 10)
-            : null;
+          const estRetail =
+            normalizedEstimatedValue ??
+            (estRetailMatch ? parseInt(estRetailMatch[0].replace(/[^0-9]/g, ''), 10) : null);
           const currentBidMatch = (row.values['Current Bid'] || '').match(/\$[\d,]+(?:\.\d{2})?/);
-          const currentBid = currentBidMatch
-            ? parseInt(currentBidMatch[0].replace(/[^0-9]/g, ''), 10)
-            : null;
+          const currentBid =
+            normalizedCurrentBid ??
+            (currentBidMatch ? parseInt(currentBidMatch[0].replace(/[^0-9]/g, ''), 10) : null);
 
           const lotInfo = row.values['Lot Info'] || row.values['Lot'] || null;
           const vehicleInfo =
             row.values['Vehicle Info'] ||
             row.values['Vehicle'] ||
-            (row.values['Make']
-              ? `${row.values['Year'] || ''} ${row.values['Make'] || ''} ${row.values['Model'] || ''}`.trim()
+            (normalizedMake || row.values['Make']
+              ? `${normalizedYear || row.values['Year'] || ''} ${normalizedMake || row.values['Make'] || ''} ${normalizedModel || row.values['Model'] || ''}`.trim()
               : null);
           const condition = row.values['Condition'] || row.values['Conditions'] || null;
           const saleInfo = row.values['Sale Info'] || row.values['Sale Date'] || null;
@@ -518,11 +535,11 @@ export class CopartSessionService {
             lotInfo,
             vehicleInfo,
             condition,
-            saleInfo,
+            saleInfo: saleInfo || normalizedAuctionDateDisplay,
             location: normalizedLocation || row.values['Location'] || lotInfo,
-            year: parseInt(row.values['Year'] || '', 10) || null,
-            make: row.values['Make'] || null,
-            model: row.values['Model'] || null,
+            year: normalizedYear ?? (parseInt(row.values['Year'] || '', 10) || null),
+            make: normalizedMake || row.values['Make'] || null,
+            model: normalizedModel || row.values['Model'] || null,
             damage,
             titleCode:
               normalizedTitleCode || row.values['Title'] || row.values['Title Type'] || null,
@@ -540,7 +557,7 @@ export class CopartSessionService {
               (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
             engineType,
             cylinders,
-            vin,
+            vin: normalizedVin || vin,
             odometerDescription,
             saleName,
             autoGrade,
@@ -6557,6 +6574,51 @@ export class CopartSessionService {
           primaryUrl: detail.sourceUrl ?? row.primaryUrl,
           normalized: {
             ...(row.normalized ?? {}),
+            lotNumber: row.normalized?.lotNumber ?? detail.lotNumber,
+            year:
+              snapshot.key === 'sale-list' && detail.year !== null
+                ? detail.year
+                : (row.normalized?.year ?? null),
+            make:
+              snapshot.key === 'sale-list' && detail.make
+                ? detail.make
+                : (row.normalized?.make ?? null),
+            model:
+              snapshot.key === 'sale-list' && detail.model
+                ? detail.model
+                : (row.normalized?.model ?? null),
+            vin:
+              snapshot.key === 'sale-list' && detail.vin
+                ? detail.vin
+                : (row.normalized?.vin ?? null),
+            location:
+              snapshot.key === 'sale-list' && detail.location
+                ? detail.location
+                : (row.normalized?.location ?? null),
+            titleCode:
+              snapshot.key === 'sale-list' && detail.titleCode
+                ? detail.titleCode
+                : (row.normalized?.titleCode ?? null),
+            damage:
+              snapshot.key === 'sale-list' && detail.damage
+                ? detail.damage
+                : (row.normalized?.damage ?? null),
+            odometer:
+              snapshot.key === 'sale-list' && detail.odometer
+                ? detail.odometer
+                : (row.normalized?.odometer ?? null),
+            estimatedValue:
+              snapshot.key === 'sale-list' && detail.estimatedValue !== null
+                ? detail.estimatedValue
+                : (row.normalized?.estimatedValue ?? null),
+            auctionDate:
+              snapshot.key === 'sale-list' && detail.auctionDate
+                ? detail.auctionDate
+                : (row.normalized?.auctionDate ?? null),
+            description:
+              snapshot.key === 'sale-list' && detail.description
+                ? detail.description
+                : (row.normalized?.description ?? null),
             sourceUrl: detail.sourceUrl ?? row.normalized?.sourceUrl ?? row.primaryUrl,
             imageUrl: detail.imageUrl ?? row.normalized?.imageUrl ?? row.imageUrl ?? null,
             imageUrls:
