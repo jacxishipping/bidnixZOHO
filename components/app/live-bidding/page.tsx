@@ -80,6 +80,20 @@ type CopartWebviewSession = {
   cookies: CopartWebviewSessionCookie[];
 };
 
+type CopartDashboardSession = {
+  accountId: string;
+  dealerId: string;
+  platform: 'copart';
+  targetUrl: string;
+  loginMode: 'cached' | 'fresh';
+  cookieExpiresAt: string | null;
+  cookieHeader: string;
+  cookies: CopartWebviewSessionCookie[];
+  g2Cookies: CopartWebviewSessionCookie[];
+  savedToDatabase: boolean;
+  savedAt: string;
+};
+
 type CopartWebviewSessionCookie = {
   name: string;
   value: string;
@@ -153,6 +167,7 @@ export default function LiveBiddingPage() {
     yard: string | null;
   } | null>(null);
   const [joiningLiveAuction, setJoiningLiveAuction] = useState(false);
+  const [preparingDashboard, setPreparingDashboard] = useState(false);
   const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
@@ -345,6 +360,68 @@ export default function LiveBiddingPage() {
     }
   }, [accountId, showToast]);
 
+  const prepareDashboardSession = useCallback(async () => {
+    if (!accountId) {
+      showToast({
+        title: 'Copart account not ready',
+        description: 'Refresh the auction feed and try again.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    setPreparingDashboard(true);
+
+    try {
+      const targetUrl = 'https://www.copart.com/auctionDashboard?auctionDetails=23-CC';
+      const session = await post<CopartDashboardSession, { accountId: string; targetUrl: string }>(
+        '/auction-accounts/copart-live/prepare-dashboard-session',
+        {
+          accountId,
+          targetUrl,
+        },
+      );
+
+      // Persist the g2auction cookies to localStorage so the desktop
+      // auction window and other client flows can read them later.
+      if (typeof window !== 'undefined') {
+        const storable = {
+          accountId: session.accountId,
+          targetUrl: session.targetUrl,
+          cookieHeader: session.cookieHeader,
+          cookies: session.cookies,
+          g2Cookies: session.g2Cookies,
+          cookieExpiresAt: session.cookieExpiresAt,
+          loginMode: session.loginMode,
+          savedAt: session.savedAt,
+        };
+        window.localStorage.setItem('jxbidding:copart-dashboard-session', JSON.stringify(storable));
+        window.localStorage.setItem(
+          'jxbidding:copart-g2-cookies',
+          JSON.stringify(session.g2Cookies),
+        );
+        window.localStorage.setItem('jxbidding:copart-cookie-header', session.cookieHeader);
+      }
+
+      showToast({
+        title: 'Dashboard session ready',
+        description: `Captured ${session.g2Cookies.length} g2auction cookies and ${session.cookies.length} dashboard cookies. Saved to database and local storage.`,
+        variant: 'success',
+      });
+    } catch (prepareError) {
+      showToast({
+        title: 'Unable to prepare dashboard session',
+        description:
+          prepareError instanceof Error
+            ? prepareError.message
+            : 'Unable to open the Copart dashboard in the browserless backend.',
+        variant: 'error',
+      });
+    } finally {
+      setPreparingDashboard(false);
+    }
+  }, [accountId, showToast]);
+
   const checkedLabel = data?.checkedAt
     ? `Synced ${new Date(data.checkedAt).toLocaleString([], {
         month: 'short',
@@ -372,6 +449,15 @@ export default function LiveBiddingPage() {
               >
                 <RefreshCw className={cn('h-4 w-4', refreshing ? 'animate-spin' : '')} />
                 {refreshing ? 'Refreshing...' : 'Refresh'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={preparingDashboard || joiningLiveAuction}
+                onClick={() => void prepareDashboardSession()}
+                className="gap-2"
+              >
+                {preparingDashboard ? 'Preparing...' : 'Ready'}
               </Button>
               <Button
                 type="button"
