@@ -431,21 +431,42 @@ export class CopartSessionService {
       );
       const rows = enrichedSnapshots[0]?.rows ?? [];
 
+      const extractSaleListLotNumber = (row: CopartPageRow, index: number) => {
+        const lotCandidates = [
+          row.normalized?.lotNumber,
+          row.values['Lot #'],
+          row.values['Lot Number'],
+          row.values['Lot'],
+          row.values['Item #'],
+          row.values['Item Number'],
+          row.primaryUrl?.match(/\/lot\/(\d{4,})/)?.[1] ?? null,
+          row.primaryUrl ?? null,
+          ...Object.values(row.values),
+        ];
+
+        for (const candidate of lotCandidates) {
+          const lotNumber = this.parseLotNumber(
+            typeof candidate === 'string' ? candidate : undefined,
+          );
+          if (lotNumber) {
+            return lotNumber;
+          }
+        }
+
+        const fallbackLabel =
+          row.values['Lot #'] ||
+          row.values['Lot'] ||
+          row.values['Item #'] ||
+          row.values['Item Number'] ||
+          row.primaryUrl ||
+          null;
+
+        return fallbackLabel ? fallbackLabel.replace(/\s+/g, ' ').trim() : `row-${index + 1}`;
+      };
+
       const parsedRows = rows
-        .map((row) => {
-          const rawLotNumber = (
-            row.normalized?.lotNumber ||
-            row.values['Lot #'] ||
-            row.values['Lot'] ||
-            row.values['Item #'] ||
-            row.primaryUrl?.match(/\/lot\/(\d+)/)?.[1] ||
-            ''
-          )
-            .toString()
-            .trim();
-          // Copart lot numbers are always numeric (6+ digits). Strip any
-          // non-digit characters so values like "Lot #12345678" become "12345678".
-          const lotNumber = rawLotNumber.replace(/\D/g, '');
+        .map((row, index) => {
+          const lotNumber = extractSaleListLotNumber(row, index);
           const normalizedLocation =
             typeof row.normalized?.location === 'string' ? row.normalized.location : null;
           const normalizedTitleCode =
@@ -529,7 +550,7 @@ export class CopartSessionService {
             myBid,
           };
         })
-        .filter((entry) => /^\d{6,}$/.test(entry.lotNumber));
+        .filter((entry) => Boolean(entry.lotNumber));
 
       const snapshotLabel = enrichedSnapshots[0]?.label ?? null;
       const detailsTitle = snapshotLabel || 'Copart Sale List';
