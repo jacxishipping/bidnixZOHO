@@ -252,4 +252,14 @@ export class AuctionAccountsController {
     // Calls the session scraper for ad-hoc list viewing
     return this.copartSessionService.scrapeSaleList(id, url, req.user);
   }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get(':id/copart-auction-calendar')
+  async getCopartAuctionCalendar(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: { user: AuthUser },
+  ) {
+    // Scrapes the Copart auction calendar (https://www.copart.com/auctionCalendar)
+    return this.copartSessionService.scrapeAuctionCalendar(id, req.user);
+  }
 }

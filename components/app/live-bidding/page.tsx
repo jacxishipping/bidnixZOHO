@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { Activity, ChevronRight, Radio, RefreshCw } from 'lucide-react';
+import { Activity, CalendarDays, ChevronRight, Radio, RefreshCw } from 'lucide-react';
 
+import { AuctionCalendar } from './auction-calendar';
 import { SaleListBrowser } from './sale-list-browser';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
 import { buildCopartG2Url } from '@/lib/copart-url';
@@ -151,12 +153,22 @@ export default function LiveBiddingPage() {
     yard: string | null;
   } | null>(null);
   const [joiningLiveAuction, setJoiningLiveAuction] = useState(false);
+  const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
     refreshNonce,
   ]);
   const { showToast, showPendingToast } = useToast();
   const accountId = data?.accountId;
+
+  const tabs: SegmentedTab[] = [
+    { id: 'lanes', label: 'Live Lanes', icon: <Radio className="h-4 w-4" /> },
+    {
+      id: 'calendar',
+      label: 'Auction Calendar',
+      icon: <CalendarDays className="h-4 w-4" />,
+    },
+  ];
 
   const getErrorMessage = (err: unknown) => {
     try {
@@ -256,6 +268,32 @@ export default function LiveBiddingPage() {
     [showToast],
   );
 
+  const openCalendarSaleList = useCallback(
+    (entry: {
+      viewListUrl: string | null;
+      laneName: string | null;
+      yardNumber: string | null;
+      saleName: string | null;
+    }) => {
+      if (!entry.viewListUrl) {
+        showToast({
+          title: 'Auction list unavailable',
+          description:
+            'This calendar auction has not published a vehicle list yet. Refresh and try again.',
+          variant: 'info',
+        });
+        return;
+      }
+
+      setViewingSaleList({
+        url: entry.viewListUrl,
+        lane: entry.laneName ?? entry.saleName,
+        yard: entry.yardNumber,
+      });
+    },
+    [showToast],
+  );
+
   const joinLiveAuction = useCallback(async () => {
     const desktopBridge = getDesktopBridge();
 
@@ -346,7 +384,16 @@ export default function LiveBiddingPage() {
           }
         />
 
-        {error ? (
+        <SegmentedTabs
+          tabs={tabs}
+          value={activeTab}
+          onChange={(value) => setActiveTab(value as 'lanes' | 'calendar')}
+          ariaLabel="Live auctions views"
+        />
+
+        {activeTab === 'calendar' && accountId ? (
+          <AuctionCalendar accountId={accountId} onSelectSaleList={openCalendarSaleList} />
+        ) : error ? (
           <ApiFallback title="Unable to load Copart live lane" message={error} />
         ) : loading ? (
           <Card className="flex min-h-[280px] items-center justify-center p-8">
