@@ -32,7 +32,6 @@ import { BrowserlessViewerInteractionDto } from './dto/browserless-viewer-intera
 import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
 import { PlaceCopartBidDto } from './dto/place-copart-bid.dto';
-import { PrepareCopartDashboardSessionDto } from './dto/prepare-copart-dashboard-session.dto';
 import { ValidateCopartWebviewBidDto } from './dto/validate-copart-webview-bid.dto';
 import { CopartSessionService } from './copart-session.service';
 
@@ -134,15 +133,6 @@ export class AuctionAccountsController {
   @Post('copart-live/webview-session')
   getCopartWebviewSession(@Body() dto: GetCopartWebviewSessionDto, @Req() req: { user: AuthUser }) {
     return this.copartSessionService.getMobileSessionForActor(dto, req.user);
-  }
-
-  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
-  @Post('copart-live/prepare-dashboard-session')
-  prepareCopartDashboardSession(
-    @Body() dto: PrepareCopartDashboardSessionDto,
-    @Req() req: { user: AuthUser },
-  ) {
-    return this.copartSessionService.prepareDashboardSessionForActor(dto, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')

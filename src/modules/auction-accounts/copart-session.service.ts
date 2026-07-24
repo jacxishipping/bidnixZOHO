@@ -45,7 +45,6 @@ import { CopartLiveProxyService } from './copart-live-proxy.service';
 import { FinalizeCopartWebviewBidDto } from './dto/finalize-copart-webview-bid.dto';
 import { GetCopartWebviewSessionDto } from './dto/get-copart-webview-session.dto';
 import { PlaceCopartBidDto } from './dto/place-copart-bid.dto';
-import { PrepareCopartDashboardSessionDto } from './dto/prepare-copart-dashboard-session.dto';
 import { ValidateCopartWebviewBidDto } from './dto/validate-copart-webview-bid.dto';
 
 puppeteer.use(StealthPlugin());
@@ -202,20 +201,6 @@ export type CopartMobileSessionResult = {
   yardNumber: string | null;
   lane: string | null;
   cookies: CopartMobileSessionCookie[];
-};
-
-export type CopartDashboardSessionResult = {
-  accountId: string;
-  dealerId: string;
-  platform: 'copart';
-  targetUrl: string;
-  loginMode: 'cached' | 'fresh';
-  cookieExpiresAt: string | null;
-  cookieHeader: string;
-  cookies: CopartMobileSessionCookie[];
-  g2Cookies: CopartMobileSessionCookie[];
-  savedToDatabase: boolean;
-  savedAt: string;
 };
 
 export type CopartBrowserlessViewerSessionResult = {
@@ -1219,122 +1204,6 @@ export class CopartSessionService {
       this.buildDefaultMobileSessionPrewarmRequest(request),
     );
     return session;
-  }
-
-  async prepareDashboardSessionForActor(
-    dto: PrepareCopartDashboardSessionDto,
-    actor: AuthUser,
-  ): Promise<CopartDashboardSessionResult> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
-      dto.accountId,
-      actor,
-    );
-
-    if (account.platform !== 'copart') {
-      throw new BadRequestException(
-        'Dashboard session preparation is only available for Copart accounts today',
-      );
-    }
-
-    const targetUrl =
-      dto.targetUrl?.trim() ||
-      (dto.yardNumber && dto.lane
-        ? `https://www.copart.com/auctionDashboard?auctionDetails=${encodeURIComponent(dto.yardNumber)}-${encodeURIComponent(dto.lane)}`
-        : 'https://www.copart.com/auctionDashboard?auctionDetails=23-CC');
-
-    const session = await this.createAuthenticatedSession(account, {
-      linkedByUser: { id: actor.id, email: actor.email },
-    });
-
-    try {
-      // Navigate to the auction dashboard URL using the authenticated session.
-      // Copart will redirect authenticated users to the g2auction page and set
-      // the g2auction cookies (e.g. G2JSESSIONID) in the process.
-      await this.safeGoto(session.page, targetUrl, {
-        waitUntil: 'networkidle2',
-        timeout: 60000,
-      });
-
-      // Allow redirects to settle so g2auction cookies are fully issued.
-      await randomDelay(2000, 3500);
-
-      const finalUrl = session.page.url();
-      const dashboardCookies = await session.page.cookies(this.configService.copartDashboardUrl);
-      const g2Cookies = await session.page
-        .cookies('https://g2auction.copart.com/')
-        .catch(() => [] as CookieParam[]);
-
-      const allCookies = [...dashboardCookies, ...g2Cookies];
-      const cookieHeader = this.buildCookieHeader(allCookies);
-
-      if (!cookieHeader) {
-        throw new InternalServerErrorException(
-          'Authenticated Copart session is missing cookie state for the dashboard session',
-        );
-      }
-
-      const cookieExpiresAt =
-        session.cookieExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS).toISOString();
-
-      // Persist the merged cookie state (www.copart.com + g2auction.copart.com)
-      // back to the database so subsequent "Join Live Auctions" clicks reuse it.
-      await this.auctionAccountsService.saveSessionState(account.id, {
-        savedAt: new Date().toISOString(),
-        expiresAt: cookieExpiresAt,
-        cookies: allCookies.map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
-        copartEmail: account.email,
-        linkedByUserId: actor.id,
-        linkedByUserEmail: actor.email,
-        linkedAt: new Date().toISOString(),
-      });
-
-      this.logger.log(
-        `Prepared Copart dashboard session: account=${account.id}, target=${targetUrl}, finalUrl=${finalUrl}, dashboardCookieCount=${dashboardCookies.length}, g2CookieCount=${g2Cookies.length}, loginMode=${session.usedCachedSession ? 'cached' : 'fresh'}`,
-      );
-
-      return {
-        accountId: account.id,
-        dealerId: account.dealerId,
-        platform: 'copart',
-        targetUrl: finalUrl,
-        loginMode: session.usedCachedSession ? 'cached' : 'fresh',
-        cookieExpiresAt,
-        cookieHeader,
-        cookies: dashboardCookies.map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
-        g2Cookies: g2Cookies.map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
-        savedToDatabase: true,
-        savedAt: new Date().toISOString(),
-      };
-    } finally {
-      await session.browser.close();
-    }
   }
 
   async prewarmMobileSessionForActor(
@@ -4193,6 +4062,63 @@ export class CopartSessionService {
         calendarError instanceof Error ? calendarError.message : String(calendarError);
       this.logger.warn(
         `Auction calendar sync failed for account ${account.id}: ${calendarMessage}`,
+      );
+    }
+
+    // Capture g2auction cookies by navigating to the auction dashboard URL.
+    // Copart redirects authenticated users to the g2auction page and sets the
+    // g2auction cookies (e.g. G2JSESSIONID) in the process. We persist the
+    // merged cookie state (www.copart.com + g2auction.copart.com) back to the
+    // database so subsequent "Join Live Auctions" clicks reuse it.
+    try {
+      const dashboardTargetUrl = `${this.configService.copartDashboardUrl}?auctionDetails=23-CC`;
+      await this.safeGoto(page, dashboardTargetUrl, {
+        waitUntil: 'networkidle2',
+        timeout: 60000,
+      });
+      // Allow redirects to settle so g2auction cookies are fully issued.
+      await randomDelay(2000, 3500);
+
+      const dashboardCookies = await page.cookies(this.configService.copartDashboardUrl);
+      const g2Cookies = await page
+        .cookies('https://g2auction.copart.com/')
+        .catch(() => [] as CookieParam[]);
+      const mergedCookies = [...dashboardCookies, ...g2Cookies];
+
+      const cookieExpiresAt =
+        options.cookieExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS).toISOString();
+
+      await this.auctionAccountsService.saveSessionState(account.id, {
+        savedAt: new Date().toISOString(),
+        expiresAt: cookieExpiresAt,
+        cookies: mergedCookies.map((cookie) => ({
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.domain,
+          path: cookie.path,
+          expires: cookie.expires,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite,
+        })),
+        copartEmail: account.email,
+        ...(options.linkedByUserId
+          ? {
+              linkedByUserId: options.linkedByUserId,
+              linkedByUserEmail: options.linkedByUserEmail,
+              linkedAt: new Date().toISOString(),
+            }
+          : {}),
+      });
+
+      this.logger.log(
+        `Captured g2auction cookies during sync for account ${account.id}: dashboardCookieCount=${dashboardCookies.length}, g2CookieCount=${g2Cookies.length}`,
+      );
+    } catch (g2CookieError) {
+      const g2CookieMessage =
+        g2CookieError instanceof Error ? g2CookieError.message : String(g2CookieError);
+      this.logger.warn(
+        `g2auction cookie capture failed for account ${account.id}: ${g2CookieMessage}`,
       );
     }
 
