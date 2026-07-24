@@ -129,6 +129,32 @@ export type CopartPageSnapshot = {
   emptyMessage: string | null;
 };
 
+export type CopartAuctionCalendarEntry = {
+  yardNumber: string | null;
+  laneName: string | null;
+  saleName: string | null;
+  saleDate: string | null;
+  saleTime: string | null;
+  itemCount: string | null;
+  location: string | null;
+  auctionState: 'live-now' | 'later-today' | 'upcoming' | 'unknown';
+  viewListUrl: string | null;
+  primaryUrl: string | null;
+};
+
+export type CopartAuctionCalendarDay = {
+  date: string | null;
+  label: string | null;
+  entries: CopartAuctionCalendarEntry[];
+};
+
+export type CopartAuctionCalendarResponse = {
+  sourceUrl: string;
+  days: CopartAuctionCalendarDay[];
+  totalEntries: number;
+  syncedAt: string | null;
+};
+
 export type CopartSyncSummary = {
   synced: boolean;
   dealerId: string;
@@ -185,6 +211,7 @@ export type AuctionRunDetails = {
   lastBidExecution?: CopartBidExecutionAudit;
   linkedByUserId?: string;
   linkedByUserEmail?: string;
+  auctionCalendar?: CopartAuctionCalendarResponse | null;
 };
 
 type LiveVehicleRecord = Prisma.VehicleGetPayload<{
@@ -451,6 +478,27 @@ export class AuctionAccountsService {
       limit,
       offset,
     };
+  }
+
+  async getCachedAuctionCalendar(
+    accountId: string,
+    actor: AuthUser,
+  ): Promise<CopartAuctionCalendarResponse | null> {
+    // Verify access via the automation account check first.
+    const account = await this.getAccessibleAutomationAccount(accountId, actor);
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Auction calendar is only supported for Copart accounts');
+    }
+
+    // Fetch the full account record to access lastRunDetails (JSON blob).
+    const fullAccount = await this.prisma.auctionAccount.findUnique({
+      where: { id: accountId },
+      select: { lastRunDetails: true },
+    });
+
+    const details = this.parseAuctionRunDetails(fullAccount?.lastRunDetails ?? null);
+    return details?.auctionCalendar ?? null;
   }
 
   async getCopartLiveFeed(actor: AuthUser): Promise<CopartLiveFeedResponse> {

@@ -257,9 +257,20 @@ export class AuctionAccountsController {
   @Get(':id/copart-auction-calendar')
   async getCopartAuctionCalendar(
     @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('refresh') refresh: string | undefined,
     @Req() req: { user: AuthUser },
   ) {
-    // Scrapes the Copart auction calendar (https://www.copart.com/auctionCalendar)
+    // Return cached calendar data from the last sync unless an explicit
+    // refresh is requested. This avoids launching a browser on every call.
+    if (!refresh || refresh !== 'true') {
+      const cached = await this.auctionAccountsService.getCachedAuctionCalendar(id, req.user);
+      if (cached) {
+        return cached;
+      }
+    }
+
+    // Fall back to an on-demand scrape when no cached data is available
+    // or when the caller explicitly requested a fresh scrape.
     return this.copartSessionService.scrapeAuctionCalendar(id, req.user);
   }
 }

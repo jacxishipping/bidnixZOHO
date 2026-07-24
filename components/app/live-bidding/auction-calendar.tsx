@@ -33,6 +33,7 @@ type AuctionCalendarResponse = {
   sourceUrl: string;
   days: AuctionCalendarDay[];
   totalEntries: number;
+  syncedAt: string | null;
 };
 
 type AuctionCalendarProps = {
@@ -82,9 +83,13 @@ const isSameDay = (dateStr: string | null) => {
 
 export function AuctionCalendar({ accountId, onSelectSaleList }: AuctionCalendarProps) {
   const [retryNonce, setRetryNonce] = useState(0);
-  const endpoint = `/auction-accounts/${accountId}/copart-auction-calendar?attempt=${retryNonce}`;
+  const [forceRefresh, setForceRefresh] = useState(false);
+  const endpoint = forceRefresh
+    ? `/auction-accounts/${accountId}/copart-auction-calendar?refresh=true&attempt=${retryNonce}`
+    : `/auction-accounts/${accountId}/copart-auction-calendar?attempt=${retryNonce}`;
   const { data, loading, error, errorInfo } = useGet<AuctionCalendarResponse>(endpoint, [
     retryNonce,
+    forceRefresh,
   ]);
   const isTemporaryExtractionOutage = errorInfo?.status === 503;
 
@@ -99,6 +104,20 @@ export function AuctionCalendar({ accountId, onSelectSaleList }: AuctionCalendar
 
     return () => window.clearTimeout(timer);
   }, [isTemporaryExtractionOutage, retryNonce]);
+
+  const handleRefresh = () => {
+    setForceRefresh(true);
+    setRetryNonce((current) => current + 1);
+  };
+
+  const syncedLabel = data?.syncedAt
+    ? `Synced ${new Date(data.syncedAt).toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })}`
+    : null;
 
   const sortedDays = useMemo(() => {
     if (!data?.days) {
@@ -134,17 +153,20 @@ export function AuctionCalendar({ accountId, onSelectSaleList }: AuctionCalendar
                 ? `${data.totalEntries} auction${data.totalEntries === 1 ? '' : 's'} across ${data.days.length} day${data.days.length === 1 ? '' : 's'}`
                 : 'Loading upcoming Copart auctions...'}
             </p>
+            {syncedLabel ? (
+              <p className="mt-0.5 text-xs text-textSecondary">{syncedLabel}</p>
+            ) : null}
           </div>
         </div>
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setRetryNonce((current) => current + 1)}
+          onClick={handleRefresh}
           className="gap-2"
           disabled={loading}
         >
           <RefreshCw className={cn('h-4 w-4', loading ? 'animate-spin' : '')} />
-          Refresh
+          {forceRefresh ? 'Re-scraping...' : 'Refresh'}
         </Button>
       </div>
 
