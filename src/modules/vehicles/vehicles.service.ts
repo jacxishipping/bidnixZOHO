@@ -85,7 +85,7 @@ export class VehiclesService {
       this.copartSessionService.searchPublicInventory(lotNumber, 24).catch(() => null),
       this.copartSessionService.fetchPublicLotDetail(lotNumber).catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
-         
+
         console.warn(`[VehiclesService] fetchPublicLotDetail failed for ${lotNumber}: ${message}`);
         return null;
       }),
