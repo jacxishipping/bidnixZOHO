@@ -633,12 +633,26 @@ export default function LiveBiddingScreen() {
           subtitle="Live lanes, sale times, and quick-entry actions in one mobile desk."
           statusText={`${statusText} · ${totalLiveLots} live lots`}
           aside={
-            <TouchableOpacity
-              style={styles.headerButton}
-              onPress={() => router.push('/(tabs)/lots')}
-            >
-              <Ionicons name="car-outline" size={18} color={Colors.highlightSoft} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                accessibilityLabel="Open auction calendar"
+                style={styles.headerButton}
+                onPress={() =>
+                  router.push(
+                    `/auction-calendar?accountId=${encodeURIComponent(data.accountId)}` as never,
+                  )
+                }
+              >
+                <Ionicons name="calendar-outline" size={18} color={Colors.highlightSoft} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel="Open lots"
+                style={styles.headerButton}
+                onPress={() => router.push('/(tabs)/lots')}
+              >
+                <Ionicons name="car-outline" size={18} color={Colors.highlightSoft} />
+              </TouchableOpacity>
+            </View>
           }
         />
       </View>
@@ -1496,6 +1510,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
   },
   enterAuctionHintText: {
     fontSize: 10,

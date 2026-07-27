@@ -120,6 +120,7 @@ export default function AccountsScreen() {
   const user = useAuthStore((state) => state.user);
   const setLiveSyncNotice = useUiStore((state) => state.setLiveSyncNotice);
   const canManageAccounts = user?.role === 'admin' || user?.role === 'dealer';
+  const canManageAssignments = canManageAccounts || user?.role === 'broker';
 
   const {
     data: accountsData,
@@ -393,14 +394,25 @@ export default function AccountsScreen() {
         backLabel="Back"
         onBackPress={() => router.back()}
         aside={
-          canManageAccounts ? (
-            <TouchableOpacity
-              style={[styles.addButton, setupDisabledReason && styles.addButtonDisabled]}
-              onPress={() => setModalVisible(true)}
-              disabled={Boolean(setupDisabledReason)}
-            >
-              <Ionicons name="add" size={18} color={Colors.background} />
-            </TouchableOpacity>
+          canManageAssignments ? (
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                accessibilityLabel="Manage account assignments"
+                style={styles.assignmentsButton}
+                onPress={() => router.push('/auction-account-assignments' as never)}
+              >
+                <Ionicons name="shield-checkmark-outline" size={18} color={Colors.highlightSoft} />
+              </TouchableOpacity>
+              {canManageAccounts ? (
+                <TouchableOpacity
+                  style={[styles.addButton, setupDisabledReason && styles.addButtonDisabled]}
+                  onPress={() => setModalVisible(true)}
+                  disabled={Boolean(setupDisabledReason)}
+                >
+                  <Ionicons name="add" size={18} color={Colors.background} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
           ) : undefined
         }
       />
@@ -605,6 +617,20 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 4,
     ...Shadows.sm,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  assignmentsButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Spacing.cardRadiusSm,
+    backgroundColor: Colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   headerMetricLabel: {
     ...Typography.eyebrow,

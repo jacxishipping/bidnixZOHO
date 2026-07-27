@@ -134,10 +134,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
     }
 
     if (!isMobileAllowedRole(res.user.role)) {
-      throw new ApiError(
-        'Mobile access is only available for brokers, dealers, and customers',
-        403,
-      );
+      throw new ApiError('This account is not eligible for mobile access', 403);
     }
 
     await saveToken(token);

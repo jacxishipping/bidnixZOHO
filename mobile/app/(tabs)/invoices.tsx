@@ -282,9 +282,22 @@ export default function InvoicesScreen() {
             </View>
           </View>
           <Text style={styles.buyingPower}>Tracked invoices: {invoicesFeed.data?.total ?? 0}</Text>
-          <TouchableOpacity style={styles.primaryActionButton}>
+          <TouchableOpacity
+            style={[
+              styles.primaryActionButton,
+              activeRefreshing && styles.primaryActionButtonDisabled,
+            ]}
+            onPress={() => {
+              void onRefresh();
+            }}
+            disabled={activeRefreshing}
+          >
             <Text style={styles.primaryActionButtonText}>
-              {paymentTab === 'funds' ? 'Review Deposits' : 'Review Outstanding Invoices'}
+              {activeRefreshing
+                ? 'Refreshing Ledger...'
+                : paymentTab === 'funds'
+                  ? 'Refresh Deposits'
+                  : 'Refresh Outstanding Invoices'}
             </Text>
           </TouchableOpacity>
           {paymentTab === 'unpaid' ? (
@@ -477,6 +490,9 @@ const styles = StyleSheet.create({
   primaryActionButtonText: {
     ...Typography.h5,
     color: Colors.textInverse,
+  },
+  primaryActionButtonDisabled: {
+    opacity: 0.6,
   },
   defaultPaymentText: {
     fontSize: 12,

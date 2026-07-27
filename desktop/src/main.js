@@ -400,10 +400,15 @@ function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
       .map((cookie) => ({
         name: cookie.name,
         value: cookie.value,
-        domain: typeof cookie.domain === 'string' ? cookie.domain : undefined,
-        path: typeof cookie.path === 'string' ? cookie.path : undefined,
-        expires: typeof cookie.expires === 'number' ? cookie.expires : undefined,
-        secure: Boolean(cookie.secure),
+        domain: typeof cookie.domain === 'string' && cookie.domain ? cookie.domain : undefined,
+        path: typeof cookie.path === 'string' && cookie.path ? cookie.path : '/',
+        expires:
+          typeof cookie.expirationDate === 'number'
+            ? cookie.expirationDate
+            : typeof cookie.expires === 'number'
+              ? cookie.expires
+              : undefined,
+        secure: typeof cookie.secure === 'boolean' ? cookie.secure : true,
         httpOnly: Boolean(cookie.httpOnly),
         sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
       }));
@@ -438,9 +443,18 @@ function toElectronSameSite(sameSite) {
 }
 
 function getCookieUrl(cookie, parsedRoot) {
-  const hostname = String(cookie.domain || parsedRoot.hostname).replace(/^\./, '');
+  let hostname = String(cookie.domain || '')
+    .trim()
+    .replace(/^\./, '');
+  if (!hostname) {
+    hostname = parsedRoot.hostname.replace(/^\./, '');
+  }
+
+  // If domain is .copart.com or copart.com, ensure hostname is www.copart.com or copart.com
+  // so set() accepts both domain-scoped and host-specific cookies without URL mismatched host error
+  const scheme = cookie.secure === false ? 'http' : 'https';
   const pathname = cookie.path?.startsWith('/') ? cookie.path : `/${cookie.path || ''}`;
-  return `${cookie.secure === false ? 'http' : 'https'}://${hostname}${pathname}`;
+  return `${scheme}://${hostname}${pathname}`;
 }
 
 async function applyAuctionWindowCookies(
@@ -465,11 +479,11 @@ async function applyAuctionWindowCookies(
   await Promise.all(
     incomingCookies.map(async (cookie) => {
       try {
-        await session.cookies.set({
-          url: getCookieUrl(cookie, parsedRoot),
+        const cookieUrl = getCookieUrl(cookie, parsedRoot);
+        const cookieDetails = {
+          url: cookieUrl,
           name: cookie.name,
           value: cookie.value,
-          domain: cookie.domain,
           path: cookie.path || '/',
           httpOnly: cookie.httpOnly,
           secure: cookie.secure,
@@ -477,7 +491,13 @@ async function applyAuctionWindowCookies(
           ...(typeof cookie.expires === 'number' && cookie.expires > 0
             ? { expirationDate: cookie.expires }
             : {}),
-        });
+        };
+
+        if (cookie.domain) {
+          cookieDetails.domain = cookie.domain;
+        }
+
+        await session.cookies.set(cookieDetails);
       } catch (error) {
         const message = error?.message || String(error);
 
