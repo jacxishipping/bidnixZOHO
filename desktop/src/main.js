@@ -457,6 +457,53 @@ function getCookieUrl(cookie, parsedRoot) {
   return `${scheme}://${hostname}${pathname}`;
 }
 
+async function fetchAndApplyCopartWarmupCookies(session, flowId) {
+  const warmupUrl = 'https://www.copart.com/auctionDashboard?auctionDetails=23-CC';
+  console.info(
+    `[desktop-auction ${flowId}] opening background warmup window to fetch fresh Copart cookies: ${warmupUrl}`,
+  );
+
+  const bgWindow = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      session,
+      partition: session.partition,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  try {
+    await bgWindow.loadURL(warmupUrl);
+    // Allow redirects to settle and cookies to be set across www.copart.com and g2auction.copart.com
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    const cookiesFromDashboard = await session.cookies.get({ domain: 'copart.com' });
+    const cookiesFromG2 = await session.cookies.get({ domain: 'g2auction.copart.com' });
+    const allFetchedCookies = Array.from(
+      new Map(
+        [...cookiesFromDashboard, ...cookiesFromG2].map((c) => [`${c.domain}:${c.name}`, c]),
+      ).values(),
+    );
+
+    console.log(
+      `[desktop-auction ${flowId}] FETCHED COOKIES FROM WARMUP WINDOW (${allFetchedCookies.length}):`,
+    );
+    console.log(JSON.stringify(allFetchedCookies, null, 2));
+  } catch (error) {
+    console.warn(
+      `[desktop-auction ${flowId}] Background warmup cookie fetch error:`,
+      error?.message || error,
+    );
+  } finally {
+    if (!bgWindow.isDestroyed()) {
+      bgWindow.destroy();
+    }
+  }
+}
+
 async function applyAuctionWindowCookies(
   session,
   parsedRoot,
@@ -662,16 +709,19 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
     ipcMain.removeListener('auction:join-request', joinRequestHandler);
   });
 
-  void applyAuctionWindowCookies(defaultSession, parsedRoot, cookies, cookieHeader, flowId)
-    .catch((error) => {
-      console.warn(`[desktop-auction ${flowId}] cookie seeding failed:`, error?.message || error);
-    })
-    .finally(() => {
-      console.info(`[desktop-auction ${flowId}] loading URL`);
+  (async () => {
+    try {
+      await applyAuctionWindowCookies(defaultSession, parsedRoot, cookies, cookieHeader, flowId);
+      await fetchAndApplyCopartWarmupCookies(defaultSession, flowId);
+    } catch (error) {
+      console.warn(`[desktop-auction ${flowId}] cookie setup failed:`, error?.message || error);
+    } finally {
+      console.info(`[desktop-auction ${flowId}] loading target URL: ${parsedUrl}`);
       if (activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
         activeAuctionWindow.loadURL(parsedUrl).catch(() => undefined);
       }
-    });
+    }
+  })();
 
   return true;
 }
