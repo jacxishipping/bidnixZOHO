@@ -69,9 +69,22 @@ export type AuctionSessionCookie = {
   domain?: string;
   path?: string;
   expires?: number;
-  secure?: boolean;
+  expirationDate?: number | null;
+  hostOnly?: boolean;
   httpOnly?: boolean;
-  sameSite?: 'Strict' | 'Lax' | 'None' | 'Default';
+  secure?: boolean;
+  session?: boolean;
+  storeId?: string | null;
+  sameSite?:
+    | 'Strict'
+    | 'Lax'
+    | 'None'
+    | 'Default'
+    | 'strict'
+    | 'lax'
+    | 'none'
+    | 'no_restriction'
+    | null;
 };
 
 export type AuctionSessionState = {

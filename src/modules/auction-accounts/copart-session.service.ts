@@ -181,9 +181,13 @@ export type CopartMobileSessionCookie = {
   domain?: string;
   path?: string;
   expires?: number;
-  secure?: boolean;
+  expirationDate?: number | null;
+  hostOnly?: boolean;
   httpOnly?: boolean;
-  sameSite?: CookieParam['sameSite'];
+  secure?: boolean;
+  session?: boolean;
+  storeId?: string | null;
+  sameSite?: CookieParam['sameSite'] | 'strict' | 'lax' | 'none' | 'no_restriction' | null;
 };
 
 export type CopartMobileSessionResult = {
@@ -1578,16 +1582,7 @@ export class CopartSessionService {
         cookieHeader,
         yardNumber: request.yardNumber,
         lane: request.lane,
-        cookies: cookies.map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
+        cookies: cookies.map((cookie: CookieParam) => this.formatCookieForExtensionSchema(cookie)),
       };
     } finally {
       await session.browser.close();
@@ -3397,7 +3392,9 @@ export class CopartSessionService {
     if (savedSession && savedSession.cookies.length > 0 && !options.isVerification) {
       usedCachedSession = true;
       cookieExpiresAt = savedSession.expiresAt;
-      await page.setCookie(...savedSession.cookies);
+      await page.setCookie(
+        ...savedSession.cookies.map((cookie) => this.normalizeStoredCookieForPuppeteer(cookie)),
+      );
       await this.safeGoto(page, cachedSessionValidationUrl, {
         waitUntil: sessionReadyWaitUntil,
         timeout: 60000,
@@ -3460,16 +3457,9 @@ export class CopartSessionService {
         {
           savedAt: new Date().toISOString(),
           expiresAt: cookieExpiresAt,
-          cookies: (await page.cookies()).map((cookie) => ({
-            name: cookie.name,
-            value: cookie.value,
-            domain: cookie.domain,
-            path: cookie.path,
-            expires: cookie.expires,
-            secure: cookie.secure,
-            httpOnly: cookie.httpOnly,
-            sameSite: cookie.sameSite,
-          })),
+          cookies: (await page.cookies()).map((cookie: CookieParam) =>
+            this.formatCookieForExtensionSchema(cookie),
+          ),
           ...(options.linkedByUser
             ? {
                 linkedByUserId: options.linkedByUser.id,
@@ -4129,16 +4119,9 @@ export class CopartSessionService {
       await this.auctionAccountsService.saveSessionState(account.id, {
         savedAt: new Date().toISOString(),
         expiresAt: cookieExpiresAt,
-        cookies: mergedCookies.map((cookie) => ({
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.domain,
-          path: cookie.path,
-          expires: cookie.expires,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        })),
+        cookies: mergedCookies.map((cookie: CookieParam) =>
+          this.formatCookieForExtensionSchema(cookie),
+        ),
         copartEmail: account.email,
         ...(options.linkedByUserId
           ? {
@@ -4905,6 +4888,60 @@ export class CopartSessionService {
       await this.safeGoto(page, fallbackUrl, options);
       return fallbackUrl;
     }
+  }
+
+  private formatCookieForExtensionSchema(cookie: CookieParam): CopartMobileSessionCookie {
+    const expires =
+      typeof cookie.expires === 'number' && cookie.expires > 0 ? cookie.expires : undefined;
+    const isSessionCookie = expires === undefined || expires === -1;
+    const domain = cookie.domain || '';
+    const isHostOnly = Boolean(domain) && !domain.startsWith('.');
+
+    let sameSiteValue: 'strict' | 'lax' | 'no_restriction' | null = null;
+    if (cookie.sameSite) {
+      const lower = cookie.sameSite.toLowerCase();
+      if (lower === 'strict') sameSiteValue = 'strict';
+      else if (lower === 'lax') sameSiteValue = 'lax';
+      else if (lower === 'none' || lower === 'no_restriction') sameSiteValue = 'no_restriction';
+    }
+
+    return {
+      domain: cookie.domain,
+      expirationDate: isSessionCookie ? null : expires,
+      hostOnly: isHostOnly,
+      httpOnly: Boolean(cookie.httpOnly),
+      name: cookie.name,
+      path: cookie.path || '/',
+      sameSite: sameSiteValue,
+      secure: Boolean(cookie.secure),
+      session: isSessionCookie,
+      storeId: null,
+      value: cookie.value,
+    };
+  }
+
+  private normalizeStoredCookieForPuppeteer(cookie: AuctionSessionState['cookies'][number]) {
+    const { expirationDate, hostOnly, session, storeId, ...puppeteerCookie } = cookie;
+    const expires =
+      typeof cookie.expires === 'number'
+        ? cookie.expires
+        : typeof expirationDate === 'number'
+          ? expirationDate
+          : -1;
+    const sameSite =
+      cookie.sameSite === 'strict'
+        ? 'Strict'
+        : cookie.sameSite === 'lax'
+          ? 'Lax'
+          : cookie.sameSite === 'no_restriction' || cookie.sameSite === 'none'
+            ? 'None'
+            : cookie.sameSite;
+
+    return {
+      ...puppeteerCookie,
+      expires: session ? -1 : expires,
+      ...(sameSite ? { sameSite } : {}),
+    } as CookieParam;
   }
 
   private buildCookieHeader(cookies: CookieParam[]): string {

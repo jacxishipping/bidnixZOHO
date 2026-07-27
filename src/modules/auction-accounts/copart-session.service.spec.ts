@@ -510,6 +510,56 @@ describe('CopartSessionService', () => {
     expect(result.loginMode).toBe('cached');
   });
 
+  it('exports Copart cookies in browser cookie format and restores their expiry', () => {
+    const persistentCookie = (service as any).formatCookieForExtensionSchema({
+      name: 'g2usersessionid',
+      value: 'token-value',
+      domain: '.copart.com',
+      path: '/',
+      expires: 1785220059.24,
+      secure: true,
+      httpOnly: true,
+      sameSite: 'None',
+    });
+    const sessionCookie = (service as any).formatCookieForExtensionSchema({
+      name: 'G2JSESSIONID',
+      value: 'session-value',
+      domain: 'www.copart.com',
+      path: '/',
+      expires: -1,
+      secure: true,
+      httpOnly: true,
+    });
+
+    expect(persistentCookie).toEqual({
+      domain: '.copart.com',
+      expirationDate: 1785220059.24,
+      hostOnly: false,
+      httpOnly: true,
+      name: 'g2usersessionid',
+      path: '/',
+      sameSite: 'no_restriction',
+      secure: true,
+      session: false,
+      storeId: null,
+      value: 'token-value',
+    });
+    expect(sessionCookie).toMatchObject({
+      domain: 'www.copart.com',
+      expirationDate: null,
+      hostOnly: true,
+      sameSite: null,
+      session: true,
+    });
+    expect((service as any).normalizeStoredCookieForPuppeteer(persistentCookie)).toMatchObject({
+      expires: 1785220059.24,
+      sameSite: 'None',
+    });
+    expect((service as any).normalizeStoredCookieForPuppeteer(sessionCookie)).toMatchObject({
+      expires: -1,
+    });
+  });
+
   it('retargets a prewarmed mobile session without creating a fresh authenticated session', async () => {
     const page = {
       url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard'),
