@@ -1285,7 +1285,10 @@ export class CopartSessionService {
         'https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2',
         { waitUntil: 'domcontentloaded', timeout: 60000 },
       );
-      const g2Cookies = await this.waitForG2SessionTokens(session.page);
+      await randomDelay(2000, 3500);
+      const g2Cookies = await session.page
+        .cookies('https://g2auction.copart.com/')
+        .catch(() => [] as CookieParam[]);
 
       const dashboardCookies = await session.page.cookies(this.configService.copartDashboardUrl);
       const cookies = Array.from(
@@ -1595,10 +1598,6 @@ export class CopartSessionService {
           request.yardNumber,
           request.lane,
         );
-      }
-
-      if (effectiveRequestedTargetUrl.includes('g2auction.copart.com')) {
-        await this.waitForG2SessionTokens(session.page);
       }
 
       const targetUrl = await this.resolvePreferredCopartAuctionUrl(
@@ -4951,27 +4950,6 @@ export class CopartSessionService {
       await this.safeGoto(page, fallbackUrl, options);
       return fallbackUrl;
     }
-  }
-
-  private async waitForG2SessionTokens(page: any): Promise<CookieParam[]> {
-    const g2Url = 'https://g2auction.copart.com/g2/auctions.html?siteLanguage=en&appId=g2';
-    const deadline = Date.now() + 15_000;
-    let cookies: CookieParam[] = [];
-
-    while (Date.now() < deadline) {
-      cookies = await page.cookies(g2Url).catch(() => [] as CookieParam[]);
-      const cookieNames = new Set(cookies.map((cookie) => cookie.name));
-
-      if (cookieNames.has('access-token') && cookieNames.has('refresh-token')) {
-        return cookies;
-      }
-
-      await randomDelay(750, 1_000);
-    }
-
-    throw new BadRequestException(
-      'Copart did not issue the G2 live-auction session tokens. Use Ready again after confirming the auction account can join live auctions.',
-    );
   }
 
   private formatCookieForExtensionSchema(cookie: CookieParam): CopartMobileSessionCookie {
