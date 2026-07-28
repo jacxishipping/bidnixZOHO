@@ -153,6 +153,7 @@ export default function LiveBiddingPage() {
     yard: string | null;
   } | null>(null);
   const [joiningLiveAuction, setJoiningLiveAuction] = useState(false);
+  const [preparingLiveAuction, setPreparingLiveAuction] = useState(false);
   const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
@@ -294,6 +295,46 @@ export default function LiveBiddingPage() {
     [showToast],
   );
 
+  const prepareLiveAuction = useCallback(async () => {
+    if (!accountId) {
+      showToast({
+        title: 'Copart account not ready',
+        description: 'Refresh the auction feed and try again.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    setPreparingLiveAuction(true);
+
+    try {
+      const result = await post<
+        { cookieExpiresAt: string; cookieCount: number },
+        { accountId: string }
+      >('/auction-accounts/copart-live/ready', { accountId });
+      localStorage.setItem(
+        `copart-live-ready:${accountId}`,
+        JSON.stringify({
+          preparedAt: new Date().toISOString(),
+          cookieExpiresAt: result.cookieExpiresAt,
+        }),
+      );
+      showToast({
+        title: 'Live auction ready',
+        description: `Prepared ${result.cookieCount} authenticated Copart cookies for the live auction.`,
+        variant: 'success',
+      });
+    } catch (error) {
+      showToast({
+        title: 'Unable to prepare live auction',
+        description: getErrorMessage(error),
+        variant: 'error',
+      });
+    } finally {
+      setPreparingLiveAuction(false);
+    }
+  }, [accountId, showToast]);
+
   const joinLiveAuction = useCallback(async () => {
     const desktopBridge = getDesktopBridge();
 
@@ -372,6 +413,14 @@ export default function LiveBiddingPage() {
               >
                 <RefreshCw className={cn('h-4 w-4', refreshing ? 'animate-spin' : '')} />
                 {refreshing ? 'Refreshing...' : 'Refresh'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={preparingLiveAuction}
+                onClick={() => void prepareLiveAuction()}
+              >
+                {preparingLiveAuction ? 'Preparing...' : 'Ready'}
               </Button>
               <Button
                 type="button"

@@ -475,23 +475,58 @@ async function fetchAndApplyCopartWarmupCookies(session, flowId) {
     },
   });
 
-  try {
-    await bgWindow.loadURL(warmupUrl);
-    // Allow redirects to settle and cookies to be set across www.copart.com and g2auction.copart.com
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+  bgWindow.webContents.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  );
 
-    const cookiesFromDashboard = await session.cookies.get({ domain: 'copart.com' });
-    const cookiesFromG2 = await session.cookies.get({ domain: 'g2auction.copart.com' });
-    const allFetchedCookies = Array.from(
-      new Map(
-        [...cookiesFromDashboard, ...cookiesFromG2].map((c) => [`${c.domain}:${c.name}`, c]),
-      ).values(),
-    );
+  try {
+    // Ignore ERR_ABORTED (-3) which happens naturally on HTTP redirects (e.g. copart.com -> g2auction.copart.com)
+    await bgWindow.loadURL(warmupUrl).catch((error) => {
+      const code = error?.code || error?.errno;
+      const message = error?.message || String(error);
+      if (code === 'ERR_ABORTED' || message.includes('ERR_ABORTED')) {
+        console.info(
+          `[desktop-auction ${flowId}] Warmup URL redirected normally (ERR_ABORTED expected)`,
+        );
+      } else {
+        console.warn(`[desktop-auction ${flowId}] Warmup load navigation error:`, message);
+      }
+    });
+
+    // Allow the dashboard navigation to settle before reading its URL-scoped cookies.
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+
+    const dashboardCookies = await session.cookies.get({ url: warmupUrl });
 
     console.log(
-      `[desktop-auction ${flowId}] FETCHED COOKIES FROM WARMUP WINDOW (${allFetchedCookies.length}):`,
+      `[desktop-auction ${flowId}] DASHBOARD-ONLY COOKIES FROM ${warmupUrl} (${dashboardCookies.length}):`,
     );
-    console.log(JSON.stringify(allFetchedCookies, null, 2));
+    console.log(JSON.stringify(dashboardCookies, null, 2));
+
+    // The warmup navigation can also create G2 and third-party cookies. Remove those
+    // and retain only the cookies that the dashboard URL itself can receive.
+    await session.clearStorageData({ storages: ['cookies'] });
+    await Promise.all(
+      dashboardCookies.map((cookie) =>
+        session.cookies.set({
+          url: getCookieUrl(cookie, new URL(warmupUrl)),
+          name: cookie.name,
+          value: cookie.value,
+          domain: cookie.domain,
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite,
+          ...(typeof cookie.expirationDate === 'number' && cookie.expirationDate > 0
+            ? { expirationDate: cookie.expirationDate }
+            : {}),
+        }),
+      ),
+    );
+
+    console.info(
+      `[desktop-auction ${flowId}] retained ${dashboardCookies.length} dashboard-only cookies for the G2 window`,
+    );
   } catch (error) {
     console.warn(
       `[desktop-auction ${flowId}] Background warmup cookie fetch error:`,
@@ -711,8 +746,9 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
 
   (async () => {
     try {
+      // The Ready action obtains this authenticated set through Browserless after
+      // Copart has completed the dashboard-to-G2 handoff and saved it server-side.
       await applyAuctionWindowCookies(defaultSession, parsedRoot, cookies, cookieHeader, flowId);
-      await fetchAndApplyCopartWarmupCookies(defaultSession, flowId);
     } catch (error) {
       console.warn(`[desktop-auction ${flowId}] cookie setup failed:`, error?.message || error);
     } finally {

@@ -145,6 +145,15 @@ export class AuctionAccountsController {
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Post('copart-live/ready')
+  prepareCopartLiveAuction(
+    @Body() dto: GetCopartWebviewSessionDto,
+    @Req() req: { user: AuthUser },
+  ) {
+    return this.copartSessionService.prepareLiveAuctionCookiesForActor(dto, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Post('copart-live/browserless-viewer-session')
   getCopartBrowserlessViewerSession(
     @Body() dto: GetCopartWebviewSessionDto,

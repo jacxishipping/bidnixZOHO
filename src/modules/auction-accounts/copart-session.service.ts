@@ -1263,6 +1263,60 @@ export class CopartSessionService {
     return { status: 'warming' };
   }
 
+  async prepareLiveAuctionCookiesForActor(
+    dto: GetCopartWebviewSessionDto,
+    actor: AuthUser,
+  ): Promise<{ cookieExpiresAt: string; cookieCount: number }> {
+    const request = await this.resolveMobileSessionRequest(dto, actor);
+    const dashboardUrl = `${this.configService.copartDashboardUrl}?auctionDetails=23-CC`;
+    const session = await this.createAuthenticatedSession(request.account, {
+      requireBrowserless: true,
+      targetUrl: dashboardUrl,
+      linkedByUser: { id: actor.id, email: actor.email },
+    });
+
+    try {
+      await this.safeGotoWithAuctionDashboardFallback(session.page, dashboardUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
+      await randomDelay(2000, 3500);
+
+      const dashboardCookies = await session.page.cookies(this.configService.copartDashboardUrl);
+      const g2Cookies = await session.page
+        .cookies('https://g2auction.copart.com/')
+        .catch(() => [] as CookieParam[]);
+      const cookies = Array.from(
+        new Map(
+          [...dashboardCookies, ...g2Cookies].map((cookie) => [
+            `${cookie.domain}:${cookie.path}:${cookie.name}`,
+            cookie,
+          ]),
+        ).values(),
+      );
+      const cookieExpiresAt =
+        session.cookieExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS).toISOString();
+
+      await this.auctionAccountsService.saveSessionState(request.account.id, {
+        savedAt: new Date().toISOString(),
+        expiresAt: cookieExpiresAt,
+        cookies: cookies.map((cookie) => this.formatCookieForExtensionSchema(cookie)),
+        copartEmail: request.account.email,
+        linkedByUserId: actor.id,
+        linkedByUserEmail: actor.email,
+        linkedAt: new Date().toISOString(),
+      });
+
+      this.logger.log(
+        `Prepared Copart live auction cookies for account ${request.account.id}: dashboardCookieCount=${dashboardCookies.length}, g2CookieCount=${g2Cookies.length}`,
+      );
+
+      return { cookieExpiresAt, cookieCount: cookies.length };
+    } finally {
+      await session.browser.close().catch(() => undefined);
+    }
+  }
+
   async getBrowserlessViewerSessionForActor(
     dto: GetCopartWebviewSessionDto,
     actor: AuthUser,
