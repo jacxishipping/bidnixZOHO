@@ -688,8 +688,15 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
   });
 
   activeAuctionWindow.webContents.setWindowOpenHandler(({ url }) => {
-    // Avoid accidentally breaking out.
-    // For specific Copart things, we may want to allow inside the same frame window.
+    const isCopart = url.includes('copart.com') || url.includes('hcaptcha.com');
+
+    if (isCopart) {
+      console.info(`[desktop-auction ${flowId}] allowing in-app popup`, {
+        ...summarizeTargetUrl(url),
+      });
+      return { action: 'allow' };
+    }
+
     void shell.openExternal(url);
     return { action: 'deny' };
   });
