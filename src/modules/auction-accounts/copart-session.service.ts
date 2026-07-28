@@ -1310,6 +1310,9 @@ export class CopartSessionService {
       this.logger.log(
         `Prepared Copart live auction cookies for account ${request.account.id}: dashboardCookieCount=${dashboardCookies.length}, g2CookieCount=${g2Cookies.length}`,
       );
+      this.logger.debug(
+        `Prepared Copart live auction cookie names: ${cookies.map((cookie) => `${cookie.domain}:${cookie.name}`).join(', ')}`,
+      );
 
       return { cookieExpiresAt, cookieCount: cookies.length };
     } finally {

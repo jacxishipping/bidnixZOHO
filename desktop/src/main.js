@@ -656,6 +656,9 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
   // Seed auction cookies before loading the target page.
   const parsedRoot = new URL(parsedUrl);
   const defaultSession = activeAuctionWindow.webContents.session;
+  activeAuctionWindow.webContents.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+  );
 
   activeAuctionWindow.webContents.on(
     'did-fail-load',
@@ -749,6 +752,11 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
       // The Ready action obtains this authenticated set through Browserless after
       // Copart has completed the dashboard-to-G2 handoff and saved it server-side.
       await applyAuctionWindowCookies(defaultSession, parsedRoot, cookies, cookieHeader, flowId);
+      const appliedG2Cookies = await defaultSession.cookies.get({ url: parsedUrl });
+      console.info(`[desktop-auction ${flowId}] applied G2 cookie names`, {
+        count: appliedG2Cookies.length,
+        cookies: appliedG2Cookies.map((cookie) => `${cookie.domain}:${cookie.name}`),
+      });
     } catch (error) {
       console.warn(`[desktop-auction ${flowId}] cookie setup failed:`, error?.message || error);
     } finally {
