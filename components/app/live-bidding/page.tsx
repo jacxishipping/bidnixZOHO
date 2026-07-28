@@ -100,6 +100,7 @@ type DesktopBridge = {
 };
 
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
+const COPART_DESKTOP_DASHBOARD_URL = 'https://www.copart.com/auctionDashboard';
 
 const formatMoney = (value: number | null) => {
   if (value == null) {
@@ -153,6 +154,7 @@ export default function LiveBiddingPage() {
     yard: string | null;
   } | null>(null);
   const [joiningLiveAuction, setJoiningLiveAuction] = useState(false);
+  const [openingCopartWindow, setOpeningCopartWindow] = useState(false);
   const [preparingLiveAuction, setPreparingLiveAuction] = useState(false);
   const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
 
@@ -386,6 +388,59 @@ export default function LiveBiddingPage() {
     }
   }, [accountId, showToast]);
 
+  const openAuthenticatedCopartWindow = useCallback(async () => {
+    const desktopBridge = getDesktopBridge();
+
+    if (!desktopBridge?.openAuctionWindow) {
+      showToast({
+        title: 'Desktop app required',
+        description: 'Open Copart is available in the JX Bidding desktop app.',
+        variant: 'info',
+      });
+      return;
+    }
+
+    if (!accountId) {
+      showToast({
+        title: 'Copart account not ready',
+        description: 'Refresh the auction feed and try again.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    setOpeningCopartWindow(true);
+
+    try {
+      const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
+        '/auction-accounts/copart-live/webview-session',
+        { accountId, targetUrl: COPART_DESKTOP_DASHBOARD_URL },
+      );
+      const opened = await desktopBridge.openAuctionWindow(
+        COPART_DESKTOP_DASHBOARD_URL,
+        session.cookieHeader,
+        {
+          cookies: session.cookies,
+        },
+      );
+
+      if (opened?.opened !== true) {
+        throw new Error('Unable to open the authenticated Copart window.');
+      }
+    } catch (openError) {
+      showToast({
+        title: 'Unable to open Copart',
+        description:
+          openError instanceof Error
+            ? openError.message
+            : 'Unable to prepare the Copart desktop session.',
+        variant: 'error',
+      });
+    } finally {
+      setOpeningCopartWindow(false);
+    }
+  }, [accountId, showToast]);
+
   const checkedLabel = data?.checkedAt
     ? `Synced ${new Date(data.checkedAt).toLocaleString([], {
         month: 'short',
@@ -428,6 +483,14 @@ export default function LiveBiddingPage() {
                 onClick={() => void joinLiveAuction()}
               >
                 {joiningLiveAuction ? 'Joining...' : 'Join Live Auctions'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={openingCopartWindow}
+                onClick={() => void openAuthenticatedCopartWindow()}
+              >
+                {openingCopartWindow ? 'Opening Copart...' : 'Open Copart'}
               </Button>
             </div>
           }
