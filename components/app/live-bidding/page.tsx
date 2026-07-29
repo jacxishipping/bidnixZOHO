@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/card';
 import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
-import { buildCopartG2Url } from '@/lib/copart-url';
+import { buildCopartAuctionDashboardUrl, buildCopartG2Url } from '@/lib/copart-url';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast-provider';
 
@@ -140,6 +140,17 @@ const getRowSubtitle = (row: LiveLaneRow) =>
 const getRowValue = (row: LiveLaneRow) =>
   formatMoney(row.currentBid ?? row.latestTrackedBid ?? row.estimatedValue ?? row.invoiceAmount);
 
+const getLiveAuctionTargetUrl = (row: LiveLaneRow) => {
+  const yardNumber = row.yardNumber?.trim();
+  const laneName = row.laneName?.trim();
+
+  if (!yardNumber || !laneName) {
+    return null;
+  }
+
+  return buildCopartAuctionDashboardUrl(yardNumber, laneName);
+};
+
 const getDesktopBridge = () =>
   typeof window !== 'undefined'
     ? (window as Window & { jxbiddingDesktop?: DesktopBridge }).jxbiddingDesktop
@@ -153,6 +164,7 @@ export default function LiveBiddingPage() {
     lane: string | null;
     yard: string | null;
   } | null>(null);
+  const [joiningRowKey, setJoiningRowKey] = useState<string | null>(null);
   const [joiningLiveAuction, setJoiningLiveAuction] = useState(false);
   const [openingCopartWindow, setOpeningCopartWindow] = useState(false);
   const [preparingLiveAuction, setPreparingLiveAuction] = useState(false);
@@ -441,6 +453,71 @@ export default function LiveBiddingPage() {
     }
   }, [accountId, showToast]);
 
+  const joinRowAuction = useCallback(
+    async (row: LiveLaneRow, rowKey: string) => {
+      const desktopBridge = getDesktopBridge();
+
+      if (!desktopBridge?.openAuctionWindow) {
+        showToast({
+          title: 'Desktop app required',
+          description: 'Join Auction is available in the JX Bidding desktop app.',
+          variant: 'info',
+        });
+        return;
+      }
+
+      if (!accountId) {
+        showToast({
+          title: 'Copart account not ready',
+          description: 'Refresh the auction feed and try again.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      const targetUrl = getLiveAuctionTargetUrl(row);
+
+      if (!targetUrl) {
+        showToast({
+          title: 'Auction join unavailable',
+          description:
+            'This row is missing the yard number or lane required to join the live auction.',
+          variant: 'info',
+        });
+        return;
+      }
+
+      setJoiningRowKey(rowKey);
+
+      try {
+        const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
+          '/auction-accounts/copart-live/webview-session',
+          { accountId, targetUrl },
+        );
+        const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
+          focusAuctionLayout: true,
+          cookies: session.cookies,
+        });
+
+        if (opened?.opened !== true) {
+          throw new Error('Unable to open the authenticated Copart auction window.');
+        }
+      } catch (joinError) {
+        showToast({
+          title: 'Unable to join auction',
+          description:
+            joinError instanceof Error
+              ? joinError.message
+              : 'Unable to prepare the Copart desktop session.',
+          variant: 'error',
+        });
+      } finally {
+        setJoiningRowKey((currentKey) => (currentKey === rowKey ? null : currentKey));
+      }
+    },
+    [accountId, showToast],
+  );
+
   const checkedLabel = data?.checkedAt
     ? `Synced ${new Date(data.checkedAt).toLocaleString([], {
         month: 'short',
@@ -542,37 +619,59 @@ export default function LiveBiddingPage() {
 
                 {lane.rows.length ? (
                   <div className="divide-y divide-border">
-                    {lane.rows.map((row, index) => (
-                      <button
-                        key={`${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`}
-                        type="button"
-                        onClick={() => openSaleList(row)}
-                        className="hover:bg-primaryLight/60 group grid w-full grid-cols-[1fr_auto] gap-3 px-5 py-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-textPrimary">
-                            {getRowTitle(row)}
-                          </p>
-                          <p className="mt-1 truncate text-xs text-textSecondary">
-                            {getRowSubtitle(row) || `Lot ${row.lotNumber}`}
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-textSecondary">
-                            <span className="rounded border border-border bg-background px-1.5 py-0.5">
-                              {formatAuctionTime(row.auctionDate)}
-                            </span>
-                            <span className="rounded border border-border bg-background px-1.5 py-0.5">
-                              {formatStatus(row.localStatus ?? row.status ?? row.bidStatus)}
-                            </span>
+                    {lane.rows.map((row, index) =>
+                      (() => {
+                        const rowKey = `${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`;
+                        const targetUrl = getLiveAuctionTargetUrl(row);
+                        const isJoiningRow = joiningRowKey === rowKey;
+
+                        return (
+                          <div
+                            key={rowKey}
+                            className="hover:bg-primaryLight/60 flex items-center gap-3 px-5 py-4 transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openSaleList(row)}
+                              className="group grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-textPrimary">
+                                  {getRowTitle(row)}
+                                </p>
+                                <p className="mt-1 truncate text-xs text-textSecondary">
+                                  {getRowSubtitle(row) || `Lot ${row.lotNumber}`}
+                                </p>
+                                <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-textSecondary">
+                                  <span className="rounded border border-border bg-background px-1.5 py-0.5">
+                                    {formatAuctionTime(row.auctionDate)}
+                                  </span>
+                                  <span className="rounded border border-border bg-background px-1.5 py-0.5">
+                                    {formatStatus(row.localStatus ?? row.status ?? row.bidStatus)}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 text-right">
+                                <span className="text-xs font-semibold text-textSecondary">
+                                  {getRowValue(row) ?? 'View lots'}
+                                </span>
+                                <ChevronRight className="h-4 w-4 text-textSecondary transition-transform group-hover:translate-x-0.5" />
+                              </div>
+                            </button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={targetUrl ? 'primary' : 'outline'}
+                              disabled={!targetUrl || isJoiningRow}
+                              onClick={() => void joinRowAuction(row, rowKey)}
+                              className="shrink-0"
+                            >
+                              {isJoiningRow ? 'Joining...' : 'Join Auction'}
+                            </Button>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2 text-right">
-                          <span className="text-xs font-semibold text-textSecondary">
-                            {getRowValue(row) ?? 'View lots'}
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-textSecondary transition-transform group-hover:translate-x-0.5" />
-                        </div>
-                      </button>
-                    ))}
+                        );
+                      })(),
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-1 items-center justify-center px-5 text-center text-sm text-textSecondary">
