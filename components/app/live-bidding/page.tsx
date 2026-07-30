@@ -140,15 +140,62 @@ const getRowSubtitle = (row: LiveLaneRow) =>
 const getRowValue = (row: LiveLaneRow) =>
   formatMoney(row.currentBid ?? row.latestTrackedBid ?? row.estimatedValue ?? row.invoiceAmount);
 
+const getAuctionIdentifiersFromUrl = (value?: string | null) => {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    const parsedUrl = new URL(value, 'https://www.copart.com');
+    const auctionId = parsedUrl.searchParams.get('auctionId')?.trim() ?? '';
+    const lane = parsedUrl.searchParams.get('lane')?.trim() ?? '';
+    const auctionDetails = parsedUrl.searchParams.get('auctionDetails')?.trim() ?? '';
+
+    if (auctionId && lane) {
+      return {
+        yardNumber: auctionId,
+        laneName: lane,
+      };
+    }
+
+    if (auctionDetails) {
+      const separatorIndex = auctionDetails.indexOf('-');
+
+      if (separatorIndex > 0) {
+        const yardNumber = auctionDetails.slice(0, separatorIndex).trim();
+        const laneName = auctionDetails.slice(separatorIndex + 1).trim();
+
+        if (yardNumber && laneName) {
+          return {
+            yardNumber,
+            laneName,
+          };
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+};
+
 const getLiveAuctionTargetUrl = (row: LiveLaneRow) => {
   const yardNumber = row.yardNumber?.trim();
   const laneName = row.laneName?.trim();
 
-  if (!yardNumber || !laneName) {
+  if (yardNumber && laneName) {
+    return buildCopartAuctionDashboardUrl(yardNumber, laneName);
+  }
+
+  const urlIdentifiers =
+    getAuctionIdentifiersFromUrl(row.sourceUrl) ?? getAuctionIdentifiersFromUrl(row.viewListUrl);
+
+  if (!urlIdentifiers?.yardNumber || !urlIdentifiers.laneName) {
     return null;
   }
 
-  return buildCopartAuctionDashboardUrl(yardNumber, laneName);
+  return buildCopartAuctionDashboardUrl(urlIdentifiers.yardNumber, urlIdentifiers.laneName);
 };
 
 const getDesktopBridge = () =>
@@ -662,7 +709,7 @@ export default function LiveBiddingPage() {
                               type="button"
                               size="sm"
                               variant={targetUrl ? 'primary' : 'outline'}
-                              disabled={!targetUrl || isJoiningRow}
+                              disabled={isJoiningRow}
                               onClick={() => void joinRowAuction(row, rowKey)}
                               className="shrink-0"
                             >
