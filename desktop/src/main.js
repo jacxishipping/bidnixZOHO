@@ -391,13 +391,59 @@ function parseCookieHeader(cookieHeader) {
     .filter(Boolean);
 }
 
+function isCopartCookieDomain(domain, parsedRoot) {
+  const normalizedDomain = String(domain || '')
+    .trim()
+    .replace(/^\./, '')
+    .toLowerCase();
+  const rootHost = parsedRoot.hostname.replace(/^\./, '').toLowerCase();
+
+  if (!normalizedDomain) {
+    return rootHost.endsWith('copart.com');
+  }
+
+  return normalizedDomain === 'copart.com' || normalizedDomain.endsWith('.copart.com');
+}
+
+function getAuctionCookieKey(cookie, fallbackDomain) {
+  return [
+    String(cookie.domain || fallbackDomain || '')
+      .trim()
+      .toLowerCase(),
+    String(cookie.path || '/'),
+    String(cookie.name || ''),
+  ].join(':');
+}
+
+function dedupeAuctionCookies(cookies, parsedRoot) {
+  const dedupedCookies = new Map();
+  const fallbackDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
+
+  for (const cookie of cookies) {
+    if (!cookie || typeof cookie.name !== 'string' || typeof cookie.value !== 'string') {
+      continue;
+    }
+
+    const resolvedDomain =
+      typeof cookie.domain === 'string' && cookie.domain ? cookie.domain : fallbackDomain;
+
+    if (!isCopartCookieDomain(resolvedDomain, parsedRoot)) {
+      continue;
+    }
+
+    dedupedCookies.set(getAuctionCookieKey({ ...cookie, domain: resolvedDomain }, fallbackDomain), {
+      ...cookie,
+      domain: resolvedDomain,
+    });
+  }
+
+  return Array.from(dedupedCookies.values());
+}
+
 function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
   if (Array.isArray(cookies) && cookies.length > 0) {
-    return cookies
-      .filter(
-        (cookie) => cookie && typeof cookie.name === 'string' && typeof cookie.value === 'string',
-      )
-      .map((cookie) => ({
+    return dedupeAuctionCookies(
+      cookies.map((cookie) => ({
         name: cookie.name,
         value: cookie.value,
         domain: typeof cookie.domain === 'string' && cookie.domain ? cookie.domain : undefined,
@@ -411,7 +457,9 @@ function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
         secure: typeof cookie.secure === 'boolean' ? cookie.secure : true,
         httpOnly: Boolean(cookie.httpOnly),
         sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
-      }));
+      })),
+      parsedRoot,
+    );
   }
 
   if (!cookieHeader) {
@@ -419,14 +467,17 @@ function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
   }
 
   const cookieDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
-  return parseCookieHeader(cookieHeader).map(({ name, value }) => ({
-    name,
-    value,
-    domain: cookieDomain,
-    path: '/',
-    secure: parsedRoot.protocol === 'https:',
-    httpOnly: false,
-  }));
+  return dedupeAuctionCookies(
+    parseCookieHeader(cookieHeader).map(({ name, value }) => ({
+      name,
+      value,
+      domain: cookieDomain,
+      path: '/',
+      secure: parsedRoot.protocol === 'https:',
+      httpOnly: false,
+    })),
+    parsedRoot,
+  );
 }
 
 function toElectronSameSite(sameSite) {

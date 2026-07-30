@@ -1609,7 +1609,9 @@ export class CopartSessionService {
         targetUrl,
       );
 
-      const cookies = await session.page.cookies(targetUrl, this.configService.copartDashboardUrl);
+      const cookies = this.normalizeCopartCookies(
+        await session.page.cookies(targetUrl, this.configService.copartDashboardUrl),
+      );
       const cookieHeader = this.buildCookieHeader(cookies);
 
       if (!cookieHeader) {
@@ -4173,7 +4175,7 @@ export class CopartSessionService {
       const g2Cookies = await page
         .cookies('https://g2auction.copart.com/')
         .catch(() => [] as CookieParam[]);
-      const mergedCookies = [...dashboardCookies, ...g2Cookies];
+      const mergedCookies = this.normalizeCopartCookies([...dashboardCookies, ...g2Cookies]);
 
       const cookieExpiresAt =
         options.cookieExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS).toISOString();
@@ -4982,6 +4984,39 @@ export class CopartSessionService {
     };
   }
 
+  private isCopartCookieDomain(domain?: string | null): boolean {
+    const normalizedDomain = domain?.trim().replace(/^\./, '').toLowerCase() ?? '';
+
+    return (
+      normalizedDomain.length > 0 &&
+      (normalizedDomain === 'copart.com' || normalizedDomain.endsWith('.copart.com'))
+    );
+  }
+
+  private getCookieDeduplicationKey(cookie: Pick<CookieParam, 'domain' | 'path' | 'name'>): string {
+    return [cookie.domain?.trim().toLowerCase() ?? '', cookie.path ?? '/', cookie.name]
+      .map((value) => value || '')
+      .join(':');
+  }
+
+  private normalizeCopartCookies(cookies: CookieParam[]): CookieParam[] {
+    const dedupedCookies = new Map<string, CookieParam>();
+
+    for (const cookie of cookies) {
+      if (!cookie?.name || typeof cookie.value !== 'string') {
+        continue;
+      }
+
+      if (!this.isCopartCookieDomain(cookie.domain)) {
+        continue;
+      }
+
+      dedupedCookies.set(this.getCookieDeduplicationKey(cookie), cookie);
+    }
+
+    return Array.from(dedupedCookies.values());
+  }
+
   private normalizeStoredCookieForPuppeteer(cookie: AuctionSessionState['cookies'][number]) {
     const { expirationDate, hostOnly, session, storeId, ...puppeteerCookie } = cookie;
     const expires =
@@ -5007,7 +5042,7 @@ export class CopartSessionService {
   }
 
   private buildCookieHeader(cookies: CookieParam[]): string {
-    return cookies
+    return this.normalizeCopartCookies(cookies)
       .filter((cookie) => Boolean(cookie.name) && typeof cookie.value === 'string')
       .map((cookie) => `${cookie.name}=${cookie.value}`)
       .join('; ');
