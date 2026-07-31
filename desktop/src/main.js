@@ -367,30 +367,6 @@ const COPART_JOIN_AUCTION_SCRIPT = `
   })();
 `;
 
-function parseCookieHeader(cookieHeader) {
-  return cookieHeader
-    .split(';')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const separatorIndex = entry.indexOf('=');
-
-      if (separatorIndex <= 0) {
-        return null;
-      }
-
-      const name = entry.slice(0, separatorIndex).trim();
-      const value = entry.slice(separatorIndex + 1).trim();
-
-      if (!name || !value) {
-        return null;
-      }
-
-      return { name, value };
-    })
-    .filter(Boolean);
-}
-
 function isCopartCookieDomain(domain, parsedRoot) {
   const normalizedDomain = String(domain || '')
     .trim()
@@ -405,6 +381,10 @@ function isCopartCookieDomain(domain, parsedRoot) {
   return normalizedDomain === 'copart.com' || normalizedDomain.endsWith('.copart.com');
 }
 
+function isSessionCookie(cookie) {
+  return cookie?.session === true;
+}
+
 function getAuctionCookieKey(cookie, fallbackDomain) {
   return [
     String(cookie.domain || fallbackDomain || '')
@@ -415,7 +395,7 @@ function getAuctionCookieKey(cookie, fallbackDomain) {
   ].join(':');
 }
 
-function dedupeAuctionCookies(cookies, parsedRoot) {
+function dedupeAuctionCookies(cookies, parsedRoot, { sessionOnly = false } = {}) {
   const dedupedCookies = new Map();
   const fallbackDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
 
@@ -431,6 +411,10 @@ function dedupeAuctionCookies(cookies, parsedRoot) {
       continue;
     }
 
+    if (sessionOnly && !isSessionCookie(cookie)) {
+      continue;
+    }
+
     dedupedCookies.set(getAuctionCookieKey({ ...cookie, domain: resolvedDomain }, fallbackDomain), {
       ...cookie,
       domain: resolvedDomain,
@@ -440,7 +424,7 @@ function dedupeAuctionCookies(cookies, parsedRoot) {
   return Array.from(dedupedCookies.values());
 }
 
-function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
+function normalizeAuctionCookies(cookies, _cookieHeader, parsedRoot) {
   if (Array.isArray(cookies) && cookies.length > 0) {
     return dedupeAuctionCookies(
       cookies.map((cookie) => ({
@@ -457,27 +441,14 @@ function normalizeAuctionCookies(cookies, cookieHeader, parsedRoot) {
         secure: typeof cookie.secure === 'boolean' ? cookie.secure : true,
         httpOnly: Boolean(cookie.httpOnly),
         sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
+        session: cookie.session === true,
       })),
       parsedRoot,
+      { sessionOnly: true },
     );
   }
 
-  if (!cookieHeader) {
-    return [];
-  }
-
-  const cookieDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
-  return dedupeAuctionCookies(
-    parseCookieHeader(cookieHeader).map(({ name, value }) => ({
-      name,
-      value,
-      domain: cookieDomain,
-      path: '/',
-      secure: parsedRoot.protocol === 'https:',
-      httpOnly: false,
-    })),
-    parsedRoot,
-  );
+  return [];
 }
 
 function toElectronSameSite(sameSite) {
@@ -600,8 +571,8 @@ async function applyAuctionWindowCookies(
   const incomingCookies = normalizeAuctionCookies(cookies, cookieHeader, parsedRoot);
 
   if (incomingCookies.length === 0) {
-    console.info(`[desktop-auction ${flowId}] no cookie header provided`);
-    return;
+    console.info(`[desktop-auction ${flowId}] no Copart session cookies provided`);
+    return [];
   }
 
   console.info(`[desktop-auction ${flowId}] applying cookies`, {
@@ -645,6 +616,7 @@ async function applyAuctionWindowCookies(
   );
 
   console.info(`[desktop-auction ${flowId}] cookie apply completed`);
+  return incomingCookies;
 }
 
 let activeAuctionWindow = null;
@@ -809,11 +781,16 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
     try {
       // The Ready action obtains this authenticated set through Browserless after
       // Copart has completed the dashboard-to-G2 handoff and saved it server-side.
-      await applyAuctionWindowCookies(defaultSession, parsedRoot, cookies, cookieHeader, flowId);
-      const appliedG2Cookies = await defaultSession.cookies.get({ url: parsedUrl });
-      console.info(`[desktop-auction ${flowId}] applied G2 cookie names`, {
-        count: appliedG2Cookies.length,
-        cookies: appliedG2Cookies.map((cookie) => `${cookie.domain}:${cookie.name}`),
+      const appliedSessionCookies = await applyAuctionWindowCookies(
+        defaultSession,
+        parsedRoot,
+        cookies,
+        cookieHeader,
+        flowId,
+      );
+      console.info(`[desktop-auction ${flowId}] applied Copart session cookie names`, {
+        count: appliedSessionCookies.length,
+        cookies: appliedSessionCookies.map((cookie) => `${cookie.domain}:${cookie.name}`),
       });
     } catch (error) {
       console.warn(`[desktop-auction ${flowId}] cookie setup failed:`, error?.message || error);
