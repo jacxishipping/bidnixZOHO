@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('jxbiddingDesktop', {
   openAuctionWindow: (url, cookieHeader, options) => {
     const focusAuctionLayout = Boolean(options && options.focusAuctionLayout);
     const cookies = Array.isArray(options?.cookies) ? options.cookies : [];
+    const navigateAfterLoadUrl =
+      typeof options?.navigateAfterLoadUrl === 'string' ? options.navigateAfterLoadUrl : undefined;
 
     try {
       const parsed = new URL(url);
@@ -29,6 +31,7 @@ contextBridge.exposeInMainWorld('jxbiddingDesktop', {
       cookieHeader,
       focusAuctionLayout,
       cookies,
+      navigateAfterLoadUrl,
     });
   },
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),

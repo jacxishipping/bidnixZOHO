@@ -611,7 +611,13 @@ async function applyAuctionWindowCookies(
 
 let activeAuctionWindow = null;
 
-function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLayout }) {
+function createAuctionWindow({
+  targetUrl,
+  cookieHeader,
+  cookies,
+  focusAuctionLayout,
+  navigateAfterLoadUrl,
+}) {
   // Let it open Copart directly without checking if it's the "allowedOrigin" (which is JXBidding)
   // because this explicit window is fundamentally designed to hold Copart!
   let parsedUrl;
@@ -622,6 +628,22 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
       targetUrl: String(targetUrl || ''),
     });
     return false;
+  }
+
+  let parsedNavigateAfterLoadUrl = null;
+  if (typeof navigateAfterLoadUrl === 'string' && navigateAfterLoadUrl) {
+    try {
+      const parsedNavigationUrl = new URL(navigateAfterLoadUrl);
+      if (!parsedNavigationUrl.hostname.toLowerCase().endsWith('copart.com')) {
+        throw new Error('non-Copart navigation URL');
+      }
+      parsedNavigateAfterLoadUrl = parsedNavigationUrl.toString();
+    } catch {
+      console.warn('[desktop-auction] invalid post-dashboard navigation URL', {
+        navigateAfterLoadUrl: String(navigateAfterLoadUrl),
+      });
+      return false;
+    }
   }
 
   if (activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
@@ -785,9 +807,15 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
     } catch (error) {
       console.warn(`[desktop-auction ${flowId}] cookie setup failed:`, error?.message || error);
     } finally {
-      console.info(`[desktop-auction ${flowId}] loading target URL: ${parsedUrl}`);
+      console.info(`[desktop-auction ${flowId}] loading dashboard URL: ${parsedUrl}`);
       if (activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
-        activeAuctionWindow.loadURL(parsedUrl).catch(() => undefined);
+        await activeAuctionWindow.loadURL(parsedUrl).catch(() => undefined);
+      }
+      if (parsedNavigateAfterLoadUrl && activeAuctionWindow && !activeAuctionWindow.isDestroyed()) {
+        console.info(
+          `[desktop-auction ${flowId}] loading selected auction URL: ${parsedNavigateAfterLoadUrl}`,
+        );
+        await activeAuctionWindow.loadURL(parsedNavigateAfterLoadUrl).catch(() => undefined);
       }
     }
   })();
@@ -1095,6 +1123,7 @@ ipcMain.handle('app:open-auction-window', (_event, payload) => {
     opened,
     hasCookieHeader: Boolean(payload?.cookieHeader),
     focusAuctionLayout: Boolean(payload?.focusAuctionLayout),
+    hasPostDashboardNavigation: Boolean(payload?.navigateAfterLoadUrl),
     ...summarizeTargetUrl(payload?.targetUrl || ''),
   });
 

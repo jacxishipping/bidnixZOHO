@@ -95,7 +95,11 @@ type DesktopBridge = {
   openAuctionWindow?: (
     url: string,
     cookieHeader?: string,
-    options?: { focusAuctionLayout?: boolean; cookies?: CopartWebviewSessionCookie[] },
+    options?: {
+      focusAuctionLayout?: boolean;
+      cookies?: CopartWebviewSessionCookie[];
+      navigateAfterLoadUrl?: string;
+    },
   ) => Promise<{ opened?: boolean }>;
 };
 
@@ -449,10 +453,15 @@ export default function LiveBiddingPage() {
           '/auction-accounts/copart-live/webview-session',
           { accountId, targetUrl: COPART_DESKTOP_DASHBOARD_URL },
         );
-        const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
-          focusAuctionLayout: true,
-          cookies: session.cookies,
-        });
+        const opened = await desktopBridge.openAuctionWindow(
+          COPART_DESKTOP_DASHBOARD_URL,
+          session.cookieHeader,
+          {
+            focusAuctionLayout: true,
+            cookies: session.cookies,
+            navigateAfterLoadUrl: targetUrl,
+          },
+        );
 
         if (opened?.opened !== true) {
           throw new Error('Unable to open the authenticated Copart auction window.');
