@@ -479,6 +479,7 @@ export default function LiveBiddingPage() {
         COPART_DESKTOP_DASHBOARD_URL,
         session.cookieHeader,
         {
+          focusAuctionLayout: true,
           cookies: session.cookies,
         },
       );

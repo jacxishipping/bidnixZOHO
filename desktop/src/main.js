@@ -381,10 +381,6 @@ function isCopartCookieDomain(domain, parsedRoot) {
   return normalizedDomain === 'copart.com' || normalizedDomain.endsWith('.copart.com');
 }
 
-function isSessionCookie(cookie) {
-  return cookie?.session === true;
-}
-
 function getAuctionCookieKey(cookie, fallbackDomain) {
   return [
     String(cookie.domain || fallbackDomain || '')
@@ -395,7 +391,7 @@ function getAuctionCookieKey(cookie, fallbackDomain) {
   ].join(':');
 }
 
-function dedupeAuctionCookies(cookies, parsedRoot, { sessionOnly = false } = {}) {
+function dedupeAuctionCookies(cookies, parsedRoot) {
   const dedupedCookies = new Map();
   const fallbackDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
 
@@ -408,10 +404,6 @@ function dedupeAuctionCookies(cookies, parsedRoot, { sessionOnly = false } = {})
       typeof cookie.domain === 'string' && cookie.domain ? cookie.domain : fallbackDomain;
 
     if (!isCopartCookieDomain(resolvedDomain, parsedRoot)) {
-      continue;
-    }
-
-    if (sessionOnly && !isSessionCookie(cookie)) {
       continue;
     }
 
@@ -441,10 +433,8 @@ function normalizeAuctionCookies(cookies, _cookieHeader, parsedRoot) {
         secure: typeof cookie.secure === 'boolean' ? cookie.secure : true,
         httpOnly: Boolean(cookie.httpOnly),
         sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
-        session: cookie.session === true,
       })),
       parsedRoot,
-      { sessionOnly: true },
     );
   }
 
@@ -571,7 +561,7 @@ async function applyAuctionWindowCookies(
   const incomingCookies = normalizeAuctionCookies(cookies, cookieHeader, parsedRoot);
 
   if (incomingCookies.length === 0) {
-    console.info(`[desktop-auction ${flowId}] no Copart session cookies provided`);
+    console.info(`[desktop-auction ${flowId}] no structured Copart cookies provided`);
     return [];
   }
 
@@ -788,7 +778,7 @@ function createAuctionWindow({ targetUrl, cookieHeader, cookies, focusAuctionLay
         cookieHeader,
         flowId,
       );
-      console.info(`[desktop-auction ${flowId}] applied Copart session cookie names`, {
+      console.info(`[desktop-auction ${flowId}] applied Copart cookie names`, {
         count: appliedSessionCookies.length,
         cookies: appliedSessionCookies.map((cookie) => `${cookie.domain}:${cookie.name}`),
       });

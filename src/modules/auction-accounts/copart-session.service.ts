@@ -3515,6 +3515,7 @@ export class CopartSessionService {
         );
       }
 
+      await this.acceptCopartCookieConsent(page);
       cookieExpiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
       await this.auctionAccountsService.saveSessionState(
         account.id,
@@ -3545,6 +3546,8 @@ export class CopartSessionService {
         timeout: 60000,
       });
     }
+
+    await this.acceptCopartCookieConsent(page);
 
     if (browserlessSession) {
       await randomDelay(250, usedCachedSession ? 500 : 900);
@@ -5305,6 +5308,21 @@ export class CopartSessionService {
     } catch {
       return;
     }
+  }
+
+  private async acceptCopartCookieConsent(page: any): Promise<void> {
+    const cookieButtonSelector = await this.findFirstVisibleSelector(
+      page,
+      this.configService.scraperCookieButtonSelectors,
+      1200,
+    ).catch(() => null);
+
+    if (!cookieButtonSelector) {
+      return;
+    }
+
+    await page.click(cookieButtonSelector).catch(() => undefined);
+    await randomDelay(400, 900);
   }
 
   private async waitForLoginSurface(
