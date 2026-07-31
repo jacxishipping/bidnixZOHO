@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/card';
 import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
-import { buildCopartAuctionDashboardUrl, buildCopartG2Url } from '@/lib/copart-url';
+import { buildCopartAuctionDashboardUrl } from '@/lib/copart-url';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast-provider';
 
@@ -212,9 +212,7 @@ export default function LiveBiddingPage() {
     yard: string | null;
   } | null>(null);
   const [joiningRowKey, setJoiningRowKey] = useState<string | null>(null);
-  const [joiningLiveAuction, setJoiningLiveAuction] = useState(false);
   const [openingCopartWindow, setOpeningCopartWindow] = useState(false);
-  const [preparingLiveAuction, setPreparingLiveAuction] = useState(false);
   const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
@@ -356,97 +354,6 @@ export default function LiveBiddingPage() {
     [showToast],
   );
 
-  const prepareLiveAuction = useCallback(async () => {
-    if (!accountId) {
-      showToast({
-        title: 'Copart account not ready',
-        description: 'Refresh the auction feed and try again.',
-        variant: 'error',
-      });
-      return;
-    }
-
-    setPreparingLiveAuction(true);
-
-    try {
-      const result = await post<
-        { cookieExpiresAt: string; cookieCount: number },
-        { accountId: string }
-      >('/auction-accounts/copart-live/ready', { accountId });
-      localStorage.setItem(
-        `copart-live-ready:${accountId}`,
-        JSON.stringify({
-          preparedAt: new Date().toISOString(),
-          cookieExpiresAt: result.cookieExpiresAt,
-        }),
-      );
-      showToast({
-        title: 'Live auction ready',
-        description: `Prepared ${result.cookieCount} authenticated Copart cookies for the live auction.`,
-        variant: 'success',
-      });
-    } catch (error) {
-      showToast({
-        title: 'Unable to prepare live auction',
-        description: getErrorMessage(error),
-        variant: 'error',
-      });
-    } finally {
-      setPreparingLiveAuction(false);
-    }
-  }, [accountId, showToast]);
-
-  const joinLiveAuction = useCallback(async () => {
-    const desktopBridge = getDesktopBridge();
-
-    if (!desktopBridge?.openAuctionWindow) {
-      showToast({
-        title: 'Desktop app required',
-        description: 'Join Live Auctions is available in the JX Bidding desktop app.',
-        variant: 'info',
-      });
-      return;
-    }
-
-    if (!accountId) {
-      showToast({
-        title: 'Copart account not ready',
-        description: 'Refresh the auction feed and try again.',
-        variant: 'error',
-      });
-      return;
-    }
-
-    setJoiningLiveAuction(true);
-
-    try {
-      const targetUrl = buildCopartG2Url();
-      const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
-        '/auction-accounts/copart-live/webview-session',
-        { accountId, targetUrl },
-      );
-      const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
-        focusAuctionLayout: true,
-        cookies: session.cookies,
-      });
-
-      if (opened?.opened !== true) {
-        throw new Error('Unable to open the authenticated Copart auction window.');
-      }
-    } catch (joinError) {
-      showToast({
-        title: 'Unable to join live auctions',
-        description:
-          joinError instanceof Error
-            ? joinError.message
-            : 'Unable to prepare the Copart desktop session.',
-        variant: 'error',
-      });
-    } finally {
-      setJoiningLiveAuction(false);
-    }
-  }, [accountId, showToast]);
-
   const openAuthenticatedCopartWindow = useCallback(async () => {
     const desktopBridge = getDesktopBridge();
 
@@ -540,7 +447,7 @@ export default function LiveBiddingPage() {
       try {
         const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
           '/auction-accounts/copart-live/webview-session',
-          { accountId, targetUrl },
+          { accountId, targetUrl: COPART_DESKTOP_DASHBOARD_URL },
         );
         const opened = await desktopBridge.openAuctionWindow(targetUrl, session.cookieHeader, {
           focusAuctionLayout: true,
@@ -593,21 +500,6 @@ export default function LiveBiddingPage() {
               >
                 <RefreshCw className={cn('h-4 w-4', refreshing ? 'animate-spin' : '')} />
                 {refreshing ? 'Refreshing...' : 'Refresh'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={preparingLiveAuction}
-                onClick={() => void prepareLiveAuction()}
-              >
-                {preparingLiveAuction ? 'Preparing...' : 'Ready'}
-              </Button>
-              <Button
-                type="button"
-                disabled={joiningLiveAuction}
-                onClick={() => void joinLiveAuction()}
-              >
-                {joiningLiveAuction ? 'Joining...' : 'Join Live Auctions'}
               </Button>
               <Button
                 type="button"
