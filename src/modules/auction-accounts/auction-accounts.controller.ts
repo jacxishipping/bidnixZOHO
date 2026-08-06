@@ -54,14 +54,11 @@ export class AuctionAccountsController {
     if (account.platform === 'copart') {
       void this.copartSessionService
         .runForAccount(account.id, req.user, {
-          syncVehiclesAndBids: false,
-          includeHistoricalData: false,
+          loginOnly: true,
         })
         .catch((error: unknown) => {
           const message = error instanceof Error ? error.message : String(error);
-          this.logger.warn(
-            `Background Copart snapshot failed for account ${account.id}: ${message}`,
-          );
+          this.logger.warn(`Background Copart login failed for account ${account.id}: ${message}`);
         });
     }
 

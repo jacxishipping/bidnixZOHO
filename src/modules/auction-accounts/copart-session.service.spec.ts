@@ -22,6 +22,7 @@ describe('CopartSessionService', () => {
     getAccessibleAutomationAccount: jest.Mock;
     getAutomationAccount: jest.Mock;
     getAutomationAccountById: jest.Mock;
+    updateRunMetadata: jest.Mock;
   };
   let activityService: { record: jest.Mock };
   let configService: { browserlessUrl: string; copartDashboardUrl: string };
@@ -71,6 +72,7 @@ describe('CopartSessionService', () => {
         email: 'broker@example.com',
         password: 'secret',
       }),
+      updateRunMetadata: jest.fn().mockResolvedValue(undefined),
     };
 
     activityService = {
@@ -272,18 +274,10 @@ describe('CopartSessionService', () => {
     expect(close).toHaveBeenCalled();
   });
 
-  it('uses a snapshot-only run without synchronizing local vehicles and bids', async () => {
+  it('links an account without collecting Copart data', async () => {
     const close = jest.fn().mockResolvedValue(undefined);
-    const page = {};
-    const collectSnapshot = jest
-      .spyOn(service as any, 'collectAndPersistAccountSnapshot')
-      .mockResolvedValue({
-        extractedData: 'Connected',
-        details: {
-          checkedAt: '2026-08-06T00:00:00.000Z',
-          currentUrl: 'https://www.copart.com/auctionDashboard',
-        },
-      });
+    const page = { url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard') };
+    const collectSnapshot = jest.spyOn(service as any, 'collectAndPersistAccountSnapshot');
 
     jest.spyOn(service as any, 'acquireSyncLock').mockResolvedValue({
       owner: 'owner-1',
@@ -301,13 +295,13 @@ describe('CopartSessionService', () => {
     await service.runForAccount(
       'account-1',
       { id: 'user-1', email: 'user@example.com', role: Role.ADMIN },
-      { syncVehiclesAndBids: false, includeHistoricalData: false },
+      { loginOnly: true },
     );
 
-    expect(collectSnapshot).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'account-1' }),
-      page,
-      expect.objectContaining({ syncVehiclesAndBids: false, includeHistoricalData: false }),
+    expect(collectSnapshot).not.toHaveBeenCalled();
+    expect(auctionAccountsService.updateRunMetadata).toHaveBeenCalledWith(
+      'account-1',
+      expect.objectContaining({ lastRunStatus: 'success' }),
     );
     expect(close).toHaveBeenCalled();
   });

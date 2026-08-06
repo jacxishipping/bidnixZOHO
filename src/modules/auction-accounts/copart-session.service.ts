@@ -2625,7 +2625,11 @@ export class CopartSessionService {
   async runForAccount(
     id: string,
     actor: AuthUser,
-    options: { syncVehiclesAndBids?: boolean; includeHistoricalData?: boolean } = {},
+    options: {
+      syncVehiclesAndBids?: boolean;
+      includeHistoricalData?: boolean;
+      loginOnly?: boolean;
+    } = {},
   ): Promise<CopartRunResult> {
     const account = await this.auctionAccountsService.getAutomationAccount(id, actor);
 
@@ -2654,6 +2658,45 @@ export class CopartSessionService {
           session = await this.createAuthenticatedSession(account, {
             linkedByUser: { id: actor.id, email: actor.email },
           });
+
+          if (options.loginOnly) {
+            const checkedAt = new Date().toISOString();
+            const details: AuctionRunDetails = {
+              platform: 'copart',
+              authenticated: true,
+              usedCachedSession: session.usedCachedSession,
+              extractedData: 'Copart account linked. Session credentials stored.',
+              currentUrl: session.page.url(),
+              checkedAt,
+              cookieExpiresAt: session.cookieExpiresAt,
+              loginMode: session.usedCachedSession ? 'cached' : 'fresh',
+              linkedByUserId: actor.id,
+              linkedByUserEmail: actor.email,
+            };
+
+            await this.auctionAccountsService.updateRunMetadata(account.id, {
+              lastRunStatus: 'success',
+              lastExtractedValue: details.extractedData,
+              lastRunDetails: details,
+              lastSessionExpiresAt: session.cookieExpiresAt
+                ? new Date(session.cookieExpiresAt)
+                : null,
+              lastRunAt: startedAt,
+            });
+
+            return {
+              accountId: account.id,
+              platform: 'copart',
+              authenticated: true,
+              usedCachedSession: session.usedCachedSession,
+              extractedData: details.extractedData,
+              checkedAt,
+              currentUrl: details.currentUrl,
+              cookieExpiresAt: session.cookieExpiresAt,
+              lastRunStatus: 'success',
+              details,
+            };
+          }
 
           const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
             startedAt,
