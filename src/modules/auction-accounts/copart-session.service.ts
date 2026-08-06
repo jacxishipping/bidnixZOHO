@@ -2625,7 +2625,7 @@ export class CopartSessionService {
   async runForAccount(
     id: string,
     actor: AuthUser,
-    options: { syncVehiclesAndBids?: boolean } = {},
+    options: { syncVehiclesAndBids?: boolean; includeHistoricalData?: boolean } = {},
   ): Promise<CopartRunResult> {
     const account = await this.auctionAccountsService.getAutomationAccount(id, actor);
 
@@ -2660,6 +2660,7 @@ export class CopartSessionService {
             usedCachedSession: session.usedCachedSession,
             cookieExpiresAt: session.cookieExpiresAt,
             syncVehiclesAndBids: options.syncVehiclesAndBids ?? true,
+            includeHistoricalData: options.includeHistoricalData ?? true,
             linkedByUserId: actor.id,
             linkedByUserEmail: actor.email,
           });
@@ -4130,6 +4131,7 @@ export class CopartSessionService {
       usedCachedSession: boolean;
       cookieExpiresAt: string | null;
       syncVehiclesAndBids: boolean;
+      includeHistoricalData?: boolean;
       linkedByUserId?: string;
       linkedByUserEmail?: string;
     },
@@ -4138,30 +4140,36 @@ export class CopartSessionService {
       page,
       this.configService.scraperExtractionSelectors,
     );
-    const pageSnapshots = this.normalizePageSnapshots(
-      await this.extractPageSnapshots(page, COPART_PAGE_TARGETS),
-    );
-    this.logCopartSnapshotMetrics(account.id, pageSnapshots);
+    const pageSnapshots = options.includeHistoricalData
+      ? this.normalizePageSnapshots(await this.extractPageSnapshots(page, COPART_PAGE_TARGETS))
+      : [];
+    if (options.includeHistoricalData) {
+      this.logCopartSnapshotMetrics(account.id, pageSnapshots);
+    }
     const syncSummary = options.syncVehiclesAndBids
       ? await this.syncCopartSnapshots(account.dealerId, account.id, pageSnapshots)
       : undefined;
-    const enrichedPageSnapshots = await this.enrichPageSnapshotsWithLotDetails(page, pageSnapshots);
+    const enrichedPageSnapshots = options.includeHistoricalData
+      ? await this.enrichPageSnapshotsWithLotDetails(page, pageSnapshots)
+      : [];
     const extractedData = extraction.summary;
 
     // Scrape the auction calendar so it is available immediately after sync
     // without requiring a separate on-demand browser launch.
     let auctionCalendar: CopartAuctionCalendarResponse | null = null;
-    try {
-      auctionCalendar = await this.scrapeAuctionCalendarPage(page);
-      this.logger.log(
-        `Auction calendar synced for account ${account.id}: ${auctionCalendar.totalEntries} entries across ${auctionCalendar.days.length} days`,
-      );
-    } catch (calendarError) {
-      const calendarMessage =
-        calendarError instanceof Error ? calendarError.message : String(calendarError);
-      this.logger.warn(
-        `Auction calendar sync failed for account ${account.id}: ${calendarMessage}`,
-      );
+    if (options.includeHistoricalData) {
+      try {
+        auctionCalendar = await this.scrapeAuctionCalendarPage(page);
+        this.logger.log(
+          `Auction calendar synced for account ${account.id}: ${auctionCalendar.totalEntries} entries across ${auctionCalendar.days.length} days`,
+        );
+      } catch (calendarError) {
+        const calendarMessage =
+          calendarError instanceof Error ? calendarError.message : String(calendarError);
+        this.logger.warn(
+          `Auction calendar sync failed for account ${account.id}: ${calendarMessage}`,
+        );
+      }
     }
 
     // Capture g2auction cookies by navigating to the auction dashboard URL.

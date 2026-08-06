@@ -301,13 +301,13 @@ describe('CopartSessionService', () => {
     await service.runForAccount(
       'account-1',
       { id: 'user-1', email: 'user@example.com', role: Role.ADMIN },
-      { syncVehiclesAndBids: false },
+      { syncVehiclesAndBids: false, includeHistoricalData: false },
     );
 
     expect(collectSnapshot).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'account-1' }),
       page,
-      expect.objectContaining({ syncVehiclesAndBids: false }),
+      expect.objectContaining({ syncVehiclesAndBids: false, includeHistoricalData: false }),
     );
     expect(close).toHaveBeenCalled();
   });
