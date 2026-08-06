@@ -52,15 +52,14 @@ export class AuctionAccountsController {
     const account = await this.auctionAccountsService.create(dto);
 
     if (account.platform === 'copart') {
-      // Fire-and-forget the full Copart sync run.
-      //
-      // The sync path persists both authenticated cookies and extracted
-      // dashboard/snapshot data, and includes retry/failure metadata updates
-      // that the Operations and account views can surface.
-      void this.copartSessionService.runForAccount(account.id, req.user).catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Background Copart sync failed for account ${account.id}: ${message}`);
-      });
+      void this.copartSessionService
+        .runForAccount(account.id, req.user, { syncVehiclesAndBids: false })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.warn(
+            `Background Copart snapshot failed for account ${account.id}: ${message}`,
+          );
+        });
     }
 
     return account;

@@ -2622,7 +2622,11 @@ export class CopartSessionService {
     }
   }
 
-  async runForAccount(id: string, actor: AuthUser): Promise<CopartRunResult> {
+  async runForAccount(
+    id: string,
+    actor: AuthUser,
+    options: { syncVehiclesAndBids?: boolean } = {},
+  ): Promise<CopartRunResult> {
     const account = await this.auctionAccountsService.getAutomationAccount(id, actor);
 
     if (account.platform !== 'copart') {
@@ -2655,7 +2659,7 @@ export class CopartSessionService {
             startedAt,
             usedCachedSession: session.usedCachedSession,
             cookieExpiresAt: session.cookieExpiresAt,
-            syncVehiclesAndBids: true,
+            syncVehiclesAndBids: options.syncVehiclesAndBids ?? true,
             linkedByUserId: actor.id,
             linkedByUserEmail: actor.email,
           });

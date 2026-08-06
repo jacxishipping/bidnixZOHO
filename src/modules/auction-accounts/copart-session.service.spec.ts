@@ -20,6 +20,7 @@ describe('CopartSessionService', () => {
   };
   let auctionAccountsService: {
     getAccessibleAutomationAccount: jest.Mock;
+    getAutomationAccount: jest.Mock;
     getAutomationAccountById: jest.Mock;
   };
   let activityService: { record: jest.Mock };
@@ -47,6 +48,14 @@ describe('CopartSessionService', () => {
 
     auctionAccountsService = {
       getAccessibleAutomationAccount: jest.fn().mockResolvedValue({
+        id: 'account-1',
+        dealerId: 'dealer-1',
+        platform: 'copart',
+        status: 'connected',
+        email: 'broker@example.com',
+        password: 'secret',
+      }),
+      getAutomationAccount: jest.fn().mockResolvedValue({
         id: 'account-1',
         dealerId: 'dealer-1',
         platform: 'copart',
@@ -259,6 +268,46 @@ describe('CopartSessionService', () => {
         customerId: 'customer-1',
         status: BidStatus.submitted,
       }),
+    );
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('uses a snapshot-only run without synchronizing local vehicles and bids', async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const page = {};
+    const collectSnapshot = jest
+      .spyOn(service as any, 'collectAndPersistAccountSnapshot')
+      .mockResolvedValue({
+        extractedData: 'Connected',
+        details: {
+          checkedAt: '2026-08-06T00:00:00.000Z',
+          currentUrl: 'https://www.copart.com/auctionDashboard',
+        },
+      });
+
+    jest.spyOn(service as any, 'acquireSyncLock').mockResolvedValue({
+      owner: 'owner-1',
+      lockValue: 'lock-1',
+    });
+    jest.spyOn(service as any, 'startSyncLockHeartbeat').mockReturnValue(jest.fn());
+    jest.spyOn(service as any, 'releaseSyncLock').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'createAuthenticatedSession').mockResolvedValue({
+      browser: { close },
+      page,
+      usedCachedSession: false,
+      cookieExpiresAt: '2026-08-06T01:00:00.000Z',
+    });
+
+    await service.runForAccount(
+      'account-1',
+      { id: 'user-1', email: 'user@example.com', role: Role.ADMIN },
+      { syncVehiclesAndBids: false },
+    );
+
+    expect(collectSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'account-1' }),
+      page,
+      expect.objectContaining({ syncVehiclesAndBids: false }),
     );
     expect(close).toHaveBeenCalled();
   });
