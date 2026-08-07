@@ -4497,7 +4497,7 @@ export class CopartSessionService {
     const proxyArgs = useProxy && proxyServer ? [`--proxy-server=${proxyServer}`] : [];
     let browserlessError: unknown;
     const releaseCapacity =
-      browserlessUrl && options.dealerId
+      browserlessUrl && options.requireBrowserless && options.dealerId
         ? await this.browserlessCapacity.acquire(options.dealerId)
         : null;
 
