@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/EmptyState';
@@ -64,7 +63,7 @@ export default function AuctionAccountAssignmentsScreen() {
     pageSize: 50,
   });
   const action = useMutation<void, Record<string, never>>('post', '/auction-account-access-grants');
-  const grants = data?.data ?? [];
+  const grants = useMemo(() => data?.data ?? [], [data?.data]);
 
   const summary = useMemo(
     () => ({

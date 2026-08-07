@@ -153,8 +153,8 @@ export default function CustomersScreen() {
   const updateCustomer = useMutation<CustomerProfile, UpdateCustomerPayload>('patch', '/customers');
   const deleteCustomer = useMutation<{ message: string }, never>('delete', '/customers');
 
-  const customers = customersFeed.data?.data ?? [];
-  const dealerOptions = dealersFeed.data?.data ?? [];
+  const customers = useMemo(() => customersFeed.data?.data ?? [], [customersFeed.data?.data]);
+  const dealerOptions = useMemo(() => dealersFeed.data?.data ?? [], [dealersFeed.data?.data]);
   const visibleDealerOptions =
     dealerOptions.length > 0
       ? dealerOptions

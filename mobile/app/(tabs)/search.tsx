@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   Image,
-  Pressable,
   TouchableOpacity,
   TextInput,
   Alert,
@@ -23,7 +22,6 @@ import Spacing from '@/constants/spacing';
 import Typography from '@/constants/typography';
 import MobileHeader from '@/components/MobileHeader';
 import EmptyState from '@/components/EmptyState';
-import { useGetOne } from '@/hooks/useApi';
 import { get, post, del } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -39,12 +37,6 @@ type CopartPublicSearchResult = {
   odometer: string | null;
   estimatedRetailValue: number | null;
   currentBid: number | null;
-};
-
-type LotWatchlistResponse = {
-  id: string;
-  lotNumber: string;
-  platform: 'copart';
 };
 
 const usd = new Intl.NumberFormat('en-US', {
@@ -74,13 +66,9 @@ export default function SearchScreen() {
 
   // Keep track of which lot numbers are currently in user's watchlist
   const [savedLotKeys, setSavedLotKeys] = useState<string[]>([]);
-  const [watchlistLoading, setWatchlistLoading] = useState(false);
-
-  // Fetch watchlist to sync heart states
-  const fetchWatchlist = async () => {
+  const fetchWatchlist = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
-      // Use standard watchlist endpoint
       const currentWatchlist = await get<any[]>('/vehicles/watchlist');
       if (Array.isArray(currentWatchlist)) {
         setSavedLotKeys(currentWatchlist.map((item) => `${item.platform}:${item.lotNumber}`));
@@ -88,11 +76,11 @@ export default function SearchScreen() {
     } catch (err) {
       console.log('Error fetching watchlist for sync:', err);
     }
-  };
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    fetchWatchlist();
-  }, [isAuthenticated]);
+    void fetchWatchlist();
+  }, [fetchWatchlist]);
 
   // Execute query against public search
   const handleSearch = async (queryToSearch: string) => {
@@ -112,7 +100,6 @@ export default function SearchScreen() {
         `/public/vehicles/copart-search?query=${encodeURIComponent(trimmed)}&limit=48`,
       );
       setResults(response?.results ?? []);
-      // Reset local filters for the new query
       setDamageFilter('All');
       setLocationFilter('All');
       setMinPrice('');
@@ -123,7 +110,6 @@ export default function SearchScreen() {
     }
   };
 
-  // Extract unique locations and damages for dropdown options
   const uniqueLocations = useMemo(() => {
     const locations = results.map((r) => r.location).filter((loc): loc is string => Boolean(loc));
     return ['All', ...Array.from(new Set(locations))].sort();
@@ -134,20 +120,16 @@ export default function SearchScreen() {
     return ['All', ...Array.from(new Set(damages))].sort();
   }, [results]);
 
-  // Client-side filtering logic
   const filteredResults = useMemo(() => {
     return results.filter((item) => {
-      // 1. Damage filter
       if (damageFilter !== 'All' && item.damage !== damageFilter) {
         return false;
       }
 
-      // 2. Location filter
       if (locationFilter !== 'All' && item.location !== locationFilter) {
         return false;
       }
 
-      // 3. Min price filter
       if (minPrice.trim() !== '') {
         const minVal = parseFloat(minPrice);
         if (!isNaN(minVal) && (item.estimatedRetailValue ?? 0) < minVal) {
@@ -155,7 +137,6 @@ export default function SearchScreen() {
         }
       }
 
-      // 4. Max price filter
       if (maxPrice.trim() !== '') {
         const maxVal = parseFloat(maxPrice);
         if (!isNaN(maxVal) && (item.estimatedRetailValue ?? 0) > maxVal) {
@@ -167,7 +148,6 @@ export default function SearchScreen() {
     });
   }, [results, damageFilter, locationFilter, minPrice, maxPrice]);
 
-  // Toggle watchlist state
   const handleToggleWatchlist = async (result: CopartPublicSearchResult) => {
     if (!isAuthenticated) {
       Alert.alert('Sign in required', 'Please sign in to add lots to your watchlist.');
@@ -178,7 +158,6 @@ export default function SearchScreen() {
     const isSaved = savedLotKeys.includes(lotKey);
 
     if (isSaved) {
-      // Remove from watchlist
       try {
         await del(`/vehicles/watchlist/${result.lotNumber}?platform=copart`);
         setSavedLotKeys((prev) => prev.filter((k) => k !== lotKey));
@@ -186,7 +165,6 @@ export default function SearchScreen() {
         Alert.alert('Unable to remove lot', err?.message ?? 'Error removing vehicle.');
       }
     } else {
-      // Add to watchlist
       try {
         await post('/vehicles/watchlist', {
           lotNumber: result.lotNumber,

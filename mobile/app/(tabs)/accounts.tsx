@@ -67,7 +67,7 @@ type FormState = {
   status: string;
 };
 
-const PLATFORM_OPTIONS: Array<{ value: 'copart' | 'iaai'; label: string }> = [
+const PLATFORM_OPTIONS: { value: 'copart' | 'iaai'; label: string }[] = [
   { value: 'copart', label: 'Copart' },
   { value: 'iaai', label: 'IAAI' },
 ];
@@ -152,8 +152,8 @@ export default function AccountsScreen() {
   const [syncingAccountId, setSyncingAccountId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
 
-  const accounts = accountsData?.data ?? [];
-  const dealers = dealersData?.data ?? [];
+  const accounts = useMemo(() => accountsData?.data ?? [], [accountsData?.data]);
+  const dealers = useMemo(() => dealersData?.data ?? [], [dealersData?.data]);
 
   const accessibleDealers = useMemo(() => {
     if (user?.role === 'admin') {

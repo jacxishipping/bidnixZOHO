@@ -61,7 +61,7 @@ $deployArgString = if ($deployArgs.Count -gt 0) {
   ''
 }
 
-$syncCommand = "mkdir -p '$RemotePath' && tar -xf ~/jxbidding-release.tar -C '$RemotePath' && rm -f ~/jxbidding-release.tar && chmod +x '$RemotePath/scripts/'*.sh"
+$syncCommand = "mkdir -p '$RemotePath' && tar -xf ~/jxbidding-release.tar -C '$RemotePath' && rm -f ~/jxbidding-release.tar && find '$RemotePath/scripts' -maxdepth 1 -type f -name '*.sh' -exec sed -i 's/\r$//' {} + && chmod +x '$RemotePath/scripts/'*.sh"
 $deployCommand = "cd '$RemotePath' && ./scripts/deploy-k8s.sh$deployArgString"
 $statusCommand = "cd '$RemotePath' && ./scripts/status-k8s.sh"
 
