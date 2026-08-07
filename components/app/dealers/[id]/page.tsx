@@ -3,7 +3,17 @@
 import Link from 'next/link';
 import { FormEvent, use, useEffect, useMemo, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { Building2, Users, Gavel, CreditCard, TrendingUp, Loader2, Pencil } from 'lucide-react';
+import {
+  Building2,
+  CarFront,
+  CreditCard,
+  Gavel,
+  Loader2,
+  Pencil,
+  ShieldCheck,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -12,11 +22,20 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { useGet } from '@/hooks/useApi';
 import { patch } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import { useToast } from '@/components/ui/toast-provider';
-import type { Dealer, BrokerListItem, Bid, PaginatedResponse, BidStatus } from '@/shared/types';
+import type {
+  Dealer,
+  BrokerListItem,
+  Bid,
+  PaginatedResponse,
+  BidStatus,
+  Purchase,
+  Vehicle,
+} from '@/shared/types';
 import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -40,6 +59,8 @@ type DealerTeamMember = {
   createdAt: string;
 };
 
+type DealerViewTab = 'overview' | 'accounts' | 'team' | 'brokers' | 'won-lots' | 'bids';
+
 export default function DealerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
@@ -55,10 +76,17 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
   const { data: bidsData } = useGet<PaginatedResponse<Bid>>(
     `/bids?dealerId=${id}&limit=20&offset=0`,
   );
+  const { data: wonLotsData } = useGet<PaginatedResponse<Vehicle>>(
+    `/vehicles?dealerId=${id}&status=won&limit=20&offset=0`,
+  );
+  const { data: purchasesData } = useGet<PaginatedResponse<Purchase>>(
+    `/purchases?dealerId=${id}&limit=20&offset=0`,
+  );
   const [teamMembers, setTeamMembers] = useState<DealerTeamMember[]>([]);
   const [editingMember, setEditingMember] = useState<DealerTeamMember | null>(null);
   const [memberForm, setMemberForm] = useState({ name: '', email: '', password: '' });
   const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<DealerViewTab>('overview');
 
   useEffect(() => {
     setTeamMembers(teamResponse ?? []);
@@ -86,8 +114,30 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
 
   const brokers = brokersData?.data ?? [];
   const bids = bidsData?.data ?? [];
+  const wonLots = wonLotsData?.data ?? [];
+  const purchases = purchasesData?.data ?? [];
   const wonBids = bids.filter((b) => b.status === 'won');
   const totalBidAmount = bids.reduce((sum, b) => sum + Number(b.amount), 0);
+  const purchaseTotal = purchases.reduce((sum, purchase) => sum + Number(purchase.totalCost), 0);
+
+  const tabs: SegmentedTab[] = [
+    { id: 'overview', label: 'Overview', icon: <Building2 size={14} /> },
+    {
+      id: 'accounts',
+      label: 'Accounts',
+      icon: <CreditCard size={14} />,
+      count: dealer.auctionAccounts.length,
+    },
+    {
+      id: 'team',
+      label: 'Team',
+      icon: <ShieldCheck size={14} />,
+      count: teamMembers.length,
+    },
+    { id: 'brokers', label: 'Brokers', icon: <Users size={14} />, count: brokers.length },
+    { id: 'won-lots', label: 'Won Lots', icon: <CarFront size={14} />, count: wonLots.length },
+    { id: 'bids', label: 'Bids', icon: <Gavel size={14} />, count: bids.length },
+  ];
 
   const openMemberEditor = (member: DealerTeamMember) => {
     setEditingMember(member);
@@ -183,99 +233,137 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
             <div className="flex items-center gap-3">
               <CreditCard size={18} className="text-gold" />
               <div>
-                <p className="text-sm text-textSecondary">Total Bid Value</p>
-                <p className="text-2xl font-semibold">{usd.format(totalBidAmount)}</p>
+                <p className="text-sm text-textSecondary">Won Lot Value</p>
+                <p className="text-2xl font-semibold">
+                  {usd.format(purchaseTotal || totalBidAmount)}
+                </p>
               </div>
             </div>
           </Card>
         </div>
 
-        {/* Dealer Info */}
-        <Card className="p-4 sm:p-5">
-          <h2 className="mb-4 text-base font-semibold">Dealer Information</h2>
-          <div className="grid gap-4 md:grid-cols-3">
-            <div>
-              <p className="text-sm text-textSecondary">Dealer ID</p>
-              <p className="mt-1 break-all text-sm font-medium text-textPrimary">{dealer.id}</p>
-            </div>
-            <div>
-              <p className="text-sm text-textSecondary">Owner</p>
-              <p className="mt-1 text-sm font-medium text-textPrimary">{dealer.owner.name}</p>
-            </div>
-            <div>
-              <p className="text-sm text-textSecondary">Owner Email</p>
-              <p className="mt-1 text-sm font-medium text-textPrimary">{dealer.owner.email}</p>
-            </div>
-            <div>
-              <p className="text-sm text-textSecondary">Created</p>
-              <p className="mt-1 text-sm font-medium text-textPrimary">
-                {formatDate.format(new Date(dealer.createdAt))}
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-textSecondary">Updated</p>
-              <p className="mt-1 text-sm font-medium text-textPrimary">
-                {formatDate.format(new Date(dealer.updatedAt))}
-              </p>
-            </div>
-          </div>
-        </Card>
+        <SegmentedTabs
+          tabs={tabs}
+          value={activeTab}
+          onChange={(value) => setActiveTab(value as DealerViewTab)}
+          ariaLabel="Dealer details tabs"
+        />
 
-        <Card className="p-4 sm:p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">Linked Auction Accounts</h2>
+        {activeTab === 'overview' ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold">Dealer Overview</h2>
+                <p className="text-sm text-textSecondary">
+                  Core profile, ownership, and performance snapshot for this dealership.
+                </p>
+              </div>
+              <span className="text-sm text-textSecondary">Dealer record</span>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div>
+                <p className="text-sm text-textSecondary">Dealer ID</p>
+                <p className="mt-1 break-all text-sm font-medium text-textPrimary">{dealer.id}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Dealer Name</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{dealer.name}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Owner</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{dealer.owner.name}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Owner Email</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{dealer.owner.email}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Created</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">
+                  {formatDate.format(new Date(dealer.createdAt))}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Updated</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">
+                  {formatDate.format(new Date(dealer.updatedAt))}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Linked Accounts</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">
+                  {dealer.auctionAccounts.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Active Brokers</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{brokers.length}</p>
+              </div>
+              <div>
+                <p className="text-sm text-textSecondary">Won Lots</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{wonLots.length}</p>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+
+        {activeTab === 'accounts' ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold">Linked Auction Accounts</h2>
+                <p className="text-sm text-textSecondary">
+                  Read-only visibility for auction accounts connected by this dealer.
+                </p>
+              </div>
+              <span className="text-sm text-textSecondary">
+                {dealer.auctionAccounts.length} total
+              </span>
+            </div>
+            {dealer.auctionAccounts.length === 0 ? (
               <p className="text-sm text-textSecondary">
-                Read-only visibility for auction accounts connected by this dealer.
+                No auction accounts are linked to this dealer.
               </p>
-            </div>
-            <span className="text-sm text-textSecondary">
-              {dealer.auctionAccounts.length} total
-            </span>
-          </div>
-          {dealer.auctionAccounts.length === 0 ? (
-            <p className="text-sm text-textSecondary">
-              No auction accounts are linked to this dealer.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-sm">
-                <thead>
-                  <tr>
-                    {['Platform', 'Account Email', 'Status', 'Linked On'].map((heading) => (
-                      <th
-                        key={heading}
-                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
-                      >
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {dealer.auctionAccounts.map((account) => (
-                    <tr key={account.id} className="transition-colors hover:bg-background/70">
-                      <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                        {account.platform.toUpperCase()}
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {account.email}
-                      </td>
-                      <td className="border-b border-border px-3 py-3 capitalize text-textSecondary">
-                        {account.status}
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {formatDate.format(new Date(account.createdAt))}
-                      </td>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-sm">
+                  <thead>
+                    <tr>
+                      {['Platform', 'Account Email', 'Status', 'Linked On'].map((heading) => (
+                        <th
+                          key={heading}
+                          className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                        >
+                          {heading}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
+                  </thead>
+                  <tbody>
+                    {dealer.auctionAccounts.map((account) => (
+                      <tr key={account.id} className="transition-colors hover:bg-background/70">
+                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                          {account.platform.toUpperCase()}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {account.email}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 capitalize text-textSecondary">
+                          {account.status}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {formatDate.format(new Date(account.createdAt))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        ) : null}
 
-        {canManageTeam ? (
+        {activeTab === 'team' && canManageTeam ? (
           <Card className="p-4 sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
@@ -346,106 +434,179 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
           </Card>
         ) : null}
 
-        {/* Brokers List */}
-        <Card className="p-4 sm:p-5">
-          <h2 className="mb-4 text-base font-semibold">Brokers ({brokers.length})</h2>
-          {brokers.length === 0 ? (
-            <p className="text-sm text-textSecondary">No brokers are assigned to this dealer.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">
-                <thead>
-                  <tr>
-                    {['Name', 'Email', 'Code', 'Total Bids', 'Win Rate'].map((h) => (
-                      <th
-                        key={h}
-                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {brokers.map((broker) => (
-                    <tr key={broker.id} className="transition-colors hover:bg-background/70">
-                      <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                        <Link href={`/brokers/${broker.id}`} className="text-gold hover:underline">
-                          {broker.user.name}
-                        </Link>
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {broker.user.email}
-                      </td>
-                      <td className="border-b border-border px-3 py-3 font-mono text-textSecondary">
-                        {broker.brokerCode}
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {broker.performance.totalBids}
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {(broker.performance.winRate * 100).toFixed(1)}%
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-
-        {/* Recent Bids */}
-        <Card className="p-4 sm:p-5">
-          <h2 className="mb-4 text-base font-semibold">Recent Bids</h2>
-          {bids.length === 0 ? (
-            <p className="text-sm text-textSecondary">No bids found for this dealer.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">
-                <thead>
-                  <tr>
-                    {['Amount', 'Status', 'Vehicle ID', 'Broker ID', 'Date'].map((h) => (
-                      <th
-                        key={h}
-                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {bids.map((bid) => (
-                    <tr key={bid.id} className="transition-colors hover:bg-background/70">
-                      <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
-                        <Link href={`/bids/${bid.id}`} className="text-gold hover:underline">
-                          {usd.format(Number(bid.amount))}
-                        </Link>
-                      </td>
-                      <td className="border-b border-border px-3 py-3">
-                        <StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        <Link
-                          href={`/vehicles/${bid.vehicleId}`}
-                          className="text-gold hover:underline"
+        {activeTab === 'brokers' ? (
+          <Card className="p-4 sm:p-5">
+            <h2 className="mb-4 text-base font-semibold">Brokers ({brokers.length})</h2>
+            {brokers.length === 0 ? (
+              <p className="text-sm text-textSecondary">No brokers are assigned to this dealer.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">
+                  <thead>
+                    <tr>
+                      {['Name', 'Email', 'Code', 'Total Bids', 'Win Rate'].map((h) => (
+                        <th
+                          key={h}
+                          className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
                         >
-                          {bid.vehicleId.slice(0, 8)}...
-                        </Link>
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {bid.brokerId.slice(0, 8)}...
-                      </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
-                        {formatDate.format(new Date(bid.createdAt))}
-                      </td>
+                          {h}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {brokers.map((broker) => (
+                      <tr key={broker.id} className="transition-colors hover:bg-background/70">
+                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                          <Link
+                            href={`/brokers/${broker.id}`}
+                            className="text-gold hover:underline"
+                          >
+                            {broker.user.name}
+                          </Link>
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {broker.user.email}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 font-mono text-textSecondary">
+                          {broker.brokerCode}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {broker.performance.totalBids}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {(broker.performance.winRate * 100).toFixed(1)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        ) : null}
+
+        {activeTab === 'won-lots' ? (
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold">Won Lots</h2>
+                <p className="text-sm text-textSecondary">
+                  Vehicles won by this dealership and their recorded purchase status.
+                </p>
+              </div>
+              <span className="text-sm text-textSecondary">{wonLots.length} total</span>
             </div>
-          )}
-        </Card>
+            {wonLots.length === 0 ? (
+              <p className="text-sm text-textSecondary">No won lots found for this dealer.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
+                  <thead>
+                    <tr>
+                      {['Lot', 'Vehicle', 'Platform', 'Status', 'Purchase Total', 'Won On'].map(
+                        (heading) => (
+                          <th
+                            key={heading}
+                            className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                          >
+                            {heading}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {wonLots.map((vehicle) => (
+                      <tr key={vehicle.id} className="transition-colors hover:bg-background/70">
+                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                          <Link
+                            href={`/vehicles/${vehicle.id}`}
+                            className="text-gold hover:underline"
+                          >
+                            {vehicle.lotNumber}
+                          </Link>
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {[vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') ||
+                            'Vehicle record'}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 uppercase text-textSecondary">
+                          {vehicle.platform}
+                        </td>
+                        <td className="border-b border-border px-3 py-3">
+                          <StatusBadge label={vehicle.status} tone="success" />
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {vehicle.purchase
+                            ? usd.format(Number(vehicle.purchase.totalCost))
+                            : 'Pending'}
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {formatDate.format(new Date(vehicle.createdAt))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        ) : null}
+
+        {activeTab === 'bids' ? (
+          <Card className="p-4 sm:p-5">
+            <h2 className="mb-4 text-base font-semibold">Recent Bids</h2>
+            {bids.length === 0 ? (
+              <p className="text-sm text-textSecondary">No bids found for this dealer.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-sm">
+                  <thead>
+                    <tr>
+                      {['Amount', 'Status', 'Vehicle ID', 'Broker ID', 'Date'].map((h) => (
+                        <th
+                          key={h}
+                          className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bids.map((bid) => (
+                      <tr key={bid.id} className="transition-colors hover:bg-background/70">
+                        <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                          <Link href={`/bids/${bid.id}`} className="text-gold hover:underline">
+                            {usd.format(Number(bid.amount))}
+                          </Link>
+                        </td>
+                        <td className="border-b border-border px-3 py-3">
+                          <StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          <Link
+                            href={`/vehicles/${bid.vehicleId}`}
+                            className="text-gold hover:underline"
+                          >
+                            {bid.vehicleId.slice(0, 8)}...
+                          </Link>
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {bid.brokerId.slice(0, 8)}...
+                        </td>
+                        <td className="border-b border-border px-3 py-3 text-textSecondary">
+                          {formatDate.format(new Date(bid.createdAt))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        ) : null}
       </section>
 
       {editingMember ? (
