@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { useAuthStore } from '@/store/auth-store';
+import { SOCKET_BASE_URL_CANDIDATES } from '@/lib/api';
 
 const HEARTBEAT_INTERVAL_MS = 15000;
 const STALE_AFTER_MS = 45000;
-const LOCAL_BACKEND_FALLBACK_PORT = '4000';
 
 export type LiveBiddingPhase =
   | 'idle'
@@ -40,8 +39,6 @@ export type LiveBiddingState = {
     action: () => Promise<void>,
   ) => Promise<{ status: QueueActionStatus }>;
 };
-
-import { SOCKET_BASE_URL_CANDIDATES } from '@/lib/api';
 
 const canReadBrowserOnlineState = () =>
   typeof window !== 'undefined' &&

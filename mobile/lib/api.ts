@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -10,16 +9,6 @@ const DEFAULT_SOCKET_BASE_URL = PRODUCTION_PUBLIC_ORIGIN;
 const DEFAULT_WEB_BASE_URL = PRODUCTION_PUBLIC_ORIGIN;
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
-
-const isExpoTunnelHost = (value: string) => {
-  const normalizedValue = value.trim().toLowerCase();
-
-  return (
-    normalizedValue.endsWith('.exp.direct') ||
-    normalizedValue.endsWith('.exp.host') ||
-    normalizedValue.endsWith('.expo.dev')
-  );
-};
 
 const normalizeOrigin = (value: string | undefined | null) => {
   if (!value) {
@@ -75,22 +64,6 @@ const ENV_API_BASE_URLS = [normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL)]
 export const WEB_BASE_URL =
   normalizeOrigin(process.env.EXPO_PUBLIC_WEB_URL) ?? DEFAULT_WEB_BASE_URL;
 
-const getHostFromUri = (value: string | undefined | null) => {
-  if (!value) {
-    return null;
-  }
-
-  try {
-    if (value.includes('://')) {
-      return new URL(value).hostname || null;
-    }
-
-    return value.split(':')[0] || null;
-  } catch {
-    return null;
-  }
-};
-
 const getDefaultApiBaseUrl = () => {
   const envApiBaseUrl = ENV_API_BASE_URLS[0];
 
@@ -99,18 +72,6 @@ const getDefaultApiBaseUrl = () => {
   }
 
   return DEFAULT_API_BASE_URL;
-};
-
-const getHostCandidates = () => {
-  const manifestHost = getHostFromUri((Constants as any).expoGoConfig?.debuggerHost);
-  const manifest2Host = getHostFromUri((Constants as any).manifest2?.extra?.expoClient?.hostUri);
-  const expoHost = getHostFromUri(Constants.expoConfig?.hostUri);
-  const linkingHost = getHostFromUri(Constants.linkingUri);
-
-  return [expoHost, manifestHost, manifest2Host, linkingHost].filter(
-    (value): value is string =>
-      typeof value === 'string' && value.length > 0 && !isExpoTunnelHost(value),
-  );
 };
 
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
@@ -182,26 +143,6 @@ const tokenStore =
       };
 
 // ─── Token helpers ───────────────────────────────────────────────────────────
-
-const saveTokenWeb = async (token: string) => {
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(TOKEN_KEY, token);
-  }
-};
-
-const clearTokenWeb = async () => {
-  if (typeof window !== 'undefined') {
-    window.localStorage.removeItem(TOKEN_KEY);
-  }
-};
-
-const getTokenWeb = async () => {
-  if (typeof window !== 'undefined') {
-    return window.localStorage.getItem(TOKEN_KEY);
-  }
-
-  return null;
-};
 
 export const saveToken = (token: string) => tokenStore.setItem(TOKEN_KEY, token);
 

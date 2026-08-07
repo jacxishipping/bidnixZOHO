@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SOCKET_BASE_URL_CANDIDATES, getToken } from './api';
 
@@ -67,7 +67,7 @@ export const useSocketEvent = <T>(eventName: string, callback: (data: T) => void
         return () => {
           socket.off(eventName, handler);
         };
-      } catch (error) {
+      } catch {
         console.error('Failed to connect to socket for event:', eventName);
       }
     };

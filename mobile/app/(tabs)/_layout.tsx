@@ -4,7 +4,7 @@ import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useGet } from '@/hooks/useApi';
 import { CopartWebviewSessionKeepWarm } from '@/components/auth/copart-webview-session-keep-warm';
-import { canAccessRealtimeCopartAuctions, isMobileAllowedRole } from '@/lib/role-access';
+import { isMobileAllowedRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 import Spacing from '@/constants/spacing';
@@ -42,7 +42,6 @@ const tabIconStyles = StyleSheet.create({
 export default function TabsLayout() {
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
-  const isCustomer = user?.role === 'customer';
   const { data: unreadAlerts, refresh: refreshUnreadAlerts } = useGet<{ id: string }>(
     '/notifications',
     {

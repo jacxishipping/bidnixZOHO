@@ -8,14 +8,6 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-type FetchState = {
-  loading: boolean;
-  refreshing: boolean;
-  initialLoading: boolean;
-  error: string | null;
-  lastUpdatedAt: number | null;
-};
-
 type QueryParams = Record<string, string | number | boolean | undefined>;
 
 type UseGetOptions = {
@@ -62,13 +54,11 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
   const dataRef = useRef<PaginatedResponse<T> | null>(null);
 
   const paramsKey = JSON.stringify(params);
-  const stableParams = useMemo(() => params, [paramsKey]);
-
-  const staticKey = JSON.stringify({ path, pageSize, params: stableParams });
+  const stableParams = useMemo(() => params, [params]);
 
   useEffect(() => {
     setPage(1);
-  }, [staticKey]);
+  }, [path, pageSize, paramsKey]);
 
   const fetchPage = useCallback(
     async (mode: 'load' | 'refresh' = 'load') => {
@@ -96,7 +86,7 @@ export function useGet<T>(path: string, options: UseGetOptions = {}) {
         setRefreshing(false);
       }
     },
-    [page, pageSize, path, paramsKey, stableParams],
+    [page, pageSize, path, stableParams],
   );
 
   useEffect(() => {
@@ -144,10 +134,7 @@ export function useGetOne<T>(path: string | null, options: UseGetOneOptions = {}
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const dataRef = useRef<T | null>(null);
 
-  const paramsKey = JSON.stringify(params);
-  const stableParams = useMemo(() => params, [paramsKey]);
-
-  const staticKey = JSON.stringify({ path, params: stableParams });
+  const stableParams = useMemo(() => params, [params]);
 
   const fetchResource = useCallback(
     async (mode: 'load' | 'refresh' = 'load') => {
@@ -183,7 +170,7 @@ export function useGetOne<T>(path: string | null, options: UseGetOneOptions = {}
         setRefreshing(false);
       }
     },
-    [path, staticKey, stableParams],
+    [path, stableParams],
   );
 
   useEffect(() => {

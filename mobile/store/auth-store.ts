@@ -203,7 +203,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
         // Keep the optimistic session when the backend is temporarily unreachable.
         set({ user: cachedUser, token, hydrated: true });
       }
-    } catch (err) {
+    } catch {
       await clearToken();
       await clearStoredUser();
       set({ user: null, token: null, hydrated: true });

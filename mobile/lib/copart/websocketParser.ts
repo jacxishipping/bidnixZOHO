@@ -12,7 +12,7 @@ const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=
 function decodeBase64(input: string): string {
   let str = input.replace(/=+$/, '');
   let output = '';
-  if (str.length % 4 == 1) {
+  if (str.length % 4 === 1) {
     throw new Error("'atob' failed: The string to be decoded is not correctly encoded.");
   }
   for (
@@ -28,7 +28,7 @@ function decodeBase64(input: string): string {
   // Handle UTF-8 decoding properly
   try {
     return decodeURIComponent(escape(output));
-  } catch (e) {
+  } catch {
     return output;
   }
 }
@@ -50,7 +50,7 @@ export function drillDownBase64(data: any): any {
         const parsed = JSON.parse(decoded);
         // Recursively drill down if it's an object/array inside
         return drillDownBase64(parsed);
-      } catch (e) {
+      } catch {
         // If it parses base64 but fails JSON parsing, just return the decoded string
         return decodeBase64(data);
       }
@@ -82,7 +82,7 @@ export function parseG2WebSocketMessage(rawString: string) {
   try {
     let json = JSON.parse(rawString);
     return drillDownBase64(json);
-  } catch (e) {
+  } catch {
     return rawString; // Not JSON
   }
 }

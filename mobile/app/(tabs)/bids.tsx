@@ -6,7 +6,6 @@ import {
   StyleSheet,
   RefreshControl,
   TouchableOpacity,
-  ActivityIndicator,
   Alert,
   TextInput,
   ScrollView,
