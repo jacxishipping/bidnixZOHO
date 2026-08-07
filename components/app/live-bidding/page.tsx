@@ -516,7 +516,7 @@ export default function LiveBiddingPage() {
                 disabled={openingCopartWindow}
                 onClick={() => void openAuthenticatedCopartWindow()}
               >
-                {openingCopartWindow ? 'Opening Copart...' : 'Open Copart'}
+                {openingCopartWindow ? 'Opening Copart...' : 'Join Live Auctions'}
               </Button>
             </div>
           }
