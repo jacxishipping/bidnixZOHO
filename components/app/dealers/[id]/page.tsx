@@ -66,7 +66,7 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
   const { showToast } = useToast();
   const currentUser = useAuthStore((state) => state.user);
   const canManageTeam = currentUser?.role === 'admin' || currentUser?.role === 'dealer';
-  const { data: dealer, loading, error } = useGet<Dealer>(`/dealers/${id}`);
+  const { data: dealer, loading, error, errorInfo } = useGet<Dealer>(`/dealers/${id}`);
   const { data: teamResponse, error: teamError } = useGet<DealerTeamMember[]>(
     canManageTeam ? `/dealers/${id}/users` : null,
   );
@@ -97,7 +97,7 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
     [],
   );
 
-  if (!loading && !dealer && !error) notFound();
+  if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !dealer)
     return (
       <AppShell>
