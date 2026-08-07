@@ -31,7 +31,7 @@ export default function BrokerDetailPage({ params }: { params: Promise<{ id: str
   const { id } = use(params);
   const { showToast } = useToast();
   const [copiedCode, setCopiedCode] = useState(false);
-  const { data: broker, loading, error } = useGet<BrokerListItem>(`/brokers/${id}`);
+  const { data: broker, loading, error, errorInfo } = useGet<BrokerListItem>(`/brokers/${id}`);
   const { data: bidsData } = useGet<PaginatedResponse<Bid>>(
     `/bids?brokerId=${id}&limit=50&offset=0`,
   );
@@ -60,7 +60,7 @@ export default function BrokerDetailPage({ params }: { params: Promise<{ id: str
     }
   };
 
-  if (!loading && !broker && !error) notFound();
+  if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !broker)
     return (
       <AppShell>

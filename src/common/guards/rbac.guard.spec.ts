@@ -220,6 +220,118 @@ describe('RbacGuard', () => {
     expect(request.body.customerId).toBe('customer-1');
   });
 
+  it('scopes broker grant listings to the assigned dealer and broker profile', async () => {
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT,
+      action: 'read',
+    });
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+
+    const request: {
+      params: Record<string, string>;
+      query: Record<string, string>;
+      body: Record<string, string>;
+      user: { id: string; role: Role };
+    } = {
+      params: {},
+      query: {},
+      body: {},
+      user: { id: 'broker-user-1', role: Role.broker },
+    };
+
+    const context = createContext(request);
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.query.dealerId).toBe('dealer-1');
+    expect(request.query.brokerId).toBe('broker-1');
+  });
+
+  it('scopes customer policy listings to the assigned dealer and customer profile', async () => {
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.CUSTOMER_POLICY,
+      action: 'read',
+    });
+    prisma.customer.findUnique
+      .mockResolvedValueOnce({ dealerId: 'dealer-1' })
+      .mockResolvedValueOnce({ id: 'customer-1' });
+
+    const request: {
+      params: Record<string, string>;
+      query: Record<string, string>;
+      body: Record<string, string>;
+      user: { id: string; role: Role };
+    } = {
+      params: {},
+      query: {},
+      body: {},
+      user: { id: 'customer-user-1', role: Role.customer },
+    };
+
+    const context = createContext(request);
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.query.dealerId).toBe('dealer-1');
+    expect(request.query.customerId).toBe('customer-1');
+    expect(request.body.dealerId).toBe('dealer-1');
+    expect(request.body.customerId).toBe('customer-1');
+  });
+
+  it('scopes customer invoice listings to the assigned dealer and customer profile', async () => {
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.INVOICE,
+      action: 'read',
+    });
+    prisma.customer.findUnique
+      .mockResolvedValueOnce({ dealerId: 'dealer-1' })
+      .mockResolvedValueOnce({ id: 'customer-1' });
+
+    const request: {
+      params: Record<string, string>;
+      query: Record<string, string>;
+      body: Record<string, string>;
+      user: { id: string; role: Role };
+    } = {
+      params: {},
+      query: {},
+      body: {},
+      user: { id: 'customer-user-1', role: Role.customer },
+    };
+
+    const context = createContext(request);
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.query.dealerId).toBe('dealer-1');
+    expect(request.query.customerId).toBe('customer-1');
+  });
+
+  it('scopes customer payment listings to the assigned dealer and customer profile', async () => {
+    reflector.getAllAndOverride.mockReturnValue({
+      resource: AccessResource.PAYMENT,
+      action: 'read',
+    });
+    prisma.customer.findUnique
+      .mockResolvedValueOnce({ dealerId: 'dealer-1' })
+      .mockResolvedValueOnce({ id: 'customer-1' });
+
+    const request: {
+      params: Record<string, string>;
+      query: Record<string, string>;
+      body: Record<string, string>;
+      user: { id: string; role: Role };
+    } = {
+      params: {},
+      query: {},
+      body: {},
+      user: { id: 'customer-user-1', role: Role.customer },
+    };
+
+    const context = createContext(request);
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.query.dealerId).toBe('dealer-1');
+    expect(request.query.customerId).toBe('customer-1');
+  });
+
   // ── Admin role tests ───────────────────────────────────────────────
 
   it('allows admin through when no access control metadata is set', async () => {

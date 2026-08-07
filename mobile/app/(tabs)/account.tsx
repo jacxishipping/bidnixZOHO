@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import EmptyState from '@/components/EmptyState';
 import { ScreenLoadingState } from '@/components/LoadingState';
@@ -33,12 +34,12 @@ type CurrentUserProfile = {
     updatedAt: string;
   };
   dealerProfile: {
-    ownedDealers: Array<{
+    ownedDealers: {
       id: string;
       name: string;
       createdAt: string;
       updatedAt: string;
-    }>;
+    }[];
   } | null;
   brokerProfile: {
     id: string;
@@ -67,10 +68,10 @@ type UpdateProfilePayload = {
   email?: string;
   currentPassword?: string;
   newPassword?: string;
-  ownedDealers?: Array<{
+  ownedDealers?: {
     id: string;
     name: string;
-  }>;
+  }[];
 };
 
 type ProfileFormState = {
@@ -79,10 +80,10 @@ type ProfileFormState = {
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
-  ownedDealers: Array<{
+  ownedDealers: {
     id: string;
     name: string;
-  }>;
+  }[];
 };
 
 type CustomerPolicy = {
@@ -106,6 +107,22 @@ type ActivityEvent = {
   type: string;
   title: string;
   body: string | null;
+  createdAt: string;
+};
+
+type CustomerInvoiceRecord = {
+  id: string;
+  total: number | string;
+  status: string;
+  issuedAt: string | null;
+  createdAt: string;
+};
+
+type CustomerPaymentRecord = {
+  id: string;
+  amount: number | string;
+  status: string;
+  receivedAt: string | null;
   createdAt: string;
 };
 
@@ -169,6 +186,10 @@ function formatRoleLabel(value: string) {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function formatCurrency(value: number) {
+  return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 function mapProfileToForm(profile: CurrentUserProfile): ProfileFormState {
   return {
     name: profile.user.name,
@@ -200,12 +221,14 @@ function getProfileSubtitle(profile: CurrentUserProfile | null) {
 
 function CustomerAccountScreen() {
   const insets = useSafeAreaInsets();
-  const user = useAuthStore((state) => state.user);
+  const router = useRouter();
   const setUser = useAuthStore((state) => state.setUser);
   const logout = useAuthStore((state) => state.logout);
   const profileFeed = useGetOne<CurrentUserProfile>('/profile');
   const policyFeed = useGet<CustomerPolicy>('/customer-policies', { pageSize: 1 });
   const activityFeed = useGet<ActivityEvent>('/activity', { pageSize: 12 });
+  const invoicesFeed = useGet<CustomerInvoiceRecord>('/invoices/my', { pageSize: 5 });
+  const paymentsFeed = useGet<CustomerPaymentRecord>('/payments/my', { pageSize: 5 });
   const saveProfile = useMutation<CurrentUserProfile, UpdateProfilePayload>('patch', '/profile');
   const savePolicy = useMutation<CustomerPolicy, PolicyPayload>('post', '/customer-policies');
   const [formState, setFormState] = useState<PolicyFormState>(defaultPolicyForm);
@@ -215,9 +238,33 @@ function CustomerAccountScreen() {
   const profile = profileFeed.data;
   const policy = policyFeed.data?.data?.[0] ?? null;
   const activity = activityFeed.data?.data ?? [];
+  const invoices = useMemo(() => invoicesFeed.data?.data ?? [], [invoicesFeed.data]);
+  const payments = useMemo(() => paymentsFeed.data?.data ?? [], [paymentsFeed.data]);
   const loading =
     profileFeed.initialLoading || policyFeed.initialLoading || activityFeed.initialLoading;
   const error = profileFeed.error ?? policyFeed.error ?? activityFeed.error;
+
+  const unpaidInvoices = useMemo(
+    () => invoices.filter((invoice) => !['paid', 'cancelled'].includes(invoice.status)),
+    [invoices],
+  );
+
+  const postedPayments = useMemo(
+    () => payments.filter((payment) => payment.status === 'posted'),
+    [payments],
+  );
+
+  const currentBalance = useMemo(
+    () => unpaidInvoices.reduce((sum, invoice) => sum + Number(invoice.total), 0),
+    [unpaidInvoices],
+  );
+
+  const postedFunds = useMemo(
+    () => postedPayments.reduce((sum, payment) => sum + Number(payment.amount), 0),
+    [postedPayments],
+  );
+
+  const financeError = invoicesFeed.error ?? paymentsFeed.error;
 
   useEffect(() => {
     if (!profile) {
@@ -250,7 +297,13 @@ function CustomerAccountScreen() {
   }, [policy, version]);
 
   const refresh = async () => {
-    await Promise.all([profileFeed.refresh(), policyFeed.refresh(), activityFeed.refresh()]);
+    await Promise.all([
+      profileFeed.refresh(),
+      policyFeed.refresh(),
+      activityFeed.refresh(),
+      invoicesFeed.refresh(),
+      paymentsFeed.refresh(),
+    ]);
   };
 
   const onSaveProfile = async () => {
@@ -400,7 +453,12 @@ function CustomerAccountScreen() {
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={policyFeed.refreshing || activityFeed.refreshing}
+            refreshing={
+              policyFeed.refreshing ||
+              activityFeed.refreshing ||
+              invoicesFeed.refreshing ||
+              paymentsFeed.refreshing
+            }
             onRefresh={() => {
               void refresh();
             }}
@@ -604,6 +662,55 @@ function CustomerAccountScreen() {
         </View>
 
         <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Finance Snapshot</Text>
+            <StatusBadge
+              tone={currentBalance > 0 ? 'warning' : 'success'}
+              label={currentBalance > 0 ? 'Balance Open' : 'Settled'}
+            />
+          </View>
+
+          <View style={styles.summaryGrid}>
+            <View style={styles.summaryChip}>
+              <Text style={styles.summaryLabel}>Open Balance</Text>
+              <Text style={styles.summaryValue}>{formatCurrency(currentBalance)}</Text>
+            </View>
+            <View style={styles.summaryChip}>
+              <Text style={styles.summaryLabel}>Open Invoices</Text>
+              <Text style={styles.summaryValue}>{String(unpaidInvoices.length)}</Text>
+            </View>
+            <View style={styles.summaryChip}>
+              <Text style={styles.summaryLabel}>Posted Funds</Text>
+              <Text style={styles.summaryValue}>{formatCurrency(postedFunds)}</Text>
+            </View>
+          </View>
+
+          {financeError ? (
+            <Text style={styles.helperText}>{financeError}</Text>
+          ) : (
+            <Text style={styles.helperText}>
+              Review unpaid invoices, posted funds, and settlement history without leaving the
+              profile workspace.
+            </Text>
+          )}
+
+          <View style={styles.buttonRow}>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => router.push('/(tabs)/invoices?tab=unpaid')}
+            >
+              <Text style={styles.secondaryButtonText}>Open Invoices</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => router.push('/(tabs)/invoices?tab=history')}
+            >
+              <Text style={styles.secondaryButtonText}>Payment History</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.card}>
           <Text style={styles.cardTitle}>Recent Activity</Text>
           <View style={styles.activityList}>
             {activity.length === 0 ? (
@@ -662,7 +769,7 @@ function RoleProfileScreen() {
 
   const summaryItems = useMemo(() => {
     if (!profile) {
-      return [] as Array<{ label: string; value: string }>;
+      return [] as { label: string; value: string }[];
     }
 
     if (profile.user.role === 'dealer') {
@@ -1094,6 +1201,32 @@ const styles = StyleSheet.create({
     ...Typography.h5,
     fontSize: 15,
     color: Colors.textInverse,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  secondaryButton: {
+    flex: 1,
+    minWidth: '48%',
+    borderRadius: Spacing.cardRadiusSm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: Spacing.btnH,
+    paddingHorizontal: 14,
+  },
+  secondaryButtonText: {
+    ...Typography.label,
+    color: Colors.slate,
+    textAlign: 'center',
+  },
+  helperText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
   },
   activityList: {
     gap: 10,

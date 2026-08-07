@@ -8,6 +8,7 @@ import { Bid, BidSource, BidStatus, Prisma, Role } from '@prisma/client';
 
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../database/prisma.service';
+import { AccessResolutionService } from '../access-resolution/access-resolution.service';
 import { ActivityService } from '../activity/activity.service';
 import {
   PaginatedResponse,
@@ -57,10 +58,49 @@ export interface BidListItem extends Bid {
 export class BidsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly accessResolutionService: AccessResolutionService,
     private readonly activityService: ActivityService,
     private readonly notificationsService: NotificationsService,
     private readonly liveBiddingGateway: LiveBiddingGateway,
   ) {}
+
+  private isGrantActive(grant: {
+    status: string;
+    startsAt: Date | null;
+    endsAt: Date | null;
+  }): boolean {
+    const now = new Date();
+
+    return (
+      grant.status === 'active' &&
+      (!grant.startsAt || grant.startsAt <= now) &&
+      (!grant.endsAt || grant.endsAt > now)
+    );
+  }
+
+  private pickApplicableGrant(
+    grants: Array<{
+      id: string;
+      brokerId: string | null;
+      customerId: string | null;
+      canPlacePreBids: boolean;
+      canPlaceLiveBids: boolean;
+      status: string;
+      startsAt: Date | null;
+      endsAt: Date | null;
+    }>,
+    brokerId: string,
+    customerId: string,
+  ) {
+    const activeGrants = grants.filter((grant) => this.isGrantActive(grant));
+
+    return (
+      activeGrants.find((grant) => grant.customerId === customerId) ??
+      activeGrants.find((grant) => grant.brokerId === brokerId) ??
+      activeGrants.find((grant) => grant.brokerId === null && grant.customerId === null) ??
+      null
+    );
+  }
 
   private async resolveActorScope(
     actor: AuthUser,
@@ -167,19 +207,28 @@ export class BidsService {
     // Validate access grant for the auction account
     let resolvedAccessGrantId: string | undefined;
     if (vehicle.auctionAccountId) {
-      const now = new Date();
-      const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
+      const grants = await this.prisma.auctionAccountAccessGrant.findMany({
         where: {
           auctionAccountId: vehicle.auctionAccountId,
-          status: 'active',
-          AND: [
-            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          OR: [
+            { brokerId: broker.id },
+            { customerId: customer.id },
+            { brokerId: null, customerId: null },
           ],
-          OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
         },
-        select: { id: true, canPlacePreBids: true, canPlaceLiveBids: true },
+        select: {
+          id: true,
+          brokerId: true,
+          customerId: true,
+          canPlacePreBids: true,
+          canPlaceLiveBids: true,
+          status: true,
+          startsAt: true,
+          endsAt: true,
+        },
       });
+
+      const grant = this.pickApplicableGrant(grants, broker.id, customer.id);
 
       if (!grant) {
         throw new BadRequestException('No active access grant exists for this auction account');
@@ -326,8 +375,21 @@ export class BidsService {
     const scope = actor
       ? await this.resolveActorScope(actor, query.dealerId, query.brokerId, query.customerId)
       : null;
+    const accessibleAuctionAccountIds =
+      actor && (actor.role === Role.broker || actor.role === Role.customer)
+        ? await this.accessResolutionService.resolveAccessibleAccounts(actor.id, actor.role)
+        : null;
 
     if (scope && !scope.hasAccess) {
+      return {
+        data: [],
+        total: 0,
+        limit,
+        offset,
+      };
+    }
+
+    if (accessibleAuctionAccountIds && accessibleAuctionAccountIds.length === 0) {
       return {
         data: [],
         total: 0,
@@ -349,6 +411,9 @@ export class BidsService {
         scope && 'dealerIds' in scope
           ? {
               dealerId: query.dealerId ?? { in: scope.dealerIds },
+              ...(accessibleAuctionAccountIds
+                ? { auctionAccountId: { in: accessibleAuctionAccountIds } }
+                : {}),
             }
           : query.dealerId
             ? {
@@ -474,6 +539,19 @@ export class BidsService {
     if (actor) {
       const scope = await this.resolveActorScope(actor);
       const isBrokerOrCustomer = scope && ('brokerId' in scope || 'customerId' in scope);
+
+      if (
+        isBrokerOrCustomer &&
+        bid.auctionAccountId &&
+        !(await this.accessResolutionService.hasActiveGrantForAccount(
+          actor.id,
+          actor.role,
+          bid.auctionAccountId,
+        ))
+      ) {
+        throw new NotFoundException('Bid not found');
+      }
+
       const isScopedRecord =
         scope === null ||
         (scope.hasAccess &&

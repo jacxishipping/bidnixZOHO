@@ -27,7 +27,7 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 
 export default function BidDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data: bid, loading, error } = useGet<Bid>(`/bids/${id}`);
+  const { data: bid, loading, error, errorInfo } = useGet<Bid>(`/bids/${id}`);
   const { data: vehicle } = useGet<Vehicle>(bid?.vehicleId ? `/vehicles/${bid.vehicleId}` : null);
 
   const formatDate = useMemo(
@@ -42,7 +42,7 @@ export default function BidDetailPage({ params }: { params: Promise<{ id: string
     [],
   );
 
-  if (!loading && !bid && !error) notFound();
+  if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !bid)
     return (
       <AppShell>

@@ -60,9 +60,21 @@ kubectl -n "$NAMESPACE" logs "$worker_pod" --tail=120 | grep -i 'Auction sync wo
 printf '\n'
 echo "Live queue counts and Browserless lease pressure:"
 status_probe_js='const { Queue } = require("bullmq"); const IORedis = require("ioredis"); (async () => { const redisUrl = process.env.REDIS_URL; if (!redisUrl) throw new Error("REDIS_URL is not set in the worker pod"); const redis = new IORedis(redisUrl, { maxRetriesPerRequest: null }); const syncQueue = new Queue("auction-sync", { connection: redis.duplicate() }); const bidQueue = new Queue("copart-bid", { connection: redis.duplicate() }); try { const [syncCounts, bidCounts, leaseKeys] = await Promise.all([syncQueue.getJobCounts("active", "waiting", "delayed", "failed", "completed", "paused"), bidQueue.getJobCounts("active", "waiting", "delayed", "failed", "completed", "paused"), redis.keys("browserless:dealer:*:leases")]); const leases = []; for (const key of leaseKeys.sort()) { const [value, ttl] = await Promise.all([redis.get(key), redis.ttl(key)]); const match = /^browserless:dealer:([^:]+):leases$/.exec(key); if (!match) continue; leases.push({ dealerId: match[1], activeSessions: Number(value || 0), ttlSeconds: ttl }); } console.log("  sync queue:", JSON.stringify(syncCounts)); console.log("  bid queue: ", JSON.stringify(bidCounts)); if (!leases.length) { console.log("  browserless leases: none"); } else { console.log("  browserless leases:"); for (const lease of leases) { console.log(`    dealer=${lease.dealerId} activeSessions=${lease.activeSessions} ttlSeconds=${lease.ttlSeconds}`); } } } finally { await Promise.allSettled([syncQueue.close(), bidQueue.close(), redis.quit()]); } })().catch((error) => { console.error(error instanceof Error ? error.message : String(error)); process.exit(1); });'
-if ! kubectl -n "$NAMESPACE" exec "$worker_pod" -- node -e "$status_probe_js"
-then
-	echo "  warning: unable to collect live queue counts from worker pod"
+status_probe_stderr="$(mktemp)"
+trap 'rm -f "$status_probe_stderr"' RETURN
+if command -v timeout >/dev/null 2>&1; then
+	if ! timeout 20s kubectl -n "$NAMESPACE" exec --request-timeout=15s "$worker_pod" -- node -e "$status_probe_js" 2>"$status_probe_stderr"
+	then
+		echo "  warning: unable to collect live queue counts from worker pod"
+	fi
+else
+	if ! kubectl -n "$NAMESPACE" exec --request-timeout=15s "$worker_pod" -- node -e "$status_probe_js" 2>"$status_probe_stderr"
+	then
+		echo "  warning: unable to collect live queue counts from worker pod"
+	fi
+fi
+if [[ -s "$status_probe_stderr" ]]; then
+	grep -vi 'Unknown stream id' "$status_probe_stderr" >&2 || true
 fi
 printf '\n'
 wait_for_public_health "https://server.bidnix.io/api/health/ready"

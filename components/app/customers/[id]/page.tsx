@@ -140,7 +140,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const [policyVersion, setPolicyVersion] = useState(0);
   const [grantVersion, setGrantVersion] = useState(0);
   const [grantActionLoading, setGrantActionLoading] = useState<string | null>(null);
-  const { data, loading, error } = useGet<CustomerProfile>(`/customers/${id}`);
+  const { data, loading, error, errorInfo } = useGet<CustomerProfile>(`/customers/${id}`);
   const { data: policyResponse } = useGet<PaginatedResponse<CustomerPolicy>>(
     `/customer-policies?customerId=${id}&limit=1&offset=0&_v=${policyVersion}`,
   );
@@ -278,7 +278,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
     </button>
   );
 
-  if (!loading && !data && !error) {
+  if (!loading && errorInfo?.status === 404) {
     notFound();
   }
 

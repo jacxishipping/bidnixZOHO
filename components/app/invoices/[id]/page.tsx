@@ -38,7 +38,7 @@ const formatStatusLabel = (status: string) => status.replace(/_/g, ' ');
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
-  const { data: invoice, loading, error } = useGet<InvoiceRecord>(`/invoices/${id}`);
+  const { data: invoice, loading, error, errorInfo } = useGet<InvoiceRecord>(`/invoices/${id}`);
   const { data: paymentsData } = useGet<PaginatedResponse<PaymentRecord>>(
     `/payments?invoiceId=${id}&limit=20&offset=0`,
   );
@@ -49,7 +49,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     }
   }, [error, showToast]);
 
-  if (!loading && !invoice && !error) notFound();
+  if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !invoice) {
     return (
       <AppShell>

@@ -56,6 +56,19 @@ describe('CustomerPoliciesService', () => {
     );
 
     expect(result.id).toBe('policy-1');
+    expect(prisma.customerAccountPolicy.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { customerId: 'customer-1' },
+        create: expect.objectContaining({
+          customerId: 'customer-1',
+          dealerId: 'dealer-1',
+          maxBidAmount: expect.any(Decimal),
+        }),
+        update: expect.objectContaining({
+          maxBidAmount: expect.any(Decimal),
+        }),
+      }),
+    );
     expect(activity.record).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'policy_updated',
@@ -68,6 +81,56 @@ describe('CustomerPoliciesService', () => {
     prisma.customer.findUnique.mockResolvedValue(null);
 
     await expect(service.upsert({ customerId: 'missing' })).rejects.toThrow(BadRequestException);
+  });
+
+  it('lists policies using pagination and filters', async () => {
+    prisma.customerAccountPolicy.findMany.mockResolvedValue([
+      {
+        id: 'policy-1',
+        customerId: 'customer-1',
+      },
+    ]);
+    prisma.customerAccountPolicy.count.mockResolvedValue(1);
+
+    const result = await service.findAll({ dealerId: 'dealer-1', customerId: 'customer-1' });
+
+    expect(prisma.customerAccountPolicy.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          dealerId: 'dealer-1',
+          customerId: 'customer-1',
+        },
+        orderBy: { updatedAt: 'desc' },
+        skip: 0,
+        take: 10,
+      }),
+    );
+    expect(prisma.customerAccountPolicy.count).toHaveBeenCalledWith({
+      where: {
+        dealerId: 'dealer-1',
+        customerId: 'customer-1',
+      },
+    });
+    expect(result).toEqual({
+      data: [
+        {
+          id: 'policy-1',
+          customerId: 'customer-1',
+        },
+      ],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    });
+  });
+
+  it('returns a policy by id', async () => {
+    prisma.customerAccountPolicy.findUnique.mockResolvedValue({ id: 'policy-1' });
+
+    await expect(service.findOne('policy-1')).resolves.toEqual({ id: 'policy-1' });
+    expect(prisma.customerAccountPolicy.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'policy-1' } }),
+    );
   });
 
   it('throws when policy is not found', async () => {

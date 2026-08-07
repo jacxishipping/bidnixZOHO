@@ -38,7 +38,7 @@ const formatStatusLabel = (status: string) => status.replace(/_/g, ' ');
 export default function PaymentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
-  const { data: payment, loading, error } = useGet<PaymentRecord>(`/payments/${id}`);
+  const { data: payment, loading, error, errorInfo } = useGet<PaymentRecord>(`/payments/${id}`);
   const { data: invoice } = useGet<InvoiceRecord>(
     payment?.invoice?.id ? `/invoices/${payment.invoice.id}` : null,
   );
@@ -49,7 +49,7 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
     }
   }, [error, showToast]);
 
-  if (!loading && !payment && !error) notFound();
+  if (!loading && errorInfo?.status === 404) notFound();
   if (loading && !payment) {
     return (
       <AppShell>

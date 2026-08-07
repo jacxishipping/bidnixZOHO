@@ -4,6 +4,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 
 import { Role } from '../../common/enums/role.enum';
 import { PrismaService } from '../../database/prisma.service';
+import { AccessResolutionService } from '../access-resolution/access-resolution.service';
 import { ActivityService } from '../activity/activity.service';
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -24,11 +25,15 @@ describe('BidsService', () => {
       update: jest.Mock;
       count: jest.Mock;
     };
-    auctionAccountAccessGrant: { findFirst: jest.Mock };
+    auctionAccountAccessGrant: { findFirst: jest.Mock; findMany: jest.Mock };
   };
   let notifications: { createBidStatusAlertForBrokerId: jest.Mock };
   let activity: { record: jest.Mock };
   let liveBidding: { emitBidUpdate: jest.Mock; emitBidStatusChange: jest.Mock };
+  let accessResolution: {
+    resolveAccessibleAccounts: jest.Mock;
+    hasActiveGrantForAccount: jest.Mock;
+  };
   let service: BidsService;
 
   const dealer1 = 'dealer-1';
@@ -48,6 +53,7 @@ describe('BidsService', () => {
         count: jest.fn(),
       },
       auctionAccountAccessGrant: {
+        findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest
           .fn()
           .mockResolvedValue({ id: 'grant-1', canPlacePreBids: true, canPlaceLiveBids: true }),
@@ -67,8 +73,14 @@ describe('BidsService', () => {
       emitBidStatusChange: jest.fn(),
     };
 
+    accessResolution = {
+      resolveAccessibleAccounts: jest.fn().mockResolvedValue(['account-1']),
+      hasActiveGrantForAccount: jest.fn().mockResolvedValue(true),
+    };
+
     service = new BidsService(
       prisma as unknown as PrismaService,
+      accessResolution as unknown as AccessResolutionService,
       activity as unknown as ActivityService,
       notifications as unknown as NotificationsService,
       liveBidding as unknown as LiveBiddingGateway,
@@ -164,6 +176,53 @@ describe('BidsService', () => {
         expect.objectContaining({ brokerId: 'broker-1', lotNumber: 'LOT123' }),
       );
     });
+
+    it('accepts a customer-specific grant for the vehicle auction account', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({
+        id: 'vehicle-1',
+        dealerId: dealer1,
+        customerId: 'customer-1',
+        lotNumber: 'LOT123',
+        auctionAccountId: 'account-1',
+      });
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: dealer1 });
+      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: dealer1 });
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue(null);
+      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+        {
+          id: 'grant-customer',
+          brokerId: null,
+          customerId: 'customer-1',
+          canPlacePreBids: true,
+          canPlaceLiveBids: true,
+          status: 'active',
+          startsAt: null,
+          endsAt: null,
+        },
+      ]);
+      prisma.bid.create.mockResolvedValue({
+        id: 'bid-1',
+        vehicleId: 'vehicle-1',
+        brokerId: 'broker-1',
+        customerId: 'customer-1',
+        amount: new Decimal(5000),
+        status: BidStatus.pending,
+        source: 'desk',
+        auctionAccountId: 'account-1',
+        accessGrantId: 'grant-customer',
+        enteredByUserId: null,
+        requestedAmount: new Decimal(5000),
+        approvedAmount: new Decimal(5000),
+        maxAllowedAmount: null,
+        rejectedReason: null,
+        createdAt: new Date(),
+      });
+      prisma.bid.findMany.mockResolvedValue([]);
+
+      const result = await service.create(dto);
+
+      expect(result.accessGrantId).toBe('grant-customer');
+    });
   });
 
   describe('findOne', () => {
@@ -238,11 +297,25 @@ describe('BidsService', () => {
             brokerId: 'broker-1',
             source: { not: BidSource.sync },
             vehicle: {
+              auctionAccountId: { in: ['account-1'] },
               dealerId: { in: ['dealer-1'] },
             },
           }),
         }),
       );
+    });
+
+    it('returns no broker bids when no active auction account grants exist', async () => {
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+      accessResolution.resolveAccessibleAccounts.mockResolvedValue([]);
+
+      const result = await service.findAll(
+        {},
+        { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER },
+      );
+
+      expect(result.total).toBe(0);
+      expect(prisma.bid.findMany).not.toHaveBeenCalled();
     });
 
     it('scopes customer bid listings to the signed-in customer', async () => {
@@ -261,6 +334,7 @@ describe('BidsService', () => {
             customerId: 'customer-1',
             source: { not: BidSource.sync },
             vehicle: {
+              auctionAccountId: { in: ['account-1'] },
               dealerId: { in: ['dealer-1'] },
             },
           }),
@@ -300,6 +374,29 @@ describe('BidsService', () => {
         status: BidStatus.submitted,
         source: BidSource.sync,
       });
+
+      await expect(
+        service.findOne('bid-1', {
+          id: 'broker-user-1',
+          email: 'broker@test.com',
+          role: Role.BROKER,
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('does not expose a broker bid when the auction account grant is missing', async () => {
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
+      prisma.bid.findUnique.mockResolvedValue({
+        id: 'bid-1',
+        vehicleId: 'vehicle-1',
+        brokerId: 'broker-1',
+        customerId: 'customer-1',
+        amount: new Decimal(5000),
+        status: BidStatus.submitted,
+        source: 'desk',
+        auctionAccountId: 'account-2',
+      });
+      accessResolution.hasActiveGrantForAccount.mockResolvedValue(false);
 
       await expect(
         service.findOne('bid-1', {
@@ -529,11 +626,18 @@ describe('BidsService', () => {
         lotNumber: 'LOT123',
         auctionAccountId: 'account-1',
       });
-      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({
-        id: 'grant-1',
-        canPlacePreBids: false,
-        canPlaceLiveBids: true,
-      });
+      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+        {
+          id: 'grant-1',
+          brokerId: 'broker-1',
+          customerId: null,
+          canPlacePreBids: false,
+          canPlaceLiveBids: true,
+          status: 'active',
+          startsAt: null,
+          endsAt: null,
+        },
+      ]);
 
       await expect(service.create(dto)).rejects.toThrow(BadRequestException);
     });
@@ -546,11 +650,18 @@ describe('BidsService', () => {
         lotNumber: 'LOT123',
         auctionAccountId: 'account-1',
       });
-      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({
-        id: 'grant-1',
-        canPlacePreBids: true,
-        canPlaceLiveBids: true,
-      });
+      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([
+        {
+          id: 'grant-1',
+          brokerId: 'broker-1',
+          customerId: null,
+          canPlacePreBids: true,
+          canPlaceLiveBids: true,
+          status: 'active',
+          startsAt: null,
+          endsAt: null,
+        },
+      ]);
 
       await service.create(dto);
 
@@ -569,11 +680,11 @@ describe('BidsService', () => {
         lotNumber: 'LOT123',
         auctionAccountId: null,
       });
-      prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
+      prisma.auctionAccountAccessGrant.findMany.mockResolvedValue([]);
 
       const result = await service.create(dto);
       expect(result.id).toBe('bid-1');
-      expect(prisma.auctionAccountAccessGrant.findFirst).not.toHaveBeenCalled();
+      expect(prisma.auctionAccountAccessGrant.findMany).not.toHaveBeenCalled();
     });
   });
 });

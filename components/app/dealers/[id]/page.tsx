@@ -34,6 +34,7 @@ import type {
   PaginatedResponse,
   BidStatus,
   Purchase,
+  PurchaseListResponse,
   Vehicle,
 } from '@/shared/types';
 import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
@@ -76,11 +77,14 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
   const { data: bidsData } = useGet<PaginatedResponse<Bid>>(
     `/bids?dealerId=${id}&limit=20&offset=0`,
   );
+  const { data: wonBidsData } = useGet<PaginatedResponse<Bid>>(
+    `/bids?dealerId=${id}&status=won&limit=1&offset=0`,
+  );
   const { data: wonLotsData } = useGet<PaginatedResponse<Vehicle>>(
     `/vehicles?dealerId=${id}&status=won&limit=20&offset=0`,
   );
-  const { data: purchasesData } = useGet<PaginatedResponse<Purchase>>(
-    `/purchases?dealerId=${id}&limit=20&offset=0`,
+  const { data: purchasesData } = useGet<PurchaseListResponse>(
+    `/purchases?dealerId=${id}&includeSummary=true&limit=20&offset=0`,
   );
   const [teamMembers, setTeamMembers] = useState<DealerTeamMember[]>([]);
   const [editingMember, setEditingMember] = useState<DealerTeamMember | null>(null);
@@ -116,9 +120,12 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
   const bids = bidsData?.data ?? [];
   const wonLots = wonLotsData?.data ?? [];
   const purchases = purchasesData?.data ?? [];
-  const wonBids = bids.filter((b) => b.status === 'won');
-  const totalBidAmount = bids.reduce((sum, b) => sum + Number(b.amount), 0);
-  const purchaseTotal = purchases.reduce((sum, purchase) => sum + Number(purchase.totalCost), 0);
+  const totalBids = bidsData?.total ?? bids.length;
+  const totalWonLots = wonLotsData?.total ?? wonLots.length;
+  const totalWonBids = wonBidsData?.total ?? bids.filter((b) => b.status === 'won').length;
+  const purchaseTotal =
+    purchasesData?.summary?.totalRevenue ??
+    purchases.reduce((sum, purchase) => sum + Number(purchase.totalCost), 0);
 
   const tabs: SegmentedTab[] = [
     { id: 'overview', label: 'Overview', icon: <Building2 size={14} /> },
@@ -135,8 +142,8 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
       count: teamMembers.length,
     },
     { id: 'brokers', label: 'Brokers', icon: <Users size={14} />, count: brokers.length },
-    { id: 'won-lots', label: 'Won Lots', icon: <CarFront size={14} />, count: wonLots.length },
-    { id: 'bids', label: 'Bids', icon: <Gavel size={14} />, count: bids.length },
+    { id: 'won-lots', label: 'Won Lots', icon: <CarFront size={14} />, count: totalWonLots },
+    { id: 'bids', label: 'Bids', icon: <Gavel size={14} />, count: totalBids },
   ];
 
   const openMemberEditor = (member: DealerTeamMember) => {
@@ -215,8 +222,8 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
             <div className="flex items-center gap-3">
               <Gavel size={18} className="text-gold" />
               <div>
-                <p className="text-sm text-textSecondary">Recent Bids</p>
-                <p className="text-2xl font-semibold">{bids.length}</p>
+                <p className="text-sm text-textSecondary">Total Bids</p>
+                <p className="text-2xl font-semibold">{totalBids}</p>
               </div>
             </div>
           </Card>
@@ -225,7 +232,7 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
               <TrendingUp size={18} className="text-gold" />
               <div>
                 <p className="text-sm text-textSecondary">Won Bids</p>
-                <p className="text-2xl font-semibold">{wonBids.length}</p>
+                <p className="text-2xl font-semibold">{totalWonBids}</p>
               </div>
             </div>
           </Card>
@@ -234,9 +241,7 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
               <CreditCard size={18} className="text-gold" />
               <div>
                 <p className="text-sm text-textSecondary">Won Lot Value</p>
-                <p className="text-2xl font-semibold">
-                  {usd.format(purchaseTotal || totalBidAmount)}
-                </p>
+                <p className="text-2xl font-semibold">{usd.format(purchaseTotal)}</p>
               </div>
             </div>
           </Card>
@@ -301,7 +306,7 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
               </div>
               <div>
                 <p className="text-sm text-textSecondary">Won Lots</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">{wonLots.length}</p>
+                <p className="mt-1 text-sm font-medium text-textPrimary">{totalWonLots}</p>
               </div>
             </div>
           </Card>
