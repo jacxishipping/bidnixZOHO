@@ -369,7 +369,7 @@ export default function DealersPage() {
               <tbody>
                 {paginatedDealers.length === 0 ? (
                   <tr>
-                    <td className="px-3 py-6" colSpan={isAdmin ? 7 : 5}>
+                    <td className="px-3 py-6" colSpan={isAdmin ? 8 : 6}>
                       <EmptyState
                         icon={<Store size={24} />}
                         title="No dealers found"
@@ -406,6 +406,26 @@ export default function DealersPage() {
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
                         {dealer.owner.email}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {dealer.auctionAccounts.length === 0 ? (
+                          <span>No linked accounts</span>
+                        ) : (
+                          <div className="space-y-1">
+                            <p className="font-medium text-textPrimary">
+                              {dealer.auctionAccounts.length} account
+                              {dealer.auctionAccounts.length === 1 ? '' : 's'}
+                            </p>
+                            <p className="text-xs">
+                              {dealer.auctionAccounts
+                                .slice(0, 2)
+                                .map(
+                                  (account) => `${account.platform.toUpperCase()} ${account.email}`,
+                                )
+                                .join(', ')}
+                            </p>
+                          </div>
+                        )}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
                         {formatDate(dealer.createdAt)}

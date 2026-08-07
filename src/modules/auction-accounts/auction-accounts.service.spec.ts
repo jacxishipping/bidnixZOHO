@@ -94,19 +94,77 @@ describe('AuctionAccountsService', () => {
       deletedAt: null,
     });
 
-    const result = await service.create({
-      dealerId: 'dealer-1',
-      platform: 'copart',
-      email: 'default@example.com',
-      password: 'password123',
-      status: 'active',
-    });
+    const result = await service.create(
+      {
+        dealerId: 'dealer-1',
+        platform: 'copart',
+        email: 'default@example.com',
+        password: 'password123',
+        status: 'active',
+      },
+      { id: 'admin-user-1', email: 'admin@example.com', role: Role.ADMIN },
+    );
 
     expect(prisma.dealer.update).toHaveBeenCalledWith({
       where: { id: 'dealer-1' },
       data: { defaultAuctionAccountId: 'account-1' },
     });
     expect(result.isDefault).toBe(true);
+  });
+
+  it('lets a dealer create an auction account without explicitly sending dealerId when only one dealer is owned', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+    prisma.dealer.findUnique.mockResolvedValue({ id: 'dealer-1', defaultAuctionAccountId: null });
+    prisma.auctionAccount.findFirst.mockResolvedValue(null);
+    prisma.auctionAccount.create.mockResolvedValue({
+      id: 'account-1',
+      dealerId: 'dealer-1',
+      platform: 'copart',
+      email: (service as any).encrypt('dealer@example.com'),
+      password: (service as any).encrypt('password123'),
+      status: 'active',
+      sessionPayload: null,
+      lastRunStatus: null,
+      lastExtractedValue: null,
+      lastRunDetails: null,
+      lastSessionExpiresAt: null,
+      lastRunAt: null,
+      createdAt: new Date('2026-05-01T10:00:00Z'),
+      updatedAt: new Date('2026-05-01T10:00:00Z'),
+      deletedAt: null,
+    });
+
+    const result = await service.create(
+      {
+        platform: 'copart',
+        email: 'dealer@example.com',
+        password: 'password123',
+        status: 'active',
+      },
+      { id: 'dealer-user-1', email: 'dealer@example.com', role: Role.DEALER },
+    );
+
+    expect(prisma.auctionAccount.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ dealerId: 'dealer-1' }) }),
+    );
+    expect(result.dealerId).toBe('dealer-1');
+  });
+
+  it('blocks a dealer from creating an auction account for another dealer', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+
+    await expect(
+      service.create(
+        {
+          dealerId: 'dealer-2',
+          platform: 'copart',
+          email: 'dealer@example.com',
+          password: 'password123',
+          status: 'active',
+        },
+        { id: 'dealer-user-1', email: 'dealer@example.com', role: Role.DEALER },
+      ),
+    ).rejects.toThrow('Dealer can only create auction accounts for owned dealers');
   });
 
   it('keeps list accounts visible when encrypted credentials are unreadable', async () => {

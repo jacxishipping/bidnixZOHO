@@ -119,14 +119,14 @@ export const APP_ROUTES: AppRoute[] = [
   {
     path: '/auction-accounts',
     label: 'Auction Accounts',
-    roles: ['admin', 'dealer', 'broker'],
+    roles: ['dealer', 'broker'],
     navIcon: 'auctionAccounts',
     navGroup: 'accounts',
   },
   {
     path: '/auction-accounts/assignments',
     label: 'Assignments',
-    roles: ['admin', 'dealer', 'broker'],
+    roles: ['dealer', 'broker'],
     navIcon: 'auctionAccounts',
     navGroup: 'accounts',
   },
@@ -140,7 +140,7 @@ export const APP_ROUTES: AppRoute[] = [
   {
     path: '/brokers/access',
     label: 'Broker Access',
-    roles: ['admin', 'dealer'],
+    roles: ['dealer'],
     navIcon: 'brokers',
     navGroup: 'accounts',
   },
@@ -170,7 +170,7 @@ export const APP_ROUTES: AppRoute[] = [
   {
     path: '/live-bidding',
     label: 'Live Auctions',
-    roles: ['admin', 'dealer', 'broker'],
+    roles: ['dealer', 'broker'],
     navIcon: 'liveBidding',
     navGroup: 'transactions',
     mobilePriority: true,

@@ -26,6 +26,15 @@ describe('web route manifest', () => {
     expect(hasRouteAccess('customer', '/operations')).toBe(false);
   });
 
+  it('removes admin access to auction accounts and live auctions', () => {
+    expect(hasRouteAccess('admin', '/auction-accounts')).toBe(false);
+    expect(hasRouteAccess('admin', '/live-bidding')).toBe(false);
+    expect(hasRouteAccess('admin', '/auction-accounts/assignments')).toBe(false);
+    expect(hasRouteAccess('admin', '/brokers/access')).toBe(false);
+    expect(hasRouteAccess('dealer', '/auction-accounts')).toBe(true);
+    expect(hasRouteAccess('broker', '/live-bidding')).toBe(true);
+  });
+
   it('keeps customer sidebar links aligned with access control', () => {
     const customerRoutes = getSidebarRoutesForRole('customer');
 

@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jxbidding-api
+  namespace: jxbidding-prod
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: 'true'
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - server.bidnix.io
+      secretName: server-bidnix-io-tls
+  rules:
+    - host: server.bidnix.io
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: jxbidding-api
+                port:
+                  name: http
+          - path: /socket.io
+            pathType: Prefix
+            backend:
+              service:
+                name: jxbidding-api
+                port:
+                  name: http
+          - path: /live-bidding
+            pathType: Prefix
+            backend:
+              service:
+                name: jxbidding-api
+                port:
+                  name: http

@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jxbidding-app-config
+  namespace: jxbidding-prod
+data:
+  NODE_ENV: production
+  PORT: '4000'
+  APP_BASE_URL: https://j-xbidding.vercel.app
+  CORS_ORIGINS: https://j-xbidding.vercel.app
+  AUTH_COOKIE_SECURE: 'true'
+  JWT_EXPIRES_IN: 1d
+  TARGET_LOGIN_URL: https://www.copart.com/login
+  DASHBOARD_URL: https://www.copart.com/dashboard
+  REDIS_URL: redis://jxbidding-redis:6379
+  BROWSERLESS_URL: ws://jxbidding-browserless:3000
+  BROWSERLESS_TIMEOUT_MS: '180000'
+  BROWSERLESS_STEALTH: 'true'
+  BROWSERLESS_BLOCK_ADS: 'true'
+  BROWSERLESS_CONCURRENT: '4'
+  BROWSERLESS_QUEUED: '20'
+  BROWSERLESS_DEALER_CONCURRENT: '2'
+  AUCTION_SYNC_ENABLED: 'true'
+  AUCTION_SYNC_CRON: '*/5 * * * *'
+  AUCTION_SYNC_WORKER_CONCURRENCY: '4'
+  LOG_LEVEL: info
+  SENTRY_ENVIRONMENT: production
+  SENTRY_TRACES_SAMPLE_RATE: '0.1'

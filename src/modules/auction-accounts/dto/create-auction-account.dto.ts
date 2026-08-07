@@ -10,8 +10,9 @@ import {
 } from 'class-validator';
 
 export class CreateAuctionAccountDto {
+  @IsOptional()
   @IsUUID()
-  dealerId!: string;
+  dealerId?: string;
 
   @IsEnum(AuctionPlatform)
   platform!: AuctionPlatform;

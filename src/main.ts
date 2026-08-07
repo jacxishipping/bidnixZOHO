@@ -24,6 +24,7 @@ import { validateEnvironment } from './config/validate-env';
 import { SentryExceptionFilter } from './common/sentry/sentry-exception.filter';
 import { applySecurity } from './common/security/security.middleware';
 import { RedisIoAdapter } from './common/websocket/redis-io.adapter';
+import { PrismaService } from './database/prisma.service';
 import { CopartLiveBrowserlessViewerService } from './modules/auction-accounts/copart-live-browserless-viewer.service';
 import { CopartLiveProxyService } from './modules/auction-accounts/copart-live-proxy.service';
 
@@ -31,7 +32,9 @@ async function bootstrap() {
   validateEnvironment();
 
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.enableShutdownHooks();
   app.useLogger(app.get(PinoLogger));
+  await app.get(PrismaService).enableShutdownHooks(app);
 
   const configService = app.get(AppConfigService);
   const copartLiveBrowserlessViewerService = app.get(CopartLiveBrowserlessViewerService);

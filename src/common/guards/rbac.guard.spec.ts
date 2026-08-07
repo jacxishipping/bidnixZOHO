@@ -251,7 +251,7 @@ describe('RbacGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
-  it('allows admin write access to auction accounts', async () => {
+  it('blocks admin write access to auction accounts', async () => {
     reflector.getAllAndOverride.mockReturnValue({
       resource: AccessResource.AUCTION_ACCOUNT,
       action: 'write',
@@ -264,7 +264,7 @@ describe('RbacGuard', () => {
       user: { id: 'admin-1', role: Role.admin },
     });
 
-    await expect(guard.canActivate(context)).resolves.toBe(true);
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
 
   it('blocks admin write access to bids', async () => {
@@ -312,7 +312,7 @@ describe('RbacGuard', () => {
     await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
 
-  it('allows admin write access to auction account access grants', async () => {
+  it('blocks admin write access to auction account access grants', async () => {
     reflector.getAllAndOverride.mockReturnValue({
       resource: AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT,
       action: 'write',
@@ -325,7 +325,7 @@ describe('RbacGuard', () => {
       user: { id: 'admin-1', role: Role.admin },
     });
 
-    await expect(guard.canActivate(context)).resolves.toBe(true);
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
 
   it('allows admin read access to bids', async () => {

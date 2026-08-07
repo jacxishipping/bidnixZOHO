@@ -35,6 +35,13 @@ export interface DealerRecord {
     email: string;
     role: Role;
   };
+  auctionAccounts: Array<{
+    id: string;
+    platform: 'copart' | 'iaai';
+    status: string;
+    email: string;
+    createdAt: Date;
+  }>;
 }
 
 export interface DealerTeamMember {
@@ -54,6 +61,17 @@ const dealerInclude = {
       name: true,
       email: true,
       role: true,
+    },
+  },
+  auctionAccounts: {
+    where: { deletedAt: null },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      platform: true,
+      status: true,
+      normalizedEmail: true,
+      createdAt: true,
     },
   },
 } as const;
@@ -163,7 +181,7 @@ export class DealersService {
       metadata: { dealerName: dealer.name, ownerEmail: dto.ownerEmail },
     });
 
-    return dealer;
+    return this.toDealerRecord(dealer);
   }
 
   async findAll(query: DealerQueryDto, actor?: AuthUser): Promise<PaginatedResponse<DealerRecord>> {
@@ -207,7 +225,7 @@ export class DealersService {
     ]);
 
     return {
-      data,
+      data: data.map((dealer) => this.toDealerRecord(dealer)),
       total,
       limit,
       offset,
@@ -221,7 +239,27 @@ export class DealersService {
       throw new NotFoundException('Dealer not found');
     }
 
-    return dealer;
+    return this.toDealerRecord(dealer);
+  }
+
+  private toDealerRecord(
+    dealer: Prisma.DealerGetPayload<{ include: typeof dealerInclude }>,
+  ): DealerRecord {
+    return {
+      id: dealer.id,
+      name: dealer.name,
+      ownerId: dealer.ownerId,
+      createdAt: dealer.createdAt,
+      updatedAt: dealer.updatedAt,
+      owner: dealer.owner,
+      auctionAccounts: (dealer.auctionAccounts ?? []).map((account) => ({
+        id: account.id,
+        platform: account.platform,
+        status: account.status,
+        email: account.normalizedEmail ?? 'Hidden account',
+        createdAt: account.createdAt,
+      })),
+    };
   }
 
   async findTeamMembers(dealerId: string, actor: AuthUser): Promise<DealerTeamMember[]> {
@@ -397,7 +435,7 @@ export class DealersService {
       metadata: { changes: dto } as any,
     });
 
-    return dealer;
+    return this.toDealerRecord(dealer);
   }
 
   async remove(id: string, actorUserId: string): Promise<void> {

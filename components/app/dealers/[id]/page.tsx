@@ -221,6 +221,60 @@ export default function DealerDetailPage({ params }: { params: Promise<{ id: str
           </div>
         </Card>
 
+        <Card className="p-4 sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Linked Auction Accounts</h2>
+              <p className="text-sm text-textSecondary">
+                Read-only visibility for auction accounts connected by this dealer.
+              </p>
+            </div>
+            <span className="text-sm text-textSecondary">
+              {dealer.auctionAccounts.length} total
+            </span>
+          </div>
+          {dealer.auctionAccounts.length === 0 ? (
+            <p className="text-sm text-textSecondary">
+              No auction accounts are linked to this dealer.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-sm">
+                <thead>
+                  <tr>
+                    {['Platform', 'Account Email', 'Status', 'Linked On'].map((heading) => (
+                      <th
+                        key={heading}
+                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                      >
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {dealer.auctionAccounts.map((account) => (
+                    <tr key={account.id} className="transition-colors hover:bg-background/70">
+                      <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                        {account.platform.toUpperCase()}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {account.email}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 capitalize text-textSecondary">
+                        {account.status}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {formatDate.format(new Date(account.createdAt))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
         {canManageTeam ? (
           <Card className="p-4 sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">

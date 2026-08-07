@@ -168,8 +168,7 @@ function getDashboardCopy(role: string | undefined) {
 
   return {
     title: 'Account Sharing Overview',
-    description:
-      'Monitor customer activity, active auction accounts, and bidding velocity in real time.',
+    description: 'Monitor dealer activity, broker growth, and bidding velocity in real time.',
     stats: [
       { label: 'Total Dealers', delta: 'Live' },
       { label: 'Total Brokers', delta: 'Live' },

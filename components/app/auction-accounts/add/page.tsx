@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -69,6 +69,12 @@ export default function AddAuctionAccountPage() {
   const { data: dealersRes } = useGet<{ data: Dealer[] }>('/dealers?limit=100');
   const dealers = dealersRes?.data || [];
   const selectedDealer = dealers.find((dealer) => dealer.id === dealerId);
+
+  useEffect(() => {
+    if (!dealerId && dealers.length === 1) {
+      setDealerId(dealers[0].id);
+    }
+  }, [dealerId, dealers]);
 
   const { execute, loading, error } = usePost<CreatedAuctionAccount>('/auction-accounts');
 

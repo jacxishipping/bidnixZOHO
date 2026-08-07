@@ -1,0 +1,33 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jxbidding-prisma-migrate
+  namespace: jxbidding-prod
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        job: jxbidding-prisma-migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: prisma-migrate
+          image: jxbidding-backend:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -lc
+            - npx prisma migrate deploy
+          envFrom:
+            - configMapRef:
+                name: jxbidding-app-config
+            - secretRef:
+                name: jxbidding-app-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi

@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: jxbidding-redis
+  namespace: jxbidding-prod
+spec:
+  serviceName: jxbidding-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jxbidding-redis
+  template:
+    metadata:
+      labels:
+        app: jxbidding-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args:
+            - redis-server
+            - --appendonly
+            - 'yes'
+            - --maxmemory
+            - 256mb
+            - --maxmemory-policy
+            - noeviction
+          ports:
+            - containerPort: 6379
+              name: redis
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jxbidding-redis
+  namespace: jxbidding-prod
+spec:
+  selector:
+    app: jxbidding-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

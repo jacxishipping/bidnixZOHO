@@ -334,12 +334,13 @@ export class AuctionAccountsService {
     this.encryptionKey = createHash('sha256').update(rawKey).digest();
   }
 
-  async create(dto: CreateAuctionAccountDto): Promise<PublicAuctionAccount> {
+  async create(dto: CreateAuctionAccountDto, actor: AuthUser): Promise<PublicAuctionAccount> {
     const normalizedEmail = this.normalizeEmail(dto.email);
+    const dealerId = await this.resolveCreationDealerId(dto, actor);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const dealer = await tx.dealer.findUnique({
-        where: { id: dto.dealerId },
+        where: { id: dealerId },
         select: { id: true, defaultAuctionAccountId: true },
       });
 
@@ -349,7 +350,7 @@ export class AuctionAccountsService {
 
       const existingAccount = await tx.auctionAccount.findFirst({
         where: {
-          dealerId: dto.dealerId,
+          dealerId,
           platform: dto.platform,
           normalizedEmail,
           deletedAt: null,
@@ -363,7 +364,7 @@ export class AuctionAccountsService {
 
       const account = await tx.auctionAccount.create({
         data: {
-          dealerId: dto.dealerId,
+          dealerId,
           platform: dto.platform,
           email: this.encrypt(normalizedEmail),
           normalizedEmail,
@@ -390,6 +391,43 @@ export class AuctionAccountsService {
     });
 
     return this.toPublic(created.account, created.isDefault);
+  }
+
+  private async resolveCreationDealerId(
+    dto: CreateAuctionAccountDto,
+    actor: AuthUser,
+  ): Promise<string> {
+    if (actor.role === Role.ADMIN) {
+      if (!dto.dealerId) {
+        throw new BadRequestException('dealerId is required');
+      }
+
+      return dto.dealerId;
+    }
+
+    if (actor.role !== Role.DEALER) {
+      throw new ForbiddenException('Only admin and dealer users can create auction accounts');
+    }
+
+    const dealerIds = await this.resolveDealerIdsForActor(actor);
+
+    if (dto.dealerId) {
+      if (!dealerIds.includes(dto.dealerId)) {
+        throw new ForbiddenException('Dealer can only create auction accounts for owned dealers');
+      }
+
+      return dto.dealerId;
+    }
+
+    if (dealerIds.length === 1) {
+      return dealerIds[0];
+    }
+
+    if (dealerIds.length === 0) {
+      throw new ForbiddenException('Dealer profile is not linked to an owned dealership');
+    }
+
+    throw new BadRequestException('dealerId is required when multiple dealerships are available');
   }
 
   async findAll(

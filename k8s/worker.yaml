@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jxbidding-worker
+  namespace: jxbidding-prod
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jxbidding-worker
+  template:
+    metadata:
+      labels:
+        app: jxbidding-worker
+    spec:
+      containers:
+        - name: worker
+          image: jxbidding-backend:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: jxbidding-app-config
+            - secretRef:
+                name: jxbidding-app-secrets
+          env:
+            - name: APP_ENTRY
+              value: worker
+            - name: QUEUE_WORKERS_ENABLED
+              value: 'true'
+            - name: SCHEDULER_ENABLED
+              value: 'false'
+            - name: SKIP_STARTUP_MIGRATIONS
+              value: 'true'
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 3Gi

@@ -135,6 +135,14 @@ export interface DealerOwner {
   createdAt: string;
 }
 
+export interface DealerAuctionAccountSummary {
+  id: string;
+  platform: AuctionPlatform;
+  status: string;
+  email: string;
+  createdAt: string;
+}
+
 export interface Dealer {
   id: string;
   name: string;
@@ -142,6 +150,7 @@ export interface Dealer {
   createdAt: string;
   updatedAt: string;
   owner: DealerOwner;
+  auctionAccounts: DealerAuctionAccountSummary[];
 }
 
 export interface CreateDealerPayload {

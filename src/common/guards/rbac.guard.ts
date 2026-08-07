@@ -38,6 +38,18 @@ export class RbacGuard implements CanActivate {
     }
 
     if (user.role === Role.admin) {
+      if (meta.resource === AccessResource.AUCTION_ACCOUNT) {
+        throw new ForbiddenException(
+          'Admins cannot manage auction accounts or view live auctions. Dealers must use their own auction accounts.',
+        );
+      }
+
+      if (meta.resource === AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT) {
+        throw new ForbiddenException(
+          'Admins cannot manage auction account assignments. Dealers must manage their own account sharing.',
+        );
+      }
+
       // Admin can only create dealers — not brokers or customers directly
       if (meta.action === 'write') {
         if (meta.resource === AccessResource.BROKER) {

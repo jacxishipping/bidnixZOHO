@@ -49,7 +49,7 @@ export class AuctionAccountsController {
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
   @Post()
   async create(@Body() dto: CreateAuctionAccountDto, @Req() req: { user: AuthUser }) {
-    const account = await this.auctionAccountsService.create(dto);
+    const account = await this.auctionAccountsService.create(dto, req.user);
 
     if (account.platform === 'copart') {
       await this.auctionAccountsService.startSetup(account.id, req.user);

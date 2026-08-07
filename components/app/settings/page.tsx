@@ -594,10 +594,7 @@ export default function SettingsPage() {
 
   const tabs = useMemo<{ key: SettingsTab; label: string; icon: typeof Users }[]>(() => {
     if (currentUser?.role === 'admin') {
-      return [
-        { key: 'users', label: 'User Management', icon: Users },
-        { key: 'auction-accounts', label: 'Auction Accounts', icon: KeyRound },
-      ];
+      return [{ key: 'users', label: 'User Management', icon: Users }];
     }
 
     return [{ key: 'auction-accounts', label: 'Auction Accounts', icon: KeyRound }];
@@ -620,7 +617,7 @@ export default function SettingsPage() {
   const pageDescription =
     currentUser?.role === 'dealer'
       ? 'Manage your dealership auction platform integrations and review connected account health.'
-      : 'Manage users, roles, and auction platform integrations.';
+      : 'Manage users and roles.';
 
   return (
     <AppShell>

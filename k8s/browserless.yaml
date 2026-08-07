@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jxbidding-browserless
+  namespace: jxbidding-prod
+spec:
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jxbidding-browserless
+  template:
+    metadata:
+      labels:
+        app: jxbidding-browserless
+    spec:
+      containers:
+        - name: browserless
+          image: ghcr.io/browserless/chromium:latest
+          env:
+            - name: TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: jxbidding-app-secrets
+                  key: BROWSERLESS_TOKEN
+            - name: CONCURRENT
+              valueFrom:
+                configMapKeyRef:
+                  name: jxbidding-app-config
+                  key: BROWSERLESS_CONCURRENT
+            - name: QUEUED
+              valueFrom:
+                configMapKeyRef:
+                  name: jxbidding-app-config
+                  key: BROWSERLESS_QUEUED
+            - name: TIMEOUT
+              valueFrom:
+                configMapKeyRef:
+                  name: jxbidding-app-config
+                  key: BROWSERLESS_TIMEOUT_MS
+          ports:
+            - containerPort: 3000
+              name: http
+          resources:
+            requests:
+              cpu: '1'
+              memory: 2Gi
+            limits:
+              cpu: '4'
+              memory: 6Gi
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -lc
+                - wget -qO- "http://127.0.0.1:3000/json/version?token=${TOKEN}" >/dev/null
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -lc
+                - wget -qO- "http://127.0.0.1:3000/json/version?token=${TOKEN}" >/dev/null
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jxbidding-browserless
+  namespace: jxbidding-prod
+spec:
+  selector:
+    app: jxbidding-browserless
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

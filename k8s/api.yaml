@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jxbidding-api
+  namespace: jxbidding-prod
+spec:
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  replicas: 2
+  selector:
+    matchLabels:
+      app: jxbidding-api
+  template:
+    metadata:
+      labels:
+        app: jxbidding-api
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: jxbidding-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 4000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: jxbidding-app-config
+            - secretRef:
+                name: jxbidding-app-secrets
+          env:
+            - name: APP_ENTRY
+              value: backend
+            - name: QUEUE_WORKERS_ENABLED
+              value: 'false'
+            - name: SCHEDULER_ENABLED
+              value: 'false'
+            - name: SKIP_STARTUP_MIGRATIONS
+              value: 'true'
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -lc
+                  - sleep 10
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: 1500m
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jxbidding-api
+  namespace: jxbidding-prod
+spec:
+  selector:
+    app: jxbidding-api
+  ports:
+    - name: http
+      port: 4000
+      targetPort: http

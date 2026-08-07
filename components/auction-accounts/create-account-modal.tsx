@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Loader2, X } from 'lucide-react';
 import { usePost, useGet } from '@/hooks/useApi';
@@ -66,6 +66,12 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
   const { data: dealersRes } = useGet<any>(open ? '/dealers?limit=100' : null);
   const dealers = dealersRes?.data || [];
   const selectedDealer = dealers.find((dealer: any) => dealer.id === dealerId);
+
+  useEffect(() => {
+    if (!dealerId && dealers.length === 1) {
+      setDealerId(dealers[0].id);
+    }
+  }, [dealerId, dealers]);
 
   const { execute, loading, error, reset } = usePost<CreatedAuctionAccount>('/auction-accounts');
 
