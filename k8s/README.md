@@ -46,6 +46,14 @@ kubectl apply -f k8s/ingress.yaml
 - `scripts/deploy-k8s.sh` builds the backend image, refreshes the runtime secret from `.env.gcloud`, applies the production overlay, reruns migrations, and waits for the rollouts.
 - `scripts/deploy-k8s.sh --config-only` skips the image build/import and migration job, then reapplies config/secrets and restarts the workloads. Use it for ConfigMap, Secret, or env-only changes.
 - `scripts/deploy-k8s.sh` renders the production overlay with `kubectl kustomize --load-restrictor=LoadRestrictionsNone` so the overlay can reference the shared base files under `k8s/`.
+- `scripts/deploy-server.ps1` is the Windows-first wrapper for production deploys. It archives the selected Git ref, uploads it to the VM, extracts it into `~/jxbidding`, runs `scripts/deploy-k8s.sh`, and can optionally follow with `scripts/status-k8s.sh` via `-ShowStatus`.
 - `scripts/status-k8s.sh` prints node, pod, ingress, certificate, and public health status.
 - `scripts/rollback-k8s.sh` rolls the API, worker, scheduler, and Browserless deployments back to their prior ReplicaSets.
 - `scripts/migrate-to-k3s.sh` prepares a host-native `k3s` migration, but if sudo is configured to prompt for a password you should authenticate in the server shell first with `sudo -v` and then run the script there.
+
+### Example deploy commands
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy-server.ps1 -ShowStatus
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy-server.ps1 -ConfigOnly -ShowStatus
+```

@@ -11,6 +11,7 @@ import Shadows from '@/constants/shadows';
 import Spacing from '@/constants/spacing';
 import Typography from '@/constants/typography';
 import { useGetOne } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
 
 type PaymentRecord = {
   id: string;
@@ -59,6 +60,8 @@ export default function PaymentDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const isCustomer = userRole === 'customer';
   const {
     data: payment,
     initialLoading,
@@ -116,9 +119,13 @@ export default function PaymentDetailScreen() {
       <Stack.Screen options={{ title: payment.reference ?? `Payment ${payment.id.slice(0, 8)}` }} />
 
       <MobileHeader
-        eyebrow="Settlement detail"
+        eyebrow={isCustomer ? 'My payment' : 'Settlement detail'}
         title={payment.reference ?? `Payment ${payment.id.slice(0, 8)}`}
-        subtitle={`Settlement record for ${payment.customer?.user.name ?? 'an unassigned customer'} against invoice ${payment.invoice.id.slice(0, 8)}.`}
+        subtitle={
+          isCustomer
+            ? `Settlement record applied to invoice ${payment.invoice.id.slice(0, 8)} for your account.`
+            : `Settlement record for ${payment.customer?.user.name ?? 'an unassigned customer'} against invoice ${payment.invoice.id.slice(0, 8)}.`
+        }
         statusText={refreshing ? 'Refreshing payment…' : formatStatusLabel(payment.status)}
         backLabel="Back"
         onBackPress={() => router.back()}
@@ -144,17 +151,19 @@ export default function PaymentDetailScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Linked Invoice</Text>
+        <Text style={styles.cardTitle}>{isCustomer ? 'Linked Invoice' : 'Linked Invoice'}</Text>
         <DetailRow label="Invoice ID" value={payment.invoice.id} />
         <DetailRow label="Invoice Status" value={formatStatusLabel(payment.invoice.status)} />
-        <DetailRow
-          label="Auction Account"
-          value={
-            payment.invoice.auctionAccountId
-              ? payment.invoice.auctionAccountId.slice(0, 8)
-              : 'No account linked'
-          }
-        />
+        {!isCustomer ? (
+          <DetailRow
+            label="Auction Account"
+            value={
+              payment.invoice.auctionAccountId
+                ? payment.invoice.auctionAccountId.slice(0, 8)
+                : 'No account linked'
+            }
+          />
+        ) : null}
         <TouchableOpacity
           style={styles.linkButton}
           onPress={() => router.push(`/invoices/${payment.invoice.id}`)}

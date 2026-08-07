@@ -17,7 +17,6 @@ import Shadows from '../../constants/shadows';
 import Spacing from '../../constants/spacing';
 import Typography from '../../constants/typography';
 import MobileHeader from '../../components/MobileHeader';
-import EmptyState from '../../components/EmptyState';
 import { useAuthStore } from '../../store/auth-store';
 import { useGetOne } from '../../hooks/useApi';
 
@@ -79,7 +78,10 @@ type VehicleDetail = {
   dealerId: string;
   brokerId: string;
   customerId: string;
+  sellerName?: string | null;
   imageUrl?: string | null;
+  imageUrls?: string[];
+  sellerHighlights?: string[];
   createdAt: string;
   purchase?: VehiclePurchase | null;
   bids?: VehicleBid[];
@@ -98,7 +100,7 @@ function getDetailCopy(role: string | undefined) {
     return {
       eyebrow: 'Vehicle record',
       subtitle:
-        'Review the vehicle record, purchase pricing, and recent auction activity visible to your account.',
+        'Review the vehicle record, purchase pricing, invoice progress, and recent auction activity visible to your account.',
     };
   }
 
@@ -109,12 +111,17 @@ function getDetailCopy(role: string | undefined) {
   };
 }
 
+function getAssignmentTitle(role: string | undefined) {
+  return role === 'customer' ? 'Account Access' : 'Inventory Assignment';
+}
+
 export default function LotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const userRole = useAuthStore((state) => state.user?.role);
   const copy = useMemo(() => getDetailCopy(userRole), [userRole]);
+  const assignmentTitle = useMemo(() => getAssignmentTitle(userRole), [userRole]);
 
   // Detect if the id parameter is an 8-digit Copart lot number
   const isPublicCopartLot = useMemo(() => /^\d{8}$/.test(id ?? ''), [id]);
@@ -123,7 +130,13 @@ export default function LotDetailScreen() {
     ? `/public/vehicles/copart-lot?lotNumber=${id}`
     : `/vehicles/${id}`;
 
-  const { data: vehicle, initialLoading, refreshing, error, refresh } = useGetOne<any>(endpoint);
+  const {
+    data: vehicle,
+    initialLoading,
+    refreshing,
+    error,
+    refresh,
+  } = useGetOne<VehicleDetail>(endpoint);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [fullscreenImageIndex, setFullscreenImageIndex] = useState<number | null>(null);
@@ -148,8 +161,6 @@ export default function LotDetailScreen() {
     );
   }, [vehicle]);
 
-  const purchaseRecordedDate =
-    vehicle?.purchase?.createdAt ?? vehicle?.auctionDate ?? vehicle?.createdAt;
   const bids = vehicle?.bids ?? [];
   const invoiceSummary = vehicle?.purchase?.invoice ?? null;
 
@@ -491,14 +502,18 @@ export default function LotDetailScreen() {
           ) : null}
         </View>
 
-        {!isPublicCopartLot && (
+        {!isPublicCopartLot && userRole !== 'customer' && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Inventory Assignment</Text>
+            <Text style={styles.cardTitle}>{assignmentTitle}</Text>
             <View style={styles.profileGrid}>
               <ProfileItem icon="car-outline" label="Vehicle ID" value={vehicle.id} />
               <ProfileItem icon="business-outline" label="Dealer ID" value={vehicle.dealerId} />
-              <ProfileItem icon="person-outline" label="Broker ID" value={vehicle.brokerId} />
-              <ProfileItem icon="people-outline" label="Customer ID" value={vehicle.customerId} />
+              <ProfileItem icon="person-outline" label="Assigned Broker" value={vehicle.brokerId} />
+              <ProfileItem
+                icon="people-outline"
+                label="Assigned Customer"
+                value={vehicle.customerId}
+              />
             </View>
           </View>
         )}
@@ -519,11 +534,14 @@ export default function LotDetailScreen() {
                       <Text style={styles.activityStatus}>{formatStatusLabel(bid.status)}</Text>
                     </View>
                     <Text style={styles.activityMeta}>
-                      Broker: {bid.broker?.user?.name ?? bid.broker?.id ?? '—'}
+                      {userRole === 'customer' ? 'Handled By' : 'Broker'}:{' '}
+                      {bid.broker?.user?.name ?? bid.broker?.id ?? '—'}
                     </Text>
-                    <Text style={styles.activityMeta}>
-                      Customer: {bid.customer?.user?.name ?? bid.customer?.id ?? '—'}
-                    </Text>
+                    {userRole !== 'customer' ? (
+                      <Text style={styles.activityMeta}>
+                        Customer: {bid.customer?.user?.name ?? bid.customer?.id ?? '—'}
+                      </Text>
+                    ) : null}
                     <Text style={styles.activityTime}>
                       {new Date(bid.createdAt).toLocaleString('en-US')}
                     </Text>

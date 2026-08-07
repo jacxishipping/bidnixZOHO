@@ -72,17 +72,14 @@ export default function WatchlistScreen() {
   const userRole = useAuthStore((state) => state.user?.role);
   const isCustomer = userRole === 'customer';
 
-  // Customers can only access their assigned inventory watchlist.
   const [activeTab, setActiveTab] = useState<'copart' | 'inventory'>(
     isCustomer ? 'inventory' : 'copart',
   );
 
-  // Customers own their watchlist; brokers/dealers use the broker workspace endpoint
   const watchlistEndpoint = isCustomer
     ? '/broker-workspace/watchlist'
     : '/broker-workspace/watchlist';
 
-  // Fetch both watchlists concurrently
   const {
     data: inventoryData,
     refreshing: refreshingInventory,
@@ -107,7 +104,6 @@ export default function WatchlistScreen() {
     }
   }, [isCustomer]);
 
-  // Map the LotWatchlistItem objects into standard WatchlistItem wrappers so they can use VehicleCard seamlessly
   const mappedCopartList = useMemo<WatchlistItem[]>(() => {
     return (copartData ?? []).map((item) => ({
       id: item.id,
@@ -134,8 +130,12 @@ export default function WatchlistScreen() {
     }));
   }, [copartData]);
 
-  // Choose display list based on active tab selection
-  const listData = activeTab === 'copart' ? mappedCopartList : (inventoryData ?? []);
+  const inventoryList = useMemo(() => inventoryData ?? [], [inventoryData]);
+
+  const listData = useMemo(
+    () => (activeTab === 'copart' ? mappedCopartList : inventoryList),
+    [activeTab, inventoryList, mappedCopartList],
+  );
   const initialLoading = activeTab === 'copart' ? loadingCopart : loadingInventory;
   const refreshing = activeTab === 'copart' ? refreshingCopart : refreshingInventory;
   const error = activeTab === 'copart' ? errorCopart : errorInventory;
@@ -354,7 +354,7 @@ export default function WatchlistScreen() {
         </View>
       );
     },
-    [activeTab, compareIds, confirmRemove, pendingRemovalId, router],
+    [activeTab, compareIds, confirmRemove, isCustomer, pendingRemovalId, router],
   );
 
   return (
@@ -363,13 +363,12 @@ export default function WatchlistScreen() {
         title={isCustomer ? 'My Watchlist' : 'Watchlist'}
         subtitle={
           isCustomer
-            ? 'Vehicles you are tracking across Copart search or assigned accounts.'
-            : 'Global saved lots and broker-priority inventory.'
+            ? 'Vehicles assigned to your account for review, bidding, and purchase follow-up.'
+            : 'Global saved lots and assigned inventory across your workspace.'
         }
         statusText={refreshLabel}
       />
 
-      {/* Segmented/Pill Tabs to switch watchlist scopes */}
       <View style={styles.tabContainer}>
         {!isCustomer ? (
           <TouchableOpacity
@@ -406,7 +405,7 @@ export default function WatchlistScreen() {
           <Text
             style={[styles.tabButtonText, activeTab === 'inventory' && styles.tabButtonTextActive]}
           >
-            My Assigned
+            {isCustomer ? 'My Vehicles' : 'Assigned Inventory'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -415,7 +414,7 @@ export default function WatchlistScreen() {
         <View style={styles.compareTray}>
           <View style={styles.compareTrayCopy}>
             <Text style={styles.compareTrayEyebrow}>
-              {isCustomer ? 'Bid request shortlist' : 'Compare shortlist'}
+              {isCustomer ? 'Review queue' : 'Compare shortlist'}
             </Text>
             <Text style={styles.compareTrayTitle}>
               {compareIds.length} {isCustomer ? 'vehicle' : 'watched lot'}
@@ -506,12 +505,16 @@ export default function WatchlistScreen() {
               message={
                 activeTab === 'copart'
                   ? 'No Copart saved lots yet.'
-                  : 'No inventory watchlist lots yet.'
+                  : isCustomer
+                    ? 'No assigned vehicles yet.'
+                    : 'No inventory watchlist lots yet.'
               }
               subtitle={
                 activeTab === 'copart'
                   ? 'Search global Copart inventory and hit the Heart icon to add items.'
-                  : 'Save inventory lots from details screen to build your shortlist.'
+                  : isCustomer
+                    ? 'Vehicles assigned to your account will appear here when they are ready for review.'
+                    : 'Save inventory lots from details screen to build your shortlist.'
               }
             />
           }

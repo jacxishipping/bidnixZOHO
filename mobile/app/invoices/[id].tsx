@@ -12,6 +12,7 @@ import Shadows from '@/constants/shadows';
 import Spacing from '@/constants/spacing';
 import Typography from '@/constants/typography';
 import { useGet, useGetOne } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/auth-store';
 
 type InvoiceRecord = {
   id: string;
@@ -83,6 +84,8 @@ export default function InvoiceDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const isCustomer = userRole === 'customer';
   const {
     data: invoice,
     initialLoading,
@@ -95,7 +98,7 @@ export default function InvoiceDetailScreen() {
     params: { invoiceId: id },
   });
 
-  const relatedPayments = paymentsFeed.data?.data ?? [];
+  const relatedPayments = useMemo(() => paymentsFeed.data?.data ?? [], [paymentsFeed.data]);
   const amountPaid = useMemo(
     () =>
       relatedPayments
@@ -156,9 +159,13 @@ export default function InvoiceDetailScreen() {
       />
 
       <MobileHeader
-        eyebrow="Billing detail"
+        eyebrow={isCustomer ? 'My invoice' : 'Billing detail'}
         title={invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}`}
-        subtitle={`Billing record for ${invoice.vehicle?.lotNumber ?? 'an unlinked lot'} and ${invoice.customer?.user.name ?? 'an unassigned customer'}.`}
+        subtitle={
+          isCustomer
+            ? `Billing record for lot ${invoice.vehicle?.lotNumber ?? 'pending assignment'} and your account payment activity.`
+            : `Billing record for ${invoice.vehicle?.lotNumber ?? 'an unlinked lot'} and ${invoice.customer?.user.name ?? 'an unassigned customer'}.`
+        }
         statusText={refreshing ? 'Refreshing invoice…' : formatStatusLabel(invoice.status)}
         backLabel="Back"
         onBackPress={() => router.back()}
@@ -207,12 +214,14 @@ export default function InvoiceDetailScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Assignment</Text>
+        <Text style={styles.cardTitle}>{isCustomer ? 'Account Coverage' : 'Assignment'}</Text>
         <DetailRow label="Customer" value={invoice.customer?.user.name ?? 'No customer'} />
         <DetailRow label="Customer Code" value={invoice.customer?.customerCode ?? '—'} />
         <DetailRow label="Broker" value={invoice.broker?.user.name ?? 'No broker'} />
         <DetailRow label="Vehicle" value={invoice.vehicle?.lotNumber ?? 'No lot linked'} />
-        <DetailRow label="Purchase ID" value={invoice.purchase?.id ?? 'No purchase linked'} />
+        {!isCustomer ? (
+          <DetailRow label="Purchase ID" value={invoice.purchase?.id ?? 'No purchase linked'} />
+        ) : null}
         <DetailRow label="Created" value={new Date(invoice.createdAt).toLocaleString('en-US')} />
       </View>
 
