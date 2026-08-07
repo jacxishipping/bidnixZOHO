@@ -32,6 +32,19 @@ enum AuctionPlatform {
   iaai
 }
 
+enum AuctionAccountStatus {
+  active
+  inactive
+  suspended
+}
+
+enum AuctionAccountSetupStatus {
+  pending
+  running
+  succeeded
+  failed
+}
+
 enum VehicleStatus {
   watching
   bidding
@@ -366,9 +379,15 @@ model AuctionAccount {
   dealerId             String          @db.Uuid
   platform             AuctionPlatform
   email                String
+  normalizedEmail      String?
   password             String
   sessionPayload       String?
-  status               String
+  status               AuctionAccountStatus @default(active)
+  setupStatus          AuctionAccountSetupStatus @default(pending)
+  setupAttempts        Int             @default(0)
+  setupLastError       String?
+  setupStartedAt       DateTime?
+  setupFinishedAt      DateTime?
   lastRunStatus        String?
   lastExtractedValue   String?
   lastRunDetails       Json?
@@ -393,6 +412,7 @@ model AuctionAccount {
   @@index([createdAt])
   @@index([status, deletedAt])
   @@index([dealerId, status, deletedAt])
+  @@index([dealerId, platform, normalizedEmail])
 }
 
 model AuditLog {

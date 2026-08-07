@@ -52,6 +52,7 @@ export class AuctionAccountsController {
     const account = await this.auctionAccountsService.create(dto);
 
     if (account.platform === 'copart') {
+      await this.auctionAccountsService.startSetup(account.id, req.user);
       void this.copartSessionService
         .runForAccount(account.id, req.user, {
           loginOnly: true,
@@ -63,6 +64,26 @@ export class AuctionAccountsController {
     }
 
     return account;
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
+  @Get(':id/setup-status')
+  getSetupStatus(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
+    return this.auctionAccountsService.getSetupStatus(id, req.user);
+  }
+
+  @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
+  @Post(':id/setup/retry')
+  async retrySetup(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
+    await this.auctionAccountsService.startSetup(id, req.user);
+    void this.copartSessionService
+      .runForAccount(id, req.user, { loginOnly: true })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Background Copart retry failed for account ${id}: ${message}`);
+      });
+
+    return this.auctionAccountsService.getSetupStatus(id, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')

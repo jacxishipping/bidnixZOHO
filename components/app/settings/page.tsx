@@ -135,7 +135,7 @@ type CreateAuctionAccountPayload = {
   platform: AuctionPlatform;
   email: string;
   password: string;
-  status: string;
+  status: 'active' | 'inactive' | 'suspended';
 };
 
 const defaultFormState: CreateAuctionAccountPayload = {
@@ -417,32 +417,24 @@ export default function SettingsPage() {
     setAccountsTotal(refreshed.total);
   };
 
-  const waitForCopartSessionReadiness = async (accountId: string, dealerId: string) => {
+  const waitForCopartSessionReadiness = async (accountId: string) => {
     const timeoutAt = Date.now() + 3 * 60 * 1000;
 
     while (Date.now() < timeoutAt) {
-      const response = await get<PaginatedResponse<AuctionAccount>>(
-        `/auction-accounts?dealerId=${dealerId}&platform=copart&limit=100&offset=0`,
-      );
-      const account = (response.data ?? []).find((item) => item.id === accountId);
+      const setup = await get<{
+        setupStatus: 'pending' | 'running' | 'succeeded' | 'failed';
+        setupLastError: string | null;
+      }>(`/auction-accounts/${accountId}/setup-status`);
 
-      if (account) {
-        const lastRunStatus = (account.lastRunStatus ?? '').toLowerCase();
-        const authenticated = Boolean(account.lastRunDetails?.authenticated);
-        const cookieExpiry =
-          account.lastRunDetails?.cookieExpiresAt ?? account.lastSessionExpiresAt;
+      if (setup.setupStatus === 'failed') {
+        throw new Error(
+          setup.setupLastError ??
+            'Copart verification failed. Confirm the account credentials and complete any Copart verification requirements before retrying.',
+        );
+      }
 
-        if (lastRunStatus === 'failed') {
-          throw new Error(
-            account.lastRunDetails?.extractedData ??
-              account.lastExtractedValue ??
-              'Copart verification failed. Confirm the account credentials and complete any Copart verification requirements before retrying.',
-          );
-        }
-
-        if (lastRunStatus === 'success' && authenticated && Boolean(cookieExpiry)) {
-          return;
-        }
+      if (setup.setupStatus === 'succeeded') {
+        return;
       }
 
       await wait(4000);
@@ -457,7 +449,7 @@ export default function SettingsPage() {
     event.preventDefault();
     setSubmitting(true);
 
-    const submittedState = formState;
+    const submittedState = { ...formState, email: formState.email.trim().toLowerCase() };
     const submittedDealerName =
       visibleDealers.find((dealer) => dealer.id === submittedState.dealerId)?.name ?? null;
     setAccountSetupProgress({
@@ -486,7 +478,7 @@ export default function SettingsPage() {
             'Account created. Waiting for Copart verification to finish and store session token/cookies.',
         });
 
-        await waitForCopartSessionReadiness(createdAccount.id, submittedState.dealerId);
+        await waitForCopartSessionReadiness(createdAccount.id);
         await refreshAccounts();
       }
 
@@ -1045,15 +1037,21 @@ export default function SettingsPage() {
                   <option value="copart">COPART</option>
                   <option value="iaai">IAAI</option>
                 </FilterSelect>
-                <Input
-                  placeholder="Status"
+                <FilterSelect
+                  label="Status"
                   value={formState.status}
                   onChange={(event) =>
-                    setFormState((prev) => ({ ...prev, status: event.target.value }))
+                    setFormState((prev) => ({
+                      ...prev,
+                      status: event.target.value as CreateAuctionAccountPayload['status'],
+                    }))
                   }
-                  required
                   disabled={submitting}
-                />
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="suspended">Suspended</option>
+                </FilterSelect>
                 <Input
                   placeholder="Account email"
                   type="email"

@@ -19,20 +19,9 @@ type CreatedAuctionAccount = {
   platform: 'copart' | 'iaai' | string;
 };
 
-type AuctionAccountStatusRow = {
-  id: string;
-  lastRunStatus: string | null;
-  lastSessionExpiresAt: string | null;
-  lastRunDetails?: {
-    authenticated?: boolean;
-    cookieExpiresAt?: string | null;
-    extractedData?: string | null;
-  } | null;
-  lastExtractedValue?: string | null;
-};
-
-type AuctionAccountStatusResponse = {
-  data: AuctionAccountStatusRow[];
+type AuctionAccountSetupResponse = {
+  setupStatus: 'pending' | 'running' | 'succeeded' | 'failed';
+  setupLastError: string | null;
 };
 
 type Dealer = {
@@ -128,28 +117,19 @@ export default function AddAuctionAccountPage() {
     const timeoutAt = Date.now() + 3 * 60 * 1000;
 
     while (Date.now() < timeoutAt) {
-      const response = await get<AuctionAccountStatusResponse>(
-        '/auction-accounts?limit=100&offset=0&platform=copart',
+      const setup = await get<AuctionAccountSetupResponse>(
+        `/auction-accounts/${accountId}/setup-status`,
       );
-      const account = response.data.find((item) => item.id === accountId);
 
-      if (account) {
-        const lastRunStatus = (account.lastRunStatus ?? '').toLowerCase();
-        const authenticated = Boolean(account.lastRunDetails?.authenticated);
-        const cookieExpiry =
-          account.lastRunDetails?.cookieExpiresAt ?? account.lastSessionExpiresAt;
+      if (setup.setupStatus === 'failed') {
+        throw new Error(
+          setup.setupLastError ??
+            'Copart verification failed. Confirm the account credentials and complete any Copart verification requirements before retrying.',
+        );
+      }
 
-        if (lastRunStatus === 'failed') {
-          throw new Error(
-            account.lastRunDetails?.extractedData ??
-              account.lastExtractedValue ??
-              'Copart verification failed. Confirm the account credentials and complete any Copart verification requirements before retrying.',
-          );
-        }
-
-        if (lastRunStatus === 'success' && authenticated && Boolean(cookieExpiry)) {
-          return;
-        }
+      if (setup.setupStatus === 'succeeded') {
+        return;
       }
 
       await wait(4000);
@@ -183,7 +163,7 @@ export default function AddAuctionAccountPage() {
     setStepError(null);
 
     const submittedPlatform = platform;
-    const submittedEmail = email;
+    const submittedEmail = email.trim().toLowerCase();
     const submittedDealerName = selectedDealer?.name ?? null;
 
     setSetupProgress({
@@ -198,7 +178,7 @@ export default function AddAuctionAccountPage() {
       const createdAccount = await execute({
         dealerId,
         platform,
-        email,
+        email: submittedEmail,
         password,
         status: 'active',
       });

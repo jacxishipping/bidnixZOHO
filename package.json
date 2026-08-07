@@ -36,6 +36,7 @@
     "api:types": "openapi-typescript http://localhost:4000/api/docs-json -o shared/api-client/types.ts",
     "api:types:from-file": "openapi-typescript shared/api-client/openapi.json -o shared/api-client/types.ts",
     "backfill:phase1": "ts-node --project tsconfig.backend.json prisma/backfill-phase1.ts",
+    "backfill:auction-account-emails": "ts-node --project tsconfig.backend.json prisma/backfill-auction-account-emails.ts",
     "smoke:prod-topology": "node scripts/prod-topology-smoke.js"
   },
   "dependencies": {

@@ -5,7 +5,13 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { AccessGrantStatus, AuctionAccount, Prisma } from '@prisma/client';
+import {
+  AccessGrantStatus,
+  AuctionAccount,
+  AuctionAccountSetupStatus,
+  AuctionAccountStatus,
+  Prisma,
+} from '@prisma/client';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 
 import { Role } from '../../common/enums/role.enum';
@@ -329,6 +335,8 @@ export class AuctionAccountsService {
   }
 
   async create(dto: CreateAuctionAccountDto): Promise<PublicAuctionAccount> {
+    const normalizedEmail = this.normalizeEmail(dto.email);
+
     const created = await this.prisma.$transaction(async (tx) => {
       const dealer = await tx.dealer.findUnique({
         where: { id: dto.dealerId },
@@ -339,13 +347,33 @@ export class AuctionAccountsService {
         throw new BadRequestException('Dealer does not exist');
       }
 
+      const existingAccount = await tx.auctionAccount.findFirst({
+        where: {
+          dealerId: dto.dealerId,
+          platform: dto.platform,
+          normalizedEmail,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+
+      if (existingAccount) {
+        throw new BadRequestException('This auction account is already connected to the dealer');
+      }
+
       const account = await tx.auctionAccount.create({
         data: {
           dealerId: dto.dealerId,
           platform: dto.platform,
-          email: this.encrypt(dto.email),
+          email: this.encrypt(normalizedEmail),
+          normalizedEmail,
           password: this.encrypt(dto.password),
-          status: dto.status,
+          status: dto.status ?? AuctionAccountStatus.active,
+          setupStatus:
+            dto.platform === 'copart'
+              ? AuctionAccountSetupStatus.pending
+              : AuctionAccountSetupStatus.succeeded,
+          ...(dto.platform === 'copart' ? {} : { setupFinishedAt: new Date() }),
         },
       });
 
@@ -623,13 +651,13 @@ export class AuctionAccountsService {
     const cached = await this.redisCache.get(this.sessionCacheKey(accountId));
     if (cached) {
       try {
-        const parsed = JSON.parse(cached) as AuctionSessionState;
+        const parsed = JSON.parse(this.decrypt(cached)) as AuctionSessionState;
         if (parsed && Date.parse(parsed.expiresAt) > Date.now()) {
           this.logger.debug(`Session cache hit for account ${accountId}`);
           return parsed;
         }
       } catch {
-        /* fall through to DB */
+        // Legacy plaintext cache values are migrated on the next successful DB read.
       }
     }
 
@@ -665,7 +693,7 @@ export class AuctionAccountsService {
       if (ttlSeconds > 0) {
         await this.redisCache.set(
           this.sessionCacheKey(accountId),
-          JSON.stringify(parsed),
+          this.encrypt(JSON.stringify(parsed)),
           ttlSeconds,
         );
       }
@@ -719,7 +747,7 @@ export class AuctionAccountsService {
     if (ttlSeconds > 0) {
       await this.redisCache.set(
         this.sessionCacheKey(accountId),
-        JSON.stringify(nextSessionState),
+        this.encrypt(JSON.stringify(nextSessionState)),
         ttlSeconds,
       );
     }
@@ -941,6 +969,66 @@ export class AuctionAccountsService {
         lastRunAt: data.lastRunAt,
       },
     });
+
+    if (data.lastRunStatus === 'success' || data.lastRunStatus === 'failed') {
+      await this.prisma.auctionAccount.updateMany({
+        where: { id, setupStatus: 'running' },
+        data:
+          data.lastRunStatus === 'success'
+            ? { setupStatus: 'succeeded', setupLastError: null, setupFinishedAt: new Date() }
+            : {
+                setupStatus: 'failed',
+                setupLastError: data.lastExtractedValue ?? 'Auction account setup failed',
+                setupFinishedAt: new Date(),
+              },
+      });
+    }
+  }
+
+  async startSetup(id: string, actor: AuthUser): Promise<void> {
+    const dealerIds = await this.resolveDealerIdsForActor(actor);
+    const updated = await this.prisma.auctionAccount.updateMany({
+      where: { id, dealerId: { in: dealerIds }, deletedAt: null },
+      data: {
+        setupStatus: 'running',
+        setupAttempts: { increment: 1 },
+        setupLastError: null,
+        setupStartedAt: new Date(),
+        setupFinishedAt: null,
+      },
+    });
+
+    if (updated.count === 0) {
+      throw new NotFoundException('Auction account not found');
+    }
+  }
+
+  async getSetupStatus(id: string, actor: AuthUser) {
+    const dealerIds = await this.resolveDealerIdsForActor(actor);
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: { id, dealerId: { in: dealerIds }, deletedAt: null },
+      select: {
+        id: true,
+        platform: true,
+        setupStatus: true,
+        setupAttempts: true,
+        setupLastError: true,
+        setupStartedAt: true,
+        setupFinishedAt: true,
+        lastRunStatus: true,
+        lastSessionExpiresAt: true,
+      },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Auction account not found');
+    }
+
+    return account;
+  }
+
+  private normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
   }
 
   parseAuctionRunDetails(value: Prisma.JsonValue | null): AuctionRunDetails | null {
@@ -1580,7 +1668,11 @@ export class AuctionAccountsService {
       const dataToUpdate: Prisma.AuctionAccountUpdateInput = {};
 
       if (platform) dataToUpdate.platform = platform;
-      if (email) dataToUpdate.email = this.encrypt(email);
+      if (email) {
+        const normalizedEmail = this.normalizeEmail(email);
+        dataToUpdate.email = this.encrypt(normalizedEmail);
+        dataToUpdate.normalizedEmail = normalizedEmail;
+      }
       if (password) dataToUpdate.password = this.encrypt(password);
       if (status) dataToUpdate.status = status;
 
