@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useMemo } from 'react';
 import { notFound } from 'next/navigation';
-import { DollarSign, Clock, User, Car } from 'lucide-react';
+import { DollarSign, Clock, User, Car, KeyRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -71,7 +71,7 @@ export default function BidDetailPage({ params }: { params: Promise<{ id: string
       <section className="space-y-6">
         <PageHeader
           title={`Bid #${bid.id.slice(0, 8)}`}
-          description={`Placed for ${vehicleName}. Review linked vehicle, broker, and customer details without leaving the bid context.`}
+          description={`Placed for ${vehicleName}. Review linked vehicle, broker, customer, and submitting user details without leaving the bid context.`}
           breadcrumbs={breadcrumbs}
           actions={<StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />}
         />
@@ -104,6 +104,16 @@ export default function BidDetailPage({ params }: { params: Promise<{ id: string
               <div>
                 <p className="text-sm text-textSecondary">Vehicle</p>
                 <p className="truncate text-lg font-semibold">{vehicleName}</p>
+              </div>
+            </div>
+          </Card>
+          <Card className="p-5">
+            <div className="flex items-center gap-3">
+              <User size={18} className="text-gold" />
+              <div>
+                <p className="text-sm text-textSecondary">Submitted By</p>
+                <p className="text-lg font-semibold">{bid.submittedBy?.name ?? 'System / Unknown'}</p>
+                <p className="text-sm text-textSecondary">{bid.submittedBy?.email ?? 'No user attached'}</p>
               </div>
             </div>
           </Card>
@@ -156,7 +166,36 @@ export default function BidDetailPage({ params }: { params: Promise<{ id: string
                 {bid.customerId}
               </Link>
             </div>
+            <div>
+              <p className="text-sm text-textSecondary">Auction Account ID</p>
+              <p className="mt-1 break-all text-sm font-medium text-textPrimary">
+                {bid.auctionAccountId ?? '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Access Grant ID</p>
+              <p className="mt-1 break-all text-sm font-medium text-textPrimary">
+                {bid.accessGrantId ?? '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-sm text-textSecondary">Submitted By User ID</p>
+              <p className="mt-1 break-all text-sm font-medium text-textPrimary">
+                {bid.enteredByUserId ?? '—'}
+              </p>
+            </div>
           </div>
+          {bid.auctionAccountId ? (
+            <div className="mt-4">
+              <Link
+                href={`/activity?auctionAccountId=${encodeURIComponent(bid.auctionAccountId)}`}
+                className="inline-flex items-center gap-2 text-sm font-medium text-gold hover:underline"
+              >
+                <KeyRound size={15} />
+                View activity for this auction account
+              </Link>
+            </div>
+          ) : null}
         </Card>
 
         {/* Vehicle Details (if loaded) */}

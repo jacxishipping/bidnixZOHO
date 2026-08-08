@@ -67,6 +67,22 @@ describe('ActivityService', () => {
     );
   });
 
+  it('filters activity by auction account id', async () => {
+    prisma.activityEvent.findMany.mockResolvedValue([]);
+    prisma.activityEvent.count.mockResolvedValue(0);
+
+    await service.findAll(
+      { auctionAccountId: 'account-1' },
+      { id: 'admin-user-1', email: 'admin@example.com', role: Role.ADMIN },
+    );
+
+    expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ auctionAccountId: 'account-1' }),
+      }),
+    );
+  });
+
   it('returns actor-owned activity even when a dealer has no linked dealer record', async () => {
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);

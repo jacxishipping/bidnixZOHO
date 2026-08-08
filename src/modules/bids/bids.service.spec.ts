@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { BidSource, BidStatus } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
@@ -17,6 +17,7 @@ describe('BidsService', () => {
     dealer: { findMany: jest.Mock };
     broker: { findUnique: jest.Mock };
     customer: { findUnique: jest.Mock };
+    user: { findMany: jest.Mock };
     customerAccountPolicy: { findUnique: jest.Mock };
     bid: {
       create: jest.Mock;
@@ -44,6 +45,7 @@ describe('BidsService', () => {
       dealer: { findMany: jest.fn() },
       broker: { findUnique: jest.fn() },
       customer: { findUnique: jest.fn() },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
       customerAccountPolicy: { findUnique: jest.fn() },
       bid: {
         create: jest.fn(),
@@ -172,9 +174,35 @@ describe('BidsService', () => {
 
       expect(result.id).toBe('bid-1');
       expect(prisma.bid.create).toHaveBeenCalled();
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({ auctionAccountId: undefined, actorUserId: undefined }),
+      );
       expect(notifications.createBidStatusAlertForBrokerId).toHaveBeenCalledWith(
         expect.objectContaining({ brokerId: 'broker-1', lotNumber: 'LOT123' }),
       );
+    });
+
+    it('rejects a broker actor trying to place a bid as another broker', async () => {
+      prisma.vehicle.findUnique.mockResolvedValue({
+        id: 'vehicle-1',
+        dealerId: dealer1,
+        customerId: 'customer-1',
+      });
+      prisma.broker.findUnique.mockImplementation(({ where }: { where: { id?: string; userId?: string } }) => {
+        if (where.userId) {
+          return Promise.resolve({ id: 'broker-self' });
+        }
+
+        return Promise.resolve({ id: where.id, dealerId: dealer1 });
+      });
+
+      await expect(
+        service.create(dto, {
+          id: 'broker-user-1',
+          email: 'broker@example.com',
+          role: Role.BROKER,
+        }),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('accepts a customer-specific grant for the vehicle auction account', async () => {
@@ -685,6 +713,52 @@ describe('BidsService', () => {
       const result = await service.create(dto);
       expect(result.id).toBe('bid-1');
       expect(prisma.auctionAccountAccessGrant.findMany).not.toHaveBeenCalled();
+    });
+
+    it('hydrates the submitting user on bid list results', async () => {
+      prisma.bid.findMany.mockResolvedValue([
+        {
+          id: 'bid-1',
+          vehicleId: 'vehicle-1',
+          brokerId: 'broker-1',
+          customerId: 'customer-1',
+          amount: new Decimal(5000),
+          status: BidStatus.pending,
+          createdAt: new Date('2026-08-08T12:00:00.000Z'),
+          version: 1,
+          source: BidSource.desk,
+          auctionAccountId: 'account-1',
+          accessGrantId: 'grant-1',
+          enteredByUserId: 'user-1',
+          requestedAmount: new Decimal(5000),
+          approvedAmount: new Decimal(5000),
+          maxAllowedAmount: null,
+          rejectedReason: null,
+          vehicle: {
+            id: 'vehicle-1',
+            lotNumber: 'LOT123',
+            year: 2020,
+            make: 'Toyota',
+            model: 'Camry',
+            imageUrl: null,
+            sourceUrl: null,
+          },
+          broker: { id: 'broker-1', user: { name: 'Broker One' } },
+          customer: { id: 'customer-1', user: { name: 'Customer One' } },
+        },
+      ]);
+      prisma.bid.count.mockResolvedValue(1);
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'user-1', name: 'Broker Actor', email: 'broker.actor@example.com' },
+      ]);
+
+      const result = await service.findAll({}, { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN });
+
+      expect(result.data[0]?.submittedBy).toEqual({
+        id: 'user-1',
+        name: 'Broker Actor',
+        email: 'broker.actor@example.com',
+      });
     });
   });
 });

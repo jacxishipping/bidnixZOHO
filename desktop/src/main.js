@@ -367,6 +367,8 @@ const COPART_JOIN_AUCTION_SCRIPT = `
   })();
 `;
 
+const COPART_FOCUS_LAYOUT_BOOTSTRAP = `${COPART_FOCUS_LAYOUT_SCRIPT}\n${COPART_JOIN_AUCTION_SCRIPT}`;
+
 function isCopartCookieDomain(domain, parsedRoot) {
   const normalizedDomain = String(domain || '')
     .trim()
@@ -679,9 +681,30 @@ function createAuctionWindow({
     },
   });
 
+  let browserReadyToShow = false;
+  let focusLayoutPrepared = !focusAuctionLayout;
+  let auctionWindowShown = false;
+
+  const tryShowAuctionWindow = (reason) => {
+    if (
+      auctionWindowShown ||
+      !browserReadyToShow ||
+      !focusLayoutPrepared ||
+      !activeAuctionWindow ||
+      activeAuctionWindow.isDestroyed()
+    ) {
+      return;
+    }
+
+    auctionWindowShown = true;
+    console.info(`[desktop-auction ${flowId}] showing auction window`, { reason });
+    activeAuctionWindow.show();
+  };
+
   activeAuctionWindow.once('ready-to-show', () => {
     console.info(`[desktop-auction ${flowId}] ready-to-show`);
-    activeAuctionWindow.show();
+    browserReadyToShow = true;
+    tryShowAuctionWindow('ready-to-show');
   });
 
   activeAuctionWindow.on('closed', () => {
@@ -706,10 +729,30 @@ function createAuctionWindow({
     },
   );
 
+  activeAuctionWindow.webContents.on('dom-ready', () => {
+    if (!focusAuctionLayout) {
+      focusLayoutPrepared = true;
+      tryShowAuctionWindow('dom-ready');
+      return;
+    }
+
+    void activeAuctionWindow.webContents
+      .executeJavaScript(COPART_FOCUS_LAYOUT_BOOTSTRAP, true)
+      .catch((error) => {
+        console.warn(
+          `[desktop-auction ${flowId}] failed to prepare focus layout before first paint: ${error?.message || error}`,
+        );
+      })
+      .finally(() => {
+        focusLayoutPrepared = true;
+        tryShowAuctionWindow('focus-layout-prepared');
+      });
+  });
+
   activeAuctionWindow.webContents.on('did-finish-load', () => {
     if (focusAuctionLayout) {
       void activeAuctionWindow.webContents
-        .executeJavaScript(`${COPART_FOCUS_LAYOUT_SCRIPT}\n${COPART_JOIN_AUCTION_SCRIPT}`, true)
+        .executeJavaScript(COPART_FOCUS_LAYOUT_BOOTSTRAP, true)
         .catch((error) => {
           console.warn(
             `[desktop-auction ${flowId}] failed to apply focus layout script: ${error?.message || error}`,

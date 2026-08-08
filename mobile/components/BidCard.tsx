@@ -57,14 +57,20 @@ export interface BidCardItem {
     id: string;
     name: string;
   } | null;
+  submittedBy?: {
+    id: string;
+    name: string;
+    email?: string;
+  } | null;
 }
 
 interface Props {
   bid: BidCardItem;
   onPress?: () => void;
+  showSubmittedByEmail?: boolean;
 }
 
-export const BidCard = ({ bid, onPress }: Props) => {
+export const BidCard = ({ bid, onPress, showSubmittedByEmail = false }: Props) => {
   const vehicleName = [bid.vehicle?.year, bid.vehicle?.make, bid.vehicle?.model]
     .filter(Boolean)
     .join(' ');
@@ -72,6 +78,8 @@ export const BidCard = ({ bid, onPress }: Props) => {
   const winning = bid.status === 'won' || bid.status === 'submitted';
   const losing = bid.status === 'outbid' || bid.status === 'lost';
   const amountDisplay = bid.amount == null ? null : usd.format(Number(bid.amount));
+  const submittedByLabel = bid.submittedBy?.name ?? null;
+  const submittedByEmail = showSubmittedByEmail ? bid.submittedBy?.email ?? null : null;
 
   return (
     <TouchableOpacity
@@ -117,6 +125,19 @@ export const BidCard = ({ bid, onPress }: Props) => {
             ? `${bid.vehicle.make} ${bid.vehicle.model}`
             : 'Vehicle details available on lot screen'}
         </Text>
+        {submittedByLabel ? (
+          <View style={styles.submittedByRow}>
+            <Text style={styles.submittedByLabel}>Submitted by</Text>
+            <Text style={styles.submittedByValue} numberOfLines={1}>
+              {submittedByLabel}
+            </Text>
+            {submittedByEmail ? (
+              <Text style={styles.submittedByEmail} numberOfLines={1}>
+                {submittedByEmail}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <View style={styles.metaRow}>
           <View
             style={[
@@ -211,6 +232,23 @@ const styles = StyleSheet.create({
   },
   locationText: {
     ...Typography.bodySm,
+    color: Colors.textSecondary,
+  },
+  submittedByRow: {
+    gap: 2,
+    marginTop: 2,
+  },
+  submittedByLabel: {
+    ...Typography.eyebrow,
+    color: Colors.textMuted,
+  },
+  submittedByValue: {
+    ...Typography.bodySm,
+    color: Colors.slate,
+    fontWeight: '600',
+  },
+  submittedByEmail: {
+    ...Typography.labelSm,
     color: Colors.textSecondary,
   },
   metaRow: {

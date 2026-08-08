@@ -33,6 +33,9 @@ type Bid = {
   status: string;
   createdAt: string;
   vehicleId: string;
+  auctionAccountId?: string | null;
+  accessGrantId?: string | null;
+  enteredByUserId?: string | null;
   brokerId?: string;
   customerId?: string;
   vehicle?: {
@@ -47,6 +50,11 @@ type Bid = {
   customer?: {
     id: string;
     name: string;
+  } | null;
+  submittedBy?: {
+    id: string;
+    name: string;
+    email: string;
   } | null;
 };
 
@@ -174,7 +182,11 @@ export default function BidsScreen() {
       const transitions = STATUS_TRANSITIONS[item.status] ?? [];
       return (
         <View>
-          <BidCard bid={item} onPress={() => router.push(`/lot/${item.vehicleId}`)} />
+          <BidCard
+            bid={item}
+            onPress={() => router.push(`/bids/${item.id}`)}
+            showSubmittedByEmail={userRole !== 'customer'}
+          />
           {canManageBidStatuses && transitions.length > 0 && (
             <View style={styles.actions}>
               {transitions.map((s) => (
@@ -191,7 +203,7 @@ export default function BidsScreen() {
         </View>
       );
     },
-    [canManageBidStatuses, handleStatusChange, router],
+    [canManageBidStatuses, handleStatusChange, router, userRole],
   );
 
   return (

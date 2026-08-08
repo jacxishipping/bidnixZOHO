@@ -46,6 +46,7 @@ type BidListItem = Bid & {
   };
   broker: { id: string; name: string } | null;
   customer: { id: string; name: string } | null;
+  submittedBy: { id: string; name: string; email: string } | null;
 };
 
 const getVehicleLabel = (vehicle: BidListItem['vehicle']) =>
@@ -131,6 +132,7 @@ export default function BidsPage() {
     'Bid amount',
     'Broker',
     'Customer',
+    'Submitted by',
     'Vehicle',
     'Source',
     'Time',
@@ -162,6 +164,7 @@ export default function BidsPage() {
         vehicle: getVehicleLabel(bid.vehicle),
         broker: bid.broker?.name ?? 'Not assigned',
         customer: bid.customer?.name ?? 'Not assigned',
+        submittedBy: bid.submittedBy?.name ?? 'System / Unknown',
         source: bidSourceLabels[bid.source],
         createdAt: bid.createdAt,
       })),
@@ -173,6 +176,7 @@ export default function BidsPage() {
         { key: 'vehicle', label: 'Vehicle' },
         { key: 'broker', label: 'Broker' },
         { key: 'customer', label: 'Customer' },
+        { key: 'submittedBy', label: 'Submitted by' },
         { key: 'source', label: 'Source' },
         { key: 'createdAt', label: 'Created' },
       ],
@@ -274,6 +278,12 @@ export default function BidsPage() {
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
                         {bid.customer?.name ?? 'Not assigned'}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        <p className="font-medium text-textPrimary">
+                          {bid.submittedBy?.name ?? 'System / Unknown'}
+                        </p>
+                        <p className="mt-0.5 text-xs">{bid.submittedBy?.email ?? 'No user attached'}</p>
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
                         <p className="font-medium text-textPrimary">

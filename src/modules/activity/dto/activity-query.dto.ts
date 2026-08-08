@@ -10,6 +10,10 @@ export class ActivityQueryDto extends PaginationQueryDto {
 
   @IsOptional()
   @IsUUID()
+  auctionAccountId?: string;
+
+  @IsOptional()
+  @IsUUID()
   brokerId?: string;
 
   @IsOptional()

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -36,8 +37,15 @@ type BidActorSummary = {
   name: string;
 };
 
+type BidSubmittedBySummary = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 export interface BidWithHistory extends Bid {
   bidHistory: Pick<Bid, 'id' | 'amount' | 'status' | 'createdAt'>[];
+  submittedBy: BidSubmittedBySummary | null;
 }
 
 export interface BidListItem extends Bid {
@@ -52,6 +60,7 @@ export interface BidListItem extends Bid {
   vehicle: BidVehicleSummary;
   broker: BidActorSummary | null;
   customer: BidActorSummary | null;
+  submittedBy: BidSubmittedBySummary | null;
 }
 
 @Injectable()
@@ -117,7 +126,6 @@ export class BidsService {
         where: { ownerId: actor.id },
         select: { id: true },
       });
-
       const dealerIds = dealers.map((dealer) => dealer.id);
 
       if (dealerIds.length === 0 || (requestedDealerId && !dealerIds.includes(requestedDealerId))) {
@@ -175,6 +183,71 @@ export class BidsService {
     return { hasAccess: false };
   }
 
+  private async resolvePlacementContext(
+    dto: CreateBidDto,
+    actor?: AuthUser,
+  ): Promise<{ brokerId: string | undefined; customerId: string | undefined }> {
+    let brokerId = dto.brokerId;
+    let customerId = dto.customerId;
+
+    if (!actor) {
+      return { brokerId, customerId };
+    }
+
+    if (actor.role === Role.broker) {
+      const brokerProfile = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+
+      if (!brokerProfile) {
+        throw new ForbiddenException('Broker profile not found');
+      }
+
+      if (brokerId && brokerId !== brokerProfile.id) {
+        throw new ForbiddenException('Broker users can only place bids as themselves');
+      }
+
+      brokerId = brokerProfile.id;
+    }
+
+    if (actor.role === Role.customer) {
+      const customerProfile = await this.prisma.customer.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+
+      if (!customerProfile) {
+        throw new ForbiddenException('Customer profile not found');
+      }
+
+      if (customerId && customerId !== customerProfile.id) {
+        throw new ForbiddenException('Customer users can only request bids for themselves');
+      }
+
+      customerId = customerProfile.id;
+    }
+
+    return { brokerId, customerId };
+  }
+
+  private async loadSubmittedByUsers(
+    userIds: Array<string | null | undefined>,
+  ): Promise<Map<string, BidSubmittedBySummary>> {
+    const ids = Array.from(new Set(userIds.filter((value): value is string => Boolean(value))));
+
+    if (ids.length === 0) {
+      return new Map();
+    }
+
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, email: true },
+    });
+
+    return new Map(users.map((user) => [user.id, user] as const));
+  }
+
   async create(dto: CreateBidDto, actor?: AuthUser): Promise<BidWithHistory> {
     const vehicle = await this.prisma.vehicle.findUnique({ where: { id: dto.vehicleId } });
 
@@ -182,13 +255,15 @@ export class BidsService {
       throw new BadRequestException('Vehicle does not exist');
     }
 
-    if (!dto.brokerId) {
+    const placement = await this.resolvePlacementContext(dto, actor);
+
+    if (!placement.brokerId) {
       throw new BadRequestException('Broker is required to place a bid');
     }
 
-    const customerId = dto.customerId ?? vehicle.customerId;
+    const customerId = placement.customerId ?? vehicle.customerId;
     const [broker, customer] = await Promise.all([
-      this.prisma.broker.findUnique({ where: { id: dto.brokerId } }),
+      this.prisma.broker.findUnique({ where: { id: placement.brokerId } }),
       this.prisma.customer.findUnique({ where: { id: customerId } }),
     ]);
 
@@ -317,7 +392,7 @@ export class BidsService {
       data: {
         amount: new Prisma.Decimal(dto.amount),
         vehicleId: dto.vehicleId,
-        brokerId: dto.brokerId,
+        brokerId: placement.brokerId,
         customerId,
         status: dto.status ?? BidStatus.pending,
         source: bidSource,
@@ -333,6 +408,7 @@ export class BidsService {
     await this.activityService.record({
       dealerId: vehicle.dealerId,
       actorUserId: actor?.id,
+      auctionAccountId: bid.auctionAccountId ?? undefined,
       brokerId: bid.brokerId,
       customerId: bid.customerId,
       vehicleId: bid.vehicleId,
@@ -348,7 +424,7 @@ export class BidsService {
     });
 
     await this.notificationsService.createBidStatusAlertForBrokerId({
-      brokerId: dto.brokerId,
+      brokerId: bid.brokerId,
       vehicleId: vehicle.id,
       bidId: bid.id,
       lotNumber: vehicle.lotNumber,
@@ -484,6 +560,8 @@ export class BidsService {
       this.prisma.bid.count({ where }),
     ]);
 
+    const submittedByUsers = await this.loadSubmittedByUsers(data.map((bid) => bid.enteredByUserId));
+
     return {
       data: data.map((bid) => ({
         id: bid.id,
@@ -511,6 +589,7 @@ export class BidsService {
           bid.source === BidSource.sync || !bid.customer
             ? null
             : { id: bid.customer.id, name: bid.customer.user.name },
+        submittedBy: bid.enteredByUserId ? (submittedByUsers.get(bid.enteredByUserId) ?? null) : null,
       })),
       total,
       limit,
@@ -626,6 +705,7 @@ export class BidsService {
 
         await this.activityService.record({
           dealerId: vehicle.dealerId,
+          auctionAccountId: bid.auctionAccountId ?? undefined,
           brokerId: bid.brokerId,
           customerId: bid.customerId,
           vehicleId: bid.vehicleId,
@@ -655,25 +735,29 @@ export class BidsService {
   }
 
   private async enrichWithHistory(bid: Bid): Promise<BidWithHistory> {
-    const bidHistory = await this.prisma.bid.findMany({
-      where: {
-        vehicleId: bid.vehicleId,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-      take: 50,
-      select: {
-        id: true,
-        amount: true,
-        status: true,
-        createdAt: true,
-      },
-    });
+    const [bidHistory, submittedByUsers] = await Promise.all([
+      this.prisma.bid.findMany({
+        where: {
+          vehicleId: bid.vehicleId,
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        take: 50,
+        select: {
+          id: true,
+          amount: true,
+          status: true,
+          createdAt: true,
+        },
+      }),
+      this.loadSubmittedByUsers([bid.enteredByUserId]),
+    ]);
 
     return {
       ...bid,
       bidHistory,
+      submittedBy: bid.enteredByUserId ? (submittedByUsers.get(bid.enteredByUserId) ?? null) : null,
     };
   }
 }

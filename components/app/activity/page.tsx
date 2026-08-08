@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Eye, FileText, Gavel, Search, ShieldAlert, BadgeDollarSign, CarFront } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { AppShell } from '@/components/layout/app-shell';
@@ -8,7 +10,6 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { useGet } from '@/hooks/useApi';
 import { getTotalPages } from '@/lib/pagination';
@@ -91,15 +92,24 @@ const ActivitySkeleton = () => (
 
 export default function ActivityPage() {
   const [currentPage, setCurrentPage] = useState(1);
+  const searchParams = useSearchParams();
   const offset = (currentPage - 1) * DEFAULT_PAGE_SIZE;
+  const auctionAccountId = searchParams.get('auctionAccountId')?.trim() || '';
+
+  const queryParams = new URLSearchParams({
+    limit: String(DEFAULT_PAGE_SIZE),
+    offset: String(offset),
+  });
+
+  if (auctionAccountId) {
+    queryParams.set('auctionAccountId', auctionAccountId);
+  }
 
   const {
     data: response,
     loading,
     error,
-  } = useGet<PaginatedResponse<ActivityEvent>>(
-    `/activity?limit=${DEFAULT_PAGE_SIZE}&offset=${offset}`,
-  );
+  } = useGet<PaginatedResponse<ActivityEvent>>(`/activity?${queryParams.toString()}`);
 
   const activities = response?.data ?? [];
   const totalPages = response ? getTotalPages(response.total, DEFAULT_PAGE_SIZE) : 0;
@@ -109,8 +119,24 @@ export default function ActivityPage() {
       <div className="space-y-6">
         <PageHeader
           title="Activity Timeline"
-          description="A real-time ledger of actions taken by users across accounts, bids, and invoices."
+          description={
+            auctionAccountId
+              ? 'A filtered ledger of actions tied to this shared auction account, including who submitted bids and changed access.'
+              : 'A real-time ledger of actions taken by users across accounts, bids, and invoices.'
+          }
         />
+
+        {auctionAccountId ? (
+          <Card className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-textPrimary">Shared account audit filter active</p>
+              <p className="text-xs text-textSecondary">Auction account ID: {auctionAccountId}</p>
+            </div>
+            <Link href="/activity" className="text-sm font-medium text-gold hover:underline">
+              Clear filter
+            </Link>
+          </Card>
+        ) : null}
 
         {error && <ApiFallback title="Unable to load activity" message={error} />}
 

@@ -5,16 +5,14 @@ import { useRouter } from 'next/navigation';
 import {
   Server,
   Users,
-  Key,
   Plus,
-  AlertCircle,
   Copy,
   Check,
   Trash2,
-  MoreVertical,
   Edit,
   RefreshCcw,
   Loader2,
+  History,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageHeader } from '@/components/shared/page-header';
@@ -490,6 +488,15 @@ export default function AuctionAccountsPage() {
                                     onClick={() => onTestAccount(account.id, account.email)}
                                   >
                                     <RefreshCcw size={16} />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0 text-textSecondary opacity-0 transition-opacity hover:bg-background hover:text-textPrimary group-hover:opacity-100"
+                                    title="View Account Activity"
+                                    onClick={() => router.push(`/activity?auctionAccountId=${encodeURIComponent(account.id)}`)}
+                                  >
+                                    <History size={16} />
                                   </Button>
                                   <Button
                                     variant="ghost"

@@ -74,6 +74,7 @@ export class ActivityService {
     const { limit, offset } = normalizePagination(query);
     const baseWhere: Prisma.ActivityEventWhereInput = {
       dealerId: query.dealerId,
+      auctionAccountId: query.auctionAccountId,
       brokerId: query.brokerId,
       customerId: query.customerId,
       vehicleId: query.vehicleId,

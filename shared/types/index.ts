@@ -341,6 +341,14 @@ export interface Bid {
   customerId: string;
   status: BidStatus;
   createdAt: string;
+  auctionAccountId?: string | null;
+  accessGrantId?: string | null;
+  enteredByUserId?: string | null;
+  submittedBy?: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
 }
 
 export interface CreateBidPayload {

@@ -40,6 +40,11 @@ type RecentBid = {
   status: string;
   createdAt: string;
   vehicleId: string;
+  submittedBy?: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
   vehicle?: {
     lotNumber: string;
     year: number | null;
@@ -917,7 +922,7 @@ export default function DashboardScreen() {
                 <TouchableOpacity
                   key={bid.id}
                   style={styles.attentionCard}
-                  onPress={() => router.push(`/lot/${bid.vehicleId}`)}
+                  onPress={() => router.push(`/bids/${bid.id}`)}
                 >
                   <View style={styles.attentionCopy}>
                     <Text style={styles.attentionStatus}>{bid.status.toUpperCase()}</Text>
@@ -929,6 +934,11 @@ export default function DashboardScreen() {
                       {formatMoney(Number(bid.amount))}
                       {bid.customer?.name ? ` - ${bid.customer.name}` : ''}
                     </Text>
+                    {bid.submittedBy?.name && !isCustomer ? (
+                      <Text style={styles.attentionMetaSecondary} numberOfLines={1}>
+                        Submitted by {bid.submittedBy.name}
+                      </Text>
+                    ) : null}
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
                 </TouchableOpacity>
@@ -1374,6 +1384,11 @@ const styles = StyleSheet.create({
   attentionMeta: {
     ...Typography.bodySm,
     color: Colors.textSecondary,
+  },
+  attentionMetaSecondary: {
+    ...Typography.labelSm,
+    color: Colors.textMuted,
+    marginTop: 2,
   },
   recommendedImageWrap: {
     width: 112,
