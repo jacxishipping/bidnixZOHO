@@ -54,13 +54,14 @@ describe('AnalyticsService', () => {
       prisma.bid.groupBy.mockResolvedValue([
         { status: 'won', _count: { _all: 10 } },
         { status: 'lost', _count: { _all: 5 } },
+        { status: 'outbid', _count: { _all: 4 } },
       ]);
 
       const result = await service.getDashboard(adminActor);
 
       expect(result.overview.totalDealers).toBe(5);
       expect(result.overview.totalBrokers).toBe(12);
-      expect(result.charts.winsVsLosses).toEqual({ wins: 10, losses: 5 });
+      expect(result.charts.winsVsLosses).toEqual({ wins: 10, losses: 9 });
       expect(result.charts.bidsOverTime).toHaveLength(14);
     });
 

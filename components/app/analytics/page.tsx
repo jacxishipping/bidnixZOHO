@@ -245,8 +245,27 @@ export default function AnalyticsPage() {
       .slice(-14);
   }, [bidsData]);
 
-  const totalRevenue = purchasesData?.summary?.totalRevenue ?? 0;
-  const totalPurchases = purchasesData?.summary?.totalPurchases ?? 0;
+  const purchases = purchasesData?.data ?? [];
+  const totalPurchases = purchasesData?.summary?.totalPurchases ?? purchases.length;
+  const purchaseRevenue =
+    purchasesData?.summary?.totalRevenue ??
+    purchases.reduce((sum, purchase) => sum + Number(purchase.totalCost), 0);
+  const purchasedVehicleIds = new Set(purchases.map((purchase) => purchase.vehicleId));
+  const unreconciledWonBidRevenue = useMemo(() => {
+    const wonBidTotalsByVehicle = new Map<string, number>();
+
+    for (const bid of bidsData?.data ?? []) {
+      if (bid.status !== 'won' || purchasedVehicleIds.has(bid.vehicleId)) {
+        continue;
+      }
+
+      const currentAmount = wonBidTotalsByVehicle.get(bid.vehicleId) ?? 0;
+      wonBidTotalsByVehicle.set(bid.vehicleId, Math.max(currentAmount, Number(bid.amount)));
+    }
+
+    return Array.from(wonBidTotalsByVehicle.values()).reduce((sum, amount) => sum + amount, 0);
+  }, [bidsData, purchasedVehicleIds]);
+  const totalRevenue = purchaseRevenue + unreconciledWonBidRevenue;
   const totalVehicles = vehiclesData?.total ?? 0;
   const totalBids = bidsData?.total ?? 0;
   const avgBidAmount =

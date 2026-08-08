@@ -139,7 +139,7 @@ export class AnalyticsService {
           where: {
             ...bidScope,
             status: {
-              in: [BidStatus.won, BidStatus.lost],
+              in: [BidStatus.won, BidStatus.lost, BidStatus.outbid],
             },
           },
           _count: {
@@ -149,7 +149,9 @@ export class AnalyticsService {
       ]);
 
     const wins = winsLosses.find((row) => row.status === BidStatus.won)?._count._all ?? 0;
-    const losses = winsLosses.find((row) => row.status === BidStatus.lost)?._count._all ?? 0;
+    const losses = winsLosses
+      .filter((row) => row.status === BidStatus.lost || row.status === BidStatus.outbid)
+      .reduce((sum, row) => sum + row._count._all, 0);
 
     const bidsOverTime = this.fillMissingDays(bidsOverTimeRaw, 14);
 
