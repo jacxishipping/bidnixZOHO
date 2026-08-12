@@ -37,6 +37,11 @@ type BidActorSummary = {
   name: string;
 };
 
+type BidDealerSummary = {
+  id: string;
+  name: string;
+};
+
 type BidSubmittedBySummary = {
   id: string;
   name: string;
@@ -58,6 +63,7 @@ export interface BidListItem extends Bid {
   maxAllowedAmount: Prisma.Decimal | null;
   rejectedReason: string | null;
   vehicle: BidVehicleSummary;
+  dealer: BidDealerSummary | null;
   broker: BidActorSummary | null;
   customer: BidActorSummary | null;
   submittedBy: BidSubmittedBySummary | null;
@@ -528,6 +534,12 @@ export class BidsService {
               model: true,
               imageUrl: true,
               sourceUrl: true,
+              dealer: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
             },
           },
           broker: {
@@ -560,7 +572,9 @@ export class BidsService {
       this.prisma.bid.count({ where }),
     ]);
 
-    const submittedByUsers = await this.loadSubmittedByUsers(data.map((bid) => bid.enteredByUserId));
+    const submittedByUsers = await this.loadSubmittedByUsers(
+      data.map((bid) => bid.enteredByUserId),
+    );
 
     return {
       data: data.map((bid) => ({
@@ -580,16 +594,23 @@ export class BidsService {
         approvedAmount: bid.approvedAmount,
         maxAllowedAmount: bid.maxAllowedAmount,
         rejectedReason: bid.rejectedReason,
-        vehicle: bid.vehicle,
-        broker:
-          bid.source === BidSource.sync || !bid.broker
-            ? null
-            : { id: bid.broker.id, name: bid.broker.user.name },
-        customer:
-          bid.source === BidSource.sync || !bid.customer
-            ? null
-            : { id: bid.customer.id, name: bid.customer.user.name },
-        submittedBy: bid.enteredByUserId ? (submittedByUsers.get(bid.enteredByUserId) ?? null) : null,
+        vehicle: {
+          id: bid.vehicle.id,
+          lotNumber: bid.vehicle.lotNumber,
+          year: bid.vehicle.year,
+          make: bid.vehicle.make,
+          model: bid.vehicle.model,
+          imageUrl: bid.vehicle.imageUrl,
+          sourceUrl: bid.vehicle.sourceUrl,
+        },
+        dealer: bid.vehicle.dealer
+          ? { id: bid.vehicle.dealer.id, name: bid.vehicle.dealer.name }
+          : null,
+        broker: bid.broker ? { id: bid.broker.id, name: bid.broker.user.name } : null,
+        customer: bid.customer ? { id: bid.customer.id, name: bid.customer.user.name } : null,
+        submittedBy: bid.enteredByUserId
+          ? (submittedByUsers.get(bid.enteredByUserId) ?? null)
+          : null,
       })),
       total,
       limit,

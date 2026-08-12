@@ -188,13 +188,15 @@ describe('BidsService', () => {
         dealerId: dealer1,
         customerId: 'customer-1',
       });
-      prisma.broker.findUnique.mockImplementation(({ where }: { where: { id?: string; userId?: string } }) => {
-        if (where.userId) {
-          return Promise.resolve({ id: 'broker-self' });
-        }
+      prisma.broker.findUnique.mockImplementation(
+        ({ where }: { where: { id?: string; userId?: string } }) => {
+          if (where.userId) {
+            return Promise.resolve({ id: 'broker-self' });
+          }
 
-        return Promise.resolve({ id: where.id, dealerId: dealer1 });
-      });
+          return Promise.resolve({ id: where.id, dealerId: dealer1 });
+        },
+      );
 
       await expect(
         service.create(dto, {
@@ -742,6 +744,7 @@ describe('BidsService', () => {
             model: 'Camry',
             imageUrl: null,
             sourceUrl: null,
+            dealer: { id: 'dealer-1', name: 'Dealer One' },
           },
           broker: { id: 'broker-1', user: { name: 'Broker One' } },
           customer: { id: 'customer-1', user: { name: 'Customer One' } },
@@ -752,13 +755,63 @@ describe('BidsService', () => {
         { id: 'user-1', name: 'Broker Actor', email: 'broker.actor@example.com' },
       ]);
 
-      const result = await service.findAll({}, { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN });
+      const result = await service.findAll(
+        {},
+        { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN },
+      );
 
       expect(result.data[0]?.submittedBy).toEqual({
         id: 'user-1',
         name: 'Broker Actor',
         email: 'broker.actor@example.com',
       });
+      expect(result.data[0]?.dealer).toEqual({ id: 'dealer-1', name: 'Dealer One' });
+    });
+
+    it('keeps broker and customer visible for imported bids in admin listings', async () => {
+      prisma.bid.findMany.mockResolvedValue([
+        {
+          id: 'bid-sync-1',
+          vehicleId: 'vehicle-1',
+          brokerId: 'broker-1',
+          customerId: 'customer-1',
+          amount: new Decimal(4500),
+          status: BidStatus.submitted,
+          createdAt: new Date('2026-08-08T13:00:00.000Z'),
+          version: 1,
+          source: BidSource.sync,
+          auctionAccountId: 'account-1',
+          accessGrantId: null,
+          enteredByUserId: null,
+          requestedAmount: null,
+          approvedAmount: null,
+          maxAllowedAmount: null,
+          rejectedReason: null,
+          vehicle: {
+            id: 'vehicle-1',
+            lotNumber: 'LOT999',
+            year: 2019,
+            make: 'Honda',
+            model: 'Accord',
+            imageUrl: null,
+            sourceUrl: null,
+            dealer: { id: 'dealer-1', name: 'Dealer One' },
+          },
+          broker: { id: 'broker-1', user: { name: 'Broker One' } },
+          customer: { id: 'customer-1', user: { name: 'Customer One' } },
+        },
+      ]);
+      prisma.bid.count.mockResolvedValue(1);
+      prisma.user.findMany.mockResolvedValue([]);
+
+      const result = await service.findAll(
+        {},
+        { id: 'admin-1', email: 'admin@example.com', role: Role.ADMIN },
+      );
+
+      expect(result.data[0]?.broker).toEqual({ id: 'broker-1', name: 'Broker One' });
+      expect(result.data[0]?.customer).toEqual({ id: 'customer-1', name: 'Customer One' });
+      expect(result.data[0]?.dealer).toEqual({ id: 'dealer-1', name: 'Dealer One' });
     });
   });
 });

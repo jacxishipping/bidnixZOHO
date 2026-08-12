@@ -349,6 +349,10 @@ export interface Bid {
     name: string;
     email: string;
   } | null;
+  dealer?: {
+    id: string;
+    name: string;
+  } | null;
 }
 
 export interface CreateBidPayload {

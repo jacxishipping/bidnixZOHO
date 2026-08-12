@@ -38,6 +38,7 @@ const statusToneMap: Record<BidStatus, 'success' | 'danger' | 'warning' | 'muted
 
 type BidListItem = Bid & {
   source: 'desk' | 'mobile' | 'web' | 'automation' | 'sync' | 'live_lane';
+  dealer: { id: string; name: string } | null;
   vehicle: {
     lotNumber: string;
     year: number | null;
@@ -130,6 +131,7 @@ export default function BidsPage() {
   const columns = [
     '',
     'Bid amount',
+    'Dealer',
     'Broker',
     'Customer',
     'Submitted by',
@@ -162,6 +164,7 @@ export default function BidsPage() {
         status: bid.status,
         lotNumber: bid.vehicle.lotNumber,
         vehicle: getVehicleLabel(bid.vehicle),
+        dealer: bid.dealer?.name ?? 'Not assigned',
         broker: bid.broker?.name ?? 'Not assigned',
         customer: bid.customer?.name ?? 'Not assigned',
         submittedBy: bid.submittedBy?.name ?? 'System / Unknown',
@@ -174,6 +177,7 @@ export default function BidsPage() {
         { key: 'status', label: 'Status' },
         { key: 'lotNumber', label: 'Lot number' },
         { key: 'vehicle', label: 'Vehicle' },
+        { key: 'dealer', label: 'Dealer' },
         { key: 'broker', label: 'Broker' },
         { key: 'customer', label: 'Customer' },
         { key: 'submittedBy', label: 'Submitted by' },
@@ -274,6 +278,9 @@ export default function BidsPage() {
                         {currencyFormatter.format(Number(bid.amount))}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
+                        {bid.dealer?.name ?? 'Not assigned'}
+                      </td>
+                      <td className="border-b border-border px-3 py-3 text-textSecondary">
                         {bid.broker?.name ?? 'Not assigned'}
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
@@ -283,7 +290,9 @@ export default function BidsPage() {
                         <p className="font-medium text-textPrimary">
                           {bid.submittedBy?.name ?? 'System / Unknown'}
                         </p>
-                        <p className="mt-0.5 text-xs">{bid.submittedBy?.email ?? 'No user attached'}</p>
+                        <p className="mt-0.5 text-xs">
+                          {bid.submittedBy?.email ?? 'No user attached'}
+                        </p>
                       </td>
                       <td className="border-b border-border px-3 py-3 text-textSecondary">
                         <p className="font-medium text-textPrimary">
