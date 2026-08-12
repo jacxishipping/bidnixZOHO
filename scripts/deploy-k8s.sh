@@ -134,7 +134,7 @@ kubectl apply -f "$ROOT_DIR/k8s/namespace.yaml"
 
 ensure_cert_manager
 
-app_git_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+app_git_sha="${APP_GIT_SHA_OVERRIDE:-$(git rev-parse HEAD 2>/dev/null || true)}"
 app_build_timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 kubectl -n "$NAMESPACE" create secret generic jxbidding-app-secrets \

@@ -36,6 +36,7 @@ $sshTarget = "$RemoteUser@$RemoteHost"
 $resolvedIdentityFile = [System.IO.Path]::GetFullPath($IdentityFile)
 $archiveName = "jxbidding-$($GitRef.Replace('/', '-')).tar"
 $archivePath = Join-Path ([System.IO.Path]::GetTempPath()) $archiveName
+$gitSha = (git -C $repoRoot rev-parse $GitRef).Trim()
 
 Require-Command git
 Require-Command ssh
@@ -61,9 +62,17 @@ $deployArgString = if ($deployArgs.Count -gt 0) {
   ''
 }
 
-$syncCommand = "mkdir -p '$RemotePath' && tar -xf ~/jxbidding-release.tar -C '$RemotePath' && rm -f ~/jxbidding-release.tar && find '$RemotePath/scripts' -maxdepth 1 -type f -name '*.sh' -exec sed -i 's/\r$//' {} + && chmod +x '$RemotePath/scripts/'*.sh"
-$deployCommand = "cd '$RemotePath' && ./scripts/deploy-k8s.sh$deployArgString"
-$statusCommand = "cd '$RemotePath' && ./scripts/status-k8s.sh"
+$syncCommandParts = @(
+  "mkdir -p '$RemotePath'"
+  "tar -xf ~/jxbidding-release.tar -C '$RemotePath'"
+  "rm -f ~/jxbidding-release.tar"
+  "if [ ! -f '$RemotePath/scripts/deploy-k8s.sh' ] || [ ! -f '$RemotePath/scripts/status-k8s.sh' ]; then echo 'Remote release is missing expected deployment scripts.' >&2; echo 'Top-level release contents:' >&2; ls -la '$RemotePath' >&2 || true; echo 'Scripts directory contents:' >&2; ls -la '$RemotePath/scripts' >&2 || true; exit 1; fi"
+  "find '$RemotePath/scripts' -maxdepth 1 -type f -name '*.sh' -exec sed -i 's/\r$//' {} +"
+  "chmod +x '$RemotePath/scripts/'*.sh"
+)
+$syncCommand = $syncCommandParts -join ' && '
+$deployCommand = "sudo -v && cd '$RemotePath' && APP_GIT_SHA_OVERRIDE='$gitSha' bash ./scripts/deploy-k8s.sh$deployArgString"
+$statusCommand = "cd '$RemotePath' && bash ./scripts/status-k8s.sh"
 
 try {
   if (-not $SkipSync) {
@@ -91,10 +100,10 @@ try {
   }
 
   if ($DryRun) {
-    Write-Host "DRY RUN: ssh -i $resolvedIdentityFile $sshTarget $deployCommand"
+    Write-Host "DRY RUN: ssh -tt -i $resolvedIdentityFile $sshTarget $deployCommand"
   } else {
     Invoke-Step "Running remote deploy" {
-      ssh -i $resolvedIdentityFile $sshTarget $deployCommand
+      ssh -tt -i $resolvedIdentityFile $sshTarget $deployCommand
     }
   }
 
