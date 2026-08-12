@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, CalendarDays, ChevronRight, Radio, RefreshCw } from 'lucide-react';
 
 import { AuctionCalendar } from './auction-calendar';
@@ -13,7 +13,6 @@ import { Card } from '@/components/ui/card';
 import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
-import { buildCopartAuctionDashboardUrl } from '@/lib/copart-url';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast-provider';
 
@@ -105,6 +104,7 @@ type DesktopBridge = {
 
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
 const COPART_DESKTOP_DASHBOARD_URL = 'https://www.copart.com/auctionDashboard';
+const COPART_SESSION_PREWARM_INTERVAL_MS = 4 * 60 * 1000;
 
 const formatMoney = (value: number | null) => {
   if (value == null) {
@@ -184,24 +184,6 @@ const getAuctionIdentifiersFromUrl = (value?: string | null) => {
   return null;
 };
 
-const getLiveAuctionTargetUrl = (row: LiveLaneRow) => {
-  const yardNumber = row.yardNumber?.trim();
-  const laneName = row.laneName?.trim();
-
-  if (yardNumber && laneName) {
-    return buildCopartAuctionDashboardUrl(yardNumber, laneName);
-  }
-
-  const urlIdentifiers =
-    getAuctionIdentifiersFromUrl(row.sourceUrl) ?? getAuctionIdentifiersFromUrl(row.viewListUrl);
-
-  if (!urlIdentifiers?.yardNumber || !urlIdentifiers.laneName) {
-    return null;
-  }
-
-  return buildCopartAuctionDashboardUrl(urlIdentifiers.yardNumber, urlIdentifiers.laneName);
-};
-
 const getDesktopBridge = () =>
   typeof window !== 'undefined'
     ? (window as Window & { jxbiddingDesktop?: DesktopBridge }).jxbiddingDesktop
@@ -215,7 +197,6 @@ export default function LiveBiddingPage() {
     lane: string | null;
     yard: string | null;
   } | null>(null);
-  const [joiningRowKey, setJoiningRowKey] = useState<string | null>(null);
   const [openingCopartWindow, setOpeningCopartWindow] = useState(false);
   const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
 
@@ -224,6 +205,38 @@ export default function LiveBiddingPage() {
   ]);
   const { showToast, showPendingToast } = useToast();
   const accountId = data?.accountId;
+
+  useEffect(() => {
+    if (!accountId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const prewarmSession = async () => {
+      try {
+        await post<{ status: 'warming' | 'ready' }, { accountId: string }>(
+          '/auction-accounts/copart-live/webview-session/prewarm',
+          { accountId },
+        );
+      } catch {
+        // Prewarm is a background optimization and should never interrupt the page.
+      }
+    };
+
+    void prewarmSession();
+
+    const intervalId = window.setInterval(() => {
+      if (!cancelled) {
+        void prewarmSession();
+      }
+    }, COPART_SESSION_PREWARM_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [accountId]);
 
   const tabs: SegmentedTab[] = [
     { id: 'lanes', label: 'Live Lanes', icon: <Radio className="h-4 w-4" /> },
@@ -412,76 +425,6 @@ export default function LiveBiddingPage() {
     }
   }, [accountId, showToast]);
 
-  const joinRowAuction = useCallback(
-    async (row: LiveLaneRow, rowKey: string) => {
-      const desktopBridge = getDesktopBridge();
-
-      if (!desktopBridge?.openAuctionWindow) {
-        showToast({
-          title: 'Desktop app required',
-          description: 'Join Auction is available in the JX Bidding desktop app.',
-          variant: 'info',
-        });
-        return;
-      }
-
-      if (!accountId) {
-        showToast({
-          title: 'Copart account not ready',
-          description: 'Refresh the auction feed and try again.',
-          variant: 'error',
-        });
-        return;
-      }
-
-      const targetUrl = getLiveAuctionTargetUrl(row);
-
-      if (!targetUrl) {
-        showToast({
-          title: 'Auction join unavailable',
-          description:
-            'This row is missing the yard number or lane required to join the live auction.',
-          variant: 'info',
-        });
-        return;
-      }
-
-      setJoiningRowKey(rowKey);
-
-      try {
-        const session = await post<CopartWebviewSession, { accountId: string; targetUrl: string }>(
-          '/auction-accounts/copart-live/webview-session',
-          { accountId, targetUrl: COPART_DESKTOP_DASHBOARD_URL },
-        );
-        const opened = await desktopBridge.openAuctionWindow(
-          COPART_DESKTOP_DASHBOARD_URL,
-          session.cookieHeader,
-          {
-            focusAuctionLayout: true,
-            cookies: session.cookies,
-            navigateAfterLoadUrl: targetUrl,
-          },
-        );
-
-        if (opened?.opened !== true) {
-          throw new Error('Unable to open the authenticated Copart auction window.');
-        }
-      } catch (joinError) {
-        showToast({
-          title: 'Unable to join auction',
-          description:
-            joinError instanceof Error
-              ? joinError.message
-              : 'Unable to prepare the Copart desktop session.',
-          variant: 'error',
-        });
-      } finally {
-        setJoiningRowKey((currentKey) => (currentKey === rowKey ? null : currentKey));
-      }
-    },
-    [accountId, showToast],
-  );
-
   const checkedLabel = data?.checkedAt
     ? `Synced ${new Date(data.checkedAt).toLocaleString([], {
         month: 'short',
@@ -571,13 +514,11 @@ export default function LiveBiddingPage() {
                     {lane.rows.map((row, index) =>
                       (() => {
                         const rowKey = `${row.vehicleId ?? row.lotNumber}-${row.yardNumber ?? 'yard'}-${row.laneName ?? 'lane'}-${index}`;
-                        const targetUrl = getLiveAuctionTargetUrl(row);
-                        const isJoiningRow = joiningRowKey === rowKey;
 
                         return (
                           <div
                             key={rowKey}
-                            className="hover:bg-primaryLight/60 flex items-center gap-3 px-5 py-4 transition-colors"
+                            className="hover:bg-primaryLight/60 px-5 py-4 transition-colors"
                           >
                             <button
                               type="button"
@@ -607,16 +548,6 @@ export default function LiveBiddingPage() {
                                 <ChevronRight className="h-4 w-4 text-textSecondary transition-transform group-hover:translate-x-0.5" />
                               </div>
                             </button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={targetUrl ? 'primary' : 'outline'}
-                              disabled={isJoiningRow}
-                              onClick={() => void joinRowAuction(row, rowKey)}
-                              className="shrink-0"
-                            >
-                              {isJoiningRow ? 'Joining...' : 'Join Auction'}
-                            </Button>
                           </div>
                         );
                       })(),
