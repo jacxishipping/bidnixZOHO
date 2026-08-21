@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, CalendarDays, ChevronRight, Radio, RefreshCw } from 'lucide-react';
 
 import { AuctionCalendar } from './auction-calendar';
@@ -100,6 +100,9 @@ type DesktopBridge = {
       navigateAfterLoadUrl?: string;
     },
   ) => Promise<{ opened?: boolean }>;
+  onAuctionBidConfirmed?: (
+    callback: (bid: { lotNumber: string; amount: number; currentUrl?: string }) => void,
+  ) => () => void;
 };
 
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
@@ -199,6 +202,7 @@ export default function LiveBiddingPage() {
   } | null>(null);
   const [openingCopartWindow, setOpeningCopartWindow] = useState(false);
   const [activeTab, setActiveTab] = useState<'lanes' | 'calendar'>('lanes');
+  const finalizedDesktopBidsRef = useRef(new Set<string>());
 
   const { data, loading, error } = useGet<CopartLiveFeed>('/auction-accounts/copart-live', [
     refreshNonce,
@@ -282,6 +286,59 @@ export default function LiveBiddingPage() {
   const refreshFeed = useCallback(() => {
     setRefreshNonce((current) => current + 1);
   }, []);
+
+  useEffect(() => {
+    const desktopBridge = getDesktopBridge();
+
+    if (!desktopBridge?.onAuctionBidConfirmed || !accountId) {
+      return;
+    }
+
+    return desktopBridge.onAuctionBidConfirmed((bid) => {
+      const vehicleId = data?.lanes
+        .flatMap((lane) => lane.rows)
+        .find((row) => row.lotNumber === bid.lotNumber)?.vehicleId;
+      const key = `${accountId}:${vehicleId ?? ''}:${bid.lotNumber}:${bid.amount}`;
+
+      if (finalizedDesktopBidsRef.current.has(key)) {
+        return;
+      }
+
+      finalizedDesktopBidsRef.current.add(key);
+
+      void post<
+        { message: string },
+        {
+          accountId: string;
+          vehicleId?: string;
+          lotNumber: string;
+          amount: number;
+          targetUrl?: string;
+        }
+      >('/auction-accounts/copart-live/bid-success', {
+        accountId,
+        ...(vehicleId ? { vehicleId } : {}),
+        lotNumber: bid.lotNumber,
+        amount: bid.amount,
+        ...(bid.currentUrl ? { targetUrl: bid.currentUrl } : {}),
+      })
+        .then((result) => {
+          refreshFeed();
+          showToast({ title: 'Bid recorded', description: result.message, variant: 'success' });
+        })
+        .catch((error) => {
+          finalizedDesktopBidsRef.current.delete(key);
+          showToast({
+            title: 'Bid reconciliation failed',
+            description:
+              error instanceof Error
+                ? error.message
+                : 'Copart accepted the bid, but it could not be recorded yet.',
+            variant: 'error',
+          });
+        });
+    });
+  }, [accountId, data?.lanes, refreshFeed, showToast]);
 
   const runRefreshSync = useCallback(async () => {
     if (!accountId) {

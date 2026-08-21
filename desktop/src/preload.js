@@ -37,6 +37,11 @@ contextBridge.exposeInMainWorld('jxbiddingDesktop', {
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
   showNotification: (title, body) => ipcRenderer.invoke('app:show-notification', { title, body }),
+  onAuctionBidConfirmed: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('auction:bid-confirmed', listener);
+    return () => ipcRenderer.removeListener('auction:bid-confirmed', listener);
+  },
   onUpdateDownloaded: (callback) => {
     ipcRenderer.on('app:update-downloaded', (_event, info) => callback(info));
     return () => ipcRenderer.removeAllListeners('app:update-downloaded');

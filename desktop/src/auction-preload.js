@@ -38,4 +38,15 @@ window.addEventListener('message', (event) => {
   if (typeof event.data === 'string' && event.data.startsWith('JOINAUCTION__')) {
     ipcRenderer.send('auction:join-request', event.data);
   }
+
+  if (typeof event.data === 'string' && event.data.startsWith('BIDCONFIRMED__')) {
+    try {
+      ipcRenderer.send(
+        'auction:bid-confirmed',
+        JSON.parse(event.data.slice('BIDCONFIRMED__'.length)),
+      );
+    } catch {
+      // Ignore malformed confirmation messages from the remote page.
+    }
+  }
 });

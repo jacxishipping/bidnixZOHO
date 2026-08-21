@@ -362,7 +362,46 @@ const COPART_JOIN_AUCTION_SCRIPT = `
       insertJoinButtons();
     }
 
+    function normalizeText(value) {
+      return String(value || '').replace(/\\s+/g, ' ').trim();
+    }
+
+    function extractLotNumber() {
+      var urlMatch = window.location.href.match(/(?:\\/lot\\/|[?&]lotNumber=)(\\d{6,})/i);
+      if (urlMatch) return urlMatch[1];
+
+      var textMatch = normalizeText(document.body && document.body.innerText).match(/lot\\s*#?\\s*(\\d{6,})/i);
+      return textMatch ? textMatch[1] : '';
+    }
+
+    function extractBidAmount() {
+      var amountNode = document.querySelector('.current-bid-amount, [data-uname="bidAmount"]');
+      var amountText = normalizeText(amountNode && (amountNode.textContent || amountNode.innerText));
+      var amount = Number.parseFloat(amountText.replace(/[^0-9.]/g, ''));
+      return Number.isFinite(amount) && amount > 0 ? amount : 0;
+    }
+
+    function notifyBidConfirmed() {
+      if (window.__JXB_DESKTOP_BID_CONFIRMED__) return;
+
+      var pageText = normalizeText(document.body && document.body.innerText).toLowerCase();
+      var confirmed = /bid (?:has been )?(?:placed|submitted|accepted|confirmed)|you are (?:the )?high bidder/.test(pageText);
+
+      if (!confirmed) return;
+
+      var lotNumber = extractLotNumber();
+      var amount = extractBidAmount();
+      if (!lotNumber || !amount) return;
+
+      window.__JXB_DESKTOP_BID_CONFIRMED__ = true;
+      window.postMessage(
+        'BIDCONFIRMED__' + JSON.stringify({ lotNumber: lotNumber, amount: amount, currentUrl: window.location.href }),
+        window.location.origin,
+      );
+    }
+
     init();
+    window.setInterval(notifyBidConfirmed, 1000);
     return true;
   })();
 `;
@@ -632,6 +671,11 @@ function createAuctionWindow({
     return false;
   }
 
+  if (!new URL(parsedUrl).hostname.toLowerCase().endsWith('copart.com')) {
+    console.warn('[desktop-auction] rejected non-Copart target URL', summarizeTargetUrl(parsedUrl));
+    return false;
+  }
+
   let parsedNavigateAfterLoadUrl = null;
   if (typeof navigateAfterLoadUrl === 'string' && navigateAfterLoadUrl) {
     try {
@@ -667,6 +711,7 @@ function createAuctionWindow({
     minHeight: 720,
     title: 'JXBidding Live Auction',
     backgroundColor: '#0f1115',
+    icon: path.join(__dirname, '..', 'assets', 'notification-icon.ico'),
     show: false,
     parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
     webPreferences: {
@@ -828,8 +873,34 @@ function createAuctionWindow({
 
   ipcMain.on('auction:join-request', joinRequestHandler);
 
+  const bidConfirmedHandler = (event, payload) => {
+    if (
+      !activeAuctionWindow ||
+      event.sender !== activeAuctionWindow.webContents ||
+      !payload ||
+      typeof payload.lotNumber !== 'string' ||
+      !/^\d{6,}$/.test(payload.lotNumber) ||
+      typeof payload.amount !== 'number' ||
+      !Number.isFinite(payload.amount) ||
+      payload.amount <= 0
+    ) {
+      return;
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('auction:bid-confirmed', {
+        lotNumber: payload.lotNumber,
+        amount: payload.amount,
+        currentUrl: typeof payload.currentUrl === 'string' ? payload.currentUrl : parsedUrl,
+      });
+    }
+  };
+
+  ipcMain.on('auction:bid-confirmed', bidConfirmedHandler);
+
   activeAuctionWindow.on('closed', () => {
     ipcMain.removeListener('auction:join-request', joinRequestHandler);
+    ipcMain.removeListener('auction:bid-confirmed', bidConfirmedHandler);
   });
 
   (async () => {
@@ -874,6 +945,7 @@ function createMainWindow() {
     minHeight: 720,
     title: 'JXBidding',
     backgroundColor: '#f7f5ef',
+    icon: path.join(__dirname, '..', 'assets', 'notification-icon.ico'),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1026,7 +1098,7 @@ function createTray() {
       label: 'Open Auction Window',
       click: () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
-          createAuctionWindow('/auctions/live');
+          mainWindow.loadURL(resolveAppUrl('/app/live-bidding') || APP_URL);
         }
       },
     },
