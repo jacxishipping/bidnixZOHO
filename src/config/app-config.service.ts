@@ -130,6 +130,24 @@ export class AppConfigService {
     return getOptionalEnv('SENTRY_DSN')?.trim() || undefined;
   }
 
+  get aiNvidiaApiKey(): string | undefined {
+    return getOptionalEnv('AI_NVIDIA_API_KEY')?.trim() || undefined;
+  }
+
+  get aiNvidiaBaseUrl(): string {
+    return (
+      getOptionalEnv('AI_NVIDIA_BASE_URL', 'https://integrate.api.nvidia.com/v1') ??
+      'https://integrate.api.nvidia.com/v1'
+    ).replace(/\/+$/, '');
+  }
+
+  get aiNvidiaModel(): string {
+    return (
+      getOptionalEnv('AI_NVIDIA_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b') ??
+      'nvidia/nemotron-3-ultra-550b-a55b'
+    );
+  }
+
   get sentryEnvironment(): string {
     return getOptionalEnv('SENTRY_ENVIRONMENT', this.nodeEnv) ?? this.nodeEnv;
   }

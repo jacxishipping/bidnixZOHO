@@ -12,7 +12,9 @@ import {
   Hash,
   ImageIcon,
   MapPin,
+  Sparkles,
   ShieldCheck,
+  TriangleAlert,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
@@ -44,12 +46,86 @@ const invoiceToneMap: Record<string, 'success' | 'danger' | 'warning' | 'muted' 
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
+type AiLotReview = {
+  generatedAt: string;
+  mode: 'deterministic-advisory' | 'nvidia-chat-advisory';
+  providerStatus: 'not-configured' | 'available' | 'fallback';
+  disclaimer: string;
+  confidence: number;
+  suggestedBidCeiling: number | null;
+  estimatedValue: number | null;
+  acquisitionDelta: number | null;
+  signals: Array<{
+    severity: 'info' | 'warning' | 'high';
+    title: string;
+    detail: string;
+    sourceFields: string[];
+  }>;
+  sourceFields: string[];
+  narrative?: {
+    summary: string;
+    cautions: string[];
+    nextSteps: string[];
+  };
+};
+
+type AiScrapeAudit = {
+  generatedAt: string;
+  mode: 'deterministic-scrape-audit';
+  score: number;
+  status: 'healthy' | 'needs-review' | 'unreliable';
+  recommendedAction: 'none' | 'verify-fields' | 'refresh-lot' | 'manual-review';
+  missingFields: string[];
+  issues: Array<{
+    severity: 'info' | 'warning' | 'high';
+    code: string;
+    detail: string;
+    sourceFields: string[];
+  }>;
+  disclaimer: string;
+};
+
+type AiPreBidChecklist = {
+  generatedAt: string;
+  mode: 'deterministic-pre-bid-checklist';
+  status: 'ready' | 'review-needed' | 'not-ready';
+  summary: string;
+  checks: Array<{
+    status: 'complete' | 'review' | 'required';
+    title: string;
+    detail: string;
+    sourceFields: string[];
+  }>;
+  disclaimer: string;
+};
+
+const reviewTone = {
+  info: 'border-brandBlueLight bg-brandBlueLight/10 text-brandBlue',
+  warning: 'border-warning/30 bg-warningLight text-warningDark',
+  high: 'border-danger/30 bg-dangerLight text-dangerDark',
+} as const;
+
+const scrapeStatusTone = {
+  healthy: 'border-success/30 bg-successLight text-successDark',
+  'needs-review': 'border-warning/30 bg-warningLight text-warningDark',
+  unreliable: 'border-danger/30 bg-dangerLight text-dangerDark',
+} as const;
+
+const checklistTone = {
+  complete: 'border-success/30 bg-successLight text-successDark',
+  review: 'border-warning/30 bg-warningLight text-warningDark',
+  required: 'border-danger/30 bg-dangerLight text-dangerDark',
+} as const;
+
 export default function VehicleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [fallbackGalleryImages, setFallbackGalleryImages] = useState<string[]>([]);
   const { data, loading, error, errorInfo } = useGet<Vehicle>(`/vehicles/${id}`);
+  const { data: aiLotReview } = useGet<AiLotReview>(`/ai/lot-reviews/${id}`);
+  const { data: aiScrapeAudit } = useGet<AiScrapeAudit>(`/ai/scrape-audits/${id}`);
+  const { data: aiPreBidChecklist } = useGet<AiPreBidChecklist>(`/ai/pre-bid-checklists/${id}`);
 
   const formatDate = useMemo(
     () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
@@ -209,6 +285,219 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             </p>
           </Card>
         </div>
+
+        {aiPreBidChecklist ? (
+          <Card className="p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={17} className="text-textSecondary" />
+                  <h2 className="text-base font-semibold text-textPrimary">AI Pre-Bid Readiness</h2>
+                </div>
+                <p className="mt-2 text-sm text-textSecondary">{aiPreBidChecklist.summary}</p>
+              </div>
+              <span
+                className={`w-fit rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                  aiPreBidChecklist.status === 'ready'
+                    ? checklistTone.complete
+                    : aiPreBidChecklist.status === 'review-needed'
+                      ? checklistTone.review
+                      : checklistTone.required
+                }`}
+              >
+                {aiPreBidChecklist.status.replace('-', ' ')}
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {aiPreBidChecklist.checks.map((check) => (
+                <div
+                  key={check.title}
+                  className={`rounded-lg border p-3 ${checklistTone[check.status]}`}
+                >
+                  <p className="text-sm font-semibold">{check.title}</p>
+                  <p className="mt-1 text-sm opacity-90">{check.detail}</p>
+                  <p className="mt-2 text-xs opacity-75">Verify: {check.sourceFields.join(', ')}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-textSecondary">{aiPreBidChecklist.disclaimer}</p>
+          </Card>
+        ) : null}
+
+        {aiLotReview ? (
+          <Card className="border-brandBlueLight/40 bg-brandBlueLight/5 p-4 sm:p-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={18} className="text-brandBlue" />
+                  <h2 className="text-base font-semibold text-textPrimary">AI Lot Review</h2>
+                  <span className="border-brandBlueLight text-brandBlue rounded-full border bg-card px-2 py-0.5 text-xs font-semibold">
+                    {aiLotReview.confidence}% data confidence
+                  </span>
+                  {aiLotReview.providerStatus === 'available' ? (
+                    <span className="border-success/30 bg-successLight text-successDark rounded-full border px-2 py-0.5 text-xs font-semibold">
+                      NVIDIA research added
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-2 max-w-3xl text-sm text-textSecondary">
+                  {aiLotReview.disclaimer}
+                </p>
+              </div>
+              <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-border bg-card px-3 py-2">
+                  <p className="text-xs text-textSecondary">Suggested ceiling</p>
+                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                    {aiLotReview.suggestedBidCeiling == null
+                      ? 'Unavailable'
+                      : usd.format(aiLotReview.suggestedBidCeiling)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-card px-3 py-2">
+                  <p className="text-xs text-textSecondary">Estimated value</p>
+                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                    {aiLotReview.estimatedValue == null
+                      ? 'Unavailable'
+                      : usd.format(aiLotReview.estimatedValue)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-card px-3 py-2">
+                  <p className="text-xs text-textSecondary">Purchase margin</p>
+                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                    {aiLotReview.acquisitionDelta == null
+                      ? 'Unavailable'
+                      : usd.format(aiLotReview.acquisitionDelta)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {aiLotReview.narrative ? (
+              <div className="border-brandBlueLight/30 mt-4 grid gap-3 border-t pt-4 lg:grid-cols-3">
+                <div className="lg:col-span-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+                    Research summary
+                  </p>
+                  <p className="mt-2 text-sm text-textPrimary">{aiLotReview.narrative.summary}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+                    Cautions
+                  </p>
+                  {aiLotReview.narrative.cautions.length ? (
+                    <ul className="mt-2 space-y-1 text-sm text-textPrimary">
+                      {aiLotReview.narrative.cautions.map((caution) => (
+                        <li key={caution}>• {caution}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-textSecondary">
+                      No additional cautions returned.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+                    Verify next
+                  </p>
+                  {aiLotReview.narrative.nextSteps.length ? (
+                    <ul className="mt-2 space-y-1 text-sm text-textPrimary">
+                      {aiLotReview.narrative.nextSteps.map((nextStep) => (
+                        <li key={nextStep}>• {nextStep}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-textSecondary">
+                      No additional verification steps returned.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {aiLotReview.signals.length > 0 ? (
+              <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {aiLotReview.signals.map((signal) => (
+                  <div
+                    key={`${signal.severity}-${signal.title}`}
+                    className={`rounded-lg border p-3 ${reviewTone[signal.severity]}`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold">{signal.title}</p>
+                        <p className="mt-1 text-sm opacity-90">{signal.detail}</p>
+                        <p className="mt-2 text-xs opacity-75">
+                          Based on: {signal.sourceFields.join(', ')}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-textSecondary">
+                The stored lot data has no immediate risk flags. Confirm the auction source before
+                acting.
+              </p>
+            )}
+          </Card>
+        ) : null}
+
+        {aiScrapeAudit ? (
+          <Card className="p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <FileText size={17} className="text-textSecondary" />
+                  <h2 className="text-base font-semibold text-textPrimary">AI Scrape Audit</h2>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${scrapeStatusTone[aiScrapeAudit.status]}`}
+                  >
+                    {aiScrapeAudit.status.replace('-', ' ')}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-textSecondary">{aiScrapeAudit.disclaimer}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-border bg-background px-3 py-2">
+                  <p className="text-xs text-textSecondary">Quality score</p>
+                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                    {aiScrapeAudit.score}/100
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-background px-3 py-2">
+                  <p className="text-xs text-textSecondary">Recommended action</p>
+                  <p className="mt-1 text-sm font-semibold capitalize text-textPrimary">
+                    {aiScrapeAudit.recommendedAction.replace('-', ' ')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {aiScrapeAudit.issues.length ? (
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {aiScrapeAudit.issues.map((issue) => (
+                  <div
+                    key={issue.code}
+                    className={`rounded-lg border p-3 ${reviewTone[issue.severity]}`}
+                  >
+                    <p className="text-sm font-semibold">{issue.code.replace(/_/g, ' ')}</p>
+                    <p className="mt-1 text-sm opacity-90">{issue.detail}</p>
+                    <p className="mt-2 text-xs opacity-75">
+                      Affected: {issue.sourceFields.join(', ')}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-textSecondary">
+                The stored scrape is complete and internally consistent.
+              </p>
+            )}
+          </Card>
+        ) : null}
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <Card className="overflow-hidden p-0">

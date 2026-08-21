@@ -143,6 +143,7 @@ kubectl -n "$NAMESPACE" create secret generic jxbidding-app-secrets \
   --from-literal=JWT_SECRET="$(grep '^JWT_SECRET=' "$ENV_FILE" | cut -d= -f2-)" \
   --from-literal=AUCTION_CREDENTIALS_ENCRYPTION_KEY="$(grep '^AUCTION_CREDENTIALS_ENCRYPTION_KEY=' "$ENV_FILE" | cut -d= -f2-)" \
   --from-literal=BROWSERLESS_TOKEN="$(grep '^BROWSERLESS_TOKEN=' "$ENV_FILE" | cut -d= -f2-)" \
+  --from-literal=AI_NVIDIA_API_KEY="$(grep '^AI_NVIDIA_API_KEY=' "$ENV_FILE" | cut -d= -f2- 2>/dev/null || true)" \
   --from-literal=SENTRY_DSN="$(grep '^SENTRY_DSN=' "$ENV_FILE" | cut -d= -f2-)" \
   --from-literal=APP_RELEASE="$RELEASE_NAME" \
   --from-literal=APP_GIT_SHA="$app_git_sha" \

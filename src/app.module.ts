@@ -9,6 +9,7 @@ import { buildLoggerOptions } from './common/logging/logger.config';
 import { IdempotencyInterceptor } from './common/idempotency/idempotency.interceptor';
 import { AuthModule } from './auth/auth.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { AiInsightsModule } from './modules/ai-insights/ai-insights.module';
 import { AdminOperationsModule } from './modules/admin-operations/admin-operations.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { AuctionAccountsModule } from './modules/auction-accounts/auction-accounts.module';
@@ -75,6 +76,7 @@ import { HealthController } from './health.controller';
     RedisCacheModule,
     DatabaseModule,
     ActivityModule,
+    AiInsightsModule,
     AdminOperationsModule,
     UsersModule,
     AccessResolutionModule,

@@ -53,14 +53,7 @@ export class AuctionAccountsController {
 
     if (account.platform === 'copart') {
       await this.auctionAccountsService.startSetup(account.id, req.user);
-      void this.copartSessionService
-        .runForAccount(account.id, req.user, {
-          loginOnly: true,
-        })
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : String(error);
-          this.logger.warn(`Background Copart login failed for account ${account.id}: ${message}`);
-        });
+      void this.setupAndQueueInitialCopartSync(account.id, req.user);
     }
 
     return account;
@@ -76,24 +69,32 @@ export class AuctionAccountsController {
   @Post(':id/setup/retry')
   async retrySetup(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
     await this.auctionAccountsService.startSetup(id, req.user);
-    void this.copartSessionService
-      .runForAccount(id, req.user, { loginOnly: true })
-      .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Background Copart retry failed for account ${id}: ${message}`);
-      });
+    void this.setupAndQueueInitialCopartSync(id, req.user);
 
     return this.auctionAccountsService.getSetupStatus(id, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'write')
   @Patch(':id')
-  update(
+  async update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateAuctionAccountDto,
     @Req() req: { user: AuthUser },
   ) {
-    return this.auctionAccountsService.update(id, dto, req.user);
+    const account = await this.auctionAccountsService.update(id, dto, req.user);
+
+    if (dto.dealerId && account.platform === 'copart') {
+      void this.queueService
+        .enqueueSync({ accountId: id, actor: req.user, source: 'manual' })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          this.logger.warn(
+            `Unable to queue Copart sync after account ${id} reassignment: ${message}`,
+          );
+        });
+    }
+
+    return account;
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT_ACCESS_GRANT, 'write')
@@ -265,6 +266,19 @@ export class AuctionAccountsController {
   @Get('jobs/sync/:jobId')
   getSyncJobStatus(@Param('jobId') jobId: string) {
     return this.queueService.getSyncJobStatus(jobId);
+  }
+
+  private async setupAndQueueInitialCopartSync(accountId: string, actor: AuthUser) {
+    try {
+      await this.copartSessionService.runForAccount(accountId, actor, { loginOnly: true });
+      const job = await this.queueService.enqueueSync({ accountId, actor, source: 'manual' });
+      this.logger.log(`Initial Copart sync ${job.status} for account ${accountId}: ${job.jobId}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Copart setup or initial sync queue failed for account ${accountId}: ${message}`,
+      );
+    }
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
