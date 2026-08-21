@@ -20,6 +20,7 @@ import Shadows from '@/constants/shadows';
 import Spacing from '@/constants/spacing';
 import Typography from '@/constants/typography';
 import { useGet, useMutation } from '@/hooks/useApi';
+import { canManageCustomers } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 
 type CustomerProfile = {
@@ -129,8 +130,7 @@ export default function CustomersScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const isBroker = user?.role === 'broker';
-  const isDealer = user?.role === 'dealer';
-  const canManage = isBroker;
+  const canManage = canManageCustomers(user?.role);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDealerId, setSelectedDealerId] = useState('');
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
@@ -276,20 +276,20 @@ export default function CustomersScreen() {
     ]);
   };
 
-  if (!isBroker && !isDealer) {
+  if (!canManage) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <Stack.Screen options={{ title: 'Customers' }} />
         <MobileHeader
           title="Customers"
-          subtitle="Dealer and broker customer management only."
+          subtitle="Administrator, dealer, and broker customer management only."
           backLabel="Back"
           onBackPress={() => router.back()}
         />
         <EmptyState
           icon="people-outline"
           message="Customers are unavailable"
-          subtitle="This workspace only exposes customer management to dealer and broker users."
+          subtitle="This workspace only exposes customer management to administrator, dealer, and broker users."
         />
       </View>
     );

@@ -28,6 +28,6 @@ export const getDefaultMobileRouteForRole = (role: string | undefined): Href => 
 export const isCustomerRole = (role: string | undefined): boolean => role === 'customer';
 
 export const canManageCustomers = (role: string | undefined): boolean =>
-  role === 'broker' || role === 'dealer';
+  role === 'admin' || role === 'broker' || role === 'dealer';
 
 export const canManageWatchlist = (role: string | undefined): boolean => isMobileAllowedRole(role);

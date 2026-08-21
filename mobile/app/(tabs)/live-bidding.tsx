@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import MobileHeader from '@/components/MobileHeader';
@@ -21,6 +21,7 @@ import { ScreenLoadingState } from '@/components/LoadingState';
 import {
   CopartBidAttempt,
   CopartBidAttemptControls,
+  CopartConfirmedBid,
   CopartWebView,
   CopartWebViewRef,
 } from '@/components/auction/CopartWebView';
@@ -34,6 +35,7 @@ import { useCopartWebSocket } from '@/hooks/useCopartWebSocket';
 import { useCopartWebviewSession } from '@/hooks/useCopartWebviewSession';
 import { post } from '@/lib/api';
 import { canAccessRealtimeCopartAuctions, getDefaultMobileRouteForRole } from '@/lib/role-access';
+import { useSocketEvent } from '@/lib/socket';
 import { useAuthStore } from '@/store/auth-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
@@ -129,6 +131,8 @@ type RemoteBidResponse = {
   diagnostics: BidDiagnosticEntry[];
 };
 
+type FinalizedBidResponse = RemoteBidResponse;
+
 type CopartMobileBidValidationResult = {
   accountId: string;
   vehicleId: string | null;
@@ -138,6 +142,15 @@ type CopartMobileBidValidationResult = {
   message: string;
   maxAllowedAmount: number | null;
   remainingDailyBids: number | null;
+};
+
+type AuctionSyncPayload = {
+  accountId: string;
+  platform: string;
+};
+
+type CopartBidResultPayload = {
+  accountId: string;
 };
 
 const laneOrder = ['todays-auctions', 'my-bids', 'lots-won'];
@@ -236,7 +249,7 @@ export default function LiveBiddingScreen() {
   const liveAuctionWebViewRef = useRef<CopartWebViewRef>(null);
   const user = useAuthStore((state) => state.user);
   const canAccessLiveCopart = canAccessRealtimeCopartAuctions(user?.role);
-  const canPlaceBid = user?.role === 'broker';
+  const canPlaceBid = user?.role === 'admin' || user?.role === 'broker';
   const { auctionState, handleWebSocketReceive, resetAuctionState } = useCopartWebSocket();
 
   const { data, refreshing, initialLoading, error, refresh, lastUpdatedAt } =
@@ -254,6 +267,44 @@ export default function LiveBiddingScreen() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [auctionModalVisible, setAuctionModalVisible] = useState(false);
   const [selectedAuctionRow, setSelectedAuctionRow] = useState<LiveLaneRow | null>(null);
+  const finalizedSecureBidsRef = useRef(new Set<string>());
+
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+      const intervalId = setInterval(() => void refresh(), 60_000);
+
+      return () => clearInterval(intervalId);
+    }, [refresh]),
+  );
+
+  const liveBiddingSocketOptions = useMemo(
+    () => ({
+      namespace: '/live-bidding',
+      joinRoom: { eventName: 'joinDealer', payload: data?.dealerId },
+    }),
+    [data?.dealerId],
+  );
+
+  useSocketEvent<AuctionSyncPayload>(
+    'auctionSyncComplete',
+    (event) => {
+      if (event.accountId === data?.accountId && event.platform === 'copart') {
+        void refresh();
+      }
+    },
+    liveBiddingSocketOptions,
+  );
+
+  useSocketEvent<CopartBidResultPayload>(
+    'copartBidResult',
+    (event) => {
+      if (event.accountId === data?.accountId) {
+        void refresh();
+      }
+    },
+    liveBiddingSocketOptions,
+  );
 
   const selectedAuctionTargetUrl = useMemo(() => {
     if (!selectedAuctionRow?.lotNumber) {
@@ -523,6 +574,60 @@ export default function LiveBiddingScreen() {
       data?.accountId,
       secureAuctionSession?.targetUrl,
       selectedAuctionRow?.lotNumber,
+      selectedAuctionRow?.vehicleId,
+      selectedAuctionTargetUrl,
+    ],
+  );
+
+  const handleSecureBidConfirmed = useCallback(
+    async (bid: CopartConfirmedBid) => {
+      if (!data?.accountId) {
+        return;
+      }
+
+      const key = `${data.accountId}:${bid.vehicleId ?? selectedAuctionRow?.vehicleId ?? ''}:${bid.lotNumber}:${bid.amount}`;
+
+      if (finalizedSecureBidsRef.current.has(key)) {
+        return;
+      }
+
+      finalizedSecureBidsRef.current.add(key);
+
+      try {
+        const result = await post<
+          FinalizedBidResponse,
+          {
+            accountId: string;
+            vehicleId?: string;
+            lotNumber: string;
+            amount: number;
+            targetUrl?: string;
+          }
+        >('/auction-accounts/copart-live/bid-success', {
+          accountId: data.accountId,
+          ...(bid.vehicleId || selectedAuctionRow?.vehicleId
+            ? { vehicleId: bid.vehicleId || selectedAuctionRow?.vehicleId || undefined }
+            : {}),
+          lotNumber: bid.lotNumber,
+          amount: bid.amount,
+          targetUrl: bid.currentUrl || secureAuctionSession?.targetUrl || selectedAuctionTargetUrl,
+        });
+
+        await refresh();
+        Alert.alert('Bid recorded', result.message);
+      } catch (error: any) {
+        finalizedSecureBidsRef.current.delete(key);
+        Alert.alert(
+          'Bid reconciliation failed',
+          error?.message ??
+            'Copart accepted the bid, but the workspace could not record it yet. Refresh the live lane and review diagnostics.',
+        );
+      }
+    },
+    [
+      data?.accountId,
+      refresh,
+      secureAuctionSession?.targetUrl,
       selectedAuctionRow?.vehicleId,
       selectedAuctionTargetUrl,
     ],
@@ -873,6 +978,7 @@ export default function LiveBiddingScreen() {
                 lotNumber={selectedAuctionRow?.lotNumber}
                 vehicleId={selectedAuctionRow?.vehicleId ?? null}
                 onBidAttempt={handleSecureBidAttempt}
+                onBidConfirmed={handleSecureBidConfirmed}
                 onJoinAuction={handleJoinAuction}
                 onWebSocketMessage={handleWebSocketReceive}
                 onError={(message) => Alert.alert('WebView Error', message)}

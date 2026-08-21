@@ -14,6 +14,7 @@ import {
 } from '@/lib/notifications';
 import { navigateFromAlert } from '@/lib/alert-navigation';
 import { initMobileSentry } from '@/lib/sentry';
+import { CopartWebviewSessionKeepWarm } from '@/components/auth/copart-webview-session-keep-warm';
 
 SplashScreen.preventAutoHideAsync();
 // Fire-and-forget; no-op until @sentry/react-native is installed and
@@ -98,6 +99,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" backgroundColor={Colors.background} />
+      <CopartWebviewSessionKeepWarm />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />

@@ -20,6 +20,7 @@ import MobileHeader from '@/components/MobileHeader';
 import StatusBadge from '@/components/StatusBadge';
 import { ScreenLoadingState } from '@/components/LoadingState';
 import { useGet, useMutation } from '@/hooks/useApi';
+import { get } from '@/lib/api';
 import Colors from '@/constants/colors';
 import Shadows from '@/constants/shadows';
 import Spacing from '@/constants/spacing';
@@ -67,6 +68,11 @@ type FormState = {
   status: string;
 };
 
+type AuctionAccountSetupStatus = {
+  setupStatus: 'pending' | 'running' | 'succeeded' | 'failed' | null;
+  setupLastError: string | null;
+};
+
 const PLATFORM_OPTIONS: { value: 'copart' | 'iaai'; label: string }[] = [
   { value: 'copart', label: 'Copart' },
   { value: 'iaai', label: 'IAAI' },
@@ -78,6 +84,41 @@ const INITIAL_FORM: FormState = {
   email: '',
   password: '',
   status: 'active',
+};
+
+const COPART_SETUP_TIMEOUT_MS = 3 * 60 * 1000;
+const COPART_SETUP_POLL_INTERVAL_MS = 4_000;
+
+const wait = (durationMs: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, durationMs);
+  });
+
+const waitForCopartSetup = async (accountId: string) => {
+  const timeoutAt = Date.now() + COPART_SETUP_TIMEOUT_MS;
+
+  while (Date.now() < timeoutAt) {
+    const setup = await get<AuctionAccountSetupStatus>(
+      `/auction-accounts/${accountId}/setup-status`,
+    );
+
+    if (setup.setupStatus === 'succeeded') {
+      return;
+    }
+
+    if (setup.setupStatus === 'failed') {
+      throw new Error(
+        setup.setupLastError ??
+          'Copart verification failed. Confirm the account credentials and retry setup.',
+      );
+    }
+
+    await wait(COPART_SETUP_POLL_INTERVAL_MS);
+  }
+
+  throw new Error(
+    'Copart setup is still running. The account was saved; refresh this screen to check again.',
+  );
 };
 
 function formatRelativeSync(value: string | null) {
@@ -234,13 +275,18 @@ export default function AccountsScreen() {
 
     setSaving(true);
     try {
-      await createAccount.mutate({
+      const createdAccount = await createAccount.mutate({
         dealerId: form.dealerId,
         platform: form.platform,
         email: form.email.trim(),
         password: form.password,
         status: form.status,
       });
+
+      if (createdAccount.platform === 'copart') {
+        await waitForCopartSetup(createdAccount.id);
+      }
+
       setModalVisible(false);
       setForm({
         ...INITIAL_FORM,
@@ -249,7 +295,9 @@ export default function AccountsScreen() {
       await refreshAccounts();
       Alert.alert(
         'Auction account linked',
-        'The workspace can now use the connected auction account.',
+        createdAccount.platform === 'copart'
+          ? 'Copart verification completed. The live lane is ready to use.'
+          : 'The auction account is ready to manage.',
       );
     } catch (error: any) {
       Alert.alert('Link failed', error?.message ?? 'The auction account could not be linked.');

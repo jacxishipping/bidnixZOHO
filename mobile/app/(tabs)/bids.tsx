@@ -73,7 +73,8 @@ export default function BidsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const userRole = useAuthStore((state) => state.user?.role);
-  const canManageBidStatuses = userRole === 'dealer' || userRole === 'broker';
+  const canManageBidStatuses =
+    userRole === 'admin' || userRole === 'dealer' || userRole === 'broker';
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -184,7 +185,7 @@ export default function BidsScreen() {
         <View>
           <BidCard
             bid={item}
-            onPress={() => router.push(`/bids/${item.id}`)}
+            onPress={() => router.push(`/bids/${item.id}` as never)}
             showSubmittedByEmail={userRole !== 'customer'}
           />
           {canManageBidStatuses && transitions.length > 0 && (

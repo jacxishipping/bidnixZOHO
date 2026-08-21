@@ -427,11 +427,12 @@ export default function DashboardScreen() {
         icon: 'car-sport-outline' as const,
         onPress: () => router.push('/(tabs)/bids'),
       },
-      ...(user?.role === 'broker' || user?.role === 'dealer'
+      ...(user?.role === 'admin' || user?.role === 'broker' || user?.role === 'dealer'
         ? [
             {
               key: 'customers',
-              label: user.role === 'broker' ? 'Manage Customers' : 'Customers',
+              label:
+                user.role === 'broker' || user.role === 'admin' ? 'Manage Customers' : 'Customers',
               icon: 'people-outline' as const,
               onPress: () => router.push('/(tabs)/customers'),
             },
@@ -619,13 +620,16 @@ export default function DashboardScreen() {
           },
         ],
       },
-      ...(user?.role === 'broker' || user?.role === 'dealer'
+      ...(user?.role === 'admin' || user?.role === 'broker' || user?.role === 'dealer'
         ? [
             {
               title: 'Customers',
               items: [
                 {
-                  label: user.role === 'broker' ? 'Manage Customers' : 'Customer Directory',
+                  label:
+                    user.role === 'broker' || user.role === 'admin'
+                      ? 'Manage Customers'
+                      : 'Customer Directory',
                   onPress: () => {
                     setMenuVisible(false);
                     router.push('/(tabs)/customers');
@@ -922,7 +926,7 @@ export default function DashboardScreen() {
                 <TouchableOpacity
                   key={bid.id}
                   style={styles.attentionCard}
-                  onPress={() => router.push(`/bids/${bid.id}`)}
+                  onPress={() => router.push(`/bids/${bid.id}` as never)}
                 >
                   <View style={styles.attentionCopy}>
                     <Text style={styles.attentionStatus}>{bid.status.toUpperCase()}</Text>

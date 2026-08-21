@@ -18,6 +18,8 @@ export type CopartBidAttempt = {
   vehicleId: string | null;
 };
 
+export type CopartConfirmedBid = Omit<CopartBidAttempt, 'attemptId'>;
+
 export interface CopartBidAttemptControls {
   continueBid: () => boolean;
   cancelBid: () => boolean;
@@ -41,6 +43,7 @@ export interface CopartWebViewProps {
   lotNumber?: string;
   vehicleId?: string | null;
   onBidAttempt?: (attempt: CopartBidAttempt, controls: CopartBidAttemptControls) => void;
+  onBidConfirmed?: (bid: CopartConfirmedBid) => void;
   onJoinAuction?: (auctionId: string, lane: string, continueJoin: () => void) => void;
   onWebSocketMessage?: (url: string, data: string) => void;
   onError?: (error: string) => void;
@@ -134,7 +137,9 @@ const INJECTED_JS_SPY = `
         button.dataset.jxbPendingAttemptId = attemptId;
         window.__JXB_PENDING_BID_ATTEMPT__ = {
           attemptId: attemptId,
+          amount: amountExtracted,
           lotNumber: extractLotNumber(),
+          currentUrl: window.location.href,
           vehicleId: context.vehicleId || null,
         };
 
@@ -157,6 +162,7 @@ const INJECTED_JS_SPY = `
       }
 
       button.dataset.jxbBidApproved = 'true';
+      window.__JXB_APPROVED_BID_ATTEMPT__ = window.__JXB_PENDING_BID_ATTEMPT__;
       button.click();
       return true;
     };
@@ -171,9 +177,27 @@ const INJECTED_JS_SPY = `
       return !!button;
     };
 
+    function notifyConfirmedBid() {
+      var attempt = window.__JXB_APPROVED_BID_ATTEMPT__;
+      if (!attempt || attempt.confirmed) {
+        return;
+      }
+
+      var pageText = normalizeText(document.body ? document.body.innerText : '').toLowerCase();
+      var confirmed = /bid (?:has been )?(?:placed|submitted|accepted|confirmed)|you are (?:the )?high bidder/.test(pageText);
+
+      if (!confirmed) {
+        return;
+      }
+
+      attempt.confirmed = true;
+      notifyReactNative('BID_CONFIRMED', attempt);
+    }
+
     var observer = new MutationObserver(function() {
       var bidButtons = document.querySelectorAll('${BID_BUTTON_SELECTOR}');
       Array.prototype.forEach.call(bidButtons, attachSpy);
+      notifyConfirmedBid();
     });
 
     function observeButtons() {
@@ -188,6 +212,7 @@ const INJECTED_JS_SPY = `
       Array.prototype.forEach.call(initialButtons, attachSpy);
 
       notifyReactNative('SPY_READY', {});
+      window.setInterval(notifyConfirmedBid, 1000);
     }
 
     observeButtons();
@@ -203,6 +228,7 @@ export const CopartWebView = forwardRef<CopartWebViewRef, CopartWebViewProps>(
       lotNumber,
       vehicleId,
       onBidAttempt,
+      onBidConfirmed,
       onJoinAuction,
       onWebSocketMessage,
       onError,
@@ -306,8 +332,30 @@ export const CopartWebView = forwardRef<CopartWebViewRef, CopartWebViewProps>(
             });
           }
         },
+        BID_CONFIRMED: (payload: any) => {
+          const amount = Number(payload?.amount ?? 0);
+          const confirmedBid: CopartConfirmedBid = {
+            amount,
+            lotNumber:
+              typeof payload?.lotNumber === 'string' && payload.lotNumber.trim()
+                ? payload.lotNumber.trim()
+                : lotNumber || 'UNKNOWN',
+            currentUrl:
+              typeof payload?.currentUrl === 'string' && payload.currentUrl.trim()
+                ? payload.currentUrl
+                : initialUrl,
+            vehicleId:
+              typeof payload?.vehicleId === 'string' && payload.vehicleId.trim()
+                ? payload.vehicleId
+                : vehicleId || null,
+          };
+
+          if (amount > 0) {
+            onBidConfirmed?.(confirmedBid);
+          }
+        },
       }),
-      [cancelBid, continueBid, initialUrl, lotNumber, onBidAttempt, vehicleId],
+      [cancelBid, continueBid, initialUrl, lotNumber, onBidAttempt, onBidConfirmed, vehicleId],
     );
 
     const mergedMessageHandlers = useMemo(() => {
