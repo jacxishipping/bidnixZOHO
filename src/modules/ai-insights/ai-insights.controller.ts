@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query, Req, UseGuards } from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -45,5 +45,68 @@ export class AiInsightsController {
   ) {
     const vehicle = await this.vehiclesService.findOneDetailed(vehicleId, req.user);
     return this.aiInsightsService.createPreBidChecklist(vehicle);
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('authenticated-copart-search')
+  async searchAuthenticatedCopartInventory(
+    @Req() req: { user: AuthUser },
+    @Query('query') query?: string,
+    @Query('limit') limit?: string,
+    @Query('accountId') accountId?: string,
+  ) {
+    const trimmedQuery = query?.trim() ?? '';
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
+    const search = await this.vehiclesService.searchAuthenticatedCopartInventory(
+      req.user,
+      trimmedQuery,
+      Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+      accountId,
+    );
+
+    return {
+      ...search,
+      source: 'authenticated-copart-session' as const,
+      results: search.results.map((result) => ({
+        ...result,
+        aiReview: this.aiInsightsService.reviewSearchResult({
+          lotNumber: result.lotNumber,
+          location: result.location,
+          titleCode: result.titleType,
+          damage: result.damage,
+          odometer: result.odometer,
+          estimatedValue: result.estimatedRetailValue,
+          description: result.saleInfo,
+          imageUrls: result.imageUrl ? [result.imageUrl] : [],
+        }),
+      })),
+    };
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('authenticated-copart-lot')
+  async getAuthenticatedCopartLotDetail(
+    @Req() req: { user: AuthUser },
+    @Query('lotNumber') lotNumber?: string,
+    @Query('accountId') accountId?: string,
+  ) {
+    const detail = await this.vehiclesService.getAuthenticatedCopartLotDetail(
+      req.user,
+      lotNumber?.trim() ?? '',
+      accountId,
+    );
+    const reviewableDetail = {
+      ...detail,
+      lotNumber: detail.lotNumber,
+      titleCode: detail.titleCode,
+      estimatedValue: detail.estimatedValue,
+    };
+
+    return {
+      ...detail,
+      source: 'authenticated-copart-session' as const,
+      aiReview: await this.aiInsightsService.reviewLot(reviewableDetail),
+      scrapeAudit: this.aiInsightsService.auditScrape(reviewableDetail),
+    };
   }
 }

@@ -85,6 +85,15 @@ type VehicleDetail = {
   createdAt: string;
   purchase?: VehiclePurchase | null;
   bids?: VehicleBid[];
+  aiReview?: {
+    confidence: number;
+    disclaimer: string;
+    signals: Array<{ severity: 'info' | 'warning' | 'high'; title: string; detail: string }>;
+  };
+  scrapeAudit?: {
+    status: 'ready' | 'review-needed' | 'not-ready';
+    issues: Array<{ severity: 'info' | 'warning' | 'high'; detail: string }>;
+  };
 };
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -120,6 +129,7 @@ export default function LotDetailScreen() {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const userRole = useAuthStore((state) => state.user?.role);
+  const authToken = useAuthStore((state) => state.token);
   const copy = useMemo(() => getDetailCopy(userRole), [userRole]);
   const assignmentTitle = useMemo(() => getAssignmentTitle(userRole), [userRole]);
 
@@ -127,7 +137,9 @@ export default function LotDetailScreen() {
   const isPublicCopartLot = useMemo(() => /^\d{8}$/.test(id ?? ''), [id]);
 
   const endpoint = isPublicCopartLot
-    ? `/public/vehicles/copart-lot?lotNumber=${id}`
+    ? authToken
+      ? `/ai/authenticated-copart-lot?lotNumber=${id}`
+      : `/public/vehicles/copart-lot?lotNumber=${id}`
     : `/vehicles/${id}`;
 
   const {
@@ -362,6 +374,34 @@ export default function LotDetailScreen() {
             value={vehicle.sellerName || 'Public'}
           />
         </View>
+
+        {vehicle.aiReview ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>AI Lot Advisory</Text>
+            <Text style={styles.supportingText}>
+              {vehicle.aiReview.confidence}% data confidence. {vehicle.aiReview.disclaimer}
+            </Text>
+            {vehicle.aiReview.signals.slice(0, 3).map((signal, index) => (
+              <View key={`${signal.title}-${index}`} style={styles.detailRow}>
+                <Ionicons
+                  name={signal.severity === 'high' ? 'alert-circle' : 'information-circle-outline'}
+                  size={16}
+                  color={signal.severity === 'high' ? Colors.danger : Colors.highlightSoft}
+                />
+                <View style={styles.detailRowContent}>
+                  <Text style={styles.detailLabel}>{signal.title}</Text>
+                  <Text style={styles.detailValue}>{signal.detail}</Text>
+                </View>
+              </View>
+            ))}
+            {vehicle.scrapeAudit ? (
+              <Text style={styles.supportingText}>
+                Scrape audit: {vehicle.scrapeAudit.status.replace(/-/g, ' ')}
+                {vehicle.scrapeAudit.issues[0] ? ` · ${vehicle.scrapeAudit.issues[0].detail}` : ''}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         {!isPublicCopartLot && (
           <View style={styles.card}>
@@ -837,6 +877,26 @@ const styles = StyleSheet.create({
   supportingText: {
     fontSize: 14,
     lineHeight: 20,
+    color: Colors.textSecondary,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  detailRowContent: {
+    flex: 1,
+    gap: 2,
+  },
+  detailLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.slate,
+  },
+  detailValue: {
+    fontSize: 12,
+    lineHeight: 18,
     color: Colors.textSecondary,
   },
   activityList: {

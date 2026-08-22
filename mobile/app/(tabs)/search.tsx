@@ -37,6 +37,13 @@ type CopartPublicSearchResult = {
   odometer: string | null;
   estimatedRetailValue: number | null;
   currentBid: number | null;
+  aiReview?: {
+    confidence: number;
+    signals: Array<{
+      severity: 'info' | 'warning' | 'high';
+      title: string;
+    }>;
+  };
 };
 
 const usd = new Intl.NumberFormat('en-US', {
@@ -49,7 +56,8 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
-  const isAuthenticated = Boolean(user);
+  const token = useAuthStore((state) => state.token);
+  const isAuthenticated = Boolean(user && token);
 
   const [searchInput, setSearchInput] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -82,7 +90,7 @@ export default function SearchScreen() {
     void fetchWatchlist();
   }, [fetchWatchlist]);
 
-  // Execute query against public search
+  // Signed-in users search through an authorized Copart account session on the server.
   const handleSearch = async (queryToSearch: string) => {
     const trimmed = queryToSearch.trim();
     if (trimmed.length < 2) {
@@ -96,9 +104,10 @@ export default function SearchScreen() {
     setActiveQuery(trimmed);
 
     try {
-      const response = await get<{ results: CopartPublicSearchResult[] }>(
-        `/public/vehicles/copart-search?query=${encodeURIComponent(trimmed)}&limit=48`,
-      );
+      const searchPath = isAuthenticated
+        ? `/ai/authenticated-copart-search?query=${encodeURIComponent(trimmed)}&limit=48`
+        : `/public/vehicles/copart-search?query=${encodeURIComponent(trimmed)}&limit=48`;
+      const response = await get<{ results: CopartPublicSearchResult[] }>(searchPath);
       setResults(response?.results ?? []);
       setDamageFilter('All');
       setLocationFilter('All');
@@ -190,6 +199,11 @@ export default function SearchScreen() {
     const lotKey = `copart:${item.lotNumber}`;
     const isSaved = savedLotKeys.includes(lotKey);
     const vehicleName = item.title || `Lot ${item.lotNumber}`;
+    const highestAiSeverity = item.aiReview?.signals.some((signal) => signal.severity === 'high')
+      ? 'high'
+      : item.aiReview?.signals.some((signal) => signal.severity === 'warning')
+        ? 'warning'
+        : null;
 
     return (
       <TouchableOpacity
@@ -258,6 +272,35 @@ export default function SearchScreen() {
               </Text>
             ) : null}
           </View>
+
+          {item.aiReview ? (
+            <View
+              style={[
+                styles.aiSummary,
+                highestAiSeverity === 'high'
+                  ? styles.aiSummaryHigh
+                  : highestAiSeverity === 'warning'
+                    ? styles.aiSummaryWarning
+                    : styles.aiSummaryReady,
+              ]}
+            >
+              <Ionicons
+                name="sparkles-outline"
+                size={12}
+                color={
+                  highestAiSeverity === 'high'
+                    ? Colors.danger
+                    : highestAiSeverity === 'warning'
+                      ? Colors.highlightSoft
+                      : Colors.success
+                }
+              />
+              <Text style={styles.aiSummaryText} numberOfLines={1}>
+                AI: {item.aiReview.confidence}% confidence
+                {item.aiReview.signals[0] ? ` · ${item.aiReview.signals[0].title}` : ''}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </TouchableOpacity>
     );
@@ -267,7 +310,11 @@ export default function SearchScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <MobileHeader
         title="Copart Search"
-        subtitle="Search global Copart inventory, live auction results, and save lots directly to your watchlist."
+        subtitle={
+          isAuthenticated
+            ? 'Search live Copart inventory through your authorized auction account session.'
+            : 'Search public Copart inventory and save lots to your watchlist.'
+        }
         backLabel="Home"
         onBackPress={() => router.back()}
       />
@@ -752,6 +799,34 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 4,
     maxWidth: '55%',
+  },
+  aiSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    marginTop: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  aiSummaryReady: {
+    backgroundColor: 'rgba(34, 197, 94, 0.06)',
+    borderColor: 'rgba(34, 197, 94, 0.18)',
+  },
+  aiSummaryWarning: {
+    backgroundColor: 'rgba(212, 160, 23, 0.08)',
+    borderColor: 'rgba(212, 160, 23, 0.2)',
+  },
+  aiSummaryHigh: {
+    backgroundColor: 'rgba(239, 68, 68, 0.06)',
+    borderColor: 'rgba(239, 68, 68, 0.18)',
+  },
+  aiSummaryText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   heartButtonActive: {
     backgroundColor: Colors.highlightSoft,

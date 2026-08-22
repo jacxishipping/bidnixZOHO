@@ -42,6 +42,10 @@ type SaleListLot = {
   saleName: string | null;
   itemNumber: string | null;
   myBid: number | null;
+  aiReview?: {
+    confidence: number;
+    signals: Array<{ severity: 'info' | 'warning' | 'high'; title: string }>;
+  };
 };
 
 type SaleListResponse = {
@@ -62,6 +66,12 @@ const usd = new Intl.NumberFormat('en-US', {
 
 const vehicleName = (lot: SaleListLot) =>
   [lot.year, lot.make, lot.model].filter(Boolean).join(' ') || `Lot ${lot.lotNumber}`;
+
+const aiSignal = (lot: SaleListLot) =>
+  lot.aiReview?.signals.find((signal) => signal.severity === 'high') ??
+  lot.aiReview?.signals.find((signal) => signal.severity === 'warning') ??
+  lot.aiReview?.signals[0] ??
+  null;
 
 export default function AuctionSaleListScreen() {
   const insets = useSafeAreaInsets();
@@ -187,6 +197,21 @@ export default function AuctionSaleListScreen() {
                   {[lot.location, lot.damage, lot.odometer].filter(Boolean).join(' · ') ||
                     'Details pending'}
                 </Text>
+                {lot.aiReview ? (
+                  <Text
+                    style={[
+                      styles.aiMeta,
+                      aiSignal(lot)?.severity === 'high'
+                        ? styles.aiMetaHigh
+                        : aiSignal(lot)?.severity === 'warning'
+                          ? styles.aiMetaWarning
+                          : styles.aiMetaInfo,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    AI {lot.aiReview.confidence}% · {aiSignal(lot)?.title ?? 'No major concerns'}
+                  </Text>
+                ) : null}
                 <View style={styles.valueRow}>
                   <Text style={styles.valueLabel}>Current</Text>
                   <Text style={styles.valueText}>
@@ -253,6 +278,19 @@ const styles = StyleSheet.create({
   lotMeta: {
     ...Typography.labelSm,
     color: Colors.textSecondary,
+  },
+  aiMeta: {
+    ...Typography.labelSm,
+    fontWeight: '700',
+  },
+  aiMetaHigh: {
+    color: Colors.dangerDark,
+  },
+  aiMetaWarning: {
+    color: Colors.warningDark,
+  },
+  aiMetaInfo: {
+    color: Colors.brandBlue,
   },
   valueRow: {
     flexDirection: 'row',

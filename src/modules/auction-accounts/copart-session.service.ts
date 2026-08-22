@@ -20,6 +20,7 @@ import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
+import { AiInsightsService } from '../ai-insights/ai-insights.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BrowserlessCapacityService } from './browserless-capacity.service';
 
@@ -550,12 +551,8 @@ export class CopartSessionService {
             odometer: normalizedOdometer || row.values['Odometer'] || null,
             estimatedRetailValue: estRetail,
             currentBid,
-            primaryUrl:
-              row.primaryUrl ??
-              (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
-            sourceUrl:
-              row.primaryUrl ??
-              (typeof row.normalized?.sourceUrl === 'string' ? row.normalized.sourceUrl : null),
+            primaryUrl: /^\d{6,}$/.test(lotNumber) ? this.buildCopartLotUrl(lotNumber) : null,
+            sourceUrl: /^\d{6,}$/.test(lotNumber) ? this.buildCopartLotUrl(lotNumber) : null,
             imageUrl:
               row.imageUrl ??
               (typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : null),
@@ -571,7 +568,23 @@ export class CopartSessionService {
             myBid,
           };
         })
-        .filter((entry) => Boolean(entry.lotNumber));
+        .filter((entry) => /^\d{6,}$/.test(entry.lotNumber));
+
+      const lotsByNumber = new Map<string, (typeof parsedRows)[number]>();
+      for (const row of parsedRows) {
+        const existing = lotsByNumber.get(row.lotNumber);
+        const existingFieldCount = existing
+          ? Object.values(existing).filter((value) => value !== null && value !== '').length
+          : 0;
+        const rowFieldCount = Object.values(row).filter(
+          (value) => value !== null && value !== '',
+        ).length;
+
+        if (!existing || rowFieldCount > existingFieldCount) {
+          lotsByNumber.set(row.lotNumber, row);
+        }
+      }
+      const uniqueParsedRows = Array.from(lotsByNumber.values());
 
       const snapshotLabel = enrichedSnapshots[0]?.label ?? null;
       const detailsTitle = snapshotLabel || 'Copart Sale List';
@@ -582,7 +595,7 @@ export class CopartSessionService {
           lane: null,
           start_time: null,
         },
-        lots: parsedRows.map((row) => ({
+        lots: uniqueParsedRows.map((row) => ({
           lotNumber: row.lotNumber,
           year: row.year,
           make: row.make,
@@ -607,9 +620,23 @@ export class CopartSessionService {
           announcements: row.announcements,
           itemNumber: row.itemNumber,
           myBid: row.myBid,
+          aiReview: AiInsightsService.createDeterministicReview({
+            lotNumber: row.lotNumber,
+            year: row.year,
+            make: row.make,
+            model: row.model,
+            vin: row.vin,
+            location: row.location,
+            titleCode: row.titleCode,
+            damage: row.damage,
+            odometer: row.odometer,
+            estimatedValue: row.estimatedRetailValue,
+            description: row.announcements ?? row.condition,
+            imageUrls: row.imageUrl ? [row.imageUrl] : [],
+          }),
         })),
-        rowCount: enrichedSnapshots[0]?.rowCount ?? parsedRows.length,
-        rows: parsedRows,
+        rowCount: uniqueParsedRows.length,
+        rows: uniqueParsedRows,
       };
     } finally {
       await session.browser.close().catch(() => {});
@@ -977,7 +1004,34 @@ export class CopartSessionService {
     };
   }
 
+  async searchAuthenticatedInventory(
+    accountId: string,
+    actor: AuthUser,
+    query: string,
+    limit = 24,
+  ): Promise<CopartPublicSearchResponse> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      accountId,
+      actor,
+    );
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Authenticated inventory search is only supported for Copart');
+    }
+
+    return this.searchCopartInventory(query, limit, account, actor);
+  }
+
   async searchPublicInventory(query: string, limit = 24): Promise<CopartPublicSearchResponse> {
+    return this.searchCopartInventory(query, limit);
+  }
+
+  private async searchCopartInventory(
+    query: string,
+    limit = 24,
+    account?: AuctionAutomationAccount,
+    actor?: AuthUser,
+  ): Promise<CopartPublicSearchResponse> {
     const trimmedQuery = query.trim();
 
     if (trimmedQuery.length < 2) {
@@ -989,12 +1043,21 @@ export class CopartSessionService {
     const executablePath = this.resolveBrowserExecutablePath();
     const viewportWidth = 1440;
     const viewportHeight = 900;
-    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight);
-    const page = await this.createConfiguredPage(browser, {
-      viewportWidth,
-      viewportHeight,
-      userAgent,
-    });
+    const authenticatedSession = account
+      ? await this.createAuthenticatedSession(account, {
+          linkedByUser: actor ? { id: actor.id, email: actor.email } : undefined,
+        })
+      : null;
+    const browser =
+      authenticatedSession?.browser ??
+      (await this.launchBrowser(executablePath, viewportWidth, viewportHeight));
+    const page =
+      authenticatedSession?.page ??
+      (await this.createConfiguredPage(browser, {
+        viewportWidth,
+        viewportHeight,
+        userAgent,
+      }));
     const targetUrl = this.buildPublicCopartSearchUrl(trimmedQuery);
 
     try {
@@ -1132,17 +1195,51 @@ export class CopartSessionService {
     }
   }
 
+  async fetchAuthenticatedLotDetail(
+    accountId: string,
+    actor: AuthUser,
+    lotNumber: string,
+  ): Promise<CopartLotDetail> {
+    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
+      accountId,
+      actor,
+    );
+
+    if (account.platform !== 'copart') {
+      throw new BadRequestException('Authenticated lot detail is only supported for Copart');
+    }
+
+    return this.fetchCopartLotDetail(lotNumber, account, actor);
+  }
+
   async fetchPublicLotDetail(lotNumber: string): Promise<CopartLotDetail> {
+    return this.fetchCopartLotDetail(lotNumber);
+  }
+
+  private async fetchCopartLotDetail(
+    lotNumber: string,
+    account?: AuctionAutomationAccount,
+    actor?: AuthUser,
+  ): Promise<CopartLotDetail> {
     const userAgent = this.configService.scraperUserAgent || DEFAULT_USER_AGENT;
     const executablePath = this.resolveBrowserExecutablePath();
     const viewportWidth = 1440;
     const viewportHeight = 900;
-    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight);
-    const page = await this.createConfiguredPage(browser, {
-      viewportWidth,
-      viewportHeight,
-      userAgent,
-    });
+    const authenticatedSession = account
+      ? await this.createAuthenticatedSession(account, {
+          linkedByUser: actor ? { id: actor.id, email: actor.email } : undefined,
+        })
+      : null;
+    const browser =
+      authenticatedSession?.browser ??
+      (await this.launchBrowser(executablePath, viewportWidth, viewportHeight));
+    const page =
+      authenticatedSession?.page ??
+      (await this.createConfiguredPage(browser, {
+        viewportWidth,
+        viewportHeight,
+        userAgent,
+      }));
     const targetUrl = this.buildCopartLotUrl(lotNumber);
 
     try {
@@ -6702,10 +6799,7 @@ export class CopartSessionService {
               return null;
             }
 
-            const sourceUrl =
-              typeof row.normalized?.sourceUrl === 'string' && row.normalized.sourceUrl
-                ? row.normalized.sourceUrl
-                : this.buildCopartLotUrl(lotNumber);
+            const sourceUrl = this.buildCopartLotUrl(lotNumber);
 
             return [lotNumber, { lotNumber, sourceUrl }] as const;
           })

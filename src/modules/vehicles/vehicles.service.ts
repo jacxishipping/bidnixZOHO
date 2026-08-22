@@ -78,6 +78,76 @@ export class VehiclesService {
     return this.copartSessionService.searchPublicInventory(query, limit);
   }
 
+  async searchAuthenticatedCopartInventory(
+    actor: AuthUser,
+    query: string,
+    limit?: number,
+    requestedAccountId?: string,
+  ) {
+    const visibility = await this.resolveActorVisibility(actor);
+
+    if (visibility && !visibility.hasGrantAccess) {
+      throw new ForbiddenException('You do not have access to an auction account for this search');
+    }
+
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: {
+        platform: AuctionPlatform.copart,
+        deletedAt: null,
+        ...(requestedAccountId ? { id: requestedAccountId } : {}),
+        ...(visibility?.ownedDealerIds ? { dealerId: { in: visibility.ownedDealerIds } } : {}),
+        ...(visibility?.accessibleAuctionAccountIds
+          ? { id: { in: visibility.accessibleAuctionAccountIds } }
+          : {}),
+      },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!account) {
+      throw new ForbiddenException(
+        'No accessible Copart account is available for authenticated search',
+      );
+    }
+
+    return this.copartSessionService.searchAuthenticatedInventory(account.id, actor, query, limit);
+  }
+
+  async getAuthenticatedCopartLotDetail(
+    actor: AuthUser,
+    lotInput: string,
+    requestedAccountId?: string,
+  ) {
+    const lotNumber = this.parseCopartLotNumber(lotInput);
+    const visibility = await this.resolveActorVisibility(actor);
+
+    if (visibility && !visibility.hasGrantAccess) {
+      throw new ForbiddenException('You do not have access to an auction account for this lot');
+    }
+
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: {
+        platform: AuctionPlatform.copart,
+        deletedAt: null,
+        ...(requestedAccountId ? { id: requestedAccountId } : {}),
+        ...(visibility?.ownedDealerIds ? { dealerId: { in: visibility.ownedDealerIds } } : {}),
+        ...(visibility?.accessibleAuctionAccountIds
+          ? { id: { in: visibility.accessibleAuctionAccountIds } }
+          : {}),
+      },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!account) {
+      throw new ForbiddenException(
+        'No accessible Copart account is available for authenticated detail',
+      );
+    }
+
+    return this.copartSessionService.fetchAuthenticatedLotDetail(account.id, actor, lotNumber);
+  }
+
   async getPublicCopartLotDetail(lotInput: string) {
     const lotNumber = this.parseCopartLotNumber(lotInput);
     const sourceUrl = this.buildCopartLotUrl(lotNumber);

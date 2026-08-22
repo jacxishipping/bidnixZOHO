@@ -85,7 +85,7 @@ export class AiInsightsService {
   constructor(private readonly configService: AppConfigService) {}
 
   async reviewLot(vehicle: ReviewableVehicle): Promise<LotReview> {
-    const deterministicReview = this.createDeterministicReview(vehicle);
+    const deterministicReview = AiInsightsService.createDeterministicReview(vehicle);
     const apiKey = this.configService.aiNvidiaApiKey;
 
     if (!apiKey) {
@@ -108,6 +108,10 @@ export class AiInsightsService {
 
       return { ...deterministicReview, providerStatus: 'fallback' };
     }
+  }
+
+  reviewSearchResult(vehicle: ReviewableVehicle): LotReview {
+    return AiInsightsService.createDeterministicReview(vehicle);
   }
 
   auditScrape(vehicle: ReviewableVehicle) {
@@ -341,7 +345,7 @@ export class AiInsightsService {
     };
   }
 
-  private createDeterministicReview(vehicle: ReviewableVehicle): LotReview {
+  static createDeterministicReview(vehicle: ReviewableVehicle): LotReview {
     const signals: ReviewSignal[] = [];
     const sourceFields = new Set<string>();
     const includeSource = (...fields: string[]) =>

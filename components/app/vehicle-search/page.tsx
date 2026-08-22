@@ -46,6 +46,10 @@ type CopartPublicSearchResult = {
   odometer: string | null;
   estimatedRetailValue: number | null;
   currentBid: number | null;
+  aiReview?: {
+    confidence: number;
+    signals: Array<{ severity: 'info' | 'warning' | 'high'; title: string }>;
+  };
 };
 
 type CopartPublicSearchResponse = {
@@ -194,8 +198,11 @@ export default function VehicleSearchPage() {
   const searchUrl = useMemo(() => {
     const query = activeQuery.trim();
     if (query.length < 2) return null;
-    return `/public/vehicles/copart-search?query=${encodeURIComponent(query)}&limit=48`;
-  }, [activeQuery]);
+    const endpoint = isAuthenticated
+      ? '/ai/authenticated-copart-search'
+      : '/public/vehicles/copart-search';
+    return `${endpoint}?query=${encodeURIComponent(query)}&limit=48`;
+  }, [activeQuery, isAuthenticated]);
 
   const { data, loading, error } = useGet<CopartPublicSearchResponse>(searchUrl);
   const { data: watchlistData } = useGet<LotWatchlistItem[]>(
@@ -880,6 +887,27 @@ export default function VehicleSearchPage() {
 
                       {result.saleInfo && (
                         <p className="text-xs text-textSecondary">{result.saleInfo}</p>
+                      )}
+
+                      {result.aiReview && (
+                        <div className="flex items-center gap-1.5 text-xs text-textSecondary">
+                          <Badge
+                            tone={
+                              result.aiReview.signals.some((signal) => signal.severity === 'high')
+                                ? 'critical'
+                                : result.aiReview.signals.some(
+                                      (signal) => signal.severity === 'warning',
+                                    )
+                                  ? 'warning'
+                                  : 'success'
+                            }
+                          >
+                            AI {result.aiReview.confidence}%
+                          </Badge>
+                          <span className="truncate">
+                            {result.aiReview.signals[0]?.title ?? 'No high-risk signal'}
+                          </span>
+                        </div>
                       )}
 
                       {/* actions */}

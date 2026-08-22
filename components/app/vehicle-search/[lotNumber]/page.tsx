@@ -19,6 +19,7 @@ import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gal
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
@@ -47,6 +48,16 @@ type PublicCopartLotDetail = {
   sellerName: string | null;
   saleTitle: string | null;
   sellerHighlights: string[];
+  source?: 'authenticated-copart-session';
+  aiReview?: {
+    confidence: number;
+    disclaimer: string;
+    signals: Array<{ severity: 'info' | 'warning' | 'high'; title: string; detail: string }>;
+  };
+  scrapeAudit?: {
+    status: 'ready' | 'review-needed' | 'not-ready';
+    issues: Array<{ severity: 'info' | 'warning' | 'high'; detail: string }>;
+  };
 };
 
 type SaveLotWatchlistPayload = {
@@ -88,9 +99,10 @@ export default function VehicleSearchLotPage({
     user?.role === 'admin' || user?.role === 'dealer' || user?.role === 'broker';
   const [savedLotKeys, setSavedLotKeys] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const { data, loading, error } = useGet<PublicCopartLotDetail>(
-    `/public/vehicles/copart-lot?lotNumber=${encodeURIComponent(lotNumber)}`,
-  );
+  const detailUrl = isAuthenticated
+    ? `/ai/authenticated-copart-lot?lotNumber=${encodeURIComponent(lotNumber)}`
+    : `/public/vehicles/copart-lot?lotNumber=${encodeURIComponent(lotNumber)}`;
+  const { data, loading, error } = useGet<PublicCopartLotDetail>(detailUrl);
   const { data: watchlistData } = useGet<LotWatchlistItem[]>(
     canManageWatchlist ? '/vehicles/watchlist' : null,
   );
@@ -196,7 +208,11 @@ export default function VehicleSearchLotPage({
         <div className="space-y-3">
           <PageHeader
             title={vehicleName}
-            description={`Public Copart lot detail for lot #${data.lotNumber}. This page opens the listing inside JX Bidding without sending you to Copart.`}
+            description={
+              data.source === 'authenticated-copart-session'
+                ? `Authenticated Copart lot detail for lot #${data.lotNumber}, loaded through your authorized auction account.`
+                : `Public Copart lot detail for lot #${data.lotNumber}. This page opens the listing inside JX Bidding without sending you to Copart.`
+            }
             breadcrumbs={breadcrumbs}
           />
           <div className="flex flex-wrap gap-2">
@@ -224,7 +240,9 @@ export default function VehicleSearchLotPage({
             </p>
             <p className="text-2xl font-semibold text-textPrimary">COPART</p>
             <p className="text-sm text-textSecondary">
-              Public inventory listing opened inside JX Bidding.
+              {data.source === 'authenticated-copart-session'
+                ? 'Authenticated inventory session.'
+                : 'Public inventory listing opened inside JX Bidding.'}
             </p>
           </Card>
           <Card className="space-y-2 p-5">
@@ -263,6 +281,40 @@ export default function VehicleSearchLotPage({
             </p>
           </Card>
         </div>
+
+        {data.aiReview ? (
+          <Card className="space-y-3 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-textPrimary">AI Lot Advisory</h2>
+                <p className="text-sm text-textSecondary">{data.aiReview.disclaimer}</p>
+              </div>
+              <Badge tone="info">{data.aiReview.confidence}% data confidence</Badge>
+            </div>
+            {data.aiReview.signals.slice(0, 4).map((signal) => (
+              <div key={`${signal.title}-${signal.detail}`} className="border-t border-border pt-3">
+                <Badge
+                  tone={
+                    signal.severity === 'high'
+                      ? 'critical'
+                      : signal.severity === 'warning'
+                        ? 'warning'
+                        : 'default'
+                  }
+                >
+                  {signal.title}
+                </Badge>
+                <p className="mt-1 text-sm text-textSecondary">{signal.detail}</p>
+              </div>
+            ))}
+            {data.scrapeAudit ? (
+              <p className="border-t border-border pt-3 text-sm text-textSecondary">
+                Scrape audit: {data.scrapeAudit.status.replace(/-/g, ' ')}
+                {data.scrapeAudit.issues[0] ? ` - ${data.scrapeAudit.issues[0].detail}` : ''}
+              </p>
+            ) : null}
+          </Card>
+        ) : null}
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <Card className="overflow-hidden p-0">
