@@ -61,6 +61,7 @@ type CustomerPolicy = {
   maxDailyBids: number | null;
   allowLiveBidding: boolean;
   allowPreBidding: boolean;
+  requireBrokerApproval: boolean;
   canSeeAuctionName: boolean;
   canSeeSellerName: boolean;
   canSeeExactFees: boolean;
@@ -102,6 +103,7 @@ type PolicyFormState = {
   maxDailyBids: string;
   allowLiveBidding: boolean;
   allowPreBidding: boolean;
+  requireBrokerApproval: boolean;
   canSeeAuctionName: boolean;
   canSeeSellerName: boolean;
   canSeeExactFees: boolean;
@@ -116,6 +118,7 @@ const defaultPolicyForm: PolicyFormState = {
   maxDailyBids: '',
   allowLiveBidding: true,
   allowPreBidding: true,
+  requireBrokerApproval: true,
   canSeeAuctionName: true,
   canSeeSellerName: true,
   canSeeExactFees: false,
@@ -198,6 +201,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
       maxDailyBids: policy.maxDailyBids === null ? '' : String(policy.maxDailyBids),
       allowLiveBidding: policy.allowLiveBidding,
       allowPreBidding: policy.allowPreBidding,
+      requireBrokerApproval: policy.requireBrokerApproval,
       canSeeAuctionName: policy.canSeeAuctionName,
       canSeeSellerName: policy.canSeeSellerName,
       canSeeExactFees: policy.canSeeExactFees,
@@ -242,6 +246,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
         maxDailyBids: policyForm.maxDailyBids ? Number(policyForm.maxDailyBids) : undefined,
         allowLiveBidding: policyForm.allowLiveBidding,
         allowPreBidding: policyForm.allowPreBidding,
+        requireBrokerApproval: policyForm.requireBrokerApproval,
         canSeeAuctionName: policyForm.canSeeAuctionName,
         canSeeSellerName: policyForm.canSeeSellerName,
         canSeeExactFees: policyForm.canSeeExactFees,
@@ -640,6 +645,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {renderToggle('Allow live bidding', 'allowLiveBidding')}
               {renderToggle('Allow pre-bidding', 'allowPreBidding')}
+              {renderToggle('Require broker approval', 'requireBrokerApproval')}
               {renderToggle('Show auction names', 'canSeeAuctionName')}
               {renderToggle('Show seller names', 'canSeeSellerName')}
               {renderToggle('Show exact fees', 'canSeeExactFees')}

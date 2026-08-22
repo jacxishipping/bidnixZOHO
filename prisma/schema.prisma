@@ -105,6 +105,9 @@ enum BidSource {
 enum ActivityEventType {
   watchlist_added
   watchlist_removed
+  saved_search_created
+  saved_search_updated
+  saved_search_removed
   bid_requested
   bid_submitted
   bid_status_changed
@@ -246,6 +249,7 @@ model Customer {
   bids      Bid[]
   purchases Purchase[]
   watchlistItems WatchlistItem[]
+  savedSearches  SavedSearch[]
   accessGrants   AuctionAccountAccessGrant[]
   policy         CustomerAccountPolicy?
   invoices       Invoice[]
@@ -509,6 +513,7 @@ model CustomerAccountPolicy {
   maxDailyBids         Int?
   allowLiveBidding     Boolean  @default(true)
   allowPreBidding      Boolean  @default(true)
+  requireBrokerApproval Boolean @default(true)
   canSeeAuctionName    Boolean  @default(true)
   canSeeSellerName     Boolean  @default(true)
   canSeeExactFees      Boolean  @default(false)
@@ -670,15 +675,18 @@ model LotWatchlistItem {
 
 model SavedSearch {
   id        String   @id @default(uuid()) @db.Uuid
-  brokerId   String   @db.Uuid
+  brokerId   String?  @db.Uuid
+  customerId String?  @db.Uuid
   name       String
   filters    Json
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  broker Broker @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  broker   Broker?   @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@index([brokerId])
+  @@index([customerId])
   @@index([createdAt])
 }
 

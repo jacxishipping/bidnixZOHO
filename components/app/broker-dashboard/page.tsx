@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { AlertTriangle, ArrowRight, Gavel, Key, ShieldCheck, Trophy, Users } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
@@ -11,6 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useGet } from '@/hooks/useApi';
+import { patch } from '@/lib/api';
+import { useToast } from '@/components/ui/toast-provider';
 import type { PaginatedResponse } from '@/shared/types';
 
 type BidStatus = 'pending' | 'submitted' | 'outbid' | 'won' | 'lost' | 'cancelled';
@@ -21,6 +24,9 @@ type Bid = {
   vehicleId: string;
   status: BidStatus;
   createdAt: string;
+  approvedAmount: number | string | null;
+  vehicle: { lotNumber: string; year: number | null; make: string | null; model: string | null };
+  customer: { id: string; name: string } | null;
 };
 
 type GrantStatus = 'active' | 'suspended' | 'revoked';
@@ -60,11 +66,14 @@ const platformLabel: Record<string, string> = { copart: 'Copart', iaai: 'IAAI' }
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default function BrokerControlCenterPage() {
+  const { showToast } = useToast();
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const [reviewingBidId, setReviewingBidId] = useState<string | null>(null);
   const {
     data: bidsResponse,
     loading: bidsLoading,
     error: bidsError,
-  } = useGet<PaginatedResponse<Bid>>('/bids?limit=100&offset=0');
+  } = useGet<PaginatedResponse<Bid>>(`/bids?limit=100&offset=0&_review=${reviewVersion}`);
   const {
     data: grantsResponse,
     loading: grantsLoading,
@@ -120,6 +129,30 @@ export default function BrokerControlCenterPage() {
   const recentBids = [...bids]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 6);
+  const pendingApprovals = bids.filter(
+    (bid) => bid.status === 'pending' && bid.approvedAmount == null,
+  );
+
+  const reviewCustomerRequest = async (bid: Bid, approved: boolean) => {
+    setReviewingBidId(bid.id);
+    try {
+      await patch(`/bids/${bid.id}/approval`, { approved });
+      setReviewVersion((current) => current + 1);
+      showToast({
+        title: approved ? 'Bid approved' : 'Bid rejected',
+        description: `Lot ${bid.vehicle.lotNumber} has been ${approved ? 'approved' : 'rejected'}.`,
+        variant: approved ? 'success' : 'info',
+      });
+    } catch (reviewError) {
+      showToast({
+        title: 'Review failed',
+        description: reviewError instanceof Error ? reviewError.message : 'Unable to review bid.',
+        variant: 'error',
+      });
+    } finally {
+      setReviewingBidId(null);
+    }
+  };
 
   const statItems = [
     {
@@ -208,6 +241,71 @@ export default function BrokerControlCenterPage() {
             )}
           </div>
         )}
+
+        {pendingApprovals.length > 0 ? (
+          <Card className="space-y-4 border-gold/40 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Customer Bid Requests</h2>
+                <p className="text-sm text-textSecondary">
+                  Review requests before they enter approved bid handling.
+                </p>
+              </div>
+              <Badge tone="warning">{pendingApprovals.length} awaiting review</Badge>
+            </div>
+            <ul className="space-y-2">
+              {pendingApprovals.slice(0, 5).map((bid) => {
+                const vehicleLabel =
+                  [bid.vehicle.year, bid.vehicle.make, bid.vehicle.model]
+                    .filter(Boolean)
+                    .join(' ') || `Lot ${bid.vehicle.lotNumber}`;
+                return (
+                  <li
+                    key={bid.id}
+                    className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-textPrimary">
+                        {vehicleLabel} - Lot {bid.vehicle.lotNumber}
+                      </p>
+                      <p className="mt-1 text-xs text-textSecondary">
+                        {bid.customer?.name ?? 'Customer'} requested{' '}
+                        {bid.amount == null
+                          ? 'an undisclosed amount'
+                          : usd.format(Number(bid.amount))}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => void reviewCustomerRequest(bid, true)}
+                        disabled={reviewingBidId === bid.id}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void reviewCustomerRequest(bid, false)}
+                        disabled={reviewingBidId === bid.id}
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {pendingApprovals.length > 5 ? (
+              <Link
+                href="/bids?status=pending"
+                className="inline-flex text-sm text-gold hover:underline"
+              >
+                Review all pending requests
+              </Link>
+            ) : null}
+          </Card>
+        ) : null}
 
         <div className="grid gap-6 xl:grid-cols-2">
           {/* Active grants */}

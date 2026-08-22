@@ -48,6 +48,7 @@ type PublicCopartLotDetail = {
   sellerName: string | null;
   saleTitle: string | null;
   sellerHighlights: string[];
+  specifications?: Record<string, string>;
   source?: 'authenticated-copart-session';
   aiReview?: {
     confidence: number;
@@ -387,6 +388,20 @@ export default function VehicleSearchLotPage({
                 </p>
               </div>
             </div>
+
+            {Object.keys(data.specifications ?? {}).length > 0 ? (
+              <div className="border-t border-border pt-4">
+                <p className="text-sm font-semibold text-textPrimary">Copart Specifications</p>
+                <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                  {Object.entries(data.specifications ?? {}).map(([label, value]) => (
+                    <div key={label}>
+                      <p className="text-sm text-textSecondary">{label}</p>
+                      <p className="mt-1 text-sm font-medium text-textPrimary">{value}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {data.description ? (
               <div>

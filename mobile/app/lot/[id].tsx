@@ -82,6 +82,7 @@ type VehicleDetail = {
   imageUrl?: string | null;
   imageUrls?: string[];
   sellerHighlights?: string[];
+  specifications?: Record<string, string>;
   createdAt: string;
   purchase?: VehiclePurchase | null;
   bids?: VehicleBid[];
@@ -532,6 +533,21 @@ export default function LotDetailScreen() {
             <ProfileItem icon="alert-circle-outline" label="Damage" value={vehicle.damage} />
           </View>
           {vehicle.description ? <Text style={styles.notesText}>{vehicle.description}</Text> : null}
+          {Object.keys(vehicle.specifications ?? {}).length > 0 ? (
+            <View style={{ marginTop: 12 }}>
+              <Text style={styles.metricLabel}>Copart Specifications</Text>
+              <View style={[styles.profileGrid, { marginTop: 8 }]}>
+                {Object.entries(vehicle.specifications ?? {}).map(([label, value]) => (
+                  <ProfileItem
+                    key={label}
+                    icon="information-circle-outline"
+                    label={label}
+                    value={value}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
           {vehicle.sellerHighlights && vehicle.sellerHighlights.length > 0 ? (
             <View style={{ marginTop: 12 }}>
               <Text style={styles.metricLabel}>Seller Highlights</Text>

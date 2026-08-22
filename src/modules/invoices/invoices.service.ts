@@ -233,6 +233,18 @@ export class InvoicesService {
     );
   }
 
+  async markPastDueInvoices(now = new Date()): Promise<number> {
+    const result = await this.prisma.invoice.updateMany({
+      where: {
+        status: { in: [InvoiceStatus.issued, InvoiceStatus.partially_paid] },
+        dueAt: { lt: now },
+      },
+      data: { status: InvoiceStatus.overdue },
+    });
+
+    return result.count;
+  }
+
   async findOne(id: string, actor?: AuthUser): Promise<InvoiceListItem> {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },

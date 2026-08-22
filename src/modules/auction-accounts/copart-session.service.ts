@@ -119,6 +119,7 @@ export type CopartLotDetail = {
   sellerName: string | null;
   saleTitle: string | null;
   sellerHighlights: string[];
+  specifications?: Record<string, string>;
 };
 
 type AuthenticatedCopartSession = {
@@ -3898,6 +3899,7 @@ export class CopartSessionService {
         'Sale date',
         'Est. Retail value',
         'Actual cash value',
+        'Highlights',
         'Notes',
       ];
       const isMetadataLabel = (value: string) => {
@@ -4201,6 +4203,32 @@ export class CopartSessionService {
       const odometer = extractLabelValue(['Odometer']);
       const estimatedValueText = extractLabelValue(['Est. Retail value', 'Actual cash value']);
       const saleDateText = extractLabelValue(['Sale date', 'Sale Date']);
+      const specificationLabels = [
+        ['Title Code', ['Title code']],
+        ['Odometer', ['Odometer']],
+        ['Primary Damage', ['Primary damage', 'Damage']],
+        ['Estimated Retail Value', ['Est. Retail value', 'Actual cash value']],
+        ['Cylinders', ['Cylinders']],
+        ['Color', ['Color']],
+        ['Has Key', ['Has key', 'Keys']],
+        ['Engine Type', ['Engine type', 'Engine']],
+        ['Transmission', ['Transmission']],
+        ['Vehicle Type', ['Vehicle type']],
+        ['Drivetrain', ['Drivetrain']],
+        ['Fuel', ['Fuel']],
+        ['Sale Date', ['Sale date']],
+        ['Highlights', ['Highlights']],
+        ['Notes', ['Notes']],
+      ] as const;
+      const specifications = Object.fromEntries(
+        specificationLabels.flatMap(([label, labels]) => {
+          const value = extractLabelValue([...labels], {
+            includeContinuations: true,
+            maxContinuations: label === 'Title Code' || label === 'Odometer' ? 2 : 1,
+          });
+          return value ? [[label, value]] : [];
+        }),
+      );
       const descriptionParts = [
         saleLocation ? `Location: ${saleLocation}` : null,
         titleCode ? `Title: ${titleCode}` : null,
@@ -4259,6 +4287,7 @@ export class CopartSessionService {
         sellerName,
         saleTitle: displayTitle || title,
         sellerHighlights,
+        specifications,
       };
     });
   }

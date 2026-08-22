@@ -46,6 +46,11 @@ export class BrokerWorkspaceController {
     return this.brokerWorkspaceService.getSavedSearches(req.user.id);
   }
 
+  @Get('saved-searches/customer')
+  customerSavedSearches(@Req() req: { user: AuthUser }) {
+    return this.brokerWorkspaceService.getCustomerSavedSearchesForBroker(req.user.id);
+  }
+
   @Post('saved-searches')
   createSavedSearch(@Req() req: { user: AuthUser }, @Body() dto: CreateSavedSearchDto) {
     return this.brokerWorkspaceService.createSavedSearch(req.user.id, dto);

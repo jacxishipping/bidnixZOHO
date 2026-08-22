@@ -22,6 +22,7 @@ describe('InvoicesService', () => {
       count: jest.Mock;
       findUnique: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
     };
   };
   let activity: { record: jest.Mock };
@@ -42,6 +43,7 @@ describe('InvoicesService', () => {
         count: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
     };
 
@@ -199,5 +201,19 @@ describe('InvoicesService', () => {
     await expect(service.update('missing', { status: InvoiceStatus.issued })).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('marks only payable invoices past their due date as overdue', async () => {
+    prisma.invoice.updateMany.mockResolvedValue({ count: 2 });
+    const now = new Date('2026-08-22T12:00:00.000Z');
+
+    await expect(service.markPastDueInvoices(now)).resolves.toBe(2);
+    expect(prisma.invoice.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: { in: [InvoiceStatus.issued, InvoiceStatus.partially_paid] },
+        dueAt: { lt: now },
+      },
+      data: { status: InvoiceStatus.overdue },
+    });
   });
 });

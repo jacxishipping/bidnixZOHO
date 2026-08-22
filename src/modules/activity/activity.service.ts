@@ -118,8 +118,45 @@ export class ActivityService {
       return baseWhere;
     }
 
+    if (actor.role === Role.DEALER) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { ownerId: actor.id },
+        select: { id: true },
+      });
+
+      return {
+        AND: [baseWhere, { dealerId: { in: dealers.map((dealer) => dealer.id) } }],
+      };
+    }
+
+    if (actor.role === Role.BROKER) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+
+      return {
+        AND: [
+          baseWhere,
+          broker
+            ? { OR: [{ brokerId: broker.id }, { actorUserId: actor.id }] }
+            : { actorUserId: actor.id },
+        ],
+      };
+    }
+
+    const customer = await this.prisma.customer.findUnique({
+      where: { userId: actor.id },
+      select: { id: true },
+    });
+
     return {
-      AND: [baseWhere, { actorUserId: actor.id }],
+      AND: [
+        baseWhere,
+        customer
+          ? { OR: [{ customerId: customer.id }, { actorUserId: actor.id }] }
+          : { actorUserId: actor.id },
+      ],
     };
   }
 

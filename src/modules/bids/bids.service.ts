@@ -18,6 +18,7 @@ import {
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 
+import { ApproveBidDto } from './dto/approve-bid.dto';
 import { CreateBidDto } from './dto/create-bid.dto';
 import { BidQueryDto } from './dto/bid-query.dto';
 import { UpdateBidStatusDto } from './dto/update-bid-status.dto';
@@ -337,12 +338,15 @@ export class BidsService {
         maxBidAmount: true,
         allowPreBidding: true,
         allowLiveBidding: true,
+        requireBrokerApproval: true,
         maxActiveVehicles: true,
         maxDailyBids: true,
       },
     });
 
     const bidSource = dto.source ?? BidSource.desk;
+    const requiresBrokerApproval =
+      actor?.role === Role.customer && customerPolicy?.requireBrokerApproval !== false;
 
     if (customerPolicy && !customerPolicy.allowPreBidding && bidSource !== BidSource.live_lane) {
       throw new BadRequestException('This customer is not allowed to place pre-bids');
@@ -400,13 +404,13 @@ export class BidsService {
         vehicleId: dto.vehicleId,
         brokerId: placement.brokerId,
         customerId,
-        status: dto.status ?? BidStatus.pending,
+        status: requiresBrokerApproval ? BidStatus.pending : (dto.status ?? BidStatus.pending),
         source: bidSource,
         auctionAccountId: vehicle.auctionAccountId,
         accessGrantId: resolvedAccessGrantId,
         enteredByUserId: actor?.id,
         requestedAmount: new Prisma.Decimal(dto.amount),
-        approvedAmount: new Prisma.Decimal(dto.amount),
+        approvedAmount: requiresBrokerApproval ? null : new Prisma.Decimal(dto.amount),
         maxAllowedAmount: customerPolicy?.maxBidAmount ?? null,
       },
     });
@@ -420,12 +424,19 @@ export class BidsService {
       vehicleId: bid.vehicleId,
       bidId: bid.id,
       type: actor?.role === Role.customer ? 'bid_requested' : 'bid_submitted',
-      title: actor?.role === Role.customer ? 'Customer bid requested' : 'Bid created',
-      body: `Bid of $${Number(dto.amount).toLocaleString('en-US')} placed on lot ${vehicle.lotNumber}.`,
+      title: requiresBrokerApproval
+        ? 'Customer bid awaiting broker approval'
+        : actor?.role === Role.customer
+          ? 'Customer bid requested'
+          : 'Bid created',
+      body: requiresBrokerApproval
+        ? `Customer requested $${Number(dto.amount).toLocaleString('en-US')} on lot ${vehicle.lotNumber}; broker approval is required before submission.`
+        : `Bid of $${Number(dto.amount).toLocaleString('en-US')} placed on lot ${vehicle.lotNumber}.`,
       metadata: {
         status: bid.status,
         source: bidSource,
         lotNumber: vehicle.lotNumber,
+        requiresBrokerApproval,
       },
     });
 
@@ -449,6 +460,98 @@ export class BidsService {
     });
 
     return this.enrichWithHistory(bid);
+  }
+
+  async approveCustomerRequest(
+    id: string,
+    dto: ApproveBidDto,
+    actor: AuthUser,
+  ): Promise<BidWithHistory> {
+    if (actor.role !== Role.admin && actor.role !== Role.broker) {
+      throw new ForbiddenException(
+        'Only an assigned broker or admin can review customer bid requests',
+      );
+    }
+
+    const bid = await this.findOne(id, actor);
+
+    if (actor.role === Role.broker) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+
+      if (!broker || bid.brokerId !== broker.id) {
+        throw new ForbiddenException('This bid request is not assigned to your broker workspace');
+      }
+    }
+
+    if (bid.status !== BidStatus.pending || bid.approvedAmount !== null) {
+      throw new BadRequestException(
+        'Only unreviewed customer bid requests can be approved or rejected',
+      );
+    }
+
+    const vehicle = await this.prisma.vehicle.findUnique({
+      where: { id: bid.vehicleId },
+      select: { id: true, lotNumber: true, dealerId: true },
+    });
+
+    if (!vehicle) {
+      throw new NotFoundException('Vehicle does not exist');
+    }
+
+    const rejectionReason = dto.reason?.trim() || 'Rejected by broker review';
+    const nextStatus = dto.approved ? BidStatus.submitted : BidStatus.cancelled;
+    const updatedBid = await this.prisma.bid.update({
+      where: { id: bid.id },
+      data: {
+        status: nextStatus,
+        approvedAmount: dto.approved ? bid.amount : null,
+        rejectedReason: dto.approved ? null : rejectionReason,
+        version: { increment: 1 },
+      },
+    });
+
+    await this.activityService.record({
+      dealerId: vehicle.dealerId,
+      actorUserId: actor.id,
+      auctionAccountId: updatedBid.auctionAccountId ?? undefined,
+      brokerId: updatedBid.brokerId,
+      customerId: updatedBid.customerId,
+      vehicleId: vehicle.id,
+      bidId: updatedBid.id,
+      type: 'bid_status_changed',
+      title: dto.approved ? 'Customer bid approved by broker' : 'Customer bid rejected by broker',
+      body: dto.approved
+        ? `Approved $${Number(updatedBid.amount).toLocaleString('en-US')} for lot ${vehicle.lotNumber}.`
+        : `Rejected lot ${vehicle.lotNumber}: ${rejectionReason}`,
+      metadata: {
+        oldStatus: bid.status,
+        newStatus: updatedBid.status,
+        approvalDecision: dto.approved ? 'approved' : 'rejected',
+        lotNumber: vehicle.lotNumber,
+      },
+    });
+
+    await this.notificationsService.createBidStatusAlertForBrokerId({
+      brokerId: updatedBid.brokerId,
+      vehicleId: vehicle.id,
+      bidId: updatedBid.id,
+      lotNumber: vehicle.lotNumber,
+      amount: Number(updatedBid.amount),
+      status: updatedBid.status,
+      source: 'desk',
+    });
+
+    this.liveBiddingGateway.emitBidStatusChange(vehicle.dealerId, updatedBid.brokerId, {
+      bidId: updatedBid.id,
+      vehicleId: vehicle.id,
+      oldStatus: bid.status,
+      newStatus: updatedBid.status,
+    });
+
+    return this.enrichWithHistory(updatedBid);
   }
 
   async findAll(query: BidQueryDto, actor?: AuthUser): Promise<PaginatedResponse<BidListItem>> {

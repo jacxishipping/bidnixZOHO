@@ -31,7 +31,8 @@ describe('ActivityService', () => {
     service = new ActivityService(prisma as unknown as PrismaService);
   });
 
-  it('scopes dealer activity to events recorded by the dealer actor', async () => {
+  it('scopes dealer activity to the dealer workspace', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);
 
@@ -43,13 +44,14 @@ describe('ActivityService', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          AND: [{}, { actorUserId: 'dealer-owner-1' }],
+          AND: [{}, { dealerId: { in: ['dealer-1'] } }],
         },
       }),
     );
   });
 
-  it('scopes broker activity to events recorded by the broker actor', async () => {
+  it('scopes broker activity to their assigned work and direct actions', async () => {
+    prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1' });
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);
 
@@ -61,7 +63,7 @@ describe('ActivityService', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          AND: [{}, { actorUserId: 'broker-user-1' }],
+          AND: [{}, { OR: [{ brokerId: 'broker-1' }, { actorUserId: 'broker-user-1' }] }],
         },
       }),
     );
@@ -84,6 +86,7 @@ describe('ActivityService', () => {
   });
 
   it('returns actor-owned activity even when a dealer has no linked dealer record', async () => {
+    prisma.dealer.findMany.mockResolvedValue([]);
     prisma.activityEvent.findMany.mockResolvedValue([]);
     prisma.activityEvent.count.mockResolvedValue(0);
 
@@ -93,7 +96,13 @@ describe('ActivityService', () => {
     );
 
     expect(result).toEqual({ data: [], total: 0, limit: 10, offset: 0 });
-    expect(prisma.activityEvent.findMany).toHaveBeenCalled();
+    expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [{}, { dealerId: { in: [] } }],
+        },
+      }),
+    );
   });
 
   it('hydrates watchlist events with vehicle reference chips from metadata', async () => {

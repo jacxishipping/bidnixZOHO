@@ -18,6 +18,7 @@ import { useGet } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/toast-provider';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { ApiFallback } from '@/components/shared/api-fallback';
+import { post } from '@/lib/api';
 import { getTotalPages } from '@/lib/pagination';
 import type { Bid, BidStatus, PaginatedResponse } from '@/shared/types';
 import { useAuthStore } from '@/store/auth-store';
@@ -48,6 +49,7 @@ type BidListItem = Bid & {
   broker: { id: string; name: string } | null;
   customer: { id: string; name: string } | null;
   submittedBy: { id: string; name: string; email: string } | null;
+  approvedAmount: number | string | null;
 };
 
 const getVehicleLabel = (vehicle: BidListItem['vehicle']) =>
@@ -76,6 +78,8 @@ export default function BidsPage() {
   const [bids, setBids] = useState<BidListItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [serverTotal, setServerTotal] = useState(0);
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const [reviewingBidId, setReviewingBidId] = useState<string | null>(null);
 
   const debouncedSearch = useDebounce(searchQuery);
 
@@ -84,6 +88,7 @@ export default function BidsPage() {
   if (statusFilter !== 'all') queryParams.set('status', statusFilter);
   queryParams.set('limit', String(pageSize));
   queryParams.set('offset', String((currentPage - 1) * pageSize));
+  queryParams.set('_review', String(reviewVersion));
 
   const query = queryParams.toString();
   const { data, loading, error } = useGet<PaginatedResponse<BidListItem>>(
@@ -128,6 +133,7 @@ export default function BidsPage() {
       : userRole === 'broker'
         ? 'Track bids placed through your shared Copart account. Only your bids and lots are shown.'
         : 'Monitor bid amounts and bidder activity within your scoped inventory.';
+  const canReviewCustomerRequests = userRole === 'admin' || userRole === 'broker';
   const columns = [
     '',
     'Bid amount',
@@ -139,6 +145,7 @@ export default function BidsPage() {
     'Source',
     'Time',
     'Status',
+    'Review',
     'View',
   ];
 
@@ -190,6 +197,26 @@ export default function BidsPage() {
       description: `${exportData.length} bids exported.`,
       variant: 'success',
     });
+  };
+
+  const reviewCustomerRequest = async (bid: BidListItem, approved: boolean) => {
+    setReviewingBidId(bid.id);
+    try {
+      await post(`/bids/${bid.id}/approval`, { approved });
+      setReviewVersion((current) => current + 1);
+      showToast({
+        title: approved ? 'Bid approved' : 'Bid rejected',
+        description: approved
+          ? `Lot ${bid.vehicle.lotNumber} is now ready for approved bid handling.`
+          : `Lot ${bid.vehicle.lotNumber} request was declined.`,
+        variant: approved ? 'success' : 'info',
+      });
+    } catch (reviewError) {
+      const message = reviewError instanceof Error ? reviewError.message : 'Unable to review bid.';
+      showToast({ title: 'Review failed', description: message, variant: 'error' });
+    } finally {
+      setReviewingBidId(null);
+    }
   };
 
   return (
@@ -246,7 +273,7 @@ export default function BidsPage() {
 
           {!loading && !error ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-sm">
+              <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-left text-sm">
                 <caption className="sr-only">Bids tracking table</caption>
                 <thead>
                   <tr>
@@ -308,6 +335,33 @@ export default function BidsPage() {
                       </td>
                       <td className="border-b border-border px-3 py-3">
                         <StatusBadge label={bid.status} tone={statusToneMap[bid.status]} />
+                      </td>
+                      <td className="border-b border-border px-3 py-3">
+                        {canReviewCustomerRequests &&
+                        bid.status === 'pending' &&
+                        bid.approvedAmount == null ? (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => void reviewCustomerRequest(bid, true)}
+                              disabled={reviewingBidId === bid.id}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void reviewCustomerRequest(bid, false)}
+                              disabled={reviewingBidId === bid.id}
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        ) : bid.status === 'pending' && bid.approvedAmount == null ? (
+                          <span className="text-xs text-textSecondary">Broker review pending</span>
+                        ) : (
+                          <span className="text-xs text-textSecondary">—</span>
+                        )}
                       </td>
                       <td className="border-b border-border px-3 py-3">
                         <Link href={`/bids/${bid.id}`}>

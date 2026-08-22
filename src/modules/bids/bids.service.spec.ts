@@ -568,6 +568,7 @@ describe('BidsService', () => {
       prisma.customerAccountPolicy.findUnique.mockResolvedValue({
         allowPreBidding: true,
         allowLiveBidding: true,
+        requireBrokerApproval: false,
         maxBidAmount: null,
         maxActiveVehicles: 5,
         maxDailyBids: 10,
@@ -577,6 +578,32 @@ describe('BidsService', () => {
 
       const result = await service.create(baseDto);
       expect(result.id).toBe('bid-live');
+    });
+
+    it('keeps customer-originated bids unapproved until a broker reviews them', async () => {
+      prisma.customerAccountPolicy.findUnique.mockResolvedValue({
+        allowPreBidding: true,
+        allowLiveBidding: true,
+        requireBrokerApproval: true,
+        maxBidAmount: null,
+        maxActiveVehicles: null,
+        maxDailyBids: null,
+      });
+
+      await service.create(baseDto, {
+        id: 'customer-user-1',
+        email: 'customer@example.com',
+        role: Role.CUSTOMER,
+      });
+
+      expect(prisma.bid.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: BidStatus.pending,
+            approvedAmount: null,
+          }),
+        }),
+      );
     });
   });
 

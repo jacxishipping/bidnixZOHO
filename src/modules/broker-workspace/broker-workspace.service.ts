@@ -154,52 +154,81 @@ export class BrokerWorkspaceService {
   }
 
   async getSavedSearches(userId: string) {
-    const broker = await this.resolveBroker(userId);
+    const actor = await this.resolveWatchlistActor(userId);
 
     return this.prisma.savedSearch.findMany({
-      where: { brokerId: broker.id },
+      where: actor.kind === 'broker' ? { brokerId: actor.id } : { customerId: actor.id },
       orderBy: { updatedAt: 'desc' },
       take: 50,
     });
   }
 
   async createSavedSearch(userId: string, dto: CreateSavedSearchDto) {
-    const broker = await this.resolveBroker(userId);
+    const actor = await this.resolveWatchlistActor(userId);
 
-    return this.prisma.savedSearch.create({
+    const savedSearch = await this.prisma.savedSearch.create({
       data: {
-        brokerId: broker.id,
+        brokerId: actor.kind === 'broker' ? actor.id : null,
+        customerId: actor.kind === 'customer' ? actor.id : null,
         name: dto.name.trim(),
         filters: dto.filters ?? {},
       },
     });
+
+    await this.activityService.record({
+      dealerId: actor.dealerId,
+      actorUserId: userId,
+      brokerId: actor.kind === 'broker' ? actor.id : null,
+      customerId: actor.kind === 'customer' ? actor.id : null,
+      type: 'saved_search_created',
+      title:
+        actor.kind === 'customer' ? 'Customer saved search created' : 'Broker saved search created',
+      body: `Saved search '${savedSearch.name}' was created.`,
+      metadata: { savedSearchId: savedSearch.id, actorType: actor.kind },
+    });
+
+    return savedSearch;
   }
 
   async updateSavedSearch(userId: string, id: string, dto: CreateSavedSearchDto) {
-    const broker = await this.resolveBroker(userId);
+    const actor = await this.resolveWatchlistActor(userId);
 
     const existing = await this.prisma.savedSearch.findFirst({
-      where: { id, brokerId: broker.id },
+      where: actor.kind === 'broker' ? { id, brokerId: actor.id } : { id, customerId: actor.id },
     });
 
     if (!existing) {
       throw new NotFoundException('Saved search not found');
     }
 
-    return this.prisma.savedSearch.update({
+    const savedSearch = await this.prisma.savedSearch.update({
       where: { id },
       data: {
         name: dto.name.trim(),
         filters: dto.filters ?? {},
       },
     });
+
+    await this.activityService.record({
+      dealerId: actor.dealerId,
+      actorUserId: userId,
+      brokerId: actor.kind === 'broker' ? actor.id : null,
+      customerId: actor.kind === 'customer' ? actor.id : null,
+      type: 'saved_search_updated',
+      title:
+        actor.kind === 'customer' ? 'Customer saved search updated' : 'Broker saved search updated',
+      body: `Saved search '${savedSearch.name}' was updated.`,
+      metadata: { savedSearchId: savedSearch.id, actorType: actor.kind },
+    });
+
+    return savedSearch;
   }
 
   async deleteSavedSearch(userId: string, id: string) {
-    const broker = await this.resolveBroker(userId);
+    const actor = await this.resolveWatchlistActor(userId);
 
     const existing = await this.prisma.savedSearch.findFirst({
-      where: { id, brokerId: broker.id },
+      where: actor.kind === 'broker' ? { id, brokerId: actor.id } : { id, customerId: actor.id },
     });
 
     if (!existing) {
@@ -208,7 +237,51 @@ export class BrokerWorkspaceService {
 
     await this.prisma.savedSearch.delete({ where: { id } });
 
+    await this.activityService.record({
+      dealerId: actor.dealerId,
+      actorUserId: userId,
+      brokerId: actor.kind === 'broker' ? actor.id : null,
+      customerId: actor.kind === 'customer' ? actor.id : null,
+      type: 'saved_search_removed',
+      title:
+        actor.kind === 'customer' ? 'Customer saved search removed' : 'Broker saved search removed',
+      body: `Saved search '${existing.name}' was removed.`,
+      metadata: { savedSearchId: existing.id, actorType: actor.kind },
+    });
+
     return { removed: true };
+  }
+
+  async getCustomerSavedSearchesForBroker(userId: string) {
+    const broker = await this.resolveBroker(userId);
+    const now = new Date();
+    const grants = await this.prisma.auctionAccountAccessGrant.findMany({
+      where: {
+        dealerId: broker.dealerId,
+        brokerId: broker.id,
+        customerId: { not: null },
+        status: 'active',
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+        ],
+      },
+      select: { customerId: true },
+    });
+    const customerIds = Array.from(
+      new Set(grants.map((grant) => grant.customerId).filter((id): id is string => Boolean(id))),
+    );
+
+    if (!customerIds.length) return [];
+
+    return this.prisma.savedSearch.findMany({
+      where: { customerId: { in: customerIds } },
+      include: {
+        customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
   }
 
   private async resolveBroker(userId: string) {

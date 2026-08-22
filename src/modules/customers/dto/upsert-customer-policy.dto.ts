@@ -36,6 +36,11 @@ export class UpsertCustomerPolicyDto {
   @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()
+  requireBrokerApproval?: boolean;
+
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
   canSeeAuctionName?: boolean;
 
   @IsOptional()

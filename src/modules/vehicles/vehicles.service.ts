@@ -40,6 +40,7 @@ type CopartVehicleFields = {
   sellerName?: string | null;
   saleTitle?: string | null;
   sellerHighlights?: string[] | null;
+  specifications?: Record<string, string> | null;
 };
 
 type CopartPublicSearchResult = Awaited<
@@ -488,6 +489,7 @@ export class VehiclesService {
         sellerName: null,
         saleTitle: null,
         sellerHighlights: [],
+        specifications: {},
       };
     const imageUrls =
       safeLiveDetail.imageUrls.length > 0
@@ -528,6 +530,7 @@ export class VehiclesService {
       sellerName: safeLiveDetail.sellerName ?? base.sellerName ?? null,
       saleTitle: safeLiveDetail.saleTitle ?? base.saleTitle ?? null,
       sellerHighlights,
+      specifications: safeLiveDetail.specifications ?? base.specifications ?? {},
     };
   }
 

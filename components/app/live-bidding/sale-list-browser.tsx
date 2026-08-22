@@ -88,13 +88,6 @@ export function SaleListBrowser({
   const formatMoney = (value: number | null) =>
     value == null ? 'N/A' : `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 
-  const getAiTone = (lot: SaleListLot) =>
-    lot.aiReview.signals.some((signal) => signal.severity === 'high')
-      ? 'critical'
-      : lot.aiReview.signals.some((signal) => signal.severity === 'warning')
-        ? 'warning'
-        : 'default';
-
   const pageTitle = useMemo(() => {
     if (data?.details?.title) return data.details.title;
     return [yardNumber, laneName].filter(Boolean).join(' - ') || 'Upcoming Auction Lots';
@@ -218,32 +211,22 @@ export function SaleListBrowser({
               </div>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[2080px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[1500px] border-collapse text-left text-sm">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-surface border-b border-border text-xs uppercase tracking-wide text-textSecondary">
-                      <th className="px-3 py-2.5 font-semibold">Photo</th>
+                      <th className="px-3 py-2.5 font-semibold">Images</th>
                       <th className="px-3 py-2.5 font-semibold">Lot #</th>
-                      <th className="px-3 py-2.5 font-semibold">AI Advisory</th>
-                      <th className="px-3 py-2.5 font-semibold">Est. Retail Value</th>
-                      <th className="px-3 py-2.5 font-semibold">Sale Date</th>
                       <th className="px-3 py-2.5 font-semibold">Year</th>
                       <th className="px-3 py-2.5 font-semibold">Make</th>
                       <th className="px-3 py-2.5 font-semibold">Model</th>
-                      <th className="px-3 py-2.5 font-semibold">Engine Type</th>
-                      <th className="px-3 py-2.5 font-semibold">Cylinders</th>
-                      <th className="px-3 py-2.5 font-semibold">VIN</th>
-                      <th className="px-3 py-2.5 font-semibold">Title Code</th>
-                      <th className="px-3 py-2.5 font-semibold">Odometer</th>
-                      <th className="px-3 py-2.5 font-semibold">Odometer Desc</th>
-                      <th className="px-3 py-2.5 font-semibold">Damage</th>
-                      <th className="px-3 py-2.5 font-semibold">Current Bid</th>
-                      <th className="px-3 py-2.5 font-semibold">My Bid</th>
                       <th className="px-3 py-2.5 font-semibold">Item #</th>
-                      <th className="px-3 py-2.5 font-semibold">Sale Name</th>
-                      <th className="px-3 py-2.5 font-semibold">Auto Grade</th>
-                      <th className="px-3 py-2.5 font-semibold">Sale Light</th>
-                      <th className="px-3 py-2.5 font-semibold">Announcements</th>
-                      <th className="px-3 py-2.5 text-right font-semibold">Action</th>
+                      <th className="px-3 py-2.5 font-semibold">Location / Lane</th>
+                      <th className="px-3 py-2.5 font-semibold">Sale Date</th>
+                      <th className="px-3 py-2.5 font-semibold">Odometer</th>
+                      <th className="px-3 py-2.5 font-semibold">Title Code</th>
+                      <th className="px-3 py-2.5 font-semibold">Damage</th>
+                      <th className="px-3 py-2.5 font-semibold">Est. Retail Value</th>
+                      <th className="px-3 py-2.5 font-semibold">Current Bid</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -274,54 +257,27 @@ export function SaleListBrowser({
                               {lot.lotNumber}
                             </Link>
                           </td>
-                          <td className="px-3 py-2.5">
-                            <div className="flex min-w-36 flex-col items-start gap-1">
-                              <Badge tone={getAiTone(lot)} className="whitespace-nowrap">
-                                AI {lot.aiReview.confidence}%
-                              </Badge>
-                              <span
-                                className="max-w-40 truncate text-xs text-textSecondary"
-                                title={
-                                  lot.aiReview.signals[0]?.title ?? 'No major concerns detected'
-                                }
-                              >
-                                {lot.aiReview.signals[0]?.title ?? 'No major concerns'}
-                              </span>
-                              {lot.aiReview.suggestedBidCeiling != null ? (
-                                <span className="text-xs text-textSecondary">
-                                  Ceiling {formatMoney(lot.aiReview.suggestedBidCeiling)}
-                                </span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td className="px-3 py-2.5 text-textSecondary">
-                            {formatMoney(lot.estimatedValue)}
-                          </td>
-                          <td className="px-3 py-2.5 text-textSecondary">
-                            {lot.auctionDate ?? '—'}
-                          </td>
                           <td className="px-3 py-2.5 text-textSecondary">{lot.year ?? '—'}</td>
                           <td className="px-3 py-2.5 text-textSecondary">{lot.make ?? '—'}</td>
                           <td className="px-3 py-2.5 text-textSecondary">{lot.model ?? '—'}</td>
                           <td className="px-3 py-2.5 text-textSecondary">
-                            {lot.engineType ?? '—'}
+                            {lot.itemNumber ?? '—'}
                           </td>
-                          <td className="px-3 py-2.5 text-textSecondary">{lot.cylinders ?? '—'}</td>
                           <td
-                            className="max-w-[140px] truncate px-3 py-2.5 text-textSecondary"
-                            title={lot.vin ?? ''}
+                            className="max-w-[160px] truncate px-3 py-2.5 text-textSecondary"
+                            title={lot.location ?? ''}
                           >
-                            {lot.vin ?? '—'}
+                            {lot.location ?? '—'}
                           </td>
+                          <td className="px-3 py-2.5 text-textSecondary">
+                            {lot.auctionDate ?? '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-textSecondary">{lot.odometer ?? '—'}</td>
                           <td
                             className="max-w-[160px] truncate px-3 py-2.5 text-textSecondary"
                             title={lot.titleCode ?? ''}
                           >
                             {lot.titleCode ?? '—'}
-                          </td>
-                          <td className="px-3 py-2.5 text-textSecondary">{lot.odometer ?? '—'}</td>
-                          <td className="px-3 py-2.5 text-textSecondary">
-                            {lot.odometerDescription ?? '—'}
                           </td>
                           <td
                             className="max-w-[140px] truncate px-3 py-2.5 text-textSecondary"
@@ -329,36 +285,20 @@ export function SaleListBrowser({
                           >
                             {lot.damage ?? '—'}
                           </td>
-                          <td className="px-3 py-2.5 font-semibold text-textPrimary">
-                            {formatMoney(lot.currentBid)}
-                          </td>
                           <td className="px-3 py-2.5 text-textSecondary">
-                            {formatMoney(lot.myBid)}
+                            {formatMoney(lot.estimatedValue)}
                           </td>
-                          <td className="px-3 py-2.5 text-textSecondary">
-                            {lot.itemNumber ?? '—'}
-                          </td>
-                          <td
-                            className="max-w-[140px] truncate px-3 py-2.5 text-textSecondary"
-                            title={lot.saleName ?? ''}
-                          >
-                            {lot.saleName ?? '—'}
-                          </td>
-                          <td className="px-3 py-2.5 text-textSecondary">{lot.autoGrade ?? '—'}</td>
-                          <td className="px-3 py-2.5 text-textSecondary">{lot.saleLight ?? '—'}</td>
-                          <td
-                            className="max-w-[160px] truncate px-3 py-2.5 text-textSecondary"
-                            title={lot.announcements ?? ''}
-                          >
-                            {lot.announcements ?? '—'}
-                          </td>
-                          <td className="px-3 py-2.5 text-right">
+                          <td className="px-3 py-2.5">
+                            <p className="font-semibold text-textPrimary">
+                              {formatMoney(lot.currentBid)}
+                            </p>
                             <Link
                               href={lotHref}
-                              className="inline-flex items-center text-textSecondary hover:text-gold"
-                              title="View details"
+                              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline"
+                              title="View lot details"
                             >
                               <ExternalLink size={16} />
+                              View lot
                             </Link>
                           </td>
                         </tr>

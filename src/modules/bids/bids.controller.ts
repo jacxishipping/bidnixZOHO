@@ -1,4 +1,14 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
@@ -7,6 +17,7 @@ import { RbacGuard } from '../../common/guards/rbac.guard';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 
 import { BidsService } from './bids.service';
+import { ApproveBidDto } from './dto/approve-bid.dto';
 import { BidQueryDto } from './dto/bid-query.dto';
 
 @UseGuards(JwtAuthGuard, RbacGuard)
@@ -30,5 +41,15 @@ export class BidsController {
   @Get(':id')
   findOne(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
     return this.bidsService.findOne(id, req.user);
+  }
+
+  @AccessControl(AccessResource.BID, 'write')
+  @Patch(':id/approval')
+  approveCustomerBid(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ApproveBidDto,
+    @Req() req: { user: AuthUser },
+  ) {
+    return this.bidsService.approveCustomerRequest(id, dto, req.user);
   }
 }
