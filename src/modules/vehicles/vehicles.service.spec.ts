@@ -14,7 +14,7 @@ describe('VehiclesService', () => {
     customer: { findUnique: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock };
     broker: { findUnique: jest.Mock; findMany: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
-    auctionAccount: { findMany: jest.Mock };
+    auctionAccount: { findMany: jest.Mock; findFirst: jest.Mock };
     vehicle: {
       findMany: jest.Mock;
       count: jest.Mock;
@@ -30,6 +30,7 @@ describe('VehiclesService', () => {
     fetchLotImageGallery: jest.Mock;
     fetchLotDetail: jest.Mock;
     fetchPublicLotDetail: jest.Mock;
+    searchAuthenticatedInventory: jest.Mock;
     searchPublicInventory: jest.Mock;
   };
   let activityService: { record: jest.Mock };
@@ -40,7 +41,7 @@ describe('VehiclesService', () => {
       customer: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
       broker: { findUnique: jest.fn(), findMany: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
-      auctionAccount: { findMany: jest.fn() },
+      auctionAccount: { findMany: jest.fn(), findFirst: jest.fn() },
       vehicle: {
         findMany: jest.fn(),
         count: jest.fn(),
@@ -56,6 +57,7 @@ describe('VehiclesService', () => {
       fetchLotImageGallery: jest.fn(),
       fetchLotDetail: jest.fn(),
       fetchPublicLotDetail: jest.fn(),
+      searchAuthenticatedInventory: jest.fn(),
       searchPublicInventory: jest.fn(),
     };
 
@@ -114,6 +116,30 @@ describe('VehiclesService', () => {
         }),
       }),
     );
+  });
+
+  it('falls back to public Copart search when an authenticated dealer session has no parsed rows', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+    prisma.auctionAccount.findFirst.mockResolvedValue({ id: 'account-1' });
+    copartSessionService.searchAuthenticatedInventory.mockResolvedValue({
+      query: 'toyota',
+      searchResultsLabel: 'Search results for: toyota',
+      results: [],
+    });
+    copartSessionService.searchPublicInventory.mockResolvedValue({
+      query: 'toyota',
+      searchResultsLabel: 'Search results for: toyota',
+      results: [{ lotNumber: '99999495' }],
+    });
+
+    await expect(
+      service.searchAuthenticatedCopartInventory(
+        { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER },
+        'toyota',
+        24,
+      ),
+    ).resolves.toEqual(expect.objectContaining({ results: [{ lotNumber: '99999495' }] }));
+    expect(copartSessionService.searchPublicInventory).toHaveBeenCalledWith('toyota', 24);
   });
 
   it('scopes broker vehicle listings to the broker vehicle records and won purchases by default', async () => {

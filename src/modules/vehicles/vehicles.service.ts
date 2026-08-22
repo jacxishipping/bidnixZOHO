@@ -111,7 +111,18 @@ export class VehiclesService {
       );
     }
 
-    return this.copartSessionService.searchAuthenticatedInventory(account.id, actor, query, limit);
+    const authenticatedSearch = await this.copartSessionService.searchAuthenticatedInventory(
+      account.id,
+      actor,
+      query,
+      limit,
+    );
+
+    if (authenticatedSearch.results.length > 0) {
+      return authenticatedSearch;
+    }
+
+    return this.copartSessionService.searchPublicInventory(query, limit);
   }
 
   async getAuthenticatedCopartLotDetail(
