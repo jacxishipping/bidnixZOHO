@@ -9,6 +9,7 @@ import {
 } from '../../common/pagination/pagination-query.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { InvoiceQueryDto } from './dto/invoice-query.dto';
@@ -48,6 +49,7 @@ export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly activityService: ActivityService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async create(dto: CreateInvoiceDto): Promise<InvoiceListItem> {
@@ -234,6 +236,19 @@ export class InvoicesService {
   }
 
   async markPastDueInvoices(now = new Date()): Promise<number> {
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        status: { in: [InvoiceStatus.issued, InvoiceStatus.partially_paid] },
+        dueAt: { lt: now },
+        customer: { isNot: null },
+      },
+      select: {
+        id: true,
+        total: true,
+        customer: { select: { userId: true } },
+      },
+    });
+
     const result = await this.prisma.invoice.updateMany({
       where: {
         status: { in: [InvoiceStatus.issued, InvoiceStatus.partially_paid] },
@@ -241,6 +256,18 @@ export class InvoicesService {
       },
       data: { status: InvoiceStatus.overdue },
     });
+
+    await Promise.all(
+      invoices.map((invoice) =>
+        this.notificationsService.createAlert({
+          userId: invoice.customer!.userId,
+          type: 'invoice_due',
+          title: 'Payment is overdue',
+          body: `Invoice ${invoice.id.slice(0, 8)} has an overdue balance of $${Number(invoice.total).toLocaleString('en-US')}.`,
+          data: { route: '/invoices', invoiceId: invoice.id },
+        }),
+      ),
+    );
 
     return result.count;
   }

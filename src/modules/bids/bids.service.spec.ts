@@ -28,7 +28,7 @@ describe('BidsService', () => {
     };
     auctionAccountAccessGrant: { findFirst: jest.Mock; findMany: jest.Mock };
   };
-  let notifications: { createBidStatusAlertForBrokerId: jest.Mock };
+  let notifications: { createBidStatusAlertForBrokerId: jest.Mock; createAlert: jest.Mock };
   let activity: { record: jest.Mock };
   let liveBidding: { emitBidUpdate: jest.Mock; emitBidStatusChange: jest.Mock };
   let accessResolution: {
@@ -64,6 +64,7 @@ describe('BidsService', () => {
 
     notifications = {
       createBidStatusAlertForBrokerId: jest.fn().mockResolvedValue(undefined),
+      createAlert: jest.fn().mockResolvedValue(undefined),
     };
 
     activity = {

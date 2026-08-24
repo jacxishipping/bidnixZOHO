@@ -4,6 +4,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 
 import { PrismaService } from '../../database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 import { InvoicesService } from './invoices.service';
 
@@ -26,6 +27,7 @@ describe('InvoicesService', () => {
     };
   };
   let activity: { record: jest.Mock };
+  let notifications: { createAlert: jest.Mock };
   let service: InvoicesService;
 
   beforeEach(() => {
@@ -39,7 +41,7 @@ describe('InvoicesService', () => {
       purchase: { findUnique: jest.fn() },
       invoice: {
         create: jest.fn(),
-        findMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
@@ -50,10 +52,12 @@ describe('InvoicesService', () => {
     activity = {
       record: jest.fn().mockResolvedValue(undefined),
     };
+    notifications = { createAlert: jest.fn().mockResolvedValue(undefined) };
 
     service = new InvoicesService(
       prisma as unknown as PrismaService,
       activity as unknown as ActivityService,
+      notifications as unknown as NotificationsService,
     );
   });
 

@@ -3416,27 +3416,23 @@ export class CopartSessionService {
 
   private compareCopartGalleryImagePriority(candidate: string, current: string) {
     const variantRank = (value: string) => {
-      if (/_v(?:thb|ful|hrs|big)(?=\.[a-z]+(?:\?|$))/i.test(value)) {
-        return 5;
-      }
-
-      if (/_ful(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+      if (/_(?:v)?ful(?=\.[a-z]+(?:\?|$))/i.test(value)) {
         return 0;
       }
 
-      if (/_hrs(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+      if (/_(?:v)?hrs(?=\.[a-z]+(?:\?|$))/i.test(value)) {
         return 1;
       }
 
-      if (/_big(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+      if (/_(?:v)?big(?=\.[a-z]+(?:\?|$))/i.test(value)) {
         return 2;
       }
 
-      if (/_thb(?=\.[a-z]+(?:\?|$))/i.test(value)) {
+      if (/_(?:v)?thb(?=\.[a-z]+(?:\?|$))/i.test(value)) {
         return 3;
       }
 
-      return 4;
+      return 2;
     };
 
     return variantRank(candidate) - variantRank(current);

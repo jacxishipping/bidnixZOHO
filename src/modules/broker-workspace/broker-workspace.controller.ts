@@ -28,6 +28,11 @@ export class BrokerWorkspaceController {
     return this.brokerWorkspaceService.getWatchlist(req.user.id);
   }
 
+  @Get('watchlist/dealer')
+  dealerWatchlist(@Req() req: { user: AuthUser }) {
+    return this.brokerWorkspaceService.getDealerWatchlist(req.user.id);
+  }
+
   @Post('watchlist')
   addToWatchlist(@Req() req: { user: AuthUser }, @Body() dto: ToggleWatchlistDto) {
     return this.brokerWorkspaceService.addToWatchlist(req.user.id, dto);

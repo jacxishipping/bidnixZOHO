@@ -66,6 +66,9 @@ enum NotificationType {
   bid_outbid
   bid_won
   bid_lost
+  bid_approval_requested
+  invoice_due
+  auction_sync_failed
   watchlist_update
   system_alert
 }
@@ -163,6 +166,7 @@ model User {
   customerProfile Customer?
   pushTokens      UserPushToken[]
   notifications   NotificationEvent[]
+  notificationPreference NotificationPreference?
   refreshTokens   RefreshToken[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens PasswordResetToken[]
@@ -410,6 +414,7 @@ model AuctionAccount {
   purchases    Purchase[]
   invoices     Invoice[]
   vehicleAssignments VehicleAssignment[]
+  lotWatchlistItems LotWatchlistItem[]
 
   @@index([dealerId])
   @@index([platform])
@@ -662,13 +667,16 @@ model LotWatchlistItem {
   sellerName       String?
   saleTitle        String?
   sellerHighlights String[]        @default([])
+  auctionAccountId String?         @db.Uuid
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auctionAccount AuctionAccount? @relation(fields: [auctionAccountId], references: [id], onDelete: SetNull)
 
   @@unique([userId, platform, lotNumber])
   @@index([userId])
+  @@index([auctionAccountId])
   @@index([platform, lotNumber])
   @@index([createdAt])
 }
@@ -722,6 +730,19 @@ model NotificationEvent {
   @@index([type])
   @@index([createdAt])
   @@index([readAt])
+}
+
+model NotificationPreference {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @db.Uuid
+  bidEvents        Boolean  @default(true)
+  saleChanges      Boolean  @default(true)
+  approvalRequests Boolean  @default(true)
+  paymentDue       Boolean  @default(true)
+  syncFailures     Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model RefreshToken {

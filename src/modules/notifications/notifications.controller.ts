@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { SavePushTokenDto } from './dto/save-push-token.dto';
+import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 import { NotificationsService } from './notifications.service';
 
 @UseGuards(JwtAuthGuard)
@@ -31,6 +32,19 @@ export class NotificationsController {
   @Get()
   findAll(@Req() req: { user: AuthUser }, @Query() query: NotificationsQueryDto) {
     return this.notificationsService.findAllForUser(req.user.id, query);
+  }
+
+  @Get('preferences')
+  preferences(@Req() req: { user: AuthUser }) {
+    return this.notificationsService.getPreferences(req.user.id);
+  }
+
+  @Patch('preferences')
+  updatePreferences(
+    @Req() req: { user: AuthUser },
+    @Body() dto: UpdateNotificationPreferencesDto,
+  ) {
+    return this.notificationsService.updatePreferences(req.user.id, dto);
   }
 
   @Patch(':id/read')

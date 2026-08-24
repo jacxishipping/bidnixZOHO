@@ -44,6 +44,53 @@ export class BrokerWorkspaceService {
     });
   }
 
+  async getDealerWatchlist(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+
+    if (!user || user.role !== Role.dealer) {
+      throw new ForbiddenException('Dealer access is required');
+    }
+
+    const dealers = await this.prisma.dealer.findMany({
+      where: { ownerId: userId },
+      select: { id: true },
+    });
+    const dealerIds = dealers.map((dealer) => dealer.id);
+
+    if (!dealerIds.length) {
+      return [];
+    }
+
+    return this.prisma.watchlistItem.findMany({
+      where: { vehicle: { dealerId: { in: dealerIds } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        vehicle: {
+          include: {
+            broker: {
+              select: {
+                id: true,
+                brokerCode: true,
+                user: { select: { id: true, name: true } },
+              },
+            },
+            customer: {
+              select: {
+                id: true,
+                customerCode: true,
+                user: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
   async addToWatchlist(userId: string, dto: ToggleWatchlistDto) {
     const actor = await this.resolveWatchlistActor(userId);
     const vehicle = await this.prisma.vehicle.findUnique({ where: { id: dto.vehicleId } });

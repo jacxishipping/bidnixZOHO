@@ -450,6 +450,21 @@ export class BidsService {
       source: 'desk',
     });
 
+    if (requiresBrokerApproval) {
+      await this.notificationsService.createAlert({
+        userId: broker.userId,
+        type: 'bid_approval_requested',
+        title: `Approval needed for Lot ${vehicle.lotNumber}`,
+        body: `A customer requested a $${Number(dto.amount).toLocaleString('en-US')} bid. Review it before submitting to Copart.`,
+        data: {
+          route: '/bids',
+          bidId: bid.id,
+          vehicleId: vehicle.id,
+          lotNumber: vehicle.lotNumber,
+        },
+      });
+    }
+
     this.liveBiddingGateway.emitBidUpdate(vehicle.dealerId, bid.brokerId, {
       bidId: bid.id,
       vehicleId: bid.vehicleId,

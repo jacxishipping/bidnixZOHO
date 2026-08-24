@@ -23,12 +23,33 @@ import type { LotWatchlistItem } from '@/shared/types';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const UNDO_DURATION_MS = 5000;
 
+type TrackedWatchlistItem = {
+  id: string;
+  vehicleId: string;
+  notes: string | null;
+  vehicle: {
+    id: string;
+    lotNumber: string;
+    year: number | null;
+    make: string | null;
+    model: string | null;
+    location: string | null;
+    damage: string | null;
+    estimatedValue: number | null;
+    imageUrl: string | null;
+    broker: { user: { name: string } } | null;
+    customer: { user: { name: string } } | null;
+  };
+};
+
 export default function WatchlistPage() {
   const { showToast, undoToast } = useToast();
   const user = useAuthStore((state) => state.user);
   const role = user?.role;
   const isAdmin = role === 'admin';
+  const isDealer = role === 'dealer';
   const [scope, setScope] = useState<'mine' | 'all'>(isAdmin ? 'all' : 'mine');
+  const [view, setView] = useState<'copart' | 'tracked'>('copart');
   const [query, setQuery] = useState('');
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [items, setItems] = useState<LotWatchlistItem[]>([]);
@@ -41,12 +62,19 @@ export default function WatchlistPage() {
 
   const watchlistUrl = scope === 'all' ? '/vehicles/watchlist?scope=all' : '/vehicles/watchlist';
   const { data, loading, error } = useGet<LotWatchlistItem[]>(watchlistUrl);
+  const {
+    data: trackedData,
+    loading: trackedLoading,
+    error: trackedError,
+  } = useGet<TrackedWatchlistItem[]>(isDealer ? '/broker-workspace/watchlist/dealer' : null);
 
   useEffect(() => {
     if (data) {
       setItems(data);
     }
   }, [data]);
+
+  const trackedItems = trackedData ?? [];
 
   const filteredItems = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -125,19 +153,41 @@ export default function WatchlistPage() {
         <PageHeader
           title="Watchlist"
           description={
-            isAdmin && scope === 'all'
+            view === 'tracked'
+              ? 'Review vehicle watchlists tracked by brokers and customers across your dealership.'
+              : isAdmin && scope === 'all'
               ? 'Review every saved Copart lot across admin, dealer, and broker accounts.'
               : 'Keep track of the public Copart lots you saved from the vehicle search.'
           }
         />
 
-        <Card className="space-y-4 p-4 sm:p-6">
+        {isDealer ? (
+          <div className="inline-flex rounded-lg border border-border bg-card p-1">
+            <button
+              type="button"
+              className={`rounded-md px-3 py-2 text-sm font-medium ${view === 'copart' ? 'bg-gold/15 text-gold' : 'text-textSecondary hover:text-textPrimary'}`}
+              onClick={() => setView('copart')}
+            >
+              Saved Copart Lots
+            </button>
+            <button
+              type="button"
+              className={`rounded-md px-3 py-2 text-sm font-medium ${view === 'tracked' ? 'bg-gold/15 text-gold' : 'text-textSecondary hover:text-textPrimary'}`}
+              onClick={() => setView('tracked')}
+            >
+              Tracked Inventory
+            </button>
+          </div>
+        ) : null}
+
+        {view === 'copart' ? <Card className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-1">
               <p className="text-sm font-semibold text-textPrimary">Saved public lots</p>
               <p className="text-sm text-textSecondary">
-                Each admin, dealer, and broker account keeps its own lot watchlist. Admins can
-                switch to a full cross-account view here.
+                {isDealer
+                  ? 'See every saved lot associated with auction accounts you own.'
+                  : 'Each broker keeps a personal lot watchlist. Admins can switch to a full cross-account view here.'}
               </p>
             </div>
             <div className="grid w-full gap-3 sm:grid-cols-2 lg:max-w-3xl">
@@ -158,12 +208,62 @@ export default function WatchlistPage() {
               ) : null}
             </div>
           </div>
-        </Card>
+        </Card> : null}
 
-        {loading && !data ? <PageSkeleton cards={3} rows={4} /> : null}
-        {error ? <ApiFallback title="Unable to load watchlist" message={error} /> : null}
+        {view === 'tracked' && isDealer ? (
+          <>
+            {trackedLoading ? <PageSkeleton cards={3} rows={4} /> : null}
+            {trackedError ? <ApiFallback title="Unable to load tracked inventory" message={trackedError} /> : null}
+            {!trackedLoading && !trackedError && trackedItems.length === 0 ? (
+              <Card className="p-10 text-center text-sm text-textSecondary">
+                No broker or customer tracked inventory is available for this dealership.
+              </Card>
+            ) : null}
+            {trackedItems.length > 0 ? (
+              <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                {trackedItems.map((item) => {
+                  const title =
+                    [item.vehicle.year, item.vehicle.make, item.vehicle.model].filter(Boolean).join(' ') ||
+                    `Lot ${item.vehicle.lotNumber}`;
+                  return (
+                    <Card key={item.id} className="space-y-4 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <Badge tone="default">Lot #{item.vehicle.lotNumber}</Badge>
+                          <h2 className="mt-2 text-lg font-semibold text-textPrimary">{title}</h2>
+                          <p className="mt-1 text-sm text-textSecondary">
+                            {item.vehicle.location ?? 'Location unavailable'}
+                          </p>
+                        </div>
+                        {item.vehicle.imageUrl ? (
+                          <img
+                            src={item.vehicle.imageUrl}
+                            alt=""
+                            className="h-16 w-24 rounded-md object-cover"
+                          />
+                        ) : null}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div><p className="text-textSecondary">Damage</p><p>{item.vehicle.damage ?? '—'}</p></div>
+                        <div><p className="text-textSecondary">Est. Value</p><p>{item.vehicle.estimatedValue != null ? usd.format(item.vehicle.estimatedValue) : '—'}</p></div>
+                      </div>
+                      <div className="border-t border-border pt-3 text-xs text-textSecondary">
+                        <p>Broker: {item.vehicle.broker?.user.name ?? 'Unassigned'}</p>
+                        <p className="mt-1">Customer: {item.vehicle.customer?.user.name ?? 'Unassigned'}</p>
+                        {item.notes ? <p className="mt-2">{item.notes}</p> : null}
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : null}
+          </>
+        ) : null}
 
-        {!loading && !error && filteredItems.length === 0 ? (
+        {view === 'copart' && loading && !data ? <PageSkeleton cards={3} rows={4} /> : null}
+        {view === 'copart' && error ? <ApiFallback title="Unable to load watchlist" message={error} /> : null}
+
+        {view === 'copart' && !loading && !error && filteredItems.length === 0 ? (
           <Card className="flex flex-col items-center justify-center gap-3 p-10 text-center">
             <Heart size={22} className="text-gold" />
             <div>
@@ -178,7 +278,7 @@ export default function WatchlistPage() {
           </Card>
         ) : null}
 
-        {filteredItems.length ? (
+        {view === 'copart' && filteredItems.length ? (
           <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
             {filteredItems.map((item) => {
               const vehicleTitle =
@@ -257,7 +357,7 @@ export default function WatchlistPage() {
                     </div>
                   </div>
 
-                  {isAdmin && scope === 'all' ? (
+                  {isDealer || (isAdmin && scope === 'all') ? (
                     <div className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-textSecondary">
                       <div className="inline-flex items-center gap-2 text-textPrimary">
                         <UserRound size={14} />

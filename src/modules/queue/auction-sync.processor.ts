@@ -135,7 +135,7 @@ export class AuctionSyncProcessor extends WorkerHost {
     try {
       await this.notificationsService.createAlert({
         userId: job.data.actorId,
-        type: 'system_alert',
+        type: 'auction_sync_failed',
         title: 'Auction Sync Failed',
         body: `Sync for account ${job.data.accountId} failed after ${job.attemptsMade} retries: ${error.message}`,
         data: {

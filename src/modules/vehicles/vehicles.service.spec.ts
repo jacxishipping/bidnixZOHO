@@ -15,6 +15,7 @@ describe('VehiclesService', () => {
     broker: { findUnique: jest.Mock; findMany: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     auctionAccount: { findMany: jest.Mock; findFirst: jest.Mock };
+    lotWatchlistItem: { findMany: jest.Mock };
     vehicle: {
       findMany: jest.Mock;
       count: jest.Mock;
@@ -42,6 +43,7 @@ describe('VehiclesService', () => {
       broker: { findUnique: jest.fn(), findMany: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       auctionAccount: { findMany: jest.fn(), findFirst: jest.fn() },
+      lotWatchlistItem: { findMany: jest.fn() },
       vehicle: {
         findMany: jest.fn(),
         count: jest.fn(),
@@ -140,6 +142,44 @@ describe('VehiclesService', () => {
       ),
     ).resolves.toEqual(expect.objectContaining({ results: [{ lotNumber: '99999495' }] }));
     expect(copartSessionService.searchPublicInventory).toHaveBeenCalledWith('toyota', 24);
+  });
+
+  it('lets dealers review saved lots from auction accounts they own', async () => {
+    prisma.auctionAccount.findMany.mockResolvedValue([{ id: 'account-1' }]);
+    prisma.lotWatchlistItem.findMany.mockResolvedValue([]);
+
+    await service.getLotWatchlist(
+      { id: 'dealer-owner-1', email: 'dealer@test.com', role: Role.DEALER },
+      'mine',
+    );
+
+    expect(prisma.lotWatchlistItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { auctionAccountId: { in: ['account-1'] } },
+            { userId: 'dealer-owner-1' },
+            {
+              auctionAccountId: null,
+              user: { brokerProfile: { dealer: { ownerId: 'dealer-owner-1' } } },
+            },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('keeps broker saved lots scoped to the broker user', async () => {
+    prisma.lotWatchlistItem.findMany.mockResolvedValue([]);
+
+    await service.getLotWatchlist(
+      { id: 'broker-user-1', email: 'broker@test.com', role: Role.BROKER },
+      'all',
+    );
+
+    expect(prisma.lotWatchlistItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'broker-user-1' } }),
+    );
   });
 
   it('scopes broker vehicle listings to the broker vehicle records and won purchases by default', async () => {

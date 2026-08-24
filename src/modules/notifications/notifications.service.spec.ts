@@ -9,6 +9,7 @@ describe('NotificationsService', () => {
   let prisma: {
     user: { findUnique: jest.Mock };
     userPushToken: { findMany: jest.Mock };
+    notificationPreference: { upsert: jest.Mock };
     notificationEvent: { create: jest.Mock; update: jest.Mock };
   };
   let service: NotificationsService;
@@ -17,6 +18,15 @@ describe('NotificationsService', () => {
     prisma = {
       user: { findUnique: jest.fn() },
       userPushToken: { findMany: jest.fn().mockResolvedValue([]) },
+      notificationPreference: {
+        upsert: jest.fn().mockResolvedValue({
+          bidEvents: true,
+          saleChanges: true,
+          approvalRequests: true,
+          paymentDue: true,
+          syncFailures: true,
+        }),
+      },
       notificationEvent: {
         create: jest.fn(),
         update: jest.fn(),
@@ -63,5 +73,26 @@ describe('NotificationsService', () => {
       }),
     });
     expect(result).toEqual(expect.objectContaining({ id: 'notification-1' }));
+  });
+
+  it('does not create an alert when its category is disabled', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1' });
+    prisma.notificationPreference.upsert.mockResolvedValue({
+      bidEvents: true,
+      saleChanges: true,
+      approvalRequests: true,
+      paymentDue: true,
+      syncFailures: false,
+    });
+
+    await expect(
+      service.createAlert({
+        userId: 'user-1',
+        type: NotificationType.auction_sync_failed,
+        title: 'Auction Sync Failed',
+        body: 'The sync job failed.',
+      }),
+    ).resolves.toBeNull();
+    expect(prisma.notificationEvent.create).not.toHaveBeenCalled();
   });
 });

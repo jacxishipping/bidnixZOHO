@@ -19,6 +19,8 @@ describe('Lot watchlist API', () => {
       upsert: jest.Mock;
       deleteMany: jest.Mock;
     };
+    dealer: { findMany: jest.Mock };
+    auctionAccount: { findFirst: jest.Mock };
   };
   let activityService: { record: jest.Mock };
 
@@ -29,6 +31,8 @@ describe('Lot watchlist API', () => {
         upsert: jest.fn(),
         deleteMany: jest.fn(),
       },
+      dealer: { findMany: jest.fn() },
+      auctionAccount: { findFirst: jest.fn() },
     };
 
     activityService = {
@@ -57,6 +61,8 @@ describe('Lot watchlist API', () => {
   });
 
   it('saves a watchlist entry for a dealer and records the add event', async () => {
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-record-1' }]);
+    prisma.auctionAccount.findFirst.mockResolvedValue({ id: 'account-1' });
     prisma.lotWatchlistItem.findUnique.mockResolvedValue(null);
     prisma.lotWatchlistItem.upsert.mockResolvedValue({
       id: 'watch-1',
@@ -92,6 +98,7 @@ describe('Lot watchlist API', () => {
         },
         create: expect.objectContaining({
           sourceUrl: 'https://www.copart.com/lot/12345678',
+          auctionAccountId: 'account-1',
         }),
       }),
     );

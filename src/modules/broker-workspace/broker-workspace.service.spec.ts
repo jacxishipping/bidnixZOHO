@@ -11,6 +11,7 @@ describe('BrokerWorkspaceService', () => {
     user: { findUnique: jest.Mock };
     broker: { findUnique: jest.Mock };
     customer: { findUnique: jest.Mock };
+    dealer: { findMany: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     vehicle: { findUnique: jest.Mock };
     watchlistItem: {
@@ -35,6 +36,7 @@ describe('BrokerWorkspaceService', () => {
       user: { findUnique: jest.fn() },
       broker: { findUnique: jest.fn() },
       customer: { findUnique: jest.fn() },
+      dealer: { findMany: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       vehicle: { findUnique: jest.fn() },
       watchlistItem: {
@@ -103,6 +105,20 @@ describe('BrokerWorkspaceService', () => {
     prisma.user.findUnique.mockResolvedValue({ role: Role.dealer });
 
     await expect(service.getWatchlist('user-1')).rejects.toThrow(ForbiddenException);
+  });
+
+  it('lets dealers review tracked inventory watchlists across owned dealerships', async () => {
+    prisma.user.findUnique.mockResolvedValue({ role: Role.dealer });
+    prisma.dealer.findMany.mockResolvedValue([{ id: 'dealer-1' }]);
+    prisma.watchlistItem.findMany.mockResolvedValue([]);
+
+    await service.getDealerWatchlist('dealer-user-1');
+
+    expect(prisma.watchlistItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { vehicle: { dealerId: { in: ['dealer-1'] } } },
+      }),
+    );
   });
 
   it('allows customers to create searches under their own ownership', async () => {

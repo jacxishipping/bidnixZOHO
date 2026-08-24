@@ -10,6 +10,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { EmailService } from './email.service';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { SavePushTokenDto } from './dto/save-push-token.dto';
+import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 
 type AlertPayload = {
   userId: string;
@@ -46,6 +47,22 @@ export class NotificationsService {
     });
 
     return { saved: true };
+  }
+
+  getPreferences(userId: string) {
+    return this.prisma.notificationPreference.upsert({
+      where: { userId },
+      update: {},
+      create: { userId },
+    });
+  }
+
+  updatePreferences(userId: string, dto: UpdateNotificationPreferencesDto) {
+    return this.prisma.notificationPreference.upsert({
+      where: { userId },
+      update: dto,
+      create: { userId, ...dto },
+    });
   }
 
   async findAllForUser(
@@ -104,6 +121,11 @@ export class NotificationsService {
       return null;
     }
 
+    const preferences = await this.getPreferences(payload.userId);
+    if (!this.isNotificationEnabled(payload.type, preferences)) {
+      return null;
+    }
+
     const notification = await this.prisma.notificationEvent.create({
       data: {
         userId: payload.userId,
@@ -120,6 +142,28 @@ export class NotificationsService {
     });
 
     return notification;
+  }
+
+  private isNotificationEnabled(
+    type: NotificationType,
+    preferences: {
+      bidEvents: boolean;
+      saleChanges: boolean;
+      approvalRequests: boolean;
+      paymentDue: boolean;
+      syncFailures: boolean;
+    },
+  ) {
+    if (type === NotificationType.bid_won || type === NotificationType.bid_lost) {
+      return preferences.saleChanges;
+    }
+    if (type === NotificationType.bid_approval_requested) return preferences.approvalRequests;
+    if (type === NotificationType.invoice_due) return preferences.paymentDue;
+    if (type === NotificationType.auction_sync_failed) return preferences.syncFailures;
+    if (type === NotificationType.bid_submitted || type === NotificationType.bid_outbid) {
+      return preferences.bidEvents;
+    }
+    return true;
   }
 
   async createBidAlertForBrokerId(params: {

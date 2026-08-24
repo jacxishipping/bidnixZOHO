@@ -198,7 +198,7 @@ export class VehiclesService {
 
     const scope: LotWatchlistScope =
       actor.role === Role.ADMIN && requestedScope === 'all' ? 'all' : 'mine';
-    const where: Prisma.LotWatchlistItemWhereInput = scope === 'all' ? {} : { userId: actor.id };
+    const where = await this.buildLotWatchlistWhere(actor, scope);
 
     const items = await this.prisma.lotWatchlistItem.findMany({
       where,
@@ -227,6 +227,7 @@ export class VehiclesService {
 
     const platform = dto.platform ?? AuctionPlatform.copart;
     const lotNumber = this.normalizeLotNumber(platform, dto.lotNumber);
+    const auctionAccountId = await this.resolveLotWatchlistAuctionAccountId(actor, platform);
     const existing = await this.prisma.lotWatchlistItem.findUnique({
       where: {
         userId_platform_lotNumber: {
@@ -275,6 +276,7 @@ export class VehiclesService {
         sellerName: dto.sellerName?.trim() || null,
         saleTitle: dto.saleTitle?.trim() || null,
         sellerHighlights,
+        auctionAccountId,
       },
       create: {
         userId: actor.id,
@@ -297,6 +299,7 @@ export class VehiclesService {
         sellerName: dto.sellerName?.trim() || null,
         saleTitle: dto.saleTitle?.trim() || null,
         sellerHighlights,
+        auctionAccountId,
       },
       include: {
         user: {
@@ -370,6 +373,74 @@ export class VehiclesService {
     }
 
     return { removed: true };
+  }
+
+  private async buildLotWatchlistWhere(
+    actor: AuthUser,
+    scope: LotWatchlistScope,
+  ): Promise<Prisma.LotWatchlistItemWhereInput> {
+    if (scope === 'all') {
+      return {};
+    }
+
+    if (actor.role !== Role.DEALER) {
+      return { userId: actor.id };
+    }
+
+    const accounts = await this.prisma.auctionAccount.findMany({
+      where: {
+        dealer: { ownerId: actor.id },
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    const auctionAccountIds = accounts.map((account) => account.id);
+
+    return auctionAccountIds.length
+      ? {
+          OR: [
+            { auctionAccountId: { in: auctionAccountIds } },
+            { userId: actor.id },
+            {
+              auctionAccountId: null,
+              user: { brokerProfile: { dealer: { ownerId: actor.id } } },
+            },
+          ],
+        }
+      : { userId: actor.id };
+  }
+
+  private async resolveLotWatchlistAuctionAccountId(
+    actor: AuthUser,
+    platform: AuctionPlatform,
+  ): Promise<string | null> {
+    if (platform !== AuctionPlatform.copart || actor.role === Role.ADMIN) {
+      return null;
+    }
+
+    const visibility = await this.resolveActorVisibility(actor);
+    if (!visibility?.hasGrantAccess) {
+      throw new ForbiddenException('No accessible Copart account is available for this watchlist');
+    }
+
+    const account = await this.prisma.auctionAccount.findFirst({
+      where: {
+        platform,
+        deletedAt: null,
+        ...(visibility.ownedDealerIds ? { dealerId: { in: visibility.ownedDealerIds } } : {}),
+        ...(visibility.accessibleAuctionAccountIds
+          ? { id: { in: visibility.accessibleAuctionAccountIds } }
+          : {}),
+      },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!account) {
+      throw new ForbiddenException('No accessible Copart account is available for this watchlist');
+    }
+
+    return account.id;
   }
 
   private buildVehicleDescription(parts: {

@@ -110,6 +110,21 @@ describe('CopartSessionService', () => {
     );
   });
 
+  it('keeps only the best resolution for each Copart gallery asset', () => {
+    const images = (service as any).normalizeCopartGalleryImages([
+      'https://images.copart.com/lot/12345_vthb.jpg',
+      'https://images.copart.com/lot/12345_vhrs.jpg',
+      'https://images.copart.com/lot/12345_vful.jpg',
+      'https://images.copart.com/lot/67890_thb.jpg',
+      'https://images.copart.com/lot/67890_big.jpg',
+    ]);
+
+    expect(images).toEqual([
+      'https://images.copart.com/lot/12345_vful.jpg',
+      'https://images.copart.com/lot/67890_big.jpg',
+    ]);
+  });
+
   it('blocks customer bids above the configured policy amount', async () => {
     prisma.vehicle.findFirst.mockResolvedValue({ id: 'vehicle-1', lotNumber: 'LOT123' });
     prisma.customer.findUnique.mockResolvedValue({
