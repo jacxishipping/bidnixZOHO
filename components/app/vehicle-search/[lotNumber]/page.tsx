@@ -7,6 +7,7 @@ import {
   Calendar,
   ExternalLink,
   FileText,
+  Gavel,
   Heart,
   ImageIcon,
   MapPin,
@@ -21,12 +22,27 @@ import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useGet } from '@/hooks/useApi';
 import { post } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import { useToast } from '@/components/ui/toast-provider';
 import type { LotWatchlistItem } from '@/shared/types';
 import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
+
+type ImportedCopartLot = { vehicleId: string; created: boolean; lotNumber: string };
+
+type BrokerOption = {
+  id: string;
+  user: {
+    name: string;
+  };
+};
+
+type PaginatedResponse<T> = {
+  data: T[];
+  total: number;
+};
 
 type PublicCopartLotDetail = {
   lotNumber: string;
@@ -98,8 +114,13 @@ export default function VehicleSearchLotPage({
   const isAuthenticated = Boolean(user && token);
   const canManageWatchlist =
     user?.role === 'admin' || user?.role === 'dealer' || user?.role === 'broker';
+  const isCustomer = user?.role === 'customer';
+  const canPlacePreBid = canManageWatchlist || isCustomer;
   const [savedLotKeys, setSavedLotKeys] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [preBidAmount, setPreBidAmount] = useState('');
+  const [selectedBrokerId, setSelectedBrokerId] = useState('');
+  const [submittingPreBid, setSubmittingPreBid] = useState(false);
   const detailUrl = isAuthenticated
     ? `/ai/authenticated-copart-lot?lotNumber=${encodeURIComponent(lotNumber)}`
     : `/public/vehicles/copart-lot?lotNumber=${encodeURIComponent(lotNumber)}`;
@@ -107,12 +128,22 @@ export default function VehicleSearchLotPage({
   const { data: watchlistData } = useGet<LotWatchlistItem[]>(
     canManageWatchlist ? '/vehicles/watchlist' : null,
   );
+  const { data: brokersData } = useGet<PaginatedResponse<BrokerOption>>(
+    isCustomer ? '/brokers?limit=100&offset=0' : null,
+  );
+  const brokerOptions = brokersData?.data ?? [];
 
   useEffect(() => {
     if (watchlistData) {
       setSavedLotKeys(watchlistData.map((item) => `${item.platform}:${item.lotNumber}`));
     }
   }, [watchlistData]);
+
+  useEffect(() => {
+    if (isCustomer && brokerOptions.length === 1) {
+      setSelectedBrokerId(brokerOptions[0].id);
+    }
+  }, [brokerOptions, isCustomer]);
 
   const content = (() => {
     if (loading && !data) {
@@ -204,6 +235,69 @@ export default function VehicleSearchLotPage({
       }
     };
 
+    const onSubmitPreBid = async () => {
+      if (!isAuthenticated || !canPlacePreBid) {
+        showToast({
+          title: 'Pre-bid unavailable',
+          description: 'Sign in to submit a pre-bid.',
+          variant: 'info',
+        });
+        return;
+      }
+
+      if (isCustomer && !selectedBrokerId) {
+        showToast({
+          title: 'Choose a broker',
+          description: 'Select the broker who should review and submit this request.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      const amount = Number(preBidAmount.replace(/[^0-9.]/g, ''));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showToast({
+          title: 'Enter a valid amount',
+          description: 'Use a positive bid ceiling before submitting.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      setSubmittingPreBid(true);
+      try {
+        const imported = await post<ImportedCopartLot, { lotInput: string; brokerId?: string }>(
+          '/vehicles/import/copart-lot',
+          { lotInput: data.lotNumber, ...(isCustomer ? { brokerId: selectedBrokerId } : {}) },
+        );
+        await post('/bids', {
+          vehicleId: imported.vehicleId,
+          amount,
+          source: 'desk',
+          ...(isCustomer ? { brokerId: selectedBrokerId } : {}),
+        });
+        showToast({
+          title: isCustomer ? 'Pre-bid request submitted' : 'Pre-bid submitted',
+          description: isCustomer
+            ? `Your $${amount.toLocaleString('en-US')} pre-bid request for lot ${data.lotNumber} is awaiting broker review.`
+            : `Lot ${data.lotNumber} is now tracked with a $${amount.toLocaleString('en-US')} pre-bid ceiling.`,
+          variant: 'success',
+        });
+        router.push('/bids');
+      } catch (preBidError) {
+        showToast({
+          title: 'Pre-bid failed',
+          description:
+            preBidError instanceof Error
+              ? preBidError.message
+              : 'Unable to submit this pre-bid.',
+          variant: 'error',
+        });
+      } finally {
+        setSubmittingPreBid(false);
+      }
+    };
+
     return (
       <section className="space-y-6">
         <div className="space-y-3">
@@ -233,6 +327,55 @@ export default function VehicleSearchLotPage({
             ) : null}
           </div>
         </div>
+
+        {canPlacePreBid ? (
+          <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-textPrimary">Pre-bid</h2>
+              <p className="mt-1 text-sm text-textSecondary">
+                Track this lot in your workspace and submit a maximum bid before the live sale.
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              {isCustomer ? (
+                <select
+                  aria-label="Broker reviewing this pre-bid"
+                  value={selectedBrokerId}
+                  onChange={(event) => setSelectedBrokerId(event.target.value)}
+                  className="h-10 rounded-md border border-border bg-background px-3 text-sm text-textPrimary sm:w-52"
+                >
+                  <option value="">
+                    {brokerOptions.length === 0 ? 'No brokers available' : 'Select broker'}
+                  </option>
+                  {brokerOptions.map((broker) => (
+                    <option key={broker.id} value={broker.id}>
+                      {broker.user.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <Input
+                inputMode="decimal"
+                placeholder="Maximum amount"
+                value={preBidAmount}
+                onChange={(event) => setPreBidAmount(event.target.value)}
+                className="sm:w-44"
+              />
+              <Button
+                className="gap-2"
+                onClick={() => void onSubmitPreBid()}
+                disabled={submittingPreBid || (isCustomer && !selectedBrokerId)}
+              >
+                <Gavel size={16} />
+                {submittingPreBid
+                  ? 'Submitting...'
+                  : isCustomer
+                    ? 'Request Pre-bid'
+                    : 'Submit Pre-bid'}
+              </Button>
+            </div>
+          </Card>
+        ) : null}
 
         <div className="grid gap-4 md:grid-cols-4">
           <Card className="space-y-2 p-5">

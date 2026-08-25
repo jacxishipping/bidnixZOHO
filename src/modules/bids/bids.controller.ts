@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
   Req,
   UseGuards,
@@ -19,6 +20,7 @@ import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { BidsService } from './bids.service';
 import { ApproveBidDto } from './dto/approve-bid.dto';
 import { BidQueryDto } from './dto/bid-query.dto';
+import { CreateBidDto } from './dto/create-bid.dto';
 
 @UseGuards(JwtAuthGuard, RbacGuard)
 @Controller('bids')
@@ -41,6 +43,12 @@ export class BidsController {
   @Get(':id')
   findOne(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) {
     return this.bidsService.findOne(id, req.user);
+  }
+
+  @AccessControl(AccessResource.BID, 'write')
+  @Post()
+  create(@Body() dto: CreateBidDto, @Req() req: { user: AuthUser }) {
+    return this.bidsService.create(dto, req.user);
   }
 
   @AccessControl(AccessResource.BID, 'write')

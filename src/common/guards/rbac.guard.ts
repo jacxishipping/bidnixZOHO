@@ -44,7 +44,13 @@ export class RbacGuard implements CanActivate {
     if (
       user.role === Role.customer &&
       meta.action === 'write' &&
-      meta.resource !== AccessResource.CUSTOMER_POLICY
+      meta.resource !== AccessResource.CUSTOMER_POLICY &&
+      !(
+        (meta.resource === AccessResource.BID && request.method === 'POST' && !request.params.id) ||
+        (meta.resource === AccessResource.VEHICLE &&
+          request.method === 'POST' &&
+          typeof request.body.lotInput === 'string')
+      )
     ) {
       throw new ForbiddenException('Customers have read-only access');
     }
@@ -312,7 +318,11 @@ export class RbacGuard implements CanActivate {
 
     const vehicleId = this.getPathResourceId(request);
 
-    if (user.role === Role.customer && action === 'write') {
+    if (
+      user.role === Role.customer &&
+      action === 'write' &&
+      !(request.method === 'POST' && typeof request.body?.lotInput === 'string')
+    ) {
       throw new ForbiddenException('Customer read-only access');
     }
 
@@ -448,6 +458,10 @@ export class RbacGuard implements CanActivate {
       }
 
       this.mergeRequestQuery(request, { customerId });
+
+      if (action === 'write' && request.method === 'POST') {
+        this.mergeRequestBody(request, { customerId });
+      }
 
       if (bidId) {
         const bid = await this.prisma.bid.findUnique({

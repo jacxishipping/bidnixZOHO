@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Image,
   ScrollView,
+  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   Modal,
@@ -19,6 +20,7 @@ import Typography from '../../constants/typography';
 import MobileHeader from '../../components/MobileHeader';
 import { useAuthStore } from '../../store/auth-store';
 import { useGetOne } from '../../hooks/useApi';
+import { post } from '../../lib/api';
 
 type VehicleBid = {
   id: string;
@@ -97,6 +99,22 @@ type VehicleDetail = {
   };
 };
 
+type BrokerOption = {
+  id: string;
+  user: {
+    name: string;
+  };
+};
+
+type PaginatedResponse<T> = {
+  data: T[];
+  total: number;
+};
+
+type ImportedCopartLot = {
+  vehicleId: string;
+};
+
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 function formatStatusLabel(status: string) {
@@ -153,6 +171,23 @@ export default function LotDetailScreen() {
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [fullscreenImageIndex, setFullscreenImageIndex] = useState<number | null>(null);
+  const [preBidAmount, setPreBidAmount] = useState('');
+  const [selectedBrokerId, setSelectedBrokerId] = useState('');
+  const [submittingPreBid, setSubmittingPreBid] = useState(false);
+  const [brokerPickerVisible, setBrokerPickerVisible] = useState(false);
+  const [preBidFeedback, setPreBidFeedback] = useState<string | null>(null);
+  const isCustomer = userRole === 'customer';
+  const canPlacePreBid = Boolean(authToken) && ['admin', 'dealer', 'broker', 'customer'].includes(userRole ?? '');
+  const { data: brokersData } = useGetOne<PaginatedResponse<BrokerOption>>(
+    isCustomer ? '/brokers?limit=100&offset=0' : null,
+  );
+  const brokerOptions = brokersData?.data ?? [];
+
+  useEffect(() => {
+    if (isCustomer && brokerOptions.length === 1) {
+      setSelectedBrokerId(brokerOptions[0].id);
+    }
+  }, [brokerOptions, isCustomer]);
 
   const images = useMemo(() => {
     if (!vehicle) return [];
@@ -176,6 +211,44 @@ export default function LotDetailScreen() {
 
   const bids = vehicle?.bids ?? [];
   const invoiceSummary = vehicle?.purchase?.invoice ?? null;
+  const selectedBroker = brokerOptions.find((broker) => broker.id === selectedBrokerId);
+
+  const submitPreBid = async () => {
+    if (!vehicle || !isPublicCopartLot || !canPlacePreBid) return;
+
+    const amount = Number(preBidAmount.replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setPreBidFeedback('Enter a positive maximum amount.');
+      return;
+    }
+    if (isCustomer && !selectedBrokerId) {
+      setPreBidFeedback('Choose the broker who should review this request.');
+      return;
+    }
+
+    setSubmittingPreBid(true);
+    setPreBidFeedback(null);
+    try {
+      const imported = await post<ImportedCopartLot, { lotInput: string; brokerId?: string }>(
+        '/vehicles/import/copart-lot',
+        { lotInput: vehicle.lotNumber, ...(isCustomer ? { brokerId: selectedBrokerId } : {}) },
+      );
+      await post('/bids', {
+        vehicleId: imported.vehicleId,
+        amount,
+        source: 'desk',
+        ...(isCustomer ? { brokerId: selectedBrokerId } : {}),
+      });
+      setPreBidAmount('');
+      router.push('/bids');
+    } catch (submitError) {
+      setPreBidFeedback(
+        submitError instanceof Error ? submitError.message : 'Unable to submit this pre-bid.',
+      );
+    } finally {
+      setSubmittingPreBid(false);
+    }
+  };
 
   if (initialLoading) {
     return (
@@ -375,6 +448,60 @@ export default function LotDetailScreen() {
             value={vehicle.sellerName || 'Public'}
           />
         </View>
+
+        {isPublicCopartLot && canPlacePreBid ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{isCustomer ? 'Request a Pre-bid' : 'Pre-bid'}</Text>
+            <Text style={styles.supportingText}>
+              {isCustomer
+                ? 'Choose your broker and request a maximum bid for review before the sale.'
+                : 'Track this lot and set the maximum amount to submit before the live sale.'}
+            </Text>
+            {isCustomer ? (
+              <TouchableOpacity
+                style={styles.brokerPickerButton}
+                onPress={() => setBrokerPickerVisible(true)}
+              >
+                <View>
+                  <Text style={styles.brokerPickerLabel}>Reviewing Broker</Text>
+                  <Text style={styles.brokerPickerValue}>
+                    {selectedBroker?.user.name ??
+                      (brokerOptions.length === 0 ? 'No brokers available' : 'Select broker')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
+            <TextInput
+              value={preBidAmount}
+              onChangeText={setPreBidAmount}
+              keyboardType="decimal-pad"
+              placeholder="Maximum amount"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.preBidInput}
+            />
+            {preBidFeedback ? <Text style={styles.preBidFeedback}>{preBidFeedback}</Text> : null}
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                (submittingPreBid || (isCustomer && !selectedBrokerId)) && styles.buttonDisabled,
+              ]}
+              onPress={() => void submitPreBid()}
+              disabled={submittingPreBid || (isCustomer && !selectedBrokerId)}
+            >
+              {submittingPreBid ? (
+                <ActivityIndicator color={Colors.white} />
+              ) : (
+                <>
+                  <Ionicons name="hammer-outline" size={18} color={Colors.white} />
+                  <Text style={styles.primaryButtonText}>
+                    {isCustomer ? 'Request Pre-bid' : 'Submit Pre-bid'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {vehicle.aiReview ? (
           <View style={styles.card}>
@@ -608,6 +735,46 @@ export default function LotDetailScreen() {
           </View>
         )}
       </View>
+
+      <Modal
+        visible={brokerPickerVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setBrokerPickerVisible(false)}
+      >
+        <View style={styles.brokerModalBackdrop}>
+          <View style={styles.brokerModal}>
+            <Text style={styles.cardTitle}>Choose Broker</Text>
+            <ScrollView style={styles.brokerModalList}>
+              {brokerOptions.map((broker) => (
+                <TouchableOpacity
+                  key={broker.id}
+                  style={styles.brokerOption}
+                  onPress={() => {
+                    setSelectedBrokerId(broker.id);
+                    setBrokerPickerVisible(false);
+                    setPreBidFeedback(null);
+                  }}
+                >
+                  <Text style={styles.brokerOptionText}>{broker.user.name}</Text>
+                  {selectedBrokerId === broker.id ? (
+                    <Ionicons name="checkmark" size={20} color={Colors.highlightSoft} />
+                  ) : null}
+                </TouchableOpacity>
+              ))}
+              {brokerOptions.length === 0 ? (
+                <Text style={styles.supportingText}>No eligible brokers are available.</Text>
+              ) : null}
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => setBrokerPickerVisible(false)}
+            >
+              <Text style={styles.secondaryButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -965,6 +1132,73 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  buttonDisabled: {
+    opacity: 0.55,
+  },
+  preBidInput: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.cardRadiusSm,
+    backgroundColor: Colors.surfaceRaised,
+    color: Colors.slate,
+    fontSize: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  preBidFeedback: {
+    fontSize: 13,
+    color: Colors.danger,
+  },
+  brokerPickerButton: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.cardRadiusSm,
+    backgroundColor: Colors.surfaceRaised,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  brokerPickerLabel: {
+    ...Typography.eyebrow,
+    color: Colors.textSecondary,
+  },
+  brokerPickerValue: {
+    ...Typography.body,
+    color: Colors.slate,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  brokerModalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+  },
+  brokerModal: {
+    maxHeight: '70%',
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: Spacing.cardRadius,
+    borderTopRightRadius: Spacing.cardRadius,
+    padding: 20,
+    gap: 12,
+  },
+  brokerModalList: {
+    maxHeight: 320,
+  },
+  brokerOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingVertical: 14,
+  },
+  brokerOptionText: {
+    ...Typography.body,
+    color: Colors.slate,
+    fontWeight: '700',
+  },
   statusChip: {
     borderRadius: 999,
     paddingHorizontal: 10,
@@ -1044,6 +1278,8 @@ const styles = StyleSheet.create({
     minHeight: Spacing.btnH,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
   primaryButtonText: {
     color: Colors.textInverse,

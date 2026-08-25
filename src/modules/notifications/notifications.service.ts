@@ -287,11 +287,14 @@ export class NotificationsService {
 
     return {
       type: NotificationType.bid_submitted,
-      title: `Bid live for Lot ${params.lotNumber}`,
+      title:
+        params.source === 'copart'
+          ? `Bid live for Lot ${params.lotNumber}`
+          : `Pre-bid submitted for Lot ${params.lotNumber}`,
       body:
         params.source === 'copart'
           ? `Copart shows your tracked max bid at ${formattedAmount} live in the lane.`
-          : `Your max bid of ${formattedAmount} is live in the lane.`,
+          : `Your pre-bid ceiling of ${formattedAmount} is recorded and awaiting the auction outcome.`,
     };
   }
 
