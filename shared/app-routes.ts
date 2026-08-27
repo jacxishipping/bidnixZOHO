@@ -97,7 +97,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/notifications',
-    label: 'Notifications',
+    label: 'Alerts',
     roles: ['admin', 'dealer', 'broker', 'customer'],
     navIcon: 'notifications',
     navGroup: 'personal',

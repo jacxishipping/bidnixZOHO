@@ -9,6 +9,7 @@ import {
   DollarSign,
   ExternalLink,
   FileText,
+  Gavel,
   Hash,
   ImageIcon,
   MapPin,
@@ -22,9 +23,13 @@ import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gal
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
+import { post } from '@/lib/api';
+import { useAuthStore } from '@/store/auth-store';
 import type { Vehicle, VehicleStatus } from '@/shared/types';
 import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
 
@@ -120,8 +125,11 @@ const checklistTone = {
 export default function VehicleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
+  const userRole = useAuthStore((state) => state.user?.role);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [fallbackGalleryImages, setFallbackGalleryImages] = useState<string[]>([]);
+  const [preBidAmount, setPreBidAmount] = useState('');
+  const [submittingPreBid, setSubmittingPreBid] = useState(false);
   const { data, loading, error, errorInfo } = useGet<Vehicle>(`/vehicles/${id}`);
   const { data: aiLotReview } = useGet<AiLotReview>(`/ai/lot-reviews/${id}`);
   const { data: aiScrapeAudit } = useGet<AiScrapeAudit>(`/ai/scrape-audits/${id}`);
@@ -227,6 +235,51 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     { label: 'Vehicles', href: '/vehicles' },
     { label: vehicleName },
   ];
+  const canPlacePreBid =
+    ['admin', 'dealer', 'broker', 'customer'].includes(userRole ?? '') &&
+    ['watching', 'bidding'].includes(vehicle.status) &&
+    Boolean(vehicle.brokerId && vehicle.customerId);
+
+  const submitPreBid = async () => {
+    const amount = Number(preBidAmount.replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showToast({
+        title: 'Enter a valid amount',
+        description: 'Use a positive bid ceiling before submitting.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    setSubmittingPreBid(true);
+    try {
+      await post('/bids', {
+        vehicleId: vehicle.id,
+        brokerId: vehicle.brokerId,
+        customerId: vehicle.customerId,
+        amount,
+        source: 'desk',
+      });
+      setPreBidAmount('');
+      showToast({
+        title: userRole === 'customer' ? 'Pre-bid request submitted' : 'Pre-bid submitted',
+        description:
+          userRole === 'customer'
+            ? `Your request for lot ${vehicle.lotNumber} is awaiting broker review.`
+            : `Lot ${vehicle.lotNumber} now has a $${amount.toLocaleString('en-US')} pre-bid ceiling.`,
+        variant: 'success',
+      });
+    } catch (preBidError) {
+      showToast({
+        title: 'Pre-bid failed',
+        description:
+          preBidError instanceof Error ? preBidError.message : 'Unable to submit this pre-bid.',
+        variant: 'error',
+      });
+    } finally {
+      setSubmittingPreBid(false);
+    }
+  };
 
   return (
     <AppShell>
@@ -322,6 +375,30 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               ))}
             </div>
             <p className="mt-4 text-xs text-textSecondary">{aiPreBidChecklist.disclaimer}</p>
+          </Card>
+        ) : null}
+
+        {canPlacePreBid ? (
+          <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
+            <div>
+              <h2 className="text-base font-semibold text-textPrimary">Pre-bid</h2>
+              <p className="mt-1 text-sm text-textSecondary">
+                Set the maximum amount for this tracked lot before its live sale.
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <Input
+                inputMode="decimal"
+                placeholder="Maximum amount"
+                value={preBidAmount}
+                onChange={(event) => setPreBidAmount(event.target.value)}
+                className="sm:w-44"
+              />
+              <Button className="gap-2" onClick={() => void submitPreBid()} disabled={submittingPreBid}>
+                <Gavel size={16} />
+                {submittingPreBid ? 'Submitting...' : userRole === 'customer' ? 'Request Pre-bid' : 'Submit Pre-bid'}
+              </Button>
+            </div>
           </Card>
         ) : null}
 

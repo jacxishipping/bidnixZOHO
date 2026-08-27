@@ -149,7 +149,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
 
       <div className="flex items-center justify-end gap-2">
         <Link href="/notifications" className="relative inline-flex">
-          <Button variant="ghost" className="h-10 w-10 p-0" aria-label="Notifications">
+          <Button variant="ghost" className="h-10 w-10 p-0" aria-label="Alerts" title="Alerts">
             <Bell size={18} />
           </Button>
           {unreadCount > 0 ? (
