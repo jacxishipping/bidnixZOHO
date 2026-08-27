@@ -73,7 +73,7 @@ export default function BrokerControlCenterPage() {
     data: bidsResponse,
     loading: bidsLoading,
     error: bidsError,
-  } = useGet<PaginatedResponse<Bid>>(`/bids?limit=100&offset=0&_review=${reviewVersion}`);
+  } = useGet<PaginatedResponse<Bid>>('/bids?limit=100&offset=0', [reviewVersion]);
   const {
     data: grantsResponse,
     loading: grantsLoading,

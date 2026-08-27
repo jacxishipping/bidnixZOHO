@@ -93,11 +93,11 @@ export default function BidsPage() {
   if (statusFilter !== 'all') queryParams.set('status', statusFilter);
   queryParams.set('limit', String(pageSize));
   queryParams.set('offset', String((currentPage - 1) * pageSize));
-  queryParams.set('_review', String(reviewVersion));
 
   const query = queryParams.toString();
   const { data, loading, error } = useGet<PaginatedResponse<BidListItem>>(
     query ? `/bids?${query}` : '/bids',
+    [reviewVersion],
   );
 
   useEffect(() => {
