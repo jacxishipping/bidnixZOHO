@@ -16,6 +16,7 @@ export type AppRouteIcon =
   | 'payments'
   | 'profile'
   | 'purchases'
+  | 'savedSearches'
   | 'settings'
   | 'vehicles'
   | 'watchlist';
@@ -76,6 +77,14 @@ export const APP_ROUTES: AppRoute[] = [
     label: 'Watchlist',
     roles: ['admin', 'dealer', 'broker'],
     navIcon: 'watchlist',
+    navGroup: 'personal',
+    mobilePriority: true,
+  },
+  {
+    path: '/saved-searches',
+    label: 'Saved Searches',
+    roles: ['broker', 'customer'],
+    navIcon: 'savedSearches',
     navGroup: 'personal',
     mobilePriority: true,
   },
@@ -161,7 +170,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/bids',
-    label: 'Bids',
+    label: 'Pre-bids & Bids',
     roles: ['admin', 'dealer', 'broker'],
     navIcon: 'bids',
     navGroup: 'transactions',

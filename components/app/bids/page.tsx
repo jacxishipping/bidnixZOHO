@@ -70,8 +70,13 @@ export default function BidsPage() {
   const userRole = useAuthStore((state) => state.user?.role);
   const searchParams = useSearchParams();
   const globalSearchQuery = searchParams.get('search') ?? '';
+  const requestedStatus = searchParams.get('status');
   const [searchQuery, setSearchQuery] = useState(globalSearchQuery);
-  const [statusFilter, setStatusFilter] = useState<'all' | BidStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | BidStatus>(
+    requestedStatus && statusOptions.includes(requestedStatus as BidStatus)
+      ? (requestedStatus as BidStatus)
+      : 'all',
+  );
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -99,6 +104,15 @@ export default function BidsPage() {
     setSearchQuery(globalSearchQuery);
     setCurrentPage(1);
   }, [globalSearchQuery]);
+
+  useEffect(() => {
+    setStatusFilter(
+      requestedStatus && statusOptions.includes(requestedStatus as BidStatus)
+        ? (requestedStatus as BidStatus)
+        : 'all',
+    );
+    setCurrentPage(1);
+  }, [requestedStatus]);
 
   useEffect(() => {
     setBids(data?.data ?? []);
