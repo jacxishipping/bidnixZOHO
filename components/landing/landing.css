@@ -3,16 +3,16 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root {
-  --landing-bg: #f8fafc;
-  --landing-card: #ffffff;
+  --landing-bg: hsl(var(--background));
+  --landing-card: hsl(var(--card));
   --landing-card-glass: rgba(255, 255, 255, 0.75);
-  --landing-primary: #2563eb;
-  --landing-primary-hover: #1d4ed8;
-  --landing-amber: #d97706;
+  --landing-primary: hsl(var(--gold));
+  --landing-primary-hover: hsl(var(--gold));
+  --landing-amber: hsl(var(--gold));
   --landing-amber-glow: rgba(217, 119, 6, 0.25);
   --landing-emerald: #059669;
-  --landing-text-main: #0f172a;
-  --landing-text-muted: #475569;
+  --landing-text-main: hsl(var(--text-primary));
+  --landing-text-muted: hsl(var(--text-secondary));
   --landing-border: rgba(226, 232, 240, 0.8);
   --landing-border-glow: rgba(37, 99, 235, 0.2);
   --landing-grid-line: rgba(148, 163, 184, 0.12);
@@ -76,11 +76,11 @@
 .shimmer-text {
   background: linear-gradient(
     90deg,
-    #0f172a 0%,
-    #2563eb 25%,
-    #d97706 50%,
-    #2563eb 75%,
-    #0f172a 100%
+    hsl(var(--text-primary)) 0%,
+    hsl(var(--gold)) 25%,
+    hsl(var(--gold)) 50%,
+    hsl(var(--gold)) 75%,
+    hsl(var(--text-primary)) 100%
   );
   background-size: 200% auto;
   color: transparent;

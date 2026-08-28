@@ -14,7 +14,7 @@ import { FooterCTA } from '@/components/landing/sections/FooterCTA';
 
 export default function LandingPage() {
   return (
-    <div className="landing-body relative min-h-screen bg-slate-50 text-slate-900 selection:bg-amber-500/30 selection:text-slate-900">
+    <div className="landing-body relative min-h-screen bg-background text-textPrimary selection:bg-gold/30 selection:text-textPrimary">
       {/* 2026 Custom Micro-interaction Cursor */}
       <CustomCursor />
 

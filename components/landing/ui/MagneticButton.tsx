@@ -37,13 +37,13 @@ export function MagneticButton({
 
   const variants = {
     primary:
-      'bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/25 border border-blue-500/30 hover:shadow-blue-600/35',
+      'bg-gold hover:bg-gold/90 text-background shadow-lg shadow-gold/25 border border-gold/40 hover:shadow-gold/40',
     amber:
-      'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-lg shadow-amber-500/25 border border-amber-400/40 hover:shadow-amber-500/40',
+      'bg-gold hover:bg-gold/90 text-background shadow-lg shadow-gold/25 border border-gold/40 hover:shadow-gold/40',
     outline:
-      'bg-white/80 hover:bg-white text-slate-800 border border-slate-300 hover:border-blue-500 shadow-sm hover:shadow-md',
+      'bg-card/80 hover:bg-card text-textPrimary border border-border hover:border-gold shadow-sm hover:shadow-md',
     glass:
-      'glass-panel-light hover:bg-white/90 text-slate-900 border border-slate-200 shadow-sm hover:border-amber-500/50',
+      'bg-card/60 backdrop-blur-lg hover:bg-card/90 text-textPrimary border border-border shadow-sm hover:border-gold/50',
   };
 
   const content = (

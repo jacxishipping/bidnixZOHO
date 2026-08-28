@@ -91,7 +91,7 @@ export function HowItWorksSection() {
   return (
     <section
       id="how-it-works"
-      className="relative border-y border-slate-200/80 bg-white py-24 md:py-32"
+      className="relative border-y border-border/80 bg-card py-24 md:py-32"
     >
       {/* Background Accent Lines */}
       <div className="bg-dots-pattern pointer-events-none absolute inset-0 opacity-60" />
@@ -100,14 +100,14 @@ export function HowItWorksSection() {
         {/* Section Header */}
         <div className="mx-auto mb-16 max-w-3xl space-y-4 text-center sm:mb-20">
           <div className="font-grotesk inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-amber-800">
-            <Zap className="h-3.5 w-3.5 text-amber-600" />
+            <Zap className="h-3.5 w-3.5 text-gold" />
             <span>Autonomous Workflow</span>
           </div>
-          <h2 className="font-grotesk text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+          <h2 className="font-grotesk text-3xl font-extrabold tracking-tight text-textPrimary sm:text-5xl">
             How JXbidding Outperforms <br className="hidden sm:inline" />
             Human Bidders Every Time.
           </h2>
-          <p className="font-jakarta text-base text-slate-600 sm:text-lg">
+          <p className="font-jakarta text-base text-textSecondary sm:text-lg">
             From account linking to instant victory tracking, our automated workflow eliminates
             latency, human panic, and costly overbids.
           </p>
@@ -127,15 +127,15 @@ export function HowItWorksSection() {
                   className={`cursor-pointer rounded-2xl border p-6 transition-all duration-300 ${
                     isActive
                       ? 'glass-panel-blue scale-[1.01] border-blue-400/80 shadow-lg'
-                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white'
+                      : 'border-border bg-background/70 hover:border-border hover:bg-card'
                   }`}
                 >
                   <div className="flex items-start gap-4">
                     <div
                       className={`font-grotesk flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold transition-colors ${
                         isActive
-                          ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30'
-                          : 'bg-slate-200 text-slate-700'
+                          ? 'bg-gold text-white shadow-md shadow-gold/30'
+                          : 'bg-border text-textSecondary'
                       }`}
                     >
                       <Icon className="h-6 w-6" />
@@ -143,17 +143,17 @@ export function HowItWorksSection() {
 
                     <div className="flex-1 space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="font-grotesk text-xs font-bold uppercase tracking-wider text-blue-600">
+                        <span className="font-grotesk text-xs font-bold uppercase tracking-wider text-gold">
                           {step.badge}
                         </span>
-                        <span className="font-mono text-xs font-bold text-slate-400">
+                        <span className="font-mono text-xs font-bold text-textSecondary">
                           {step.id}
                         </span>
                       </div>
-                      <h3 className="font-grotesk text-xl font-bold text-slate-900">
+                      <h3 className="font-grotesk text-xl font-bold text-textPrimary">
                         {step.title}
                       </h3>
-                      <p className="font-jakarta pt-1 text-sm leading-relaxed text-slate-600">
+                      <p className="font-jakarta pt-1 text-sm leading-relaxed text-textSecondary">
                         {step.description}
                       </p>
 
@@ -163,9 +163,9 @@ export function HowItWorksSection() {
                           {step.details.map((d, dIdx) => (
                             <div
                               key={dIdx}
-                              className="font-jakarta flex items-center gap-1.5 text-xs font-medium text-slate-700"
+                              className="font-jakarta flex items-center gap-1.5 text-xs font-medium text-textSecondary"
                             >
-                              <CheckCircle className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                              <CheckCircle className="h-3.5 w-3.5 shrink-0 text-gold" />
                               <span>{d}</span>
                             </div>
                           ))}
@@ -180,18 +180,18 @@ export function HowItWorksSection() {
 
           {/* Right Column: Live Simulator Screen */}
           <div className="sticky top-28 lg:col-span-6">
-            <div className="glass-panel-light w-full space-y-6 rounded-3xl border border-slate-200/90 p-6 shadow-2xl sm:p-8">
+            <div className="glass-panel-light w-full space-y-6 rounded-3xl border border-border/90 p-6 shadow-2xl sm:p-8">
               {/* Top Header of Simulator */}
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <div className="flex items-center justify-between border-b border-border pb-4">
                 <div className="flex items-center gap-3">
                   <div className="h-3 w-3 rounded-full bg-red-500" />
-                  <div className="h-3 w-3 rounded-full bg-amber-500" />
-                  <div className="h-3 w-3 rounded-full bg-emerald-500" />
-                  <span className="ml-2 font-mono text-xs text-slate-400">
+                  <div className="h-3 w-3 rounded-full bg-gold" />
+                  <div className="h-3 w-3 rounded-full bg-gold" />
+                  <span className="ml-2 font-mono text-xs text-textSecondary">
                     simulator://engine-v2.6
                   </span>
                 </div>
-                <div className="font-grotesk flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
+                <div className="font-grotesk flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-gold">
                   <Activity className="h-3.5 w-3.5 animate-pulse" />
                   <span>Interactive Live View</span>
                 </div>
@@ -200,16 +200,16 @@ export function HowItWorksSection() {
               {/* Step Display Card */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-jakarta text-xs font-medium text-slate-500">
+                  <span className="font-jakarta text-xs font-medium text-textSecondary">
                     Current Phase
                   </span>
-                  <span className="font-grotesk rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 text-slate-900">
+                  <span className="font-grotesk rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 text-textPrimary">
                     {STEPS[activeStep].subtitle}
                   </span>
                 </div>
 
-                <div className="space-y-3 rounded-2xl bg-slate-950 p-5 font-mono text-sm text-slate-100 shadow-inner">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2 text-xs text-slate-400">
+                <div className="space-y-3 rounded-2xl bg-textPrimary p-5 font-mono text-sm text-slate-100 shadow-inner">
+                  <div className="flex items-center justify-between border-b border-textPrimary pb-2 text-xs text-textSecondary">
                     <span>SYSTEM STATE</span>
                     <span className="font-bold text-emerald-400">
                       {STEPS[activeStep].simData.status}
@@ -218,7 +218,7 @@ export function HowItWorksSection() {
 
                   {Object.entries(STEPS[activeStep].simData).map(([key, val]) => (
                     <div key={key} className="flex items-center justify-between text-xs sm:text-sm">
-                      <span className="uppercase text-slate-400">
+                      <span className="uppercase text-textSecondary">
                         {key.replace(/([A-Z])/g, ' $1')}:
                       </span>
                       <span className="font-bold text-amber-400">{val}</span>
@@ -228,13 +228,13 @@ export function HowItWorksSection() {
               </div>
 
               {/* Graphical Execution Gauge */}
-              <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <div className="font-jakarta flex justify-between text-xs font-semibold text-slate-700">
+              <div className="space-y-2 rounded-2xl border border-border bg-background p-4">
+                <div className="font-jakarta flex justify-between text-xs font-semibold text-textSecondary">
                   <span>Execution Latency Benchmark</span>
-                  <span className="font-mono text-blue-600">1.8ms (Sub-10ms Target)</span>
+                  <span className="font-mono text-gold">1.8ms (Sub-10ms Target)</span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
-                  <div className="h-2.5 w-[94%] rounded-full bg-gradient-to-r from-blue-600 to-amber-500" />
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-border">
+                  <div className="h-2.5 w-[94%] rounded-full bg-gradient-to-r from-gold to-gold" />
                 </div>
               </div>
 

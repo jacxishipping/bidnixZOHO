@@ -63,15 +63,15 @@ export function CustomCursor() {
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
       {/* Primary sharp cursor dot */}
       <div
-        className="fixed left-0 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600 shadow-sm transition-transform duration-75"
+        className="fixed left-0 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold shadow-sm transition-transform duration-75"
         style={{
           transform: `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${isClicking ? 0.7 : isHovered ? 1.5 : 1})`,
         }}
       />
       {/* Lagging ring container */}
       <div
-        className={`fixed left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-blue-500/40 bg-blue-500/5 transition-all duration-300 ease-out ${
-          isHovered ? 'h-14 w-14 scale-125 border-amber-500/60 bg-amber-500/10' : 'h-9 w-9'
+        className={`fixed left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border border-gold/40 bg-gold/5 transition-all duration-300 ease-out ${
+          isHovered ? 'h-14 w-14 scale-125 border-gold/60 bg-gold/10' : 'h-9 w-9'
         }`}
         style={{
           transform: `translate3d(${trailer.x}px, ${trailer.y}px, 0) translate(-50%, -50%)`,

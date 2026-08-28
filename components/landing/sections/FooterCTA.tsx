@@ -32,14 +32,14 @@ export function FooterCTA() {
   }, []);
 
   return (
-    <footer className="relative overflow-hidden border-t border-slate-800 bg-slate-950 pb-12 pt-24 text-white">
+    <footer className="relative overflow-hidden border-t border-textPrimary bg-textPrimary pb-12 pt-24 text-white">
       {/* Dynamic Glowing Aura behind CTA */}
-      <div className="pointer-events-none absolute left-1/2 top-0 h-[400px] w-[800px] -translate-x-1/2 bg-gradient-to-b from-blue-600/20 via-amber-500/10 to-transparent blur-3xl" />
+      <div className="pointer-events-none absolute left-1/2 top-0 h-[400px] w-[800px] -translate-x-1/2 bg-gradient-to-b from-gold/20 via-gold/10 to-transparent blur-3xl" />
 
       <div className="relative z-10 mx-auto max-w-7xl space-y-20 px-4 sm:px-6 lg:px-8">
         {/* Massive Sprawling Final CTA Banner */}
-        <div className="glass-panel-light group relative space-y-8 overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/90 p-8 text-center sm:p-14">
-          <div className="font-grotesk inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+        <div className="glass-panel-light group relative space-y-8 overflow-hidden rounded-3xl border border-textPrimary bg-textPrimary/90 p-8 text-center sm:p-14">
+          <div className="font-grotesk inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
             <Zap className="h-4 w-4 animate-bounce" />
             <span>Next Live Auction Block Begins In</span>
             <span className="rounded bg-slate-800 px-2 py-0.5 font-mono font-bold text-white">
@@ -50,20 +50,20 @@ export function FooterCTA() {
 
           <h2 className="font-grotesk text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-6xl lg:text-7xl">
             Ready to Dominate <br />
-            <span className="bg-gradient-to-r from-blue-400 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-gold via-gold to-emerald-400 bg-clip-text text-transparent">
               Auto Auctions in 2026?
             </span>
           </h2>
 
-          <p className="font-jakarta mx-auto max-w-2xl text-base text-slate-400 sm:text-xl">
+          <p className="font-jakarta mx-auto max-w-2xl text-base text-textSecondary sm:text-xl">
             Join thousands of dealerships and licensed brokers using JXbidding to automate wins,
             eliminate human emotion, and scale buyer operations.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
             <MagneticButton href="/login" variant="amber" className="px-4 py-2 text-lg">
-              <span className="font-bold text-slate-950">Start Winning Today</span>
-              <ArrowRight className="ml-1 h-5 w-5 text-slate-950" />
+              <span className="font-bold text-textPrimary">Start Winning Today</span>
+              <ArrowRight className="ml-1 h-5 w-5 text-textPrimary" />
             </MagneticButton>
 
             <MagneticButton
@@ -76,7 +76,7 @@ export function FooterCTA() {
           </div>
 
           {/* Micro badges below CTA */}
-          <div className="flex flex-wrap items-center justify-center gap-6 border-t border-slate-800/80 pt-6 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-6 border-t border-textPrimary/80 pt-6 text-xs text-textSecondary">
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Instant Account Setup
             </span>
@@ -90,23 +90,23 @@ export function FooterCTA() {
         </div>
 
         {/* Footer Navigation Columns */}
-        <div className="font-jakarta grid grid-cols-1 gap-10 border-t border-slate-800/80 pt-10 text-sm text-slate-400 md:grid-cols-12">
+        <div className="font-jakarta grid grid-cols-1 gap-10 border-t border-textPrimary/80 pt-10 text-sm text-textSecondary md:grid-cols-12">
           {/* Brand Info */}
           <div className="space-y-4 md:col-span-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 font-bold text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold font-bold text-white">
                 <Gavel className="h-5 w-5" />
               </div>
               <span className="font-grotesk text-2xl font-extrabold tracking-tight text-white">
                 JXbidding
               </span>
             </div>
-            <p className="max-w-sm text-xs leading-relaxed text-slate-400 sm:text-sm">
+            <p className="max-w-sm text-xs leading-relaxed text-textSecondary sm:text-sm">
               The world's most advanced automated bidding engine for USA auto auctions. Copart,
               IAAI, and Manheim integration built for speed and security.
             </p>
             <div className="flex items-center gap-2 font-mono text-xs text-emerald-400">
-              <span className="h-2 w-2 animate-ping rounded-full bg-emerald-500" />
+              <span className="h-2 w-2 animate-ping rounded-full bg-gold" />
               <span>All Systems Operational • 99.99% Uptime</span>
             </div>
           </div>
@@ -164,7 +164,7 @@ export function FooterCTA() {
             <div className="font-grotesk text-sm font-bold uppercase tracking-wider text-white">
               Compliance
             </div>
-            <p className="text-xs leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-textSecondary">
               Fully compliant with USA auction buyer policies. AES-256 encrypted authentication
               tokens. Zero-data-loss architecture.
             </p>
@@ -178,7 +178,7 @@ export function FooterCTA() {
         </div>
 
         {/* Bottom Bar */}
-        <div className="font-jakarta flex flex-col items-center justify-between gap-4 border-t border-slate-900 pt-8 text-xs text-slate-500 sm:flex-row">
+        <div className="font-jakarta flex flex-col items-center justify-between gap-4 border-t border-textPrimary pt-8 text-xs text-textSecondary sm:flex-row">
           <div>© 2026 JXbidding Platform Inc. All rights reserved. Designed for Awwwards 2026.</div>
           <div className="flex items-center gap-6">
             <a href="/login" className="hover:text-slate-300">
