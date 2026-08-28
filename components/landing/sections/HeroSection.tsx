@@ -13,19 +13,6 @@ import {
   Activity,
 } from 'lucide-react';
 import { MagneticButton } from '../ui/MagneticButton';
-import dynamic from 'next/dynamic';
-
-const InteractiveCar3D = dynamic(
-  () => import('../fx/InteractiveCar3D').then((mod) => mod.InteractiveCar3D),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full min-h-[380px] w-full animate-pulse items-center justify-center text-textSecondary lg:min-h-[480px]">
-        Loading 3D Engine...
-      </div>
-    ),
-  },
-);
 
 export function HeroSection() {
   const [liveBidCount, setLiveBidCount] = useState(148209);
@@ -188,36 +175,75 @@ export function HeroSection() {
             </div>
           </div>
 
-          {/* Right Column: 3D Interactive Car Mesh + Micro-UI overlays */}
+          {/* Right Column: Auction execution status */}
           <div className="relative flex items-center justify-center lg:col-span-5">
-            {/* Ambient Lighting Ring */}
             <div className="absolute inset-0 -z-10 rounded-3xl bg-gradient-to-tr from-gold/10 via-gold/10 to-transparent blur-2xl" />
 
-            <div className="glass-panel-light relative w-full rounded-3xl border border-border/90 p-2 shadow-2xl sm:p-4">
-              {/* Interactive 3D Canvas */}
-              <InteractiveCar3D />
-
-              {/* Floating Glass Badges */}
-              <div className="glass-panel-amber absolute left-6 top-6 flex items-center gap-2.5 rounded-xl px-3.5 py-2 shadow-md">
-                <Zap className="h-4 w-4 animate-bounce text-gold" />
-                <div>
-                  <div className="font-jakarta text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                    Auto-Sniper
+            <div className="glass-panel-light w-full space-y-6 rounded-3xl border border-border/90 p-6 shadow-2xl sm:p-8">
+              <div className="flex items-center justify-between border-b border-border pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold/10 text-gold">
+                    <Activity className="h-6 w-6 animate-pulse" />
                   </div>
-                  <div className="font-grotesk text-xs font-bold text-textPrimary">
-                    Active Execution
+                  <div>
+                    <div className="font-grotesk text-base font-bold text-textPrimary">
+                      Live Bid Engine
+                    </div>
+                    <div className="font-jakarta text-xs text-textSecondary">
+                      Copart Dallas East
+                    </div>
+                  </div>
+                </div>
+                <span className="font-jakarta flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> LIVE
+                </span>
+              </div>
+
+              <div className="rounded-2xl bg-textPrimary p-5 font-mono text-slate-100 shadow-inner">
+                <div className="flex items-center justify-between border-b border-slate-700 pb-3 text-xs">
+                  <span className="text-slate-400">LOT #491028</span>
+                  <span className="font-bold text-emerald-400">EXECUTING</span>
+                </div>
+                <div className="pt-5">
+                  <div className="font-grotesk text-xl font-bold text-white">
+                    2024 Ford F-150 Raptor
+                  </div>
+                  <div className="mt-5 flex items-end justify-between">
+                    <div>
+                      <div className="text-xs text-slate-400">Current bid</div>
+                      <div className="font-grotesk text-3xl font-extrabold text-amber-400">
+                        $42,100
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-slate-400">Bid limit</div>
+                      <div className="text-lg font-bold text-white">$46,500</div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="glass-panel-blue absolute bottom-6 left-6 flex items-center gap-2.5 rounded-xl px-3.5 py-2 shadow-md">
-                <ShieldCheck className="h-4 w-4 text-gold" />
-                <div>
-                  <div className="font-jakarta text-[10px] font-bold uppercase tracking-wider text-blue-800">
-                    Auction Shield
+              <div className="grid grid-cols-2 gap-3">
+                <div className="glass-panel-amber flex items-center gap-2.5 rounded-xl px-3.5 py-3">
+                  <Zap className="h-4 w-4 text-gold" />
+                  <div>
+                    <div className="font-jakarta text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                      Auto-Sniper
+                    </div>
+                    <div className="font-grotesk text-xs font-bold text-textPrimary">
+                      Active Execution
+                    </div>
                   </div>
-                  <div className="font-grotesk text-xs font-bold text-textPrimary">
-                    Tokenized Session
+                </div>
+                <div className="glass-panel-blue flex items-center gap-2.5 rounded-xl px-3.5 py-3">
+                  <ShieldCheck className="h-4 w-4 text-gold" />
+                  <div>
+                    <div className="font-jakarta text-[10px] font-bold uppercase tracking-wider text-blue-800">
+                      Auction Shield
+                    </div>
+                    <div className="font-grotesk text-xs font-bold text-textPrimary">
+                      Session Secured
+                    </div>
                   </div>
                 </div>
               </div>

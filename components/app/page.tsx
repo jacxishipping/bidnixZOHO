@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import '@/components/landing/landing.css';
 import { CustomCursor } from '@/components/landing/fx/CustomCursor';
@@ -10,6 +10,46 @@ import { HowItWorksSection } from '@/components/landing/sections/HowItWorksSecti
 import { EcosystemSection } from '@/components/landing/sections/EcosystemSection';
 import { SecuritySection } from '@/components/landing/sections/SecuritySection';
 import { ComplianceSection } from '@/components/landing/sections/ComplianceSection';
+
+function ViewportContent({ children }: { children: React.ReactNode }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const container = content?.parentElement;
+
+    if (!content || !container) {
+      return;
+    }
+
+    const updateScale = () => {
+      const availableHeight = container.clientHeight - 80;
+      setScale(Math.min(1, availableHeight / content.scrollHeight));
+    };
+
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(content);
+    observer.observe(container);
+    window.addEventListener('resize', updateScale);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, []);
+
+  return (
+    <div
+      ref={contentRef}
+      className="origin-top-left"
+      style={{ transform: `scale(${scale})`, width: `${100 / scale}%` }}
+    >
+      {children}
+    </div>
+  );
+}
 
 export default function LandingPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
@@ -21,7 +61,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="landing-body relative h-screen w-screen overflow-hidden bg-background text-textPrimary selection:bg-gold/30 selection:text-textPrimary">
+    <div className="landing-body relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background text-textPrimary selection:bg-gold/30 selection:text-textPrimary">
       {/* 2026 Custom Micro-interaction Cursor */}
       <CustomCursor />
 
@@ -29,7 +69,7 @@ export default function LandingPage() {
       <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
 
       {/* Main Content Sections - Positioned absolutely taking full height/width */}
-      <main className="relative h-full w-full pt-20">
+      <main className="relative min-h-0 w-full flex-1">
         <AnimatePresence mode="wait">
           {activeTab === 'overview' && (
             <motion.div
@@ -39,9 +79,11 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pt-10"
+              className="absolute inset-0 h-full w-full overflow-hidden px-0 pt-20"
             >
-              <HeroSection />
+              <ViewportContent>
+                <HeroSection />
+              </ViewportContent>
             </motion.div>
           )}
 
@@ -53,9 +95,11 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 h-full w-full overflow-y-auto overflow-x-hidden pt-10"
+              className="absolute inset-0 h-full w-full overflow-hidden px-0 pt-20"
             >
-              <HowItWorksSection />
+              <ViewportContent>
+                <HowItWorksSection />
+              </ViewportContent>
             </motion.div>
           )}
 
@@ -67,9 +111,11 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 flex h-full w-full items-center overflow-y-auto overflow-x-hidden pb-20 pt-10"
+              className="absolute inset-0 flex h-full w-full items-center overflow-hidden px-0 pt-20"
             >
-              <EcosystemSection />
+              <ViewportContent>
+                <EcosystemSection />
+              </ViewportContent>
             </motion.div>
           )}
 
@@ -81,12 +127,12 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 flex h-full w-full flex-col items-center justify-center overflow-y-auto overflow-x-hidden pb-20 pt-10"
+              className="absolute inset-0 flex h-full w-full flex-col items-center justify-center overflow-hidden px-0 pt-20"
             >
-              <SecuritySection />
-              <div className="mt-8 w-full origin-top scale-90">
+              <ViewportContent>
+                <SecuritySection />
                 <ComplianceSection />
-              </div>
+              </ViewportContent>
             </motion.div>
           )}
         </AnimatePresence>
