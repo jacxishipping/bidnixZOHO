@@ -11,9 +11,12 @@ type AlertRouteData =
   | undefined;
 
 export function destinationLabelForAlert(type: string, data?: AlertRouteData) {
-  if (data?.route === '/lot/[id]' && data.id) {
+  if ((data?.route === '/lot/[id]' || data?.route === '/vehicles/[id]') && data.id) {
     return 'Open lot';
   }
+
+  if (data?.route === '/invoices') return 'Open invoices';
+  if (data?.route === '/bids') return 'Open bids';
 
   if (type.includes('won') || type.includes('lost')) {
     return 'Open post-sale';
@@ -26,8 +29,21 @@ export function navigateFromAlert(
   router: RouterLike,
   options: { type?: string | null; data?: AlertRouteData },
 ) {
-  if (options.data?.route === '/lot/[id]' && typeof options.data.id === 'string') {
+  if (
+    (options.data?.route === '/lot/[id]' || options.data?.route === '/vehicles/[id]') &&
+    typeof options.data.id === 'string'
+  ) {
     router.push(`/lot/${options.data.id}?source=alert`);
+    return;
+  }
+
+  if (options.data?.route === '/invoices') {
+    router.push('/(tabs)/invoices');
+    return;
+  }
+
+  if (options.data?.route === '/bids') {
+    router.push('/(tabs)/bids');
     return;
   }
 
@@ -39,5 +55,5 @@ export function navigateFromAlert(
     return;
   }
 
-  router.push('/(tabs)/bids');
+  router.push('/(tabs)/alerts');
 }

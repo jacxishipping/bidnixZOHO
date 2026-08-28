@@ -33,14 +33,18 @@ const getRouteHref = (notification: NotificationEvent) => {
   const entityId = typeof notification.data?.id === 'string' ? notification.data.id : null;
 
   if (!route) {
-    return null;
+    return '/notifications';
+  }
+
+  if (entityId && route === '/lot/[id]') {
+    return `/vehicles/${entityId}`;
   }
 
   if (entityId && route.includes('[id]')) {
     return route.replace('[id]', entityId);
   }
 
-  return route;
+  return route.startsWith('/') ? route : '/notifications';
 };
 
 export default function NotificationsPage() {

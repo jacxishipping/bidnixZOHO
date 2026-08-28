@@ -191,7 +191,7 @@ export class NotificationsService {
       body: params.body,
       data: {
         type: params.type,
-        route: '/lot/[id]',
+        route: '/vehicles/[id]',
         id: params.vehicleId,
         bidId: params.bidId,
         lotNumber: params.lotNumber ?? null,

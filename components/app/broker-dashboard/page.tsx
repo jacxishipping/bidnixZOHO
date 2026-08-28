@@ -181,6 +181,12 @@ export default function BrokerControlCenterPage() {
           description="Manage your auction access grants, monitor bids, and serve your customers."
           actions={
             <div className="flex gap-2">
+              <Link href="/bids?status=pending">
+                <Button variant="outline" size="sm" className="gap-2">
+                  <Gavel size={15} />
+                  Review Requests{pendingApprovals.length ? ` (${pendingApprovals.length})` : ''}
+                </Button>
+              </Link>
               <Link href="/vehicle-search">
                 <Button variant="outline" size="sm">
                   Search Vehicles

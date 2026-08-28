@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, Heart, Trash2, UserRound } from 'lucide-react';
+import { Eye, Gavel, Heart, Trash2, UserRound, X } from 'lucide-react';
 
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
@@ -15,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useGet } from '@/hooks/useApi';
-import { delete as deleteRequest } from '@/lib/api';
+import { delete as deleteRequest, post } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import { useToast } from '@/components/ui/toast-provider';
 import type { LotWatchlistItem } from '@/shared/types';
@@ -43,6 +44,7 @@ type TrackedWatchlistItem = {
 };
 
 export default function WatchlistPage() {
+  const router = useRouter();
   const { showToast, undoToast } = useToast();
   const user = useAuthStore((state) => state.user);
   const role = user?.role;
@@ -53,6 +55,9 @@ export default function WatchlistPage() {
   const [query, setQuery] = useState('');
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [items, setItems] = useState<LotWatchlistItem[]>([]);
+  const [preBidItem, setPreBidItem] = useState<LotWatchlistItem | null>(null);
+  const [preBidAmount, setPreBidAmount] = useState('');
+  const [submittingPreBid, setSubmittingPreBid] = useState(false);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -145,6 +150,46 @@ export default function WatchlistPage() {
         setRemovingId(null);
       }
     }, UNDO_DURATION_MS);
+  };
+
+  const submitPreBid = async () => {
+    if (!preBidItem) return;
+
+    const amount = Number(preBidAmount.replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showToast({
+        title: 'Enter a valid amount',
+        description: 'Use a positive maximum bid before submitting.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    setSubmittingPreBid(true);
+    try {
+      const imported = await post<{ vehicleId: string }, { lotInput: string }>(
+        '/vehicles/import/copart-lot',
+        { lotInput: preBidItem.lotNumber },
+      );
+      await post('/bids', { vehicleId: imported.vehicleId, amount, source: 'desk' });
+      setPreBidItem(null);
+      setPreBidAmount('');
+      showToast({
+        title: 'Pre-bid submitted',
+        description: `Lot ${preBidItem.lotNumber} is now tracked with a $${amount.toLocaleString('en-US')} pre-bid ceiling.`,
+        variant: 'success',
+      });
+      router.push('/bids');
+    } catch (preBidError) {
+      showToast({
+        title: 'Pre-bid failed',
+        description:
+          preBidError instanceof Error ? preBidError.message : 'Unable to submit this pre-bid.',
+        variant: 'error',
+      });
+    } finally {
+      setSubmittingPreBid(false);
+    }
   };
 
   return (
@@ -376,6 +421,17 @@ export default function WatchlistPage() {
                         View
                       </Button>
                     </Link>
+                    <Button
+                      variant="outline"
+                      className="gap-2"
+                      onClick={() => {
+                        setPreBidItem(item);
+                        setPreBidAmount('');
+                      }}
+                    >
+                      <Gavel size={16} />
+                      Pre-bid
+                    </Button>
                     {item.isOwnItem ? (
                       <Button
                         variant="outline"
@@ -391,6 +447,39 @@ export default function WatchlistPage() {
                 </Card>
               );
             })}
+          </div>
+        ) : null}
+
+        {preBidItem ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <Card className="w-full max-w-md space-y-4 p-5 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-textPrimary">Submit Pre-bid</h2>
+                  <p className="mt-1 text-sm text-textSecondary">Lot #{preBidItem.lotNumber}</p>
+                </div>
+                <Button variant="ghost" size="sm" className="h-9 w-9 p-0" onClick={() => setPreBidItem(null)}>
+                  <X size={18} />
+                  <span className="sr-only">Close</span>
+                </Button>
+              </div>
+              <Input
+                autoFocus
+                inputMode="decimal"
+                placeholder="Maximum amount"
+                value={preBidAmount}
+                onChange={(event) => setPreBidAmount(event.target.value)}
+              />
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setPreBidItem(null)} disabled={submittingPreBid}>
+                  Cancel
+                </Button>
+                <Button className="gap-2" onClick={() => void submitPreBid()} disabled={submittingPreBid}>
+                  <Gavel size={16} />
+                  {submittingPreBid ? 'Submitting...' : 'Submit Pre-bid'}
+                </Button>
+              </div>
+            </Card>
           </div>
         ) : null}
       </section>

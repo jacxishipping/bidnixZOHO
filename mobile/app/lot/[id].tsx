@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   ActivityIndicator,
+  Alert,
   Image,
   ScrollView,
   TextInput,
@@ -240,6 +241,12 @@ export default function LotDetailScreen() {
         ...(isCustomer ? { brokerId: selectedBrokerId } : {}),
       });
       setPreBidAmount('');
+      Alert.alert(
+        isCustomer ? 'Pre-bid request submitted' : 'Pre-bid submitted',
+        isCustomer
+          ? 'Your request is awaiting broker review.'
+          : 'Your maximum bid has been recorded for this lot.',
+      );
       router.push('/bids');
     } catch (submitError) {
       setPreBidFeedback(
