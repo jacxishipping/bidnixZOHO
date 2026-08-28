@@ -84,7 +84,7 @@ export function HeroSection() {
   return (
     <section
       id="hero"
-      className="bg-grid-pattern relative overflow-hidden pb-20 pt-32 md:pb-28 md:pt-40"
+      className="bg-grid-pattern relative flex min-h-[calc(100vh-100px)] w-full items-center overflow-hidden py-8"
     >
       {/* Background Soft Gradient Orbs */}
       <div className="animate-pulse-glow pointer-events-none absolute left-10 top-1/4 h-96 w-96 rounded-full bg-blue-400/15 blur-3xl" />
@@ -108,18 +108,15 @@ export function HeroSection() {
 
             {/* Giant Title */}
             <h1 className="font-grotesk text-4xl font-extrabold leading-[1.08] tracking-tight text-textPrimary sm:text-6xl lg:text-7xl">
-              Precision Auto <br />
-              <span className="shimmer-text">Auction Bidding,</span> <br />
-              Fully Automated.
+              Win More Vehicles. <br />
+              <span className="shimmer-text">Spend Less Time.</span>
             </h1>
 
             {/* Subheadline */}
             <p className="font-jakarta max-w-2xl text-lg leading-relaxed text-textSecondary sm:text-xl">
-              Empower your dealership or brokerage with zero-latency sub-10ms automated bidding
-              across Copart, IAAI, and Manheim. Bank-grade security, instant live feeds, and desktop
-              & mobile synchronization.
+              JXbidding automates your entire auto auction process. Set your max bids and let our
+              engine secure your inventory automatically across major US platforms.
             </p>
-
             {/* CTA Group */}
             <div className="flex flex-wrap items-center gap-4 pt-2">
               <MagneticButton href="/login" variant="primary" className="px-2 py-1 text-base">

@@ -27,11 +27,11 @@ export function EcosystemSection() {
         <div className="mx-auto mb-14 max-w-3xl space-y-4 text-center">
           <div className="font-grotesk inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-blue-800">
             <Layers className="h-3.5 w-3.5 text-gold" />
-            <span>Cross-Platform Superiority</span>
+            <span>Available Everywhere</span>
           </div>
           <h2 className="font-grotesk text-3xl font-extrabold tracking-tight text-textPrimary sm:text-5xl">
-            Native Desktop Power. <br />
-            Mobile Agility.
+            Bid From Desktop. <br />
+            Manage On Mobile.
           </h2>
           <p className="font-jakarta text-base text-textSecondary sm:text-lg">
             Monitor 20 auction lanes simultaneously on your workstation, or receive instant outbid

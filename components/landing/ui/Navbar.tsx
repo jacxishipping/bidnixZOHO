@@ -5,7 +5,14 @@ import Link from 'next/link';
 import { Gavel, Volume2, VolumeX, ArrowRight } from 'lucide-react';
 import { MagneticButton } from './MagneticButton';
 
-export function Navbar() {
+export type ActiveTab = 'overview' | 'workflow' | 'ecosystem' | 'security';
+
+interface NavbarProps {
+  activeTab?: ActiveTab;
+  onTabChange?: (tab: ActiveTab) => void;
+}
+
+export function Navbar({ activeTab = 'overview', onTabChange = () => {} }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
 
@@ -68,30 +75,22 @@ export function Navbar() {
 
         {/* Center Nav Links */}
         <nav className="hidden items-center gap-1 rounded-full border border-border bg-background/90 p-1.5 shadow-inner md:flex">
-          <a
-            href="#hero"
-            className="font-grotesk rounded-full px-4 py-2 text-xs font-semibold text-textSecondary transition-all hover:bg-card hover:text-textPrimary"
-          >
-            Overview
-          </a>
-          <a
-            href="#how-it-works"
-            className="font-grotesk rounded-full px-4 py-2 text-xs font-semibold text-textSecondary transition-all hover:bg-card hover:text-textPrimary"
-          >
-            Workflow
-          </a>
-          <a
-            href="#ecosystem"
-            className="font-grotesk rounded-full px-4 py-2 text-xs font-semibold text-textSecondary transition-all hover:bg-card hover:text-textPrimary"
-          >
-            Apps
-          </a>
-          <a
-            href="#security"
-            className="font-grotesk rounded-full px-4 py-2 text-xs font-semibold text-textSecondary transition-all hover:bg-card hover:text-textPrimary"
-          >
-            Security & Policy
-          </a>
+          {[
+            { id: 'overview', label: 'Overview' },
+            { id: 'workflow', label: 'Workflow' },
+            { id: 'ecosystem', label: 'Apps' },
+            { id: 'security', label: 'Security & Policy' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => onTabChange(item.id as ActiveTab)}
+              className={`font-grotesk rounded-full px-4 py-2 text-xs font-semibold transition-all hover:bg-card hover:text-textPrimary ${
+                activeTab === item.id ? 'bg-card text-textPrimary shadow-sm' : 'text-textSecondary'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
 
         {/* Right CTA / Audio & Status */}
