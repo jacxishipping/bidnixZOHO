@@ -12,7 +12,7 @@ type AuthGuardProps = {
 
 const LOGIN_ROUTE = '/login';
 const PUBLIC_ROUTES = new Set([
-  '/landing',
+  '/',
   '/login',
   '/reset-password',
   '/verify-email',
@@ -20,9 +20,7 @@ const PUBLIC_ROUTES = new Set([
 ]);
 
 const isPublicRoute = (pathname: string) =>
-  pathname === '/landing' ||
-  pathname === '/vehicle-search' ||
-  pathname.startsWith('/vehicle-search/');
+  pathname === '/' || pathname === '/vehicle-search' || pathname.startsWith('/vehicle-search/');
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();

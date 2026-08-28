@@ -42,7 +42,7 @@ export type AppRoute = {
 
 export const APP_ROUTES: AppRoute[] = [
   {
-    path: '/',
+    path: '/dashboard',
     label: 'Overview',
     roles: ['admin', 'dealer'],
     navIcon: 'dashboard',
