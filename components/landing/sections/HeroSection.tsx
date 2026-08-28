@@ -13,7 +13,19 @@ import {
   Activity,
 } from 'lucide-react';
 import { MagneticButton } from '../ui/MagneticButton';
-import { InteractiveCar3D } from '../fx/InteractiveCar3D';
+import dynamic from 'next/dynamic';
+
+const InteractiveCar3D = dynamic(
+  () => import('../fx/InteractiveCar3D').then((mod) => mod.InteractiveCar3D),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full min-h-[380px] w-full animate-pulse items-center justify-center text-textSecondary lg:min-h-[480px]">
+        Loading 3D Engine...
+      </div>
+    ),
+  },
+);
 
 export function HeroSection() {
   const [liveBidCount, setLiveBidCount] = useState(148209);
