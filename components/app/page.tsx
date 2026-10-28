@@ -130,8 +130,10 @@ export default function LandingPage() {
               className="absolute inset-0 flex h-full w-full flex-col items-center justify-center overflow-hidden px-0 pt-20"
             >
               <ViewportContent>
-                <SecuritySection />
-                <ComplianceSection />
+                <div className="grid w-full grid-cols-1 lg:grid-cols-2">
+                  <SecuritySection />
+                  <ComplianceSection />
+                </div>
               </ViewportContent>
             </motion.div>
           )}
