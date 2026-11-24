@@ -4,15 +4,15 @@ Bidnix is a multi-process system. **Only the NestJS HTTP API belongs on Lambda.*
 
 ## Topology
 
-| Piece | Where it runs | Why |
-| --- | --- | --- |
-| Nest REST API (`/api/*`) | **AWS Lambda** + API Gateway HTTP API | Request/response; scales to zero |
-| Next.js admin/landing | **Vercel** (current) or Amplify Hosting | Already wired via `NEXT_PUBLIC_API_URL` |
-| BullMQ worker + cron | **ECS Fargate** / existing Docker/`k8s` worker | Long-lived Redis consumers + `@Cron` |
-| Browserless / Chromium | Browserless Cloud or ECS | Chromium is not a fit for Lambda |
-| PostgreSQL | RDS / Aurora / Neon | Lambda has no durable local disk |
-| Redis | ElastiCache / MemoryDB / Upstash | Required in production for queues + cache |
-| Mobile / desktop clients | Unchanged | Point API base URL at the HTTP API |
+| Piece                    | Where it runs                                  | Why                                       |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------- |
+| Nest REST API (`/api/*`) | **AWS Lambda** + API Gateway HTTP API          | Request/response; scales to zero          |
+| Next.js admin/landing    | **Vercel** (current) or Amplify Hosting        | Already wired via `NEXT_PUBLIC_API_URL`   |
+| BullMQ worker + cron     | **ECS Fargate** / existing Docker/`k8s` worker | Long-lived Redis consumers + `@Cron`      |
+| Browserless / Chromium   | Browserless Cloud or ECS                       | Chromium is not a fit for Lambda          |
+| PostgreSQL               | RDS / Aurora / Neon                            | Lambda has no durable local disk          |
+| Redis                    | ElastiCache / MemoryDB / Upstash               | Required in production for queues + cache |
+| Mobile / desktop clients | Unchanged                                      | Point API base URL at the HTTP API        |
 
 This repo ships:
 
