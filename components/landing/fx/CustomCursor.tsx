@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export function CustomCursor() {
   const [pos, setPos] = useState({ x: -100, y: -100 });
@@ -9,28 +9,76 @@ export function CustomCursor() {
   const [isClicking, setIsClicking] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
 
+  const targetRef = useRef({ x: -100, y: -100 });
+  const trailerRef = useRef({ x: -100, y: -100 });
+  const rafRef = useRef<number | null>(null);
+  const visibleRef = useRef(false);
+
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia('(pointer: fine)').matches) {
+      return;
+    }
+
+    const stepTrailer = () => {
+      const dx = targetRef.current.x - trailerRef.current.x;
+      const dy = targetRef.current.y - trailerRef.current.y;
+
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+        trailerRef.current = { ...targetRef.current };
+        setTrailer({ ...trailerRef.current });
+        rafRef.current = null;
+        return;
+      }
+
+      trailerRef.current = {
+        x: trailerRef.current.x + dx * 0.2,
+        y: trailerRef.current.y + dy * 0.2,
+      };
+      setTrailer({ ...trailerRef.current });
+      rafRef.current = requestAnimationFrame(stepTrailer);
+    };
+
+    const scheduleAnimation = () => {
+      if (rafRef.current === null) {
+        rafRef.current = requestAnimationFrame(stepTrailer);
+      }
+    };
+
     const handleMouseMove = (e: MouseEvent) => {
+      targetRef.current = { x: e.clientX, y: e.clientY };
       setPos({ x: e.clientX, y: e.clientY });
-      if (!isVisible) setIsVisible(true);
+
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        trailerRef.current = { x: e.clientX, y: e.clientY };
+        setTrailer({ x: e.clientX, y: e.clientY });
+        setIsVisible(true);
+      } else {
+        scheduleAnimation();
+      }
 
       const target = e.target as HTMLElement | null;
-      if (
-        target?.closest('button') ||
-        target?.closest('a') ||
-        target?.closest('[data-cursor="hover"]')
-      ) {
-        setIsHovered(true);
-      } else {
-        setIsHovered(false);
-      }
+      setIsHovered(
+        Boolean(
+          target?.closest('button') ||
+          target?.closest('a') ||
+          target?.closest('[data-cursor="hover"]'),
+        ),
+      );
     };
 
     const handleMouseDown = () => setIsClicking(true);
     const handleMouseUp = () => setIsClicking(false);
-    const handleMouseLeave = () => setIsVisible(false);
+    const handleMouseLeave = () => {
+      visibleRef.current = false;
+      setIsVisible(false);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
 
-    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
     window.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mouseup', handleMouseUp);
     document.body.addEventListener('mouseleave', handleMouseLeave);
@@ -40,22 +88,12 @@ export function CustomCursor() {
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mouseup', handleMouseUp);
       document.body.removeEventListener('mouseleave', handleMouseLeave);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
-  }, [isVisible]);
-
-  // Smooth lerp trailing dot
-  useEffect(() => {
-    let animId: number;
-    const loop = () => {
-      setTrailer((prev) => ({
-        x: prev.x + (pos.x - prev.x) * 0.2,
-        y: prev.y + (pos.y - prev.y) * 0.2,
-      }));
-      animId = requestAnimationFrame(loop);
-    };
-    animId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(animId);
-  }, [pos]);
+  }, []);
 
   if (!isVisible) return null;
 

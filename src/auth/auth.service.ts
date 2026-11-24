@@ -121,6 +121,7 @@ export class AuthService {
 
       if (
         broker?.user &&
+        !broker.deletedAt &&
         broker.user.role === Role.BROKER &&
         broker.user.status === UserStatus.active
       ) {
@@ -136,6 +137,7 @@ export class AuthService {
 
       if (
         !customer ||
+        customer.deletedAt ||
         !customer.user ||
         customer.user.role !== Role.CUSTOMER ||
         customer.user.status !== UserStatus.active
@@ -242,6 +244,16 @@ export class AuthService {
 
     if (!user) {
       throw new UnauthorizedException('User not found');
+    }
+
+    if (user.status !== UserStatus.active) {
+      throw new UnauthorizedException('This account is no longer active');
+    }
+
+    if (user.forcePasswordChangeAt) {
+      throw new ForbiddenException(
+        'Your administrator requires a password reset before you can sign in.',
+      );
     }
 
     const payload: AuthUser = {

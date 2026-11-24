@@ -177,6 +177,8 @@ services:
         NEXT_PUBLIC_API_URL: /api
         NEXT_PUBLIC_LIVE_BIDDING_URL: ${NEXT_PUBLIC_LIVE_BIDDING_URL:-}
         NEXT_PUBLIC_WEB_URL: ${NEXT_PUBLIC_WEB_URL:-https://${DOMAIN}}
+        NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN:-}
+        NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
         INTERNAL_API_URL: http://backend:4000/api
     image: jxbidding-frontend:latest
     container_name: jxbidding_frontend

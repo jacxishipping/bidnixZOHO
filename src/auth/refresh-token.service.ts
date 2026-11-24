@@ -90,17 +90,23 @@ export class RefreshTokenService {
       return null;
     }
 
-    // Revoke the old token and create a new one atomically.
+    // Revoke the old token and create a new one atomically, guarding against concurrent TOCTOU rotation.
     const newRawToken = randomBytes(48).toString('hex');
     const newTokenHash = this.hashToken(newRawToken);
     const expiresAt = new Date(Date.now() + REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+    const now = new Date();
 
-    const [, session] = await this.prisma.$transaction([
-      this.prisma.refreshToken.update({
-        where: { tokenHash },
-        data: { revokedAt: new Date() },
-      }),
-      this.prisma.refreshToken.create({
+    const session = await this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshToken.updateMany({
+        where: { tokenHash, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      if (revoked.count !== 1) {
+        return null;
+      }
+
+      return tx.refreshToken.create({
         data: {
           userId: existing.userId,
           tokenHash: newTokenHash,
@@ -110,7 +116,7 @@ export class RefreshTokenService {
           impersonatedByUserId:
             metadata?.impersonatedByUserId ?? existing.impersonatedByUserId ?? null,
           supportReason: metadata?.supportReason?.slice(0, 240) ?? existing.supportReason ?? null,
-          lastUsedAt: new Date(),
+          lastUsedAt: now,
         },
         select: {
           id: true,
@@ -123,8 +129,13 @@ export class RefreshTokenService {
           impersonatedByUserId: true,
           supportReason: true,
         },
-      }),
-    ]);
+      });
+    });
+
+    if (!session) {
+      await this.revokeAllForUser(existing.userId);
+      return null;
+    }
 
     return { userId: existing.userId, newToken: newRawToken, session };
   }

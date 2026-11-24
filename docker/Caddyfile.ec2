@@ -10,6 +10,10 @@ www.{$DOMAIN} {
   encode zstd gzip
 
   route {
+    # Keep Prometheus metrics private to the internal Docker network.
+    @metrics path /metrics /api/metrics
+    respond @metrics 404
+
     # Caddy forwards WebSocket upgrades automatically for Socket.IO and the
     # authenticated Copart viewer endpoints under /api.
     @api path /api /api/*

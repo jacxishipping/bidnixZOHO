@@ -76,4 +76,26 @@ describe('LiveBiddingGateway', () => {
     expect(emittedRooms).not.toContain('dealer:dealer-1');
     expect(emittedRooms).not.toContain('vehicle:vehicle-1');
   });
+
+  it('publishes worker events over Redis when Socket.IO server is not initialized', () => {
+    const publish = jest.fn().mockResolvedValue(undefined);
+    const workerGateway = new LiveBiddingGateway(
+      prisma as any,
+      { jwtSecret } as any,
+      { get: jest.fn(), publish } as any,
+    );
+
+    workerGateway.emitAuctionSyncComplete('dealer-1', {
+      accountId: 'acc-1',
+      platform: 'copart',
+      vehiclesSynced: 5,
+      bidsSynced: 2,
+      syncedAt: '2026-07-19T00:00:00.000Z',
+    });
+
+    expect(publish).toHaveBeenCalledWith(
+      'live-bidding:worker-emit',
+      expect.stringContaining('"room":"dealer:dealer-1"'),
+    );
+  });
 });

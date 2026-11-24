@@ -83,18 +83,23 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
   }, [hydrated, pathname, router, token, user]);
 
-  if (!hydrated) {
-    return <div className="min-h-screen bg-background" />;
-  }
-
   const isAuthenticated = Boolean(user && token);
   const isCurrentPublicRoute = PUBLIC_ROUTES.has(pathname ?? '') || isPublicRoute(pathname ?? '');
 
-  if (!isAuthenticated && !isCurrentPublicRoute) {
+  if (!hydrated && !isCurrentPublicRoute) {
     return <div className="min-h-screen bg-background" />;
   }
 
-  if (isAuthenticated && !isCurrentPublicRoute && !hasRouteAccess(user?.role, pathname ?? '')) {
+  if (hydrated && !isAuthenticated && !isCurrentPublicRoute) {
+    return <div className="min-h-screen bg-background" />;
+  }
+
+  if (
+    hydrated &&
+    isAuthenticated &&
+    !isCurrentPublicRoute &&
+    !hasRouteAccess(user?.role, pathname ?? '')
+  ) {
     return <div className="min-h-screen bg-background" />;
   }
 

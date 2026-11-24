@@ -15,6 +15,9 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
       maxRetriesPerRequest: 3,
       lazyConnect: true,
     });
+    this.client.on('error', (err) => {
+      this.logger.warn(`Redis cache client error: ${err.message}`);
+    });
     this.client.connect().catch((err) => {
       this.logger.error(`Redis cache connection failed: ${err.message}`);
     });
@@ -26,6 +29,27 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
 
   getClient(): Redis {
     return this.client;
+  }
+
+  createSubscriber(): Redis {
+    const subscriber = new Redis(this.config.redisUrl, {
+      maxRetriesPerRequest: null,
+      lazyConnect: true,
+    });
+    subscriber.on('error', (err) => {
+      this.logger.warn(`Redis subscriber client error: ${err.message}`);
+    });
+    return subscriber;
+  }
+
+  async publish(channel: string, message: string): Promise<void> {
+    try {
+      await this.client?.publish(channel, message);
+    } catch (err) {
+      this.logger.warn(
+        `Redis PUBLISH failed for ${channel}: ${err instanceof Error ? err.message : err}`,
+      );
+    }
   }
 
   async get(key: string): Promise<string | null> {

@@ -1,14 +1,16 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Role } from '@prisma/client';
+import type Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { verify, JwtPayload } from 'jsonwebtoken';
 
@@ -37,6 +39,8 @@ const resolveGatewayCorsOrigins = (): string[] | boolean => {
     .filter(Boolean);
 };
 
+const WORKER_EMIT_CHANNEL = 'live-bidding:worker-emit';
+
 @WebSocketGateway({
   namespace: '/live-bidding',
   cors: {
@@ -44,11 +48,14 @@ const resolveGatewayCorsOrigins = (): string[] | boolean => {
     credentials: true,
   },
 })
-export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class LiveBiddingGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy
+{
   @WebSocketServer()
   server!: Server;
 
   private readonly logger = new Logger(LiveBiddingGateway.name);
+  private workerEmitSubscriber: Redis | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -56,15 +63,69 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     private readonly redisCache: RedisCacheService,
   ) {}
 
+  afterInit() {
+    if (typeof this.redisCache?.createSubscriber !== 'function') {
+      return;
+    }
+
+    const subscriber = this.redisCache.createSubscriber();
+    this.workerEmitSubscriber = subscriber;
+
+    subscriber.on('message', (channel: string, rawMessage: string) => {
+      if (channel !== WORKER_EMIT_CHANNEL || !this.server) {
+        return;
+      }
+      try {
+        const parsed = JSON.parse(rawMessage) as {
+          room?: string;
+          eventName?: string;
+          payload?: unknown;
+        };
+        if (parsed.room && parsed.eventName) {
+          this.server.to(parsed.room).emit(parsed.eventName, parsed.payload);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Malformed worker WebSocket relay payload: ${err instanceof Error ? err.message : err}`,
+        );
+      }
+    });
+
+    subscriber
+      .connect()
+      .then(() => subscriber.subscribe(WORKER_EMIT_CHANNEL))
+      .then(() => {
+        this.logger.log(`Subscribed to Redis worker relay channel: ${WORKER_EMIT_CHANNEL}`);
+      })
+      .catch((err) => {
+        this.logger.warn(
+          `Failed to subscribe to Redis worker relay channel: ${err instanceof Error ? err.message : err}`,
+        );
+      });
+  }
+
+  onModuleDestroy() {
+    this.workerEmitSubscriber?.disconnect();
+    this.workerEmitSubscriber = null;
+  }
+
   private emitToRoom(room: string, eventName: string, payload: unknown) {
-    if (!this.server) {
-      this.logger.debug(
-        `Skipping ${eventName} emit for ${room} because the WebSocket server is not initialized.`,
+    if (this.server) {
+      this.server.to(room).emit(eventName, payload);
+      return;
+    }
+
+    if (typeof this.redisCache?.publish === 'function') {
+      void this.redisCache.publish(
+        WORKER_EMIT_CHANNEL,
+        JSON.stringify({ room, eventName, payload }),
       );
       return;
     }
 
-    this.server.to(room).emit(eventName, payload);
+    this.logger.debug(
+      `Skipping ${eventName} emit for ${room} because neither Socket.IO server nor Redis publisher is initialized.`,
+    );
   }
 
   private async extractSocketUser(client: Socket): Promise<SocketUser | null> {

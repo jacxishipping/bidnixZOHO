@@ -62,12 +62,22 @@ export class QueueService {
     label: string,
     timeoutMs = QUEUE_OPERATION_TIMEOUT_MS,
   ): Promise<T> {
-    return Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
-      }),
-    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<T>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`${label} timed out after ${timeoutMs}ms`)),
+            timeoutMs,
+          );
+        }),
+      ]);
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   private async ensureQueueAvailable(queue: Queue, label: string) {
@@ -105,7 +115,7 @@ export class QueueService {
     amount: number;
     actor: AuthUser;
   }) {
-    const dealerId = await this.resolveDealerId(params.actor);
+    const dealerId = await this.resolveSyncDealerId(params.actor, params.accountId);
 
     await this.ensureQueueAvailable(this.bidQueue, 'Copart bid queue');
 
@@ -123,8 +133,8 @@ export class QueueService {
           dealerId,
         },
         {
-          attempts: 2,
-          backoff: { type: 'exponential', delay: 5000 },
+          // Live auction bids are non-idempotent; never auto-retry on ambiguous failures.
+          attempts: 1,
           removeOnComplete: { count: 100 },
           removeOnFail: { count: 50 },
         },

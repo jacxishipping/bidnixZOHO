@@ -99,9 +99,9 @@ const getApiBaseUrlCandidates = () => {
     const forwardedWebApiBaseUrl = resolveCodespacesForwardedOrigin(4000);
 
     return unique([
-      DEFAULT_API_BASE_URL,
-      ...(forwardedWebApiBaseUrl ? [`${forwardedWebApiBaseUrl}/api`] : []),
       ...ENV_API_BASE_URLS,
+      ...(forwardedWebApiBaseUrl ? [`${forwardedWebApiBaseUrl}/api`] : []),
+      DEFAULT_API_BASE_URL,
     ]);
   }
 

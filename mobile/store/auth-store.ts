@@ -30,21 +30,21 @@ const USER_KEY = 'jxbidding_auth_user';
 const userStore =
   Platform.OS === 'web'
     ? {
-        getItem: async () => {
+        getItem: async (key: string) => {
           try {
-            return localStorage.getItem(USER_KEY);
+            return localStorage.getItem(key);
           } catch {
             return null;
           }
         },
-        setItem: async (value: string) => {
+        setItem: async (key: string, value: string) => {
           try {
-            localStorage.setItem(USER_KEY, value);
+            localStorage.setItem(key, value);
           } catch {}
         },
-        deleteItem: async () => {
+        deleteItem: async (key: string) => {
           try {
-            localStorage.removeItem(USER_KEY);
+            localStorage.removeItem(key);
           } catch {}
         },
       }
