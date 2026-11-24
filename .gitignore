@@ -24,6 +24,7 @@ extracted_app/
 **/.env.*
 !**/.env.example
 !**/.env.docker.example
+!**/.env.ec2.example
 !**/.env.gcloud.example
 !**/.env.lambda.example
 

@@ -3,13 +3,6 @@ FROM node:26-alpine AS builder
 
 WORKDIR /app
 
-ARG NEXT_PUBLIC_API_URL=/api
-ARG NEXT_PUBLIC_LIVE_BIDDING_URL=
-ARG INTERNAL_API_URL=http://backend:4000/api
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_LIVE_BIDDING_URL=$NEXT_PUBLIC_LIVE_BIDDING_URL
-ENV INTERNAL_API_URL=$INTERNAL_API_URL
-
 # Copy package files
 COPY package*.json ./
 COPY tsconfig.json ./
@@ -19,15 +12,28 @@ COPY tailwind.config.ts ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 
-# Install dependencies
+# Install dependencies (kept before build-time ARG/ENV so changing public URLs
+# does not invalidate the npm ci layer cache).
 RUN npm ci
+
+ARG NEXT_PUBLIC_API_URL=/api
+ARG NEXT_PUBLIC_LIVE_BIDDING_URL=
+ARG NEXT_PUBLIC_WEB_URL=
+ARG INTERNAL_API_URL=http://backend:4000/api
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_LIVE_BIDDING_URL=$NEXT_PUBLIC_LIVE_BIDDING_URL
+ENV NEXT_PUBLIC_WEB_URL=$NEXT_PUBLIC_WEB_URL
+ENV INTERNAL_API_URL=$INTERNAL_API_URL
 
 # Copy app source
 COPY scripts/run-next-build.mjs ./scripts/run-next-build.mjs
+COPY instrumentation.ts ./instrumentation.ts
+COPY sentry.client.config.ts sentry.edge.config.ts sentry.server.config.ts ./
 COPY components/app ./app
 COPY components ./components
 COPY hooks ./hooks
 COPY lib ./lib
+COPY public ./public
 COPY shared ./shared
 COPY store ./store
 COPY ui ./ui
@@ -53,16 +59,19 @@ RUN addgroup -g 1001 -S nodejs \
  && adduser -S -u 1001 -G nodejs nextjs
 
 # Copy the standalone server (includes its own node_modules), static
-# assets, and the next.config.ts the server reads at runtime.
+# assets, public files, and the next.config.ts the server reads at runtime.
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
 
 ARG NEXT_PUBLIC_API_URL=/api
 ARG NEXT_PUBLIC_LIVE_BIDDING_URL=
+ARG NEXT_PUBLIC_WEB_URL=
 ARG INTERNAL_API_URL=http://backend:4000/api
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_LIVE_BIDDING_URL=$NEXT_PUBLIC_LIVE_BIDDING_URL
+ENV NEXT_PUBLIC_WEB_URL=$NEXT_PUBLIC_WEB_URL
 ENV INTERNAL_API_URL=$INTERNAL_API_URL
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
@@ -72,7 +81,7 @@ USER nextjs
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD wget --quiet --tries=1 --spider http://localhost:3000 || exit 1
+    CMD wget --quiet --tries=1 --spider http://127.0.0.1:3000 || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
 # Standalone build emits server.js at the image root.

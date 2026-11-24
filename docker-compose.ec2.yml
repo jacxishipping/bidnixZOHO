@@ -1,0 +1,214 @@
+name: jxbidding
+
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+x-backend-image: &backend-image
+  build:
+    context: .
+    dockerfile: Dockerfile.backend
+  image: jxbidding-backend:latest
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: jxbidding_redis
+    restart: unless-stopped
+    logging: *default-logging
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jxbidding
+
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    container_name: jxbidding_browserless
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    shm_size: 1gb
+    environment:
+      TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN for the private Browserless service}
+      CONCURRENT: ${BROWSERLESS_CONCURRENT:-4}
+      QUEUED: ${BROWSERLESS_QUEUED:-20}
+      TIMEOUT: ${BROWSERLESS_TIMEOUT_MS:-180000}
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -qO- "http://localhost:3000/json/version?token=$${TOKEN}" >/dev/null']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - jxbidding
+
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: jxbidding_caddy
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the public DNS name for this server}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate notices}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./docker/Caddyfile.ec2:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    networks:
+      - jxbidding
+
+  backend:
+    <<: *backend-image
+    container_name: jxbidding_backend
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - .env.ec2
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_ENTRY: backend
+      QUEUE_WORKERS_ENABLED: 'false'
+      SCHEDULER_ENABLED: 'false'
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the external PostgreSQL connection URL}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+      AUCTION_CREDENTIALS_ENCRYPTION_KEY: ${AUCTION_CREDENTIALS_ENCRYPTION_KEY:?Set AUCTION_CREDENTIALS_ENCRYPTION_KEY}
+      AUTH_COOKIE_SECURE: 'true'
+      APP_BASE_URL: ${APP_BASE_URL:-https://${DOMAIN}}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN}}
+      TARGET_LOGIN_URL: ${TARGET_LOGIN_URL:-https://www.copart.com/login}
+      DASHBOARD_URL: ${DASHBOARD_URL:-https://www.copart.com/dashboard}
+      BROWSERLESS_URL: ws://browserless:3000
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN}
+      BROWSERLESS_TIMEOUT_MS: ${BROWSERLESS_TIMEOUT_MS:-180000}
+      BROWSERLESS_STEALTH: ${BROWSERLESS_STEALTH:-true}
+      BROWSERLESS_BLOCK_ADS: ${BROWSERLESS_BLOCK_ADS:-true}
+      AUCTION_SYNC_ENABLED: ${AUCTION_SYNC_ENABLED:-true}
+      AUCTION_SYNC_CRON: ${AUCTION_SYNC_CRON:-*/5 * * * *}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+    volumes:
+      - app_logs:/app/logs
+    depends_on:
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:4000/api/health/ready']
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 5
+    networks:
+      - jxbidding
+
+  worker:
+    <<: *backend-image
+    container_name: jxbidding_worker
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      disable: true
+    env_file:
+      - .env.ec2
+    environment:
+      NODE_ENV: production
+      APP_ENTRY: worker
+      SKIP_STARTUP_MIGRATIONS: 'true'
+      QUEUE_WORKERS_ENABLED: 'true'
+      SCHEDULER_ENABLED: 'true'
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the external PostgreSQL connection URL}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      AUCTION_CREDENTIALS_ENCRYPTION_KEY: ${AUCTION_CREDENTIALS_ENCRYPTION_KEY:?Set AUCTION_CREDENTIALS_ENCRYPTION_KEY}
+      APP_BASE_URL: ${APP_BASE_URL:-https://${DOMAIN}}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN}}
+      TARGET_LOGIN_URL: ${TARGET_LOGIN_URL:-https://www.copart.com/login}
+      DASHBOARD_URL: ${DASHBOARD_URL:-https://www.copart.com/dashboard}
+      BROWSERLESS_URL: ws://browserless:3000
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?Set BROWSERLESS_TOKEN}
+      BROWSERLESS_TIMEOUT_MS: ${BROWSERLESS_TIMEOUT_MS:-180000}
+      BROWSERLESS_STEALTH: ${BROWSERLESS_STEALTH:-true}
+      BROWSERLESS_BLOCK_ADS: ${BROWSERLESS_BLOCK_ADS:-true}
+      AUCTION_SYNC_ENABLED: ${AUCTION_SYNC_ENABLED:-true}
+      AUCTION_SYNC_CRON: ${AUCTION_SYNC_CRON:-*/5 * * * *}
+      AUCTION_SYNC_WORKER_CONCURRENCY: ${AUCTION_SYNC_WORKER_CONCURRENCY:-2}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+    volumes:
+      - app_logs:/app/logs
+    depends_on:
+      backend:
+        condition: service_healthy
+      browserless:
+        condition: service_healthy
+    networks:
+      - jxbidding
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: /api
+        NEXT_PUBLIC_LIVE_BIDDING_URL: ${NEXT_PUBLIC_LIVE_BIDDING_URL:-}
+        NEXT_PUBLIC_WEB_URL: ${NEXT_PUBLIC_WEB_URL:-https://${DOMAIN}}
+        INTERNAL_API_URL: http://backend:4000/api
+    image: jxbidding-frontend:latest
+    container_name: jxbidding_frontend
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: /api
+      NEXT_PUBLIC_LIVE_BIDDING_URL: ${NEXT_PUBLIC_LIVE_BIDDING_URL:-}
+      NEXT_PUBLIC_WEB_URL: ${NEXT_PUBLIC_WEB_URL:-https://${DOMAIN}}
+      INTERNAL_API_URL: http://backend:4000/api
+      NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN:-}
+      NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://127.0.0.1:3000']
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    networks:
+      - jxbidding
+
+volumes:
+  redis_data:
+  caddy_data:
+  caddy_config:
+  app_logs:
+
+networks:
+  jxbidding:
+    driver: bridge
+
