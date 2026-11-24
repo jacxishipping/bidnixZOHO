@@ -28,6 +28,7 @@ import { PurchasesService } from './purchases/purchases.service';
 import { VehiclesController } from './vehicles/vehicles.controller';
 import { VehiclesService } from './vehicles/vehicles.service';
 import { CopartSessionService } from './auction-accounts/copart-session.service';
+import { AccessResolutionService } from './access-resolution/access-resolution.service';
 
 type PrismaMock = {
   $queryRaw: jest.Mock;
@@ -38,6 +39,7 @@ type PrismaMock = {
   invoice: { findMany: jest.Mock; count: jest.Mock };
   payment: { findMany: jest.Mock; count: jest.Mock };
   auctionAccountAccessGrant: { findMany: jest.Mock };
+  customerAccountPolicy: { findUnique: jest.Mock };
   activityEvent: { findMany: jest.Mock; count: jest.Mock };
   vehicle: { findMany: jest.Mock; count: jest.Mock };
   bid: { findMany: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
@@ -78,6 +80,9 @@ describe('Role visibility API sweep', () => {
       payment: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       auctionAccountAccessGrant: {
         findMany: jest.fn().mockResolvedValue([{ auctionAccountId: 'account-1' }]),
+      },
+      customerAccountPolicy: {
+        findUnique: jest.fn().mockResolvedValue(null),
       },
       activityEvent: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -133,6 +138,7 @@ describe('Role visibility API sweep', () => {
         PaymentsService,
         VehiclesService,
         BidsService,
+        AccessResolutionService,
         { provide: PrismaService, useValue: prisma },
         { provide: NotificationsService, useValue: { createBidStatusAlertForBrokerId: jest.fn() } },
         {
@@ -154,7 +160,9 @@ describe('Role visibility API sweep', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 
   it('keeps the main dealer pages scoped to owned dealer data', async () => {
@@ -176,7 +184,9 @@ describe('Role visibility API sweep', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          AND: expect.arrayContaining([expect.objectContaining({ actorUserId: 'dealer-owner-1' })]),
+          AND: expect.arrayContaining([
+            expect.objectContaining({ dealerId: { in: ['dealer-1'] } }),
+          ]),
         }),
       }),
     );
@@ -288,7 +298,11 @@ describe('Role visibility API sweep', () => {
     expect(prisma.activityEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          AND: expect.arrayContaining([expect.objectContaining({ actorUserId: 'broker-user-7' })]),
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: [{ brokerId: 'broker-7' }, { actorUserId: 'broker-user-7' }],
+            }),
+          ]),
         }),
       }),
     );
@@ -339,6 +353,7 @@ describe('Role visibility API sweep', () => {
         where: expect.objectContaining({
           brokerId: 'broker-7',
           vehicle: {
+            auctionAccountId: { in: ['account-1'] },
             dealerId: { in: ['dealer-1'] },
           },
         }),
@@ -405,6 +420,7 @@ describe('Role visibility API sweep', () => {
         where: expect.objectContaining({
           customerId: 'customer-9',
           vehicle: {
+            auctionAccountId: { in: ['account-1'] },
             dealerId: { in: ['dealer-1'] },
           },
         }),
