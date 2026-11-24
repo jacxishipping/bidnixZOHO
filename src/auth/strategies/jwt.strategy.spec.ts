@@ -69,4 +69,38 @@ describe('JwtStrategy', () => {
       role: Role.ADMIN,
     });
   });
+
+  it('rejects access tokens belonging to an individually revoked session', async () => {
+    const redisCache = {
+      get: jest
+        .fn()
+        .mockImplementation(async (key: string) =>
+          key === 'auth:revoked-session:session-revoked-1' ? '1' : null,
+        ),
+    };
+
+    const strategy = new JwtStrategy(
+      { jwtSecret: 'x'.repeat(32) } as AppConfigService,
+      redisCache as never,
+      {
+        user: {
+          findUnique: jest.fn().mockResolvedValue({
+            status: UserStatus.active,
+            role: Role.ADMIN,
+            email: 'user@example.com',
+          }),
+        },
+      } as never,
+    );
+
+    await expect(
+      strategy.validate({
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: Role.ADMIN,
+        sessionId: 'session-revoked-1',
+        iat: Math.floor(Date.now() / 1000),
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
 });

@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AccessGrantStatus, AuctionPlatform, Prisma, Vehicle } from '@prisma/client';
 
@@ -12,6 +13,7 @@ import {
   PaginatedResponse,
   normalizePagination,
 } from '../../common/pagination/pagination-query.dto';
+import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { PrismaService } from '../../database/prisma.service';
 import { CopartSessionService } from '../auction-accounts/copart-session.service';
 import { ActivityService } from '../activity/activity.service';
@@ -67,16 +69,61 @@ type VehicleVisibility = {
 
 type LotWatchlistScope = 'mine' | 'all';
 
+const PUBLIC_SEARCH_CACHE_TTL_SECONDS = 5 * 60;
+const PUBLIC_LOT_CACHE_TTL_SECONDS = 10 * 60;
+
 @Injectable()
 export class VehiclesService {
+  private readonly inflightPublicRequests = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly copartSessionService: CopartSessionService,
     private readonly activityService: ActivityService,
+    @Optional() private readonly redisCache?: RedisCacheService,
   ) {}
 
+  private async runSingleFlight<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const existing = this.inflightPublicRequests.get(key) as Promise<T> | undefined;
+    if (existing) {
+      return existing;
+    }
+
+    const promise = work().finally(() => {
+      this.inflightPublicRequests.delete(key);
+    });
+    this.inflightPublicRequests.set(key, promise);
+    return promise;
+  }
+
   async searchPublicCopartInventory(query: string, limit?: number) {
-    return this.copartSessionService.searchPublicInventory(query, limit);
+    const normalizedQuery = query.trim().toLowerCase();
+    const cacheKey = `copart:public:search:${normalizedQuery}:${limit ?? 24}`;
+
+    if (this.redisCache) {
+      const cached = await this.redisCache.get(cacheKey);
+      if (cached) {
+        try {
+          return JSON.parse(cached) as Awaited<
+            ReturnType<CopartSessionService['searchPublicInventory']>
+          >;
+        } catch {
+          // Ignore malformed cache entries and refetch.
+        }
+      }
+    }
+
+    return this.runSingleFlight(cacheKey, async () => {
+      const result = await this.copartSessionService.searchPublicInventory(query, limit);
+      if (this.redisCache && Array.isArray(result?.results) && result.results.length > 0) {
+        await this.redisCache.set(
+          cacheKey,
+          JSON.stringify(result),
+          PUBLIC_SEARCH_CACHE_TTL_SECONDS,
+        );
+      }
+      return result;
+    });
   }
 
   async searchAuthenticatedCopartInventory(
@@ -162,35 +209,67 @@ export class VehiclesService {
 
   async getPublicCopartLotDetail(lotInput: string) {
     const lotNumber = this.parseCopartLotNumber(lotInput);
-    const sourceUrl = this.buildCopartLotUrl(lotNumber);
-    const [searchPayload, liveDetail] = await Promise.all([
-      this.copartSessionService.searchPublicInventory(lotNumber, 24).catch(() => null),
-      this.copartSessionService.fetchPublicLotDetail(lotNumber).catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
+    const cacheKey = `copart:public:lot:${lotNumber}`;
 
-        console.warn(`[VehiclesService] fetchPublicLotDetail failed for ${lotNumber}: ${message}`);
-        return null;
-      }),
-    ]);
-    const searchMatch =
-      searchPayload?.results.find((result) => result.lotNumber === lotNumber) ?? null;
-    const searchFallback = searchMatch
-      ? this.buildCopartVehicleDataFromPublicSearchResult(searchMatch)
-      : {};
+    if (this.redisCache) {
+      const cached = await this.redisCache.get(cacheKey);
+      if (cached) {
+        try {
+          return JSON.parse(cached) as ReturnType<VehiclesService['buildCopartVehicleData']> & {
+            lotNumber: string;
+            platform: 'copart';
+          };
+        } catch {
+          // Ignore malformed cache entries and refetch.
+        }
+      }
+    }
 
-    return {
-      lotNumber,
-      platform: 'copart' as const,
-      ...this.buildCopartVehicleData(
-        {
-          sourceUrl,
-          imageUrls: [],
-          sellerHighlights: [],
-          ...searchFallback,
-        },
-        liveDetail,
-      ),
-    };
+    return this.runSingleFlight(cacheKey, async () => {
+      const sourceUrl = this.buildCopartLotUrl(lotNumber);
+      const [searchPayload, liveDetail] = await Promise.all([
+        this.copartSessionService.searchPublicInventory(lotNumber, 24).catch(() => null),
+        this.copartSessionService.fetchPublicLotDetail(lotNumber).catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+
+          console.warn(
+            `[VehiclesService] fetchPublicLotDetail failed for ${lotNumber}: ${message}`,
+          );
+          return null;
+        }),
+      ]);
+      const searchMatch =
+        searchPayload?.results.find((result) => result.lotNumber === lotNumber) ?? null;
+      const searchFallback = searchMatch
+        ? this.buildCopartVehicleDataFromPublicSearchResult(searchMatch)
+        : {};
+
+      const payload = {
+        lotNumber,
+        platform: 'copart' as const,
+        ...this.buildCopartVehicleData(
+          {
+            sourceUrl,
+            imageUrls: [],
+            sellerHighlights: [],
+            ...searchFallback,
+          },
+          liveDetail,
+        ),
+      };
+
+      const hasUsefulData = Boolean(
+        payload.make ||
+        payload.model ||
+        payload.vin ||
+        (Array.isArray(payload.imageUrls) && payload.imageUrls.length > 0),
+      );
+      if (this.redisCache && hasUsefulData) {
+        await this.redisCache.set(cacheKey, JSON.stringify(payload), PUBLIC_LOT_CACHE_TTL_SECONDS);
+      }
+
+      return payload;
+    });
   }
 
   async getLotWatchlist(actor: AuthUser, requestedScope?: string) {

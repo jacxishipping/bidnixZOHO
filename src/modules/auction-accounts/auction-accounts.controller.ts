@@ -264,14 +264,14 @@ export class AuctionAccountsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Get('jobs/bid/:jobId')
-  getBidJobStatus(@Param('jobId') jobId: string) {
-    return this.queueService.getBidJobStatus(jobId);
+  getBidJobStatus(@Param('jobId') jobId: string, @Req() req: { user: AuthUser }) {
+    return this.queueService.getBidJobStatus(jobId, req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Get('jobs/sync/:jobId')
-  getSyncJobStatus(@Param('jobId') jobId: string) {
-    return this.queueService.getSyncJobStatus(jobId);
+  getSyncJobStatus(@Param('jobId') jobId: string, @Req() req: { user: AuthUser }) {
+    return this.queueService.getSyncJobStatus(jobId, req.user);
   }
 
   private async setupAndQueueInitialCopartSync(accountId: string, actor: AuthUser) {

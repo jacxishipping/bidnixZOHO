@@ -1,7 +1,14 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Job, Queue } from 'bullmq';
 
+import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../database/prisma.service';
 import { QUEUE_NAMES, CopartBidJobData, AuctionSyncJobData } from './queue.constants';
@@ -216,9 +223,36 @@ export class QueueService {
     };
   }
 
-  async getBidJobStatus(jobId: string) {
+  private async assertJobAccess(
+    jobData: CopartBidJobData | AuctionSyncJobData,
+    actor?: AuthUser,
+  ): Promise<void> {
+    if (!actor || actor.role === Role.ADMIN) {
+      return;
+    }
+
+    if (jobData.actorId === actor.id) {
+      return;
+    }
+
+    if (actor.role === Role.DEALER && jobData.dealerId) {
+      const owned = await this.prisma.dealer.findFirst({
+        where: { id: jobData.dealerId, ownerId: actor.id },
+        select: { id: true },
+      });
+      if (owned) {
+        return;
+      }
+    }
+
+    throw new ForbiddenException('You do not have access to this job');
+  }
+
+  async getBidJobStatus(jobId: string, actor?: AuthUser) {
     const job = await this.bidQueue.getJob(jobId);
     if (!job) return null;
+
+    await this.assertJobAccess(job.data, actor);
 
     const state = await job.getState();
     return {
@@ -233,9 +267,11 @@ export class QueueService {
     };
   }
 
-  async getSyncJobStatus(jobId: string) {
+  async getSyncJobStatus(jobId: string, actor?: AuthUser) {
     const job = await this.syncQueue.getJob(jobId);
     if (!job) return null;
+
+    await this.assertJobAccess(job.data, actor);
 
     const state = await job.getState();
     return {

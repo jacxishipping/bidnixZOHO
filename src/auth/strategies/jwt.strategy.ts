@@ -9,7 +9,7 @@ import { UserStatus } from '@prisma/client';
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { ACCESS_TOKEN_COOKIE_NAME, getCookieValue } from '../auth-cookies';
-import { getAccessTokenInvalidAfterKey } from '../session-invalidation';
+import { getAccessTokenInvalidAfterKey, getRevokedSessionKey } from '../session-invalidation';
 
 interface JwtPayload {
   sub: string;
@@ -50,6 +50,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || user.status !== UserStatus.active) {
       throw new UnauthorizedException('This account is not active');
     }
+    if (payload.sessionId) {
+      const revokedSession = await this.redisCache.get(getRevokedSessionKey(payload.sessionId));
+      if (revokedSession) {
+        throw new UnauthorizedException('Session has been revoked');
+      }
+    }
+
     const invalidAfterValue = await this.redisCache.get(getAccessTokenInvalidAfterKey(payload.sub));
 
     if (invalidAfterValue) {

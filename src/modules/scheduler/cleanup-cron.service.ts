@@ -57,4 +57,81 @@ export class CleanupCronService {
 
     this.logger.log(`Cleanup complete — ${totalPurged} total records purged`);
   }
+
+  /** Runs daily at 3:30 AM to prune expired auth tokens, stale rate-limit rows, and old sent outbox emails. */
+  @Cron('30 3 * * *', { name: 'expired-tokens-and-outbox-cleanup' })
+  async purgeExpiredTokensAndOutbox() {
+    if (process.env.SCHEDULER_ENABLED === 'false') {
+      return;
+    }
+
+    const now = new Date();
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgo = new Date(now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
+
+    const tasks: Array<{ label: string; run: () => Promise<{ count: number }> }> = [
+      {
+        label: 'refreshToken',
+        run: () =>
+          this.prisma.refreshToken.deleteMany({
+            where: {
+              OR: [{ expiresAt: { lt: thirtyDaysAgo } }, { revokedAt: { lt: thirtyDaysAgo } }],
+            },
+          }),
+      },
+      {
+        label: 'emailVerificationToken',
+        run: () =>
+          this.prisma.emailVerificationToken.deleteMany({
+            where: {
+              OR: [{ expiresAt: { lt: sevenDaysAgo } }, { consumedAt: { lt: sevenDaysAgo } }],
+            },
+          }),
+      },
+      {
+        label: 'passwordResetToken',
+        run: () =>
+          this.prisma.passwordResetToken.deleteMany({
+            where: {
+              OR: [{ expiresAt: { lt: sevenDaysAgo } }, { consumedAt: { lt: sevenDaysAgo } }],
+            },
+          }),
+      },
+      {
+        label: 'loginRateLimit',
+        run: () =>
+          this.prisma.loginRateLimit.deleteMany({
+            where: {
+              resetAt: { lt: sevenDaysAgo },
+            },
+          }),
+      },
+      {
+        label: 'emailOutbox',
+        run: () =>
+          this.prisma.emailOutbox.deleteMany({
+            where: {
+              status: { in: ['sent', 'failed'] },
+              updatedAt: { lt: thirtyDaysAgo },
+            },
+          }),
+      },
+    ];
+
+    let totalPruned = 0;
+    for (const task of tasks) {
+      try {
+        const res = await task.run();
+        if (res.count > 0) {
+          this.logger.log(`Pruned ${res.count} expired ${task.label} record(s)`);
+          totalPruned += res.count;
+        }
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Failed to prune ${task.label}: ${message}`);
+      }
+    }
+
+    this.logger.log(`Token/outbox cleanup complete — ${totalPruned} total records pruned`);
+  }
 }

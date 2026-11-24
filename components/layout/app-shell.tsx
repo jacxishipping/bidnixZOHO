@@ -10,17 +10,9 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast-provider';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { post, SESSION_ID_STORAGE_KEY } from '@/lib/api';
-import { getDefaultRouteForRole } from '@/lib/role-access';
+import { getDefaultRouteForRole, hasRouteAccess } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import type { AuthResponse } from '@/shared/types';
-
-const SHORTCUTS = [
-  { key: 'g d', description: 'Go to Dealers' },
-  { key: 'g b', description: 'Go to Bids' },
-  { key: 'g n', description: 'Go to Notifications' },
-  { key: '/', description: 'Focus search' },
-  { key: '?', description: 'Show keyboard shortcuts' },
-];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -69,22 +61,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [router, setUser, showToast, user?.email]);
 
-  useKeyboardShortcuts([
-    {
-      key: 'g d',
-      description: 'Go to Dealers',
-      handler: () => router.push('/dealers'),
-    },
-    {
-      key: 'g b',
-      description: 'Go to Bids',
-      handler: () => router.push('/bids'),
-    },
-    {
-      key: 'g n',
-      description: 'Go to Notifications',
-      handler: () => router.push('/notifications'),
-    },
+  const roleShortcuts = [
+    ...(hasRouteAccess(user?.role, '/dealers')
+      ? [{ key: 'g d', description: 'Go to Dealers', handler: () => router.push('/dealers') }]
+      : []),
+    ...(hasRouteAccess(user?.role, '/bids')
+      ? [{ key: 'g b', description: 'Go to Bids', handler: () => router.push('/bids') }]
+      : []),
+    ...(hasRouteAccess(user?.role, '/notifications')
+      ? [
+          {
+            key: 'g n',
+            description: 'Go to Notifications',
+            handler: () => router.push('/notifications'),
+          },
+        ]
+      : []),
     {
       key: '/',
       description: 'Focus search',
@@ -98,7 +90,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       description: 'Show keyboard shortcuts',
       handler: () => setShortcutsOpen((prev) => !prev),
     },
-  ]);
+  ];
+
+  useKeyboardShortcuts(roleShortcuts);
 
   return (
     <div className="min-h-screen bg-background text-textPrimary md:flex">
@@ -142,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <KeyboardShortcutHelp
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
-        shortcuts={SHORTCUTS}
+        shortcuts={roleShortcuts.map(({ key, description }) => ({ key, description }))}
       />
     </div>
   );

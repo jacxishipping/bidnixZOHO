@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useGet } from '@/hooks/useApi';
+import { hasRouteAccess } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import type { NotificationEvent, PaginatedResponse } from '@/shared/types';
 
@@ -18,9 +19,11 @@ type SearchCategory = {
 
 const SEARCH_CATEGORIES: SearchCategory[] = [
   { label: 'Vehicles', path: '/vehicles' },
+  { label: 'My Vehicles', path: '/my-vehicles' },
   { label: 'Users', path: '/customers' },
   { label: 'Dealers', path: '/dealers' },
   { label: 'Bids', path: '/bids' },
+  { label: 'My Bids', path: '/my-bids' },
 ];
 
 type TopHeaderProps = {
@@ -53,20 +56,22 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const showDropdown = dropdownOpen && searchQuery.trim().length > 0;
+  const visibleCategories = SEARCH_CATEGORIES.filter((cat) => hasRouteAccess(user?.role, cat.path));
+  const showDropdown =
+    dropdownOpen && searchQuery.trim().length > 0 && visibleCategories.length > 0;
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!showDropdown) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setFocusedIndex((i) => Math.min(i + 1, SEARCH_CATEGORIES.length - 1));
+      setFocusedIndex((i) => Math.min(i + 1, visibleCategories.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setFocusedIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const target = focusedIndex >= 0 ? SEARCH_CATEGORIES[focusedIndex] : SEARCH_CATEGORIES[0];
+      const target = focusedIndex >= 0 ? visibleCategories[focusedIndex] : visibleCategories[0];
       if (target) {
         router.push(`${target.path}?search=${encodeURIComponent(searchQuery.trim())}`);
         setDropdownOpen(false);
@@ -117,7 +122,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
               role="listbox"
               aria-label="Search suggestions"
             >
-              {SEARCH_CATEGORIES.map((cat, index) => (
+              {visibleCategories.map((cat, index) => (
                 <button
                   key={cat.path}
                   type="button"

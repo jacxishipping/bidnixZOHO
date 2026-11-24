@@ -33,7 +33,9 @@ import { RegisterDto } from './dto/register.dto';
 import { MfaService } from './mfa.service';
 import {
   ACCESS_TOKEN_INVALID_AFTER_TTL_SECONDS,
+  REVOKED_SESSION_TTL_SECONDS,
   getAccessTokenInvalidAfterKey,
+  getRevokedSessionKey,
 } from './session-invalidation';
 
 const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
@@ -290,6 +292,11 @@ export class AuthService {
     const revokedSession = await this.refreshTokenService.revokeToken(rawRefreshToken);
 
     if (revokedSession) {
+      await this.redisCache.set(
+        getRevokedSessionKey(revokedSession.id),
+        '1',
+        REVOKED_SESSION_TTL_SECONDS,
+      );
       await this.logSessionRevocationEvent(revokedSession, 'current_session', 'Session signed out');
     }
   }
@@ -310,6 +317,11 @@ export class AuthService {
 
   async revokeSession(userId: string, sessionId: string): Promise<void> {
     const revokedSession = await this.refreshTokenService.revokeSessionForUser(userId, sessionId);
+    await this.redisCache.set(
+      getRevokedSessionKey(revokedSession.id),
+      '1',
+      REVOKED_SESSION_TTL_SECONDS,
+    );
     await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Session revoked');
   }
 
@@ -345,6 +357,11 @@ export class AuthService {
 
   async revokeUserSessionAsAdmin(userId: string, sessionId: string): Promise<void> {
     const revokedSession = await this.refreshTokenService.revokeSessionForUser(userId, sessionId);
+    await this.redisCache.set(
+      getRevokedSessionKey(revokedSession.id),
+      '1',
+      REVOKED_SESSION_TTL_SECONDS,
+    );
     await this.logSessionRevocationEvent(revokedSession, 'single_session', 'Admin revoked session');
   }
 
