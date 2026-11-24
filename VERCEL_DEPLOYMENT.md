@@ -2,7 +2,10 @@
 
 This repository can be deployed to Vercel as the **web frontend only**. The
 NestJS API, PostgreSQL, Redis, Browserless, queues, and mobile/Electron live-lane
-surfaces should stay on a separate backend host.
+surfaces should stay on a separate backend host. To host the Nest HTTP API on
+AWS Lambda (with workers/WebSockets elsewhere), see
+[AWS_LAMBDA_DEPLOYMENT.md](AWS_LAMBDA_DEPLOYMENT.md) and set
+`INTERNAL_API_URL` / `NEXT_PUBLIC_API_URL` to the API Gateway URL.
 
 ## What Vercel serves
 
