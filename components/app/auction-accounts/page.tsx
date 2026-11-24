@@ -494,7 +494,11 @@ export default function AuctionAccountsPage() {
                                     size="sm"
                                     className="h-8 w-8 p-0 text-textSecondary opacity-0 transition-opacity hover:bg-background hover:text-textPrimary group-hover:opacity-100"
                                     title="View Account Activity"
-                                    onClick={() => router.push(`/activity?auctionAccountId=${encodeURIComponent(account.id)}`)}
+                                    onClick={() =>
+                                      router.push(
+                                        `/activity?auctionAccountId=${encodeURIComponent(account.id)}`,
+                                      )
+                                    }
                                   >
                                     <History size={16} />
                                   </Button>

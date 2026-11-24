@@ -112,8 +112,12 @@ export default function BidDetailPage({ params }: { params: Promise<{ id: string
               <User size={18} className="text-gold" />
               <div>
                 <p className="text-sm text-textSecondary">Submitted By</p>
-                <p className="text-lg font-semibold">{bid.submittedBy?.name ?? 'System / Unknown'}</p>
-                <p className="text-sm text-textSecondary">{bid.submittedBy?.email ?? 'No user attached'}</p>
+                <p className="text-lg font-semibold">
+                  {bid.submittedBy?.name ?? 'System / Unknown'}
+                </p>
+                <p className="text-sm text-textSecondary">
+                  {bid.submittedBy?.email ?? 'No user attached'}
+                </p>
               </div>
             </div>
           </Card>

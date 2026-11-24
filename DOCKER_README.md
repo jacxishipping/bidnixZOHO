@@ -20,7 +20,7 @@ cp .env.docker.example .env.docker
 ```
 
 Edit `.env.docker` if you need non-default credentials, API URLs, bind hosts, or secrets.
-For local Docker use, set `APP_BASE_URL` and `CORS_ORIGINS` to the local web origin. Production deployment uses [GCLOUD_UBUNTU_DEPLOYMENT.md](GCLOUD_UBUNTU_DEPLOYMENT.md).
+For local Docker use, set `APP_BASE_URL` and `CORS_ORIGINS` to the local web origin. Production deployment uses [GCLOUD_UBUNTU_DEPLOYMENT.md](GCLOUD_UBUNTU_DEPLOYMENT.md). To put only the Nest HTTP API on AWS Lambda, see [AWS_LAMBDA_DEPLOYMENT.md](AWS_LAMBDA_DEPLOYMENT.md).
 
 ### 2. Build and start the stack
 

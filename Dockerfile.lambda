@@ -1,0 +1,63 @@
+# NestJS API for AWS Lambda via the Lambda Web Adapter.
+# HTTP only — workers, cron, Socket.IO, and Copart WS upgrades stay on ECS/Fargate.
+#
+# Build:
+#   docker build -f Dockerfile.lambda -t bidnix-api-lambda .
+# Deploy (see AWS_LAMBDA_DEPLOYMENT.md):
+#   sam build && sam deploy --guided
+
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS builder
+
+WORKDIR /app
+
+COPY package*.json ./
+COPY tsconfig*.json ./
+COPY nest-cli.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+
+RUN npm ci
+
+COPY src ./src
+COPY shared ./shared
+
+RUN npx prisma generate \
+  && npm run backend:build
+
+# ── Runtime ──────────────────────────────────────────────────────────────
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim
+
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 \
+  /lambda-adapter /opt/extensions/lambda-adapter
+
+WORKDIR /var/task
+
+ENV NODE_ENV=production \
+  PORT=8080 \
+  AWS_LWA_PORT=8080 \
+  AWS_LWA_READINESS_CHECK_PATH=/api/health/live \
+  AWS_LWA_READINESS_CHECK_PROTOCOL=http \
+  DEPLOYMENT_TARGET=lambda \
+  QUEUE_WORKERS_ENABLED=false \
+  SCHEDULER_ENABLED=false \
+  SKIP_STARTUP_MIGRATIONS=true \
+  DISABLE_SWAGGER=true
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY package*.json ./
+COPY tsconfig*.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+COPY docker/start-backend.sh /usr/local/bin/start-backend.sh
+
+RUN sed -i 's/\r$//' /usr/local/bin/start-backend.sh \
+  && chmod +x /usr/local/bin/start-backend.sh \
+  && npm prune --omit=dev
+
+# Web Adapter forwards API Gateway / Function URL traffic to this process.
+CMD ["/usr/local/bin/start-backend.sh"]

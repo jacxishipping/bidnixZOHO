@@ -91,25 +91,33 @@ async function bootstrap() {
     });
   }
 
-  // Multi-replica Socket.IO fan-out via Redis pub/sub. Connecting before
-  // listen() so the gateway picks up the adapter on first upgrade.
-  const ioAdapter = new RedisIoAdapter(app);
-  await ioAdapter.connectToRedis();
-  app.useWebSocketAdapter(ioAdapter);
+  const isLambdaRuntime =
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) || process.env.DEPLOYMENT_TARGET === 'lambda';
+
+  // Socket.IO + Copart upgrade proxies need a long-lived Node process.
+  // Skip them on Lambda (HTTP API / Function URL / Web Adapter) and run
+  // live bidding + workers on ECS/Fargate or the Docker/k8s worker instead.
+  if (!isLambdaRuntime) {
+    const ioAdapter = new RedisIoAdapter(app);
+    await ioAdapter.connectToRedis();
+    app.useWebSocketAdapter(ioAdapter);
+  }
 
   const port = configService.port;
   await app.listen(port, '0.0.0.0');
 
-  const httpServer = app.getHttpServer() as Server;
-  const copartLiveProxyService = app.get(CopartLiveProxyService);
+  if (!isLambdaRuntime) {
+    const httpServer = app.getHttpServer() as Server;
+    const copartLiveProxyService = app.get(CopartLiveProxyService);
 
-  httpServer.on('upgrade', (req, socket, head) => {
-    if (copartLiveBrowserlessViewerService.handleUpgrade(req, socket, head)) {
-      return;
-    }
+    httpServer.on('upgrade', (req, socket, head) => {
+      if (copartLiveBrowserlessViewerService.handleUpgrade(req, socket, head)) {
+        return;
+      }
 
-    copartLiveProxyService.handleUpgrade(req, socket, head);
-  });
+      copartLiveProxyService.handleUpgrade(req, socket, head);
+    });
+  }
 
   const logger = app.get(PinoLogger);
   logger.log(
@@ -120,6 +128,7 @@ async function bootstrap() {
       release: configService.appRelease,
       gitSha: configService.appGitSha ?? null,
       buildTimestamp: configService.appBuildTimestamp ?? null,
+      deploymentTarget: isLambdaRuntime ? 'lambda' : 'server',
     },
     'Bootstrap',
   );

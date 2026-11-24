@@ -178,7 +178,8 @@ export default function LotDetailScreen() {
   const [brokerPickerVisible, setBrokerPickerVisible] = useState(false);
   const [preBidFeedback, setPreBidFeedback] = useState<string | null>(null);
   const isCustomer = userRole === 'customer';
-  const canPlacePreBid = Boolean(authToken) && ['admin', 'dealer', 'broker', 'customer'].includes(userRole ?? '');
+  const canPlacePreBid =
+    Boolean(authToken) && ['admin', 'dealer', 'broker', 'customer'].includes(userRole ?? '');
   const { data: brokersData } = useGetOne<PaginatedResponse<BrokerOption>>(
     isCustomer ? '/brokers?limit=100&offset=0' : null,
   );

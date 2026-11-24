@@ -610,7 +610,10 @@ export default function SettingsPage() {
       return [{ key: 'users', label: 'User Management', icon: Users }, notificationTab];
     }
     if (currentUser?.role === 'dealer') {
-      return [{ key: 'auction-accounts', label: 'Auction Accounts', icon: KeyRound }, notificationTab];
+      return [
+        { key: 'auction-accounts', label: 'Auction Accounts', icon: KeyRound },
+        notificationTab,
+      ];
     }
     return [notificationTab];
   }, [currentUser?.role]);
@@ -668,14 +671,25 @@ export default function SettingsPage() {
                 {[
                   ['bidEvents', 'Bid activity', 'Bid submissions and outbid alerts.'],
                   ['saleChanges', 'Sale changes', 'Won and lost sale outcomes.'],
-                  ['approvalRequests', 'Approval requests', 'Customer bids awaiting broker review.'],
+                  [
+                    'approvalRequests',
+                    'Approval requests',
+                    'Customer bids awaiting broker review.',
+                  ],
                   ['paymentDue', 'Payment due', 'Invoices that become overdue.'],
-                  ['syncFailures', 'Sync failures', 'Auction account syncs that fail after retries.'],
+                  [
+                    'syncFailures',
+                    'Sync failures',
+                    'Auction account syncs that fail after retries.',
+                  ],
                 ].map(([key, label, description]) => {
                   const preferenceKey = key as keyof NotificationPreferences;
                   const enabled = notificationPreferences?.[preferenceKey] ?? true;
                   return (
-                    <label key={key} className="flex cursor-pointer items-center justify-between gap-4 p-4">
+                    <label
+                      key={key}
+                      className="flex cursor-pointer items-center justify-between gap-4 p-4"
+                    >
                       <span>
                         <span className="block text-sm font-medium text-textPrimary">{label}</span>
                         <span className="mt-1 block text-sm text-textSecondary">{description}</span>
@@ -689,10 +703,10 @@ export default function SettingsPage() {
                           if (!notificationPreferences) return;
                           setSavingPreferences(true);
                           try {
-                            await patchRequest<NotificationPreferences, Partial<NotificationPreferences>>(
-                              '/notifications/preferences',
-                              { [preferenceKey]: !enabled },
-                            );
+                            await patchRequest<
+                              NotificationPreferences,
+                              Partial<NotificationPreferences>
+                            >('/notifications/preferences', { [preferenceKey]: !enabled });
                             window.location.reload();
                           } catch (error) {
                             showToast({

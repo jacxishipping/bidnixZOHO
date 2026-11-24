@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Bidnix NestJS HTTP API on AWS Lambda (container image + Lambda Web Adapter).
+  Live WebSockets, BullMQ workers, cron, and Browserless stay off this stack —
+  run them on ECS/Fargate or the existing Docker/k8s worker.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+  CorsOrigins:
+    Type: String
+    Default: https://j-xbidding.vercel.app
+    Description: Comma-separated browser origins allowed by the API CORS policy.
+  AppBaseUrl:
+    Type: String
+    Default: https://j-xbidding.vercel.app
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: PostgreSQL connection string (RDS / Aurora / Neon / etc.).
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  AuctionCredentialsEncryptionKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+  RedisUrl:
+    Type: String
+    NoEcho: true
+    Description: Redis URL (ElastiCache / MemoryDB / Upstash) for BullMQ + cache.
+  BrowserlessUrl:
+    Type: String
+    Description: Browserless WebSocket URL (ws/wss), e.g. wss://chrome.browserless.io
+  BrowserlessToken:
+    Type: String
+    NoEcho: true
+  TargetLoginUrl:
+    Type: String
+    Default: https://www.copart.com/login
+  DashboardUrl:
+    Type: String
+    Default: https://www.copart.com/dashboard
+  MemorySize:
+    Type: Number
+    Default: 1024
+    AllowedValues: [512, 1024, 2048, 3008]
+  TimeoutSeconds:
+    Type: Number
+    Default: 30
+    MinValue: 10
+    MaxValue: 120
+
+Globals:
+  Function:
+    Timeout: !Ref TimeoutSeconds
+    MemorySize: !Ref MemorySize
+    Architectures:
+      - x86_64
+
+Resources:
+  BidnixHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Request-Id
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - DELETE
+          - OPTIONS
+        ExposeHeaders:
+          - X-Request-Id
+        MaxAge: 600
+
+  BidnixApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub bidnix-api-${StageName}
+      PackageType: Image
+      Description: Bidnix NestJS REST API (Lambda Web Adapter)
+      AutoPublishAlias: live
+      Environment:
+        Variables:
+          NODE_ENV: production
+          PORT: '8080'
+          DEPLOYMENT_TARGET: lambda
+          QUEUE_WORKERS_ENABLED: 'false'
+          SCHEDULER_ENABLED: 'false'
+          SKIP_STARTUP_MIGRATIONS: 'true'
+          DISABLE_SWAGGER: 'true'
+          CORS_ORIGINS: !Ref CorsOrigins
+          APP_BASE_URL: !Ref AppBaseUrl
+          DATABASE_URL: !Ref DatabaseUrl
+          JWT_SECRET: !Ref JwtSecret
+          AUCTION_CREDENTIALS_ENCRYPTION_KEY: !Ref AuctionCredentialsEncryptionKey
+          REDIS_URL: !Ref RedisUrl
+          BROWSERLESS_URL: !Ref BrowserlessUrl
+          BROWSERLESS_TOKEN: !Ref BrowserlessToken
+          TARGET_LOGIN_URL: !Ref TargetLoginUrl
+          DASHBOARD_URL: !Ref DashboardUrl
+          APP_RELEASE: !Ref StageName
+      Events:
+        ProxyRoutes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BidnixHttpApi
+            Path: /{proxy+}
+            Method: ANY
+        RootRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BidnixHttpApi
+            Path: /
+            Method: ANY
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - '*'
+          AllowMethods:
+            - '*'
+          AllowHeaders:
+            - '*'
+          ExposeHeaders:
+            - X-Request-Id
+          MaxAge: 600
+    Metadata:
+      DockerTag: !Sub ${StageName}-latest
+      DockerContext: ../..
+      Dockerfile: Dockerfile.lambda
+
+Outputs:
+  HttpApiUrl:
+    Description: API Gateway HTTP API base URL (set NEXT_PUBLIC_API_URL to this + /api)
+    Value: !Sub https://${BidnixHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}
+  FunctionUrl:
+    Description: Direct Lambda Function URL (smoke tests)
+    Value: !GetAtt BidnixApiFunctionUrl.FunctionUrl
+  FunctionName:
+    Description: Deployed Lambda function name
+    Value: !Ref BidnixApiFunction
+  FunctionArn:
+    Description: Deployed Lambda function ARN
+    Value: !GetAtt BidnixApiFunction.Arn

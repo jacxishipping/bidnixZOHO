@@ -89,7 +89,9 @@ export default function BidDetailScreen() {
     error,
     refresh,
   } = useGetOne<BidRecord>(`/bids/${id}`);
-  const vehicleFeed = useGetOne<VehicleRecord>(bid?.vehicleId ? `/vehicles/${bid.vehicleId}` : null);
+  const vehicleFeed = useGetOne<VehicleRecord>(
+    bid?.vehicleId ? `/vehicles/${bid.vehicleId}` : null,
+  );
 
   const vehicleName = useMemo(() => {
     if (!vehicleFeed.data) {
@@ -105,7 +107,7 @@ export default function BidDetailScreen() {
 
   if (initialLoading) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <MobileHeader
           title="Bid"
           subtitle="Loading bid details…"
@@ -119,7 +121,7 @@ export default function BidDetailScreen() {
 
   if (error || !bid) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}> 
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <MobileHeader
           title="Bid"
           subtitle="Open bid details and linked vehicle context."
@@ -168,10 +170,7 @@ export default function BidDetailScreen() {
       <View style={styles.metricGrid}>
         <Metric label="Bid Amount" value={usd.format(Number(bid.amount))} accent />
         <Metric label="Status" value={formatStatusLabel(bid.status)} />
-        <Metric
-          label="Created"
-          value={new Date(bid.createdAt).toLocaleDateString('en-US')}
-        />
+        <Metric label="Created" value={new Date(bid.createdAt).toLocaleDateString('en-US')} />
         <Metric label="Vehicle" value={vehicleFeed.data?.lotNumber ?? 'Pending link'} />
       </View>
 

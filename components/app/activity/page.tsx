@@ -129,7 +129,9 @@ export default function ActivityPage() {
         {auctionAccountId ? (
           <Card className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-medium text-textPrimary">Shared account audit filter active</p>
+              <p className="text-sm font-medium text-textPrimary">
+                Shared account audit filter active
+              </p>
               <p className="text-xs text-textSecondary">Auction account ID: {auctionAccountId}</p>
             </div>
             <Link href="/activity" className="text-sm font-medium text-gold hover:underline">

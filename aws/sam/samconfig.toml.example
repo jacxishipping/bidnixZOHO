@@ -1,0 +1,28 @@
+# Copy to samconfig.toml (gitignored) and fill in values, or run `sam deploy --guided`.
+version = 0.1
+
+[default.global.parameters]
+stack_name = "bidnix-api-lambda"
+region = "us-east-1"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_image_repos = true
+parameter_overrides = [
+  "StageName=prod",
+  "CorsOrigins=https://j-xbidding.vercel.app",
+  "AppBaseUrl=https://j-xbidding.vercel.app",
+  "DatabaseUrl=REPLACE_ME",
+  "JwtSecret=REPLACE_ME_AT_LEAST_32_CHARS___________",
+  "AuctionCredentialsEncryptionKey=REPLACE_ME_AT_LEAST_32_CHARS___________",
+  "RedisUrl=REPLACE_ME",
+  "BrowserlessUrl=wss://chrome.browserless.io",
+  "BrowserlessToken=REPLACE_ME",
+  "MemorySize=1024",
+  "TimeoutSeconds=30",
+]

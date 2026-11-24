@@ -11,6 +11,8 @@ dist
 .env.production.local
 .vercel
 .env*.local
+.aws-sam/
+aws/sam/samconfig.toml
 session-cookies.json
 storage/auction-sessions/
 error-copart-*.png
@@ -23,6 +25,7 @@ extracted_app/
 !**/.env.example
 !**/.env.docker.example
 !**/.env.gcloud.example
+!**/.env.lambda.example
 
 # Kubeconfigs / cluster credentials
 kubeconfig

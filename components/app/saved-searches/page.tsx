@@ -35,7 +35,10 @@ const getVehicleSearchHref = (filters: SavedSearch['filters']) => {
   const search = new URLSearchParams();
 
   for (const [key, value] of Object.entries(filters)) {
-    if (value !== null && ['query', 'search', 'make', 'model', 'location', 'damage'].includes(key)) {
+    if (
+      value !== null &&
+      ['query', 'search', 'make', 'model', 'location', 'damage'].includes(key)
+    ) {
       search.set(key === 'query' ? 'search' : key, String(value));
     }
   }
@@ -68,7 +71,11 @@ export default function SavedSearchesPage() {
 
   const save = async () => {
     if (!name.trim()) {
-      showToast({ title: 'Name required', description: 'Enter a name for this search.', variant: 'error' });
+      showToast({
+        title: 'Name required',
+        description: 'Enter a name for this search.',
+        variant: 'error',
+      });
       return;
     }
 
@@ -161,7 +168,9 @@ export default function SavedSearchesPage() {
           </div>
         </Card>
 
-        {loading ? <Card className="p-5 text-sm text-textSecondary">Loading saved searches...</Card> : null}
+        {loading ? (
+          <Card className="p-5 text-sm text-textSecondary">Loading saved searches...</Card>
+        ) : null}
         {error ? <ApiFallback title="Unable to load saved searches" message={error} /> : null}
         {!loading && !error && data?.length === 0 ? (
           <Card className="p-5 text-sm text-textSecondary">No saved searches yet.</Card>
@@ -185,14 +194,19 @@ export default function SavedSearchesPage() {
                     Open
                   </Button>
                 </Link>
-                <Button size="sm" variant="outline" className="gap-2" onClick={() => setEditing(savedSearch)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => setEditing(savedSearch)}
+                >
                   <Pencil size={15} />
                   Edit
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="gap-2 text-danger hover:text-danger"
+                  className="text-danger hover:text-danger gap-2"
                   onClick={() => void remove(savedSearch)}
                   disabled={removingId === savedSearch.id}
                 >
