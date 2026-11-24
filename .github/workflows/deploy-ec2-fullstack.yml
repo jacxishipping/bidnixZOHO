@@ -1,0 +1,176 @@
+name: Deploy Full Stack to EC2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-ec2-fullstack.yml'
+      - 'Dockerfile.backend'
+      - 'Dockerfile.frontend'
+      - 'docker-compose.ec2.yml'
+      - '.dockerignore'
+      - 'docker/**'
+      - 'prisma/**'
+      - 'src/**'
+      - 'shared/**'
+      - 'components/**'
+      - 'hooks/**'
+      - 'lib/**'
+      - 'public/**'
+      - 'store/**'
+      - 'scripts/run-next-build.mjs'
+      - 'instrumentation.ts'
+      - 'sentry.*.config.ts'
+      - 'next.config.ts'
+      - 'postcss.config.mjs'
+      - 'tailwind.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'nest-cli.json'
+      - 'prisma.config.ts'
+      - 'tsconfig*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ec2-fullstack-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Full Stack To EC2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ec2-production
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_SSH_USER: ${{ secrets.EC2_SSH_USER }}
+      EC2_SSH_PORT: ${{ secrets.EC2_SSH_PORT }}
+      EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+      EC2_SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+      EC2_ENV_FILE: ${{ secrets.EC2_ENV_FILE }}
+
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v6
+
+      - name: Validate deployment secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_secrets=(
+            EC2_HOST
+            EC2_SSH_USER
+            EC2_SSH_PRIVATE_KEY
+            EC2_SSH_KNOWN_HOSTS
+          )
+
+          for secret_name in "${required_secrets[@]}"; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "Missing required GitHub Environment secret: ${secret_name}"
+              exit 1
+            fi
+          done
+
+          echo "DEPLOY_PORT=${EC2_SSH_PORT:-22}" >> "$GITHUB_ENV"
+
+      - name: Configure SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/ec2_deploy_key
+          chmod 600 ~/.ssh/ec2_deploy_key
+          printf '%s\n' "$EC2_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Assemble EC2 deployment context
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          rm -rf .deploy-context
+          mkdir -p .deploy-context/scripts .deploy-context/ui
+
+          cp Dockerfile.backend Dockerfile.frontend docker-compose.ec2.yml .dockerignore \
+            package.json package-lock.json nest-cli.json prisma.config.ts \
+            next.config.ts postcss.config.mjs tailwind.config.ts \
+            instrumentation.ts sentry.client.config.ts sentry.edge.config.ts sentry.server.config.ts \
+            .deploy-context/
+          cp tsconfig*.json .deploy-context/
+          cp scripts/run-next-build.mjs .deploy-context/scripts/
+          cp -R docker prisma shared src components hooks lib public store .deploy-context/
+
+      - name: Sync deployment files to EC2
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh_opts="-i $HOME/.ssh/ec2_deploy_key -p $DEPLOY_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+
+          ssh $ssh_opts "${EC2_SSH_USER}@${EC2_HOST}" 'install -d -m 0750 "$HOME/bidnix"'
+
+          rsync -az --delete \
+            --exclude='.env.ec2' \
+            -e "ssh $ssh_opts" \
+            .deploy-context/ "${EC2_SSH_USER}@${EC2_HOST}:bidnix/"
+
+      - name: Sync .env.ec2 when EC2_ENV_FILE secret is set
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh_opts="-i $HOME/.ssh/ec2_deploy_key -p $DEPLOY_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+
+          if [[ -n "$EC2_ENV_FILE" ]]; then
+            printf '%s' "$EC2_ENV_FILE" | ssh $ssh_opts "${EC2_SSH_USER}@${EC2_HOST}" \
+              'umask 077; cat > "$HOME/bidnix/.env.ec2"; chmod 600 "$HOME/bidnix/.env.ec2"'
+          else
+            ssh $ssh_opts "${EC2_SSH_USER}@${EC2_HOST}" \
+              'test -s "$HOME/bidnix/.env.ec2" || { echo "Missing ~/bidnix/.env.ec2 on server and EC2_ENV_FILE secret is empty."; exit 1; }'
+          fi
+
+      - name: Build, deploy, and verify full stack
+        shell: bash
+        env:
+          APP_GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          ssh -i ~/.ssh/ec2_deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${EC2_SSH_USER}@${EC2_HOST}" "APP_GIT_SHA='${APP_GIT_SHA}' bash -se" <<'REMOTE_SCRIPT'
+          set -Eeuo pipefail
+
+          cd "$HOME/bidnix"
+          compose=(docker compose --env-file .env.ec2 -f docker-compose.ec2.yml)
+
+          print_diagnostics() {
+            "${compose[@]}" ps || true
+            "${compose[@]}" logs --tail 100 redis browserless backend worker frontend caddy || true
+          }
+
+          trap print_diagnostics ERR
+
+          "${compose[@]}" config >/dev/null
+          "${compose[@]}" up -d --build --remove-orphans --wait --wait-timeout 240
+
+          "${compose[@]}" exec -T backend curl -fsS http://localhost:4000/api/health/ready
+          "${compose[@]}" exec -T frontend wget --quiet --tries=1 --spider http://127.0.0.1:3000
+          "${compose[@]}" exec -T redis redis-cli ping
+          "${compose[@]}" exec -T browserless sh -c 'wget -qO- "http://localhost:3000/json/version?token=$TOKEN" >/dev/null'
+
+          domain="$(grep -E '^DOMAIN=' .env.ec2 | head -n 1 | cut -d= -f2- | tr -d '\r"'\''')"
+          if [[ -n "$domain" ]]; then
+            curl -fsS --max-time 15 "https://${domain}/api/health/ready" >/dev/null
+            curl -fsSI --max-time 15 "https://${domain}/" >/dev/null
+          fi
+
+          "${compose[@]}" ps
+          docker image prune -f >/dev/null || true
+          REMOTE_SCRIPT
+

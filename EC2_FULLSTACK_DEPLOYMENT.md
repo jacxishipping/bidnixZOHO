@@ -145,3 +145,21 @@ docker compose --env-file .env.ec2 -f docker-compose.ec2.yml up -d --build --rem
 - Log rotation is configured (`20m` x `5` files per container) so Docker logs won't exhaust EBS disk space.
 - If you later put **Cloudflare** in front of the domain, set Cloudflare SSL/TLS mode to **Full (strict)**.
 
+## 6. Auto-Deploy with GitHub Actions
+
+The workflow [`.github/workflows/deploy-ec2-fullstack.yml`](.github/workflows/deploy-ec2-fullstack.yml) automatically deploys on every push to `main` (when frontend, backend, Prisma, or Docker files change) and can also be triggered manually via **Actions -> Deploy Full Stack to EC2 -> Run workflow**.
+
+Create a GitHub repository **Environment** named `ec2-production` (`Settings -> Environments -> New environment`) and add these secrets:
+
+| Secret | Required | Value |
+| --- | --- | --- |
+| `EC2_HOST` | Yes | EC2 public Elastic IP (e.g. `52.14.246.218`) |
+| `EC2_SSH_USER` | Yes | `ubuntu` |
+| `EC2_SSH_PRIVATE_KEY` | Yes | Full contents of your EC2 SSH `.pem` private key |
+| `EC2_SSH_KNOWN_HOSTS` | Yes | Output of `ssh-keyscan -t ed25519 -H <EC2_HOST>` |
+| `EC2_ENV_FILE` | Optional | Entire `.env.ec2` file. If omitted, the workflow preserves the existing `~/bidnix/.env.ec2` on the server |
+| `EC2_SSH_PORT` | Optional | SSH port (defaults to `22`) |
+
+> Note: Keep your EC2 Security Group open on TCP `22` for GitHub Actions runners (or use a self-hosted runner / SSM if you lock down port `22`).
+
+
