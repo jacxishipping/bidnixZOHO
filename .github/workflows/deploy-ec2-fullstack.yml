@@ -173,4 +173,3 @@ jobs:
           "${compose[@]}" ps
           docker image prune -f >/dev/null || true
           REMOTE_SCRIPT
-

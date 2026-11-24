@@ -27,11 +27,11 @@ This setup deploys the **entire web stack** onto a single Ubuntu EC2 instance us
 
 ### Security Group inbound rules
 
-| Port | Protocol | Source | Purpose |
-| --- | --- | --- | --- |
-| `80` | TCP | `0.0.0.0/0` | HTTP -> HTTPS redirect & Let's Encrypt ACME |
-| `443` | TCP | `0.0.0.0/0` | HTTPS + WebSockets via Caddy |
-| `22` *(optional)* | TCP | Your IP `/32` | SSH (omit if using SSM Session Manager) |
+| Port              | Protocol | Source        | Purpose                                     |
+| ----------------- | -------- | ------------- | ------------------------------------------- |
+| `80`              | TCP      | `0.0.0.0/0`   | HTTP -> HTTPS redirect & Let's Encrypt ACME |
+| `443`             | TCP      | `0.0.0.0/0`   | HTTPS + WebSockets via Caddy                |
+| `22` _(optional)_ | TCP      | Your IP `/32` | SSH (omit if using SSM Session Manager)     |
 
 Do **not** expose `3000`, `4000`, `5432`, `6379`, or `3100`.
 
@@ -62,7 +62,7 @@ docker version
 docker compose version
 ```
 
-*(Optional, recommended on 8 GB RAM instances)* Add a 4 GB swap file so concurrent Next.js + NestJS Docker builds never OOM:
+_(Optional, recommended on 8 GB RAM instances)_ Add a 4 GB swap file so concurrent Next.js + NestJS Docker builds never OOM:
 
 ```bash
 sudo fallocate -l 4G /swapfile
@@ -90,6 +90,7 @@ openssl rand -hex 32
 ```
 
 Edit `.env.ec2` and fill in:
+
 - `DOMAIN` and `ACME_EMAIL`
 - `APP_BASE_URL`, `CORS_ORIGINS`, `NEXT_PUBLIC_WEB_URL` (all `https://<DOMAIN>`)
 - `DATABASE_URL` (your external PostgreSQL URL)
@@ -151,15 +152,13 @@ The workflow [`.github/workflows/deploy-ec2-fullstack.yml`](.github/workflows/de
 
 Create a GitHub repository **Environment** named `ec2-production` (`Settings -> Environments -> New environment`) and add these secrets:
 
-| Secret | Required | Value |
-| --- | --- | --- |
-| `EC2_HOST` | Yes | EC2 public Elastic IP (e.g. `52.14.246.218`) |
-| `EC2_SSH_USER` | Yes | `ubuntu` |
-| `EC2_SSH_PRIVATE_KEY` | Yes | Full contents of your EC2 SSH `.pem` private key |
-| `EC2_SSH_KNOWN_HOSTS` | Yes | Output of `ssh-keyscan -t ed25519 -H <EC2_HOST>` |
-| `EC2_ENV_FILE` | Optional | Entire `.env.ec2` file. If omitted, the workflow preserves the existing `~/bidnix/.env.ec2` on the server |
-| `EC2_SSH_PORT` | Optional | SSH port (defaults to `22`) |
+| Secret                | Required | Value                                                                                                     |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `EC2_HOST`            | Yes      | EC2 public Elastic IP (e.g. `52.14.246.218`)                                                              |
+| `EC2_SSH_USER`        | Yes      | `ubuntu`                                                                                                  |
+| `EC2_SSH_PRIVATE_KEY` | Yes      | Full contents of your EC2 SSH `.pem` private key                                                          |
+| `EC2_SSH_KNOWN_HOSTS` | Yes      | Output of `ssh-keyscan -t ed25519 -H <EC2_HOST>`                                                          |
+| `EC2_ENV_FILE`        | Optional | Entire `.env.ec2` file. If omitted, the workflow preserves the existing `~/bidnix/.env.ec2` on the server |
+| `EC2_SSH_PORT`        | Optional | SSH port (defaults to `22`)                                                                               |
 
 > Note: Keep your EC2 Security Group open on TCP `22` for GitHub Actions runners (or use a self-hosted runner / SSM if you lock down port `22`).
-
-
