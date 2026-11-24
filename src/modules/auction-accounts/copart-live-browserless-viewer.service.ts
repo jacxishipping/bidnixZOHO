@@ -310,6 +310,12 @@ export class CopartLiveBrowserlessViewerService {
       return false;
     }
 
+    if (!this.isAuthorizedViewerRequest(req)) {
+      res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Authentication required');
+      return true;
+    }
+
     const remainder = requestUrl.pathname.slice(VIEWER_HTTP_PATH_PREFIX.length);
     const [sessionId, ...pathParts] = remainder.split('/');
     const session = this.getSession(sessionId);
@@ -330,6 +336,15 @@ export class CopartLiveBrowserlessViewerService {
 
     const requestedPath = pathParts.join('/');
     const normalizedPath = requestedPath.replace(/^\/+|\/+$/g, '');
+    if (
+      normalizedPath.includes('..') ||
+      (normalizedPath && normalizedPath !== 'devtools' && !normalizedPath.startsWith('devtools/'))
+    ) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Invalid Browserless viewer path');
+      return true;
+    }
+
     const upstreamViewerPath =
       !normalizedPath || normalizedPath === 'devtools' ? 'devtools/inspector.html' : normalizedPath;
     const upstreamPath = `/${upstreamViewerPath}${requestUrl.search}`;
@@ -347,6 +362,12 @@ export class CopartLiveBrowserlessViewerService {
 
     if (!requestUrl || !requestUrl.pathname.startsWith(VIEWER_WS_PATH_PREFIX)) {
       return false;
+    }
+
+    if (!this.isAuthorizedViewerRequest(req)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return true;
     }
 
     const sessionId = requestUrl.pathname.slice(VIEWER_WS_PATH_PREFIX.length).split('/')[0];
@@ -497,8 +518,37 @@ export class CopartLiveBrowserlessViewerService {
     return browserlessOrigin.replace(/^http/i, 'ws');
   }
 
+  private isAuthorizedViewerRequest(req: IncomingMessage): boolean {
+    try {
+      const authHeader = req.headers.authorization;
+      const bearerToken =
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7).trim()
+          : null;
+      const cookieHeader = req.headers.cookie ?? '';
+      const cookieMatch = cookieHeader.match(/(?:^|;\s*)jxbidding_access_token=([^;]+)/);
+      const cookieToken = cookieMatch?.[1] ? decodeURIComponent(cookieMatch[1]) : null;
+      const token = bearerToken || cookieToken;
+      if (!token) {
+        return false;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { verify } = require('jsonwebtoken') as typeof import('jsonwebtoken');
+      verify(token, this.configService.jwtSecret);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private resolveBrowserlessHttpOrigin() {
-    return this.resolveBrowserlessOrigin();
+    const browserlessOrigin = this.resolveBrowserlessOrigin();
+
+    if (!browserlessOrigin) {
+      return null;
+    }
+
+    return browserlessOrigin.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:');
   }
 
   private resolveBrowserlessOrigin() {

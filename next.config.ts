@@ -23,13 +23,13 @@ const apiRewriteBaseUrl =
 const apiRewriteOrigin = getAbsoluteUrlOrigin(apiRewriteBaseUrl);
 const viewerRewriteBaseUrl = process.env.VIEWER_INTERNAL_API_URL?.trim() || '';
 const viewerRewriteOrigin = getAbsoluteUrlOrigin(viewerRewriteBaseUrl);
+// Only expose public browser-reachable API origins in CSP connect-src;
+// never leak INTERNAL_API_URL or VIEWER_INTERNAL_API_URL (e.g. http://backend:4000).
 const cspConnectOrigins = Array.from(
   new Set(
-    [
-      getAbsoluteUrlOrigin(process.env.NEXT_PUBLIC_API_URL),
-      getAbsoluteUrlOrigin(process.env.INTERNAL_API_URL),
-      getAbsoluteUrlOrigin(process.env.VIEWER_INTERNAL_API_URL),
-    ].filter((origin): origin is string => Boolean(origin)),
+    [getAbsoluteUrlOrigin(process.env.NEXT_PUBLIC_API_URL)].filter((origin): origin is string =>
+      Boolean(origin),
+    ),
   ),
 );
 

@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
 
           rm -rf .deploy-context
-          mkdir -p .deploy-context/scripts .deploy-context/ui
+          mkdir -p .deploy-context/scripts
 
           cp Dockerfile.backend Dockerfile.frontend docker-compose.ec2.yml .dockerignore \
             package.json package-lock.json nest-cli.json prisma.config.ts \

@@ -55,6 +55,7 @@ export class AuditInterceptor implements NestInterceptor {
 
     const method = req.method.toUpperCase();
     const path = req.originalUrl ?? req.path;
+    const isAuthRoute = /^\/api\/auth(\/|$)/i.test(path) || /^\/auth(\/|$)/i.test(path);
     const requestData = this.sanitize({
       params: req.params,
       query: req.query,
@@ -89,7 +90,9 @@ export class AuditInterceptor implements NestInterceptor {
               ipAddress: req.ip,
               userAgent: req.headers?.['user-agent'],
               requestData,
-              responseData: this.sanitize(result) as Prisma.InputJsonValue,
+              responseData: isAuthRoute
+                ? ({ redacted: true } as Prisma.InputJsonValue)
+                : (this.sanitize(result) as Prisma.InputJsonValue),
             });
           });
         },
@@ -172,7 +175,7 @@ export class AuditInterceptor implements NestInterceptor {
 
       for (const [key, fieldValue] of Object.entries(source)) {
         if (
-          /password|token|secret|authorization|cookie|credential|apikey|api_key|accesstoken|refreshtoken|ssn|creditcard|cvv|encryptedtext|privatekey/i.test(
+          /password|token|secret|authorization|cookie|credential|apikey|api_key|accesstoken|refreshtoken|ssn|creditcard|cvv|encryptedtext|privatekey|manualkey|otpauthurl|recoverycodes|brokercode|customercode|mfacode|logoutcode|otp/i.test(
             key,
           )
         ) {

@@ -9,7 +9,12 @@ const BASE_REQUIRED_ENV_VARS = [
   'DASHBOARD_URL',
 ] as const;
 
-const PRODUCTION_REQUIRED_ENV_VARS = ['REDIS_URL', 'BROWSERLESS_URL', 'BROWSERLESS_TOKEN'] as const;
+const PRODUCTION_REQUIRED_ENV_VARS = [
+  'REDIS_URL',
+  'BROWSERLESS_URL',
+  'BROWSERLESS_TOKEN',
+  'CORS_ORIGINS',
+] as const;
 
 /** Environment variables that should be set but have safe defaults. */
 const RECOMMENDED_ENV_VARS = ['REDIS_URL', 'BROWSERLESS_URL'] as const;

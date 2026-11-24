@@ -7,7 +7,7 @@ import { AccessResolutionService } from './access-resolution.service';
 describe('AccessResolutionService', () => {
   let prisma: {
     customerAccountPolicy: { findUnique: jest.Mock };
-    auctionAccount: { findMany: jest.Mock };
+    auctionAccount: { findMany: jest.Mock; findFirst: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock; findFirst: jest.Mock };
     dealer: { findMany: jest.Mock };
     customer: { findUnique: jest.Mock };
@@ -19,7 +19,10 @@ describe('AccessResolutionService', () => {
   beforeEach(() => {
     prisma = {
       customerAccountPolicy: { findUnique: jest.fn().mockResolvedValue(null) },
-      auctionAccount: { findMany: jest.fn().mockResolvedValue([]) },
+      auctionAccount: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       auctionAccountAccessGrant: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
@@ -42,9 +45,14 @@ describe('AccessResolutionService', () => {
       expect(prisma.auctionAccountAccessGrant.findFirst).not.toHaveBeenCalled();
     });
 
-    it('returns true for dealer regardless of grants', async () => {
-      const result = await service.hasActiveGrantForAccount('user-1', Role.dealer, 'account-1');
-      expect(result).toBe(true);
+    it('returns true for dealer only when dealer owns the account', async () => {
+      prisma.auctionAccount.findFirst.mockResolvedValueOnce({ id: 'account-1' });
+      const owned = await service.hasActiveGrantForAccount('user-1', Role.dealer, 'account-1');
+      expect(owned).toBe(true);
+
+      prisma.auctionAccount.findFirst.mockResolvedValueOnce(null);
+      const foreign = await service.hasActiveGrantForAccount('user-1', Role.dealer, 'account-2');
+      expect(foreign).toBe(false);
     });
 
     it('returns false when customer profile does not exist', async () => {
@@ -55,7 +63,7 @@ describe('AccessResolutionService', () => {
     });
 
     it('returns false when no active grant exists for the customer', async () => {
-      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1' });
+      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
       prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
 
       const result = await service.hasActiveGrantForAccount('user-1', Role.customer, 'account-1');
@@ -63,7 +71,7 @@ describe('AccessResolutionService', () => {
     });
 
     it('returns true when an active grant exists for the customer', async () => {
-      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1' });
+      prisma.customer.findUnique.mockResolvedValue({ id: 'customer-1', dealerId: 'dealer-1' });
       prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({ id: 'grant-1' });
 
       const result = await service.hasActiveGrantForAccount('user-1', Role.customer, 'account-1');
@@ -78,7 +86,7 @@ describe('AccessResolutionService', () => {
     });
 
     it('returns true when an active grant exists for the broker', async () => {
-      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1' });
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: 'dealer-1' });
       prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue({ id: 'grant-1' });
 
       const result = await service.hasActiveGrantForAccount('user-1', Role.broker, 'account-1');
@@ -88,6 +96,7 @@ describe('AccessResolutionService', () => {
 
   describe('resolveGrantFlagsForAccount', () => {
     it('returns null when no active grant exists', async () => {
+      prisma.customer.findUnique.mockResolvedValue({ dealerId: 'dealer-1' });
       prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(null);
 
       const result = await service.resolveGrantFlagsForAccount('customer-1', 'account-1');
@@ -105,6 +114,7 @@ describe('AccessResolutionService', () => {
         hideMaxBidFromCustomer: true,
         requireLogoutCode: false,
       };
+      prisma.customer.findUnique.mockResolvedValue({ dealerId: 'dealer-1' });
       prisma.auctionAccountAccessGrant.findFirst.mockResolvedValue(flags);
 
       const result = await service.resolveGrantFlagsForAccount('customer-1', 'account-1');

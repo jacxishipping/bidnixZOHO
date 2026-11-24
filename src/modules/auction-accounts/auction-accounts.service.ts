@@ -1551,7 +1551,7 @@ export class AuctionAccountsService {
     if (actor.role === Role.BROKER) {
       const broker = await this.prisma.broker.findUnique({
         where: { userId: actor.id },
-        select: { id: true },
+        select: { id: true, dealerId: true },
       });
 
       if (!broker) {
@@ -1559,6 +1559,7 @@ export class AuctionAccountsService {
       }
 
       return {
+        dealerId: broker.dealerId,
         status: AccessGrantStatus.active,
         AND: [
           {
@@ -1575,7 +1576,7 @@ export class AuctionAccountsService {
     if (actor.role === Role.CUSTOMER) {
       const customer = await this.prisma.customer.findUnique({
         where: { userId: actor.id },
-        select: { id: true },
+        select: { id: true, dealerId: true },
       });
 
       if (!customer) {
@@ -1583,6 +1584,7 @@ export class AuctionAccountsService {
       }
 
       return {
+        dealerId: customer.dealerId,
         status: AccessGrantStatus.active,
         AND: [
           {
@@ -1791,6 +1793,26 @@ export class AuctionAccountsService {
     const account = await this.prisma.auctionAccount.findUnique({ where: { id: accountId } });
     if (!account) {
       throw new NotFoundException('Auction account not found');
+    }
+
+    if (dto.brokerId) {
+      const broker = await this.prisma.broker.findUnique({
+        where: { id: dto.brokerId },
+        select: { id: true, dealerId: true },
+      });
+      if (!broker || broker.dealerId !== account.dealerId) {
+        throw new ForbiddenException('Broker does not belong to the auction account dealer');
+      }
+    }
+
+    if (dto.customerId) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { id: dto.customerId },
+        select: { id: true, dealerId: true },
+      });
+      if (!customer || customer.dealerId !== account.dealerId) {
+        throw new ForbiddenException('Customer does not belong to the auction account dealer');
+      }
     }
 
     const grant = await this.prisma.auctionAccountAccessGrant.create({

@@ -1085,7 +1085,7 @@ export class CopartLiveProxyService {
             contentTypeHeader.includes('html') ||
             contentTypeHeader.includes('json')
           ) {
-            const text = await response.text();
+            const text = await response.clone().text();
             snippet = text.slice(0, 2048);
           } else {
             snippet = `<binary ${contentTypeHeader}>`;
@@ -1193,7 +1193,10 @@ export class CopartLiveProxyService {
       session.upstreamReferer,
       target,
     );
-    const mergedCookies = mergeCookieHeaders(session.cookieHeader, req.headers.cookie);
+    const mergedCookies = mergeCookieHeaders(
+      session.cookieHeader,
+      this.stripBidnixCookies(req.headers.cookie),
+    );
 
     req.url = `${target.pathname}${target.search}`;
     req.headers.host = target.host;
@@ -1323,7 +1326,10 @@ export class CopartLiveProxyService {
       headers.set('Content-Type', incomingContentType);
     }
 
-    const combinedCookies = mergeCookieHeaders(cookieHeader, req.header('cookie'));
+    const combinedCookies = mergeCookieHeaders(
+      cookieHeader,
+      this.stripBidnixCookies(req.header('cookie')),
+    );
     if (combinedCookies) {
       headers.set('Cookie', combinedCookies);
     }
@@ -1333,8 +1339,26 @@ export class CopartLiveProxyService {
     return {
       method: req.method,
       headers,
+      redirect: 'manual',
       ...(body !== undefined ? { body: body as BodyInit } : {}),
     };
+  }
+
+  private stripBidnixCookies(rawCookieHeader: string | undefined): string | undefined {
+    if (!rawCookieHeader) {
+      return undefined;
+    }
+
+    const filtered = rawCookieHeader
+      .split(';')
+      .map((part) => part.trim())
+      .filter((part) => {
+        if (!part) return false;
+        const name = part.split('=')[0]?.trim().toLowerCase() ?? '';
+        return !name.startsWith('jxbidding_');
+      });
+
+    return filtered.length > 0 ? filtered.join('; ') : undefined;
   }
 
   private buildRequestBody(req: ExpressRequest) {

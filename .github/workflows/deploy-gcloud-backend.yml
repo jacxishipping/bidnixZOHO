@@ -1,21 +1,8 @@
 name: Deploy GCloud Backend
 
+# Disabled automatic push deploys now that EC2 full-stack is the primary target.
+# Trigger manually via workflow_dispatch if GCloud backend deployment is ever needed.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/deploy-gcloud-backend.yml'
-      - 'Dockerfile.backend'
-      - 'docker-compose.gcloud.yml'
-      - 'docker/**'
-      - 'prisma/**'
-      - 'src/**'
-      - 'shared/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'nest-cli.json'
-      - 'prisma.config.ts'
-      - 'tsconfig*.json'
   workflow_dispatch:
 
 permissions:

@@ -23,9 +23,26 @@ interface SocketUser {
   role: Role;
 }
 
+const resolveGatewayCorsOrigins = (): string[] | boolean => {
+  const raw = process.env.CORS_ORIGINS?.trim();
+  if (!raw) {
+    return process.env.NODE_ENV === 'production' ? false : true;
+  }
+  if (raw === '*') {
+    return process.env.NODE_ENV === 'production' ? false : true;
+  }
+  return raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+};
+
 @WebSocketGateway({
   namespace: '/live-bidding',
-  cors: { origin: '*' },
+  cors: {
+    origin: resolveGatewayCorsOrigins(),
+    credentials: true,
+  },
 })
 export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
@@ -110,12 +127,13 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     if (role === Role.broker) {
       const broker = await this.prisma.broker.findUnique({
         where: { userId },
-        select: { id: true },
+        select: { id: true, dealerId: true },
       });
       if (!broker) return [];
 
       const grants = await this.prisma.auctionAccountAccessGrant.findMany({
         where: {
+          dealerId: broker.dealerId,
           ...activeGrantBase,
           OR: [{ brokerId: broker.id }, { brokerId: null, customerId: null }],
         },
@@ -127,12 +145,13 @@ export class LiveBiddingGateway implements OnGatewayConnection, OnGatewayDisconn
     if (role === Role.customer) {
       const customer = await this.prisma.customer.findUnique({
         where: { userId },
-        select: { id: true },
+        select: { id: true, dealerId: true },
       });
       if (!customer) return [];
 
       const grants = await this.prisma.auctionAccountAccessGrant.findMany({
         where: {
+          dealerId: customer.dealerId,
           ...activeGrantBase,
           canViewLiveBids: true,
           OR: [{ customerId: customer.id }, { brokerId: null, customerId: null }],

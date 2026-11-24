@@ -1,10 +1,10 @@
-import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Optional, Res } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import puppeteer from 'puppeteer-core';
 
 import { RedisCacheService } from './common/redis/redis-cache.service';
 import { AppConfigService } from './config/app-config.service';
+import { PrismaService } from './database/prisma.service';
 
 type DependencyStatus = 'ok' | 'error' | 'not_configured';
 
@@ -19,6 +19,7 @@ export class HealthController {
   constructor(
     private readonly redisCache: RedisCacheService,
     private readonly config: AppConfigService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   @Get()
@@ -44,9 +45,9 @@ export class HealthController {
   }
 
   private async respondWithReadiness(response: Response) {
-    const redis = await this.checkRedis();
+    const [redis, database] = await Promise.all([this.checkRedis(), this.checkDatabase()]);
 
-    const isReady = redis.status === 'ok';
+    const isReady = redis.status === 'ok' && database.status !== 'error';
 
     response.status(isReady ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
 
@@ -59,19 +60,23 @@ export class HealthController {
       timestamp: new Date().toISOString(),
       dependencies: {
         redis,
+        ...(database.status !== 'not_configured' ? { database } : {}),
       },
     };
   }
 
   private async respondWithDependencyHealth(response: Response) {
-    const redis = await this.checkRedis();
-    const browserless = await this.checkBrowserless();
+    const [redis, database, browserless] = await Promise.all([
+      this.checkRedis(),
+      this.checkDatabase(),
+      this.checkBrowserless(),
+    ]);
 
-    const isAvailable = redis.status === 'ok';
+    const isAvailable = redis.status === 'ok' && database.status !== 'error';
     const isFullyHealthy = isAvailable && browserless.status !== 'error';
 
     // Browserless is required for scraper/live-viewer workflows, but it should not
-    // make the whole admin API look unavailable. Keep Redis as the hard backend
+    // make the whole admin API look unavailable. Keep Redis + PostgreSQL as the hard
     // availability gate and surface Browserless failures as degraded health data.
     response.status(isAvailable ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
 
@@ -84,6 +89,7 @@ export class HealthController {
       timestamp: new Date().toISOString(),
       dependencies: {
         redis,
+        ...(database.status !== 'not_configured' ? { database } : {}),
         browserless,
       },
     };
@@ -113,6 +119,20 @@ export class HealthController {
 
   private toMegabytes(value: number) {
     return Number((value / 1024 / 1024).toFixed(1));
+  }
+
+  private async checkDatabase(): Promise<DependencyHealth> {
+    if (!this.prisma) {
+      return { status: 'not_configured' };
+    }
+
+    const start = Date.now();
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return { status: 'ok', latencyMs: Date.now() - start };
+    } catch {
+      return { status: 'error' };
+    }
   }
 
   private async checkRedis(): Promise<DependencyHealth> {
@@ -153,34 +173,12 @@ export class HealthController {
       if (response.ok) {
         return { status: 'ok', latencyMs };
       }
-    } catch {
-      // Fall through to WebSocket probe fallback.
-    } finally {
-      clearTimeout(timeout);
-    }
 
-    const wsProbeStart = Date.now();
-    let browser: Awaited<ReturnType<typeof puppeteer.connect>> | null = null;
-
-    try {
-      const browserlessEndpoint = new URL(wsUrl);
-      if (token) {
-        browserlessEndpoint.searchParams.set('token', token);
-      }
-
-      browser = await puppeteer.connect({
-        browserWSEndpoint: browserlessEndpoint.toString(),
-        protocolTimeout: 5000,
-      });
-
-      return {
-        status: 'ok',
-        latencyMs: Date.now() - wsProbeStart,
-      };
+      return { status: 'error' };
     } catch {
       return { status: 'error' };
     } finally {
-      await browser?.close().catch(() => undefined);
+      clearTimeout(timeout);
     }
   }
 }

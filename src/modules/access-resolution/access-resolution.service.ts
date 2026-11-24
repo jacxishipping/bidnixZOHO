@@ -143,30 +143,46 @@ export class AccessResolutionService {
     role: Role,
     auctionAccountId: string,
   ): Promise<boolean> {
-    if (role === Role.admin || role === Role.dealer) return true;
+    if (role === Role.admin) return true;
+
+    if (role === Role.dealer) {
+      const owned = await this.prisma.auctionAccount.findFirst({
+        where: {
+          id: auctionAccountId,
+          deletedAt: null,
+          dealer: { ownerId: userId },
+        },
+        select: { id: true },
+      });
+      return Boolean(owned);
+    }
 
     let customerId: string | undefined;
     let brokerId: string | undefined;
+    let dealerId: string | undefined;
 
     if (role === Role.customer) {
       const customer = await this.prisma.customer.findUnique({
         where: { userId },
-        select: { id: true },
+        select: { id: true, dealerId: true },
       });
       customerId = customer?.id;
+      dealerId = customer?.dealerId;
     } else if (role === Role.broker) {
       const broker = await this.prisma.broker.findUnique({
         where: { userId },
-        select: { id: true },
+        select: { id: true, dealerId: true },
       });
       brokerId = broker?.id;
+      dealerId = broker?.dealerId;
     }
 
-    if (!customerId && !brokerId) return false;
+    if ((!customerId && !brokerId) || !dealerId) return false;
 
     const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
       where: {
         auctionAccountId,
+        dealerId,
         ...this.activeGrantConditions(),
         OR: [
           ...(customerId ? [{ customerId }, { brokerId: null, customerId: null }] : []),
@@ -185,9 +201,17 @@ export class AccessResolutionService {
     customerId: string,
     auctionAccountId: string,
   ): Promise<GrantFlags | null> {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { dealerId: true },
+    });
+
+    if (!customer) return null;
+
     const grant = await this.prisma.auctionAccountAccessGrant.findFirst({
       where: {
         auctionAccountId,
+        dealerId: customer.dealerId,
         ...this.activeGrantConditions(),
         OR: [{ customerId }, { brokerId: null, customerId: null }],
       },

@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Logger,
   Param,
@@ -18,6 +19,7 @@ import type { Response as ExpressResponse } from 'express';
 
 import { AccessResource } from '../../common/access/access-resource.enum';
 import { AccessControl } from '../../common/decorators/access-control.decorator';
+import { Role } from '../../common/enums/role.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/guards/rbac.guard';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -132,7 +134,11 @@ export class AuctionAccountsController {
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')
   @Get('copart-live/browserless-diagnostics')
-  getBrowserlessDiagnostics() {
+  getBrowserlessDiagnostics(@Req() req: { user: AuthUser }) {
+    if (req.user.role !== Role.ADMIN) {
+      throw new ForbiddenException('Only administrators can view Browserless diagnostics');
+    }
+
     return this.copartSessionService.getBrowserlessDiagnostics();
   }
 
@@ -288,12 +294,24 @@ export class AuctionAccountsController {
     @Query('url') url: string,
     @Req() req: { user: AuthUser },
   ) {
-    if (!url || !url.includes('saleListResult')) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url ?? '');
+    } catch {
+      throw new BadRequestException('Valid Copart sale list URL is required');
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const isCopartHost = hostname === 'copart.com' || hostname.endsWith('.copart.com');
+    const isSaleListPath =
+      parsedUrl.pathname.includes('saleListResult') || parsedUrl.search.includes('saleListResult');
+
+    if (parsedUrl.protocol !== 'https:' || !isCopartHost || !isSaleListPath) {
       throw new BadRequestException('Valid Copart sale list URL is required');
     }
 
     // Calls the session scraper for ad-hoc list viewing
-    return this.copartSessionService.scrapeSaleList(id, url, req.user);
+    return this.copartSessionService.scrapeSaleList(id, parsedUrl.toString(), req.user);
   }
 
   @AccessControl(AccessResource.AUCTION_ACCOUNT, 'read')

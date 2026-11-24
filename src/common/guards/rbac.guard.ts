@@ -44,7 +44,6 @@ export class RbacGuard implements CanActivate {
     if (
       user.role === Role.customer &&
       meta.action === 'write' &&
-      meta.resource !== AccessResource.CUSTOMER_POLICY &&
       !(
         (meta.resource === AccessResource.BID && request.method === 'POST' && !request.params.id) ||
         (meta.resource === AccessResource.VEHICLE &&
@@ -407,7 +406,11 @@ export class RbacGuard implements CanActivate {
 
     const bidId = this.getPathResourceId(request);
 
-    if (user.role === Role.customer && action === 'write') {
+    if (
+      user.role === Role.customer &&
+      action === 'write' &&
+      !(request.method === 'POST' && !bidId)
+    ) {
       throw new ForbiddenException('Customer read-only access');
     }
 
@@ -602,10 +605,15 @@ export class RbacGuard implements CanActivate {
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
-    // For nested routes like /auction-accounts/:id/access-grants/:grantId,
-    // params.id is the account ID and params.grantId is the grant ID.
-    const accountId = request.params?.id ?? null;
-    const grantId = request.params?.grantId ?? null;
+    // Support both nested (/auction-accounts/:id/access-grants/:grantId) and
+    // standalone (/auction-account-access-grants/:id) grant routes.
+    const rawPath = String(request.originalUrl ?? request.path ?? '');
+    const isNestedRoute =
+      Boolean(request.params?.grantId) || rawPath.includes('/auction-accounts/');
+    const accountId = isNestedRoute ? (request.params?.id ?? null) : null;
+    const grantId = isNestedRoute
+      ? (request.params?.grantId ?? null)
+      : (request.params?.id ?? null);
 
     if (user.role === Role.customer && action === 'write') {
       throw new ForbiddenException('Customer read-only access');
@@ -685,7 +693,21 @@ export class RbacGuard implements CanActivate {
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
+    // UpsertCustomerPolicyDto does not declare dealerId; remove injected field on writes
+    // so ValidationPipe(forbidNonWhitelisted: true) does not reject valid dealer/broker calls.
+    if (
+      action === 'write' &&
+      request.body &&
+      Object.prototype.hasOwnProperty.call(request.body, 'dealerId')
+    ) {
+      delete request.body.dealerId;
+    }
+
     const policyId = this.getPathResourceId(request);
+
+    if (user.role === Role.customer && action === 'write') {
+      throw new ForbiddenException('Customers have read-only access');
+    }
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);

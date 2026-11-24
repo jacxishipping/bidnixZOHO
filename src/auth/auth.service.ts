@@ -83,10 +83,10 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
     const user = await this.usersService.createUser({
-      ...dto,
+      name: dto.name,
       email: normalizedEmail,
       password: hashedPassword,
-      role: dto.role ?? Role.CUSTOMER,
+      role: Role.CUSTOMER,
       emailVerifiedAt: null,
     });
 

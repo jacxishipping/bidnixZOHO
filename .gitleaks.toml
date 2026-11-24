@@ -11,10 +11,6 @@ paths = [
   '''(^|/)\.env\.[^/]+\.example$''',
   '''(^|/)k8s/secret\.template\.yaml$''',
   '''(^|/)\.github/workflows/ci\.yml$''',
-  '''(^|/)g2a auction without logging in to c\.txt$''',
-  '''(^|/)lot\.html$''',
-  '''(^|/)temp\.html$''',
-  '''render\.env\.example$''',
 ]
 
 regexTarget = "match"

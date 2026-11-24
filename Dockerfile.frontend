@@ -36,7 +36,6 @@ COPY lib ./lib
 COPY public ./public
 COPY shared ./shared
 COPY store ./store
-COPY ui ./ui
 
 # Build Next.js app (produces .next/standalone + .next/static via
 # `output: 'standalone'` in next.config.ts).

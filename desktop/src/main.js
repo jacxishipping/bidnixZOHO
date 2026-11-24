@@ -652,6 +652,50 @@ async function applyAuctionWindowCookies(
 
 let activeAuctionWindow = null;
 
+function isAllowedCopartHost(hostname) {
+  const normalized = String(hostname || '').toLowerCase();
+  return normalized === 'copart.com' || normalized.endsWith('.copart.com');
+}
+
+function isAllowedAuctionUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'copart.com' ||
+      host.endsWith('.copart.com') ||
+      host === 'hcaptcha.com' ||
+      host.endsWith('.hcaptcha.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function openExternalSafe(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      console.warn('[desktop-security] blocked external URL with disallowed protocol', {
+        protocol: parsed.protocol,
+      });
+      return;
+    }
+    void shell.openExternal(parsed.toString());
+  } catch {
+    // Ignore malformed URLs.
+  }
+}
+
+function isMainWindowSender(event) {
+  return Boolean(
+    mainWindow && !mainWindow.isDestroyed() && event?.sender === mainWindow.webContents,
+  );
+}
+
 function createAuctionWindow({
   targetUrl,
   cookieHeader,
@@ -662,8 +706,10 @@ function createAuctionWindow({
   // Let it open Copart directly without checking if it's the "allowedOrigin" (which is JXBidding)
   // because this explicit window is fundamentally designed to hold Copart!
   let parsedUrl;
+  let parsedTargetObj;
   try {
-    parsedUrl = new URL(targetUrl).toString();
+    parsedTargetObj = new URL(targetUrl);
+    parsedUrl = parsedTargetObj.toString();
   } catch {
     console.warn('[desktop-auction] invalid target URL payload', {
       targetUrl: String(targetUrl || ''),
@@ -671,7 +717,7 @@ function createAuctionWindow({
     return false;
   }
 
-  if (!new URL(parsedUrl).hostname.toLowerCase().endsWith('copart.com')) {
+  if (parsedTargetObj.protocol !== 'https:' || !isAllowedCopartHost(parsedTargetObj.hostname)) {
     console.warn('[desktop-auction] rejected non-Copart target URL', summarizeTargetUrl(parsedUrl));
     return false;
   }
@@ -680,7 +726,10 @@ function createAuctionWindow({
   if (typeof navigateAfterLoadUrl === 'string' && navigateAfterLoadUrl) {
     try {
       const parsedNavigationUrl = new URL(navigateAfterLoadUrl);
-      if (!parsedNavigationUrl.hostname.toLowerCase().endsWith('copart.com')) {
+      if (
+        parsedNavigationUrl.protocol !== 'https:' ||
+        !isAllowedCopartHost(parsedNavigationUrl.hostname)
+      ) {
         throw new Error('non-Copart navigation URL');
       }
       parsedNavigateAfterLoadUrl = parsedNavigationUrl.toString();
@@ -811,27 +860,24 @@ function createAuctionWindow({
   });
 
   activeAuctionWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const isCopart = url.includes('copart.com') || url.includes('hcaptcha.com');
-
-    if (isCopart) {
+    if (isAllowedAuctionUrl(url)) {
       console.info(`[desktop-auction ${flowId}] allowing in-app popup`, {
         ...summarizeTargetUrl(url),
       });
       return { action: 'allow' };
     }
 
-    void shell.openExternal(url);
+    openExternalSafe(url);
     return { action: 'deny' };
   });
 
   activeAuctionWindow.webContents.on('will-navigate', (event, url) => {
-    const isCopart = url.includes('copart.com') || url.includes('hcaptcha.com');
-    if (isCopart) {
+    if (isAllowedAuctionUrl(url)) {
       return;
     }
 
     event.preventDefault();
-    void shell.openExternal(url);
+    openExternalSafe(url);
   });
 
   // Keep a local listener to handle join requests from this specific window instance
@@ -965,7 +1011,7 @@ function createMainWindow() {
       return { action: 'allow' };
     }
 
-    void shell.openExternal(url);
+    openExternalSafe(url);
     return { action: 'deny' };
   });
 
@@ -975,7 +1021,7 @@ function createMainWindow() {
     }
 
     event.preventDefault();
-    void shell.openExternal(url);
+    openExternalSafe(url);
   });
 
   mainWindow.webContents.on(
@@ -1098,7 +1144,7 @@ function createTray() {
       label: 'Open Auction Window',
       click: () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.loadURL(resolveAppUrl('/app/live-bidding') || APP_URL);
+          mainWindow.loadURL(resolveAppUrl('/live-bidding') || APP_URL);
         }
       },
     },
@@ -1218,19 +1264,30 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'jxbidding', privileges: { standard: true, secure: true } },
 ]);
 
-ipcMain.handle('app:get-metadata', () => ({
-  name: app.getName(),
-  version: app.getVersion(),
-  appUrl: APP_URL,
-}));
+ipcMain.handle('app:get-metadata', (event) => {
+  if (!isMainWindowSender(event)) {
+    return null;
+  }
+  return {
+    name: app.getName(),
+    version: app.getVersion(),
+    appUrl: APP_URL,
+  };
+});
 
-ipcMain.handle('app:reload', () => {
+ipcMain.handle('app:reload', (event) => {
+  if (!isMainWindowSender(event)) {
+    return;
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     void mainWindow.loadURL(APP_URL);
   }
 });
 
-ipcMain.handle('app:open-auction-window', (_event, payload) => {
+ipcMain.handle('app:open-auction-window', (event, payload) => {
+  if (!isMainWindowSender(event)) {
+    return { opened: false };
+  }
   const validPayload = payload && typeof payload.targetUrl === 'string';
   const opened = Boolean(validPayload && createAuctionWindow(payload));
 
@@ -1245,13 +1302,24 @@ ipcMain.handle('app:open-auction-window', (_event, payload) => {
   return { opened };
 });
 
-ipcMain.handle('app:check-for-updates', () => autoUpdater.checkForUpdatesAndNotify());
+ipcMain.handle('app:check-for-updates', (event) => {
+  if (!isMainWindowSender(event)) {
+    return null;
+  }
+  return autoUpdater.checkForUpdatesAndNotify();
+});
 
-ipcMain.handle('app:install-update', () => {
+ipcMain.handle('app:install-update', (event) => {
+  if (!isMainWindowSender(event)) {
+    return;
+  }
   autoUpdater.quitAndInstall();
 });
 
-ipcMain.handle('app:show-notification', (_event, { title, body }) => {
+ipcMain.handle('app:show-notification', (event, { title, body }) => {
+  if (!isMainWindowSender(event)) {
+    return { success: false };
+  }
   showNotification(title, body);
   return { success: true };
 });

@@ -193,31 +193,20 @@ describe('RbacGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
-  it('allows customer to write own policy and injects customerId into the request body', async () => {
+  it('blocks customer write access to customer policy', async () => {
     reflector.getAllAndOverride.mockReturnValue({
       resource: AccessResource.CUSTOMER_POLICY,
       action: 'write',
     });
-    prisma.customer.findUnique
-      .mockResolvedValueOnce({ dealerId: 'dealer-1' })
-      .mockResolvedValueOnce({ id: 'customer-1', dealerId: 'dealer-1' });
 
-    const request: {
-      params: Record<string, string>;
-      query: Record<string, string>;
-      body: Record<string, string>;
-      user: { id: string; role: Role };
-    } = {
+    const context = createContext({
       params: {},
       query: {},
       body: {},
       user: { id: 'customer-user-1', role: Role.customer },
-    };
+    });
 
-    const context = createContext(request);
-
-    await expect(guard.canActivate(context)).resolves.toBe(true);
-    expect(request.body.customerId).toBe('customer-1');
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
 
   it('scopes broker grant listings to the assigned dealer and broker profile', async () => {
