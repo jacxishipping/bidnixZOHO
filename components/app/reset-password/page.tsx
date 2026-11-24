@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ApiError, getApiBaseUrl, post } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -47,7 +47,7 @@ const getPasswordResetErrorMessage = (
     : 'Unable to send reset instructions right now.';
 };
 
-export default function ResetPasswordPage() {
+function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const [apiBaseUrl, setApiBaseUrl] = useState<string | null>(null);
   const [email, setEmail] = useState('');
@@ -238,5 +238,13 @@ export default function ResetPasswordPage() {
         )}
       </Card>
     </main>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
+      <ResetPasswordContent />
+    </Suspense>
   );
 }

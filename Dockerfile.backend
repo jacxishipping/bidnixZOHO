@@ -48,25 +48,25 @@ RUN apk add --no-cache \
     libxkbcommon \
     curl
 
+# Create non-root user before copying app files to avoid slow recursive chown over node_modules
+RUN addgroup -g 1001 -S nodejs \
+ && adduser -S -u 1001 -G nodejs nestjs \
+ && mkdir -p /app/logs /home/nestjs/.npm \
+ && chown -R nestjs:nodejs /app/logs /home/nestjs
+
 # Copy package files
-COPY package*.json ./
-COPY tsconfig*.json ./
+COPY --chown=nestjs:nodejs package*.json ./
+COPY --chown=nestjs:nodejs tsconfig*.json ./
 
 # Copy the built dependency tree, including the Prisma CLI used for schema sync.
 COPY --from=builder /app/node_modules ./node_modules
 
 # Copy built application
-COPY --from=builder /app/dist ./dist
-COPY prisma ./prisma
-COPY prisma.config.ts ./
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --chown=nestjs:nodejs prisma ./prisma
+COPY --chown=nestjs:nodejs prisma.config.ts ./
 
 COPY docker/start-backend.sh /usr/local/bin/start-backend.sh
-
-# Run as non-root user
-RUN addgroup -g 1001 -S nodejs \
- && adduser -S -u 1001 -G nodejs nestjs \
- && mkdir -p /app/logs \
- && chown -R nestjs:nodejs /app
 
 RUN sed -i 's/\r$//' /usr/local/bin/start-backend.sh \
     && chmod +x /usr/local/bin/start-backend.sh
