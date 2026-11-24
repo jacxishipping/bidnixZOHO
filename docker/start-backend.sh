@@ -13,10 +13,13 @@ run_migrate_deploy() {
   return 1
 }
 
+APP_ROOT="${APP_ROOT:-$(pwd)}"
+DIST_DIR="${APP_ROOT}/dist"
+
 baseline_legacy_database() {
   echo "Baselining legacy database against existing Prisma migration history..."
 
-  for migration_dir in /app/prisma/migrations/*; do
+  for migration_dir in "${APP_ROOT}"/prisma/migrations/*; do
     if [ ! -d "$migration_dir" ]; then
       continue
     fi
@@ -54,37 +57,37 @@ else
 fi
 
 if [ "${APP_ENTRY:-backend}" = "worker" ]; then
-  if [ -f "/app/dist/main-worker.js" ]; then
-    exec node /app/dist/main-worker.js
+  if [ -f "${DIST_DIR}/main-worker.js" ]; then
+    exec node "${DIST_DIR}/main-worker.js"
   fi
 
-  if [ -f "/app/dist/src/main-worker.js" ]; then
-    exec node /app/dist/src/main-worker.js
+  if [ -f "${DIST_DIR}/src/main-worker.js" ]; then
+    exec node "${DIST_DIR}/src/main-worker.js"
   fi
 fi
 
 if [ "${APP_ENTRY:-backend}" = "viewer" ]; then
-  if [ -f "/app/dist/main-viewer.js" ]; then
-    exec node /app/dist/main-viewer.js
+  if [ -f "${DIST_DIR}/main-viewer.js" ]; then
+    exec node "${DIST_DIR}/main-viewer.js"
   fi
 
-  if [ -f "/app/dist/src/main-viewer.js" ]; then
-    exec node /app/dist/src/main-viewer.js
+  if [ -f "${DIST_DIR}/src/main-viewer.js" ]; then
+    exec node "${DIST_DIR}/src/main-viewer.js"
   fi
 fi
 
-if [ -f "/app/dist/main.js" ]; then
-  exec node /app/dist/main.js
+if [ -f "${DIST_DIR}/main.js" ]; then
+  exec node "${DIST_DIR}/main.js"
 fi
 
-if [ -f "/app/dist/src/main.js" ]; then
-  exec node /app/dist/src/main.js
+if [ -f "${DIST_DIR}/src/main.js" ]; then
+  exec node "${DIST_DIR}/src/main.js"
 fi
 
-BACKEND_ENTRY="$(find /app/dist -type f -name main.js 2>/dev/null | head -n 1)"
+BACKEND_ENTRY="$(find "${DIST_DIR}" -type f -name main.js 2>/dev/null | head -n 1)"
 
 if [ -z "${BACKEND_ENTRY}" ]; then
-  echo "Compiled NestJS entrypoint not found under /app/dist."
+  echo "Compiled NestJS entrypoint not found under ${DIST_DIR}."
   exit 1
 fi
 

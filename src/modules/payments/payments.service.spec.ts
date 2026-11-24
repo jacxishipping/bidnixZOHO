@@ -21,6 +21,7 @@ describe('PaymentsService', () => {
     };
     broker: { findUnique: jest.Mock };
     auctionAccount: { findUnique: jest.Mock };
+    $transaction: jest.Mock;
   };
   let activity: { record: jest.Mock };
   let service: PaymentsService;
@@ -39,6 +40,7 @@ describe('PaymentsService', () => {
       },
       broker: { findUnique: jest.fn() },
       auctionAccount: { findUnique: jest.fn() },
+      $transaction: jest.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
     };
 
     activity = {
@@ -226,5 +228,19 @@ describe('PaymentsService', () => {
         data: expect.objectContaining({ status: 'partially_paid' }),
       }),
     );
+  });
+
+  it('rejects payments against cancelled or already paid invoices', async () => {
+    prisma.invoice.findUnique.mockResolvedValue({
+      id: 'invoice-1',
+      dealerId: 'dealer-1',
+      status: 'cancelled',
+      customerId: null,
+      auctionAccountId: 'account-1',
+    });
+
+    await expect(
+      service.create({ dealerId: 'dealer-1', invoiceId: 'invoice-1', amount: 500 }),
+    ).rejects.toThrow(BadRequestException);
   });
 });

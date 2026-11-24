@@ -33,8 +33,15 @@ export function exportToCsv<T extends object>(
 }
 
 function escapeCell(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-    return `"${value.replace(/"/g, '""')}"`;
+  // Neutralize spreadsheet formula injection (CSV/DDE injection).
+  const safeValue = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (
+    safeValue.includes(',') ||
+    safeValue.includes('"') ||
+    safeValue.includes('\n') ||
+    safeValue.includes('\r')
+  ) {
+    return `"${safeValue.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safeValue;
 }

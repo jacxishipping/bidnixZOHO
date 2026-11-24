@@ -62,8 +62,16 @@ COPY prisma.config.ts ./
 
 COPY docker/start-backend.sh /usr/local/bin/start-backend.sh
 
+# Run as non-root user
+RUN addgroup -g 1001 -S nodejs \
+ && adduser -S -u 1001 -G nodejs nestjs \
+ && mkdir -p /app/logs \
+ && chown -R nestjs:nodejs /app
+
 RUN sed -i 's/\r$//' /usr/local/bin/start-backend.sh \
     && chmod +x /usr/local/bin/start-backend.sh
+
+USER nestjs
 
 EXPOSE 4000
 

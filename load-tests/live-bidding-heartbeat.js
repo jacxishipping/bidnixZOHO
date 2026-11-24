@@ -6,7 +6,8 @@ const socketErrors = new Counter('live_bidding_socket_errors');
 const heartbeatLatency = new Trend('live_bidding_heartbeat_latency_ms', true);
 
 const baseUrl = (__ENV.LIVE_BIDDING_URL || 'ws://localhost:4000').replace(/\/$/, '');
-const namespaceUrl = `${baseUrl}/live-bidding/?EIO=4&transport=websocket`;
+const socketUrl = `${baseUrl}/socket.io/?EIO=4&transport=websocket`;
+const authToken = __ENV.LIVE_BIDDING_TOKEN || '';
 
 export const options = {
   scenarios: {
@@ -31,24 +32,30 @@ export const options = {
 export default function runHeartbeatScenario() {
   const startedAt = Date.now();
   const response = ws.connect(
-    namespaceUrl,
+    socketUrl,
     { headers: { Origin: __ENV.LIVE_BIDDING_ORIGIN || 'http://localhost:3000' } },
     (socket) => {
       let namespaceConnected = false;
 
       socket.on('message', (message) => {
+        if (message.startsWith('0')) {
+          const authPayload = authToken ? JSON.stringify({ token: authToken }) : '';
+          socket.send(`40/live-bidding,${authPayload}`);
+          return;
+        }
+
         if (message === '2') {
           socket.send('3');
           return;
         }
 
-        if (message.startsWith('40')) {
+        if (message.startsWith('40/live-bidding')) {
           namespaceConnected = true;
-          socket.send(`42["heartbeat",{"clientSentAt":${Date.now()}}]`);
+          socket.send(`42/live-bidding,0["heartbeat",{"clientSentAt":${Date.now()}}]`);
           return;
         }
 
-        if (message.startsWith('43')) {
+        if (message.startsWith('43/live-bidding,0')) {
           heartbeatLatency.add(Date.now() - startedAt);
           check(message, { 'heartbeat acknowledgement received': () => namespaceConnected });
           socket.close();

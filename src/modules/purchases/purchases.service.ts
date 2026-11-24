@@ -99,33 +99,40 @@ export class PurchasesService {
       throw new BadRequestException('Auction account must belong to the same dealer as purchase');
     }
 
-    const totalCost = Number((dto.finalPrice + dto.fees).toFixed(2));
+    const finalPriceDecimal = new Prisma.Decimal(dto.finalPrice);
+    const feesDecimal = new Prisma.Decimal(dto.fees);
+    const totalCostDecimal = finalPriceDecimal.add(feesDecimal);
+    const totalCost = Number(totalCostDecimal.toFixed(2));
 
-    const purchase = await this.prisma.purchase.create({
-      data: {
-        vehicleId: dto.vehicleId,
-        auctionAccountId: resolvedAuctionAccountId,
-        customerId: dto.customerId,
-        dealerId: dto.dealerId,
-        finalPrice: new Prisma.Decimal(dto.finalPrice),
-        fees: new Prisma.Decimal(dto.fees),
-        totalCost: new Prisma.Decimal(totalCost),
-      },
-    });
+    const { purchase, invoice } = await this.prisma.$transaction(async (tx) => {
+      const createdPurchase = await tx.purchase.create({
+        data: {
+          vehicleId: dto.vehicleId,
+          auctionAccountId: resolvedAuctionAccountId,
+          customerId: dto.customerId,
+          dealerId: dto.dealerId,
+          finalPrice: finalPriceDecimal,
+          fees: feesDecimal,
+          totalCost: totalCostDecimal,
+        },
+      });
 
-    const invoice = await this.prisma.invoice.create({
-      data: {
-        dealerId: purchase.dealerId,
-        auctionAccountId: resolvedAuctionAccountId,
-        vehicleId: purchase.vehicleId,
-        purchaseId: purchase.id,
-        brokerId: vehicle.brokerId,
-        customerId: purchase.customerId,
-        subtotal: purchase.finalPrice,
-        fees: purchase.fees,
-        total: purchase.totalCost,
-        status: 'draft',
-      },
+      const createdInvoice = await tx.invoice.create({
+        data: {
+          dealerId: createdPurchase.dealerId,
+          auctionAccountId: resolvedAuctionAccountId,
+          vehicleId: createdPurchase.vehicleId,
+          purchaseId: createdPurchase.id,
+          brokerId: vehicle.brokerId,
+          customerId: createdPurchase.customerId,
+          subtotal: createdPurchase.finalPrice,
+          fees: createdPurchase.fees,
+          total: createdPurchase.totalCost,
+          status: 'draft',
+        },
+      });
+
+      return { purchase: createdPurchase, invoice: createdInvoice };
     });
 
     await this.activityService.record({

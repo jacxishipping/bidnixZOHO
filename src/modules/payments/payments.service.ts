@@ -41,6 +41,8 @@ export class PaymentsService {
       throw new BadRequestException('dealerId is required');
     }
 
+    const dealerId = dto.dealerId;
+
     const invoice = await this.prisma.invoice.findUnique({ where: { id: dto.invoiceId } });
     if (!invoice) {
       throw new BadRequestException('Invoice does not exist');
@@ -48,6 +50,10 @@ export class PaymentsService {
 
     if (invoice.dealerId !== dto.dealerId) {
       throw new BadRequestException('Invoice must belong to the same dealer');
+    }
+
+    if (invoice.status === 'cancelled' || invoice.status === 'paid') {
+      throw new BadRequestException(`Cannot record a payment against a ${invoice.status} invoice`);
     }
 
     const resolvedAuctionAccountId = invoice.auctionAccountId ?? dto.auctionAccountId ?? null;
@@ -81,29 +87,43 @@ export class PaymentsService {
       }
     }
 
-    const payment = await this.prisma.payment.create({
-      data: {
-        invoiceId: dto.invoiceId,
-        dealerId: dto.dealerId,
-        customerId,
-        amount: new Prisma.Decimal(dto.amount),
-        method: dto.method,
-        reference: dto.reference,
-        status: dto.status,
-        receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : undefined,
-      },
-      include: {
-        invoice: {
-          select: {
-            id: true,
-            total: true,
-            status: true,
-            auctionAccountId: true,
-            vehicle: { select: { auctionAccountId: true } },
-          },
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const createdPayment = await tx.payment.create({
+        data: {
+          invoiceId: dto.invoiceId,
+          dealerId,
+          customerId,
+          amount: new Prisma.Decimal(dto.amount),
+          method: dto.method,
+          reference: dto.reference,
+          status: dto.status,
+          receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : undefined,
         },
-        customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
-      },
+        include: {
+          invoice: {
+            select: {
+              id: true,
+              total: true,
+              status: true,
+              auctionAccountId: true,
+              vehicle: { select: { auctionAccountId: true } },
+            },
+          },
+          customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+        },
+      });
+
+      // Reconcile invoice status atomically when a payment is posted
+      if (createdPayment.status === 'posted') {
+        await this.reconcileInvoiceStatus(
+          createdPayment.invoiceId,
+          createdPayment.invoice.total,
+          createdPayment.invoice.status,
+          tx,
+        );
+      }
+
+      return createdPayment;
     });
 
     await this.activityService.record({
@@ -119,15 +139,6 @@ export class PaymentsService {
         reference: payment.reference,
       },
     });
-
-    // Reconcile invoice status when a payment is posted
-    if (payment.status === 'posted') {
-      await this.reconcileInvoiceStatus(
-        payment.invoiceId,
-        payment.invoice.total,
-        payment.invoice.status,
-      );
-    }
 
     return payment;
   }
@@ -330,13 +341,14 @@ export class PaymentsService {
     invoiceId: string,
     invoiceTotal: Prisma.Decimal,
     currentStatus: string,
+    tx: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<void> {
     // Only reconcile if the invoice is in a payable state
     if (currentStatus === 'paid' || currentStatus === 'cancelled') {
       return;
     }
 
-    const result = await this.prisma.payment.aggregate({
+    const result = await tx.payment.aggregate({
       where: { invoiceId, status: 'posted' },
       _sum: { amount: true },
     });
@@ -344,12 +356,12 @@ export class PaymentsService {
     const postedTotal = result._sum.amount ?? new Prisma.Decimal(0);
 
     if (postedTotal.gte(invoiceTotal)) {
-      await this.prisma.invoice.update({
+      await tx.invoice.update({
         where: { id: invoiceId },
         data: { status: 'paid', paidAt: new Date() },
       });
     } else if (postedTotal.gt(0)) {
-      await this.prisma.invoice.update({
+      await tx.invoice.update({
         where: { id: invoiceId },
         data: { status: 'partially_paid' },
       });

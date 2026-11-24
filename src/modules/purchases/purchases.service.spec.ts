@@ -15,6 +15,7 @@ describe('PurchasesService', () => {
     broker: { findUnique: jest.Mock };
     auctionAccountAccessGrant: { findMany: jest.Mock };
     invoice: { create: jest.Mock };
+    $transaction: jest.Mock;
     purchase: {
       findUnique: jest.Mock;
       create: jest.Mock;
@@ -37,6 +38,7 @@ describe('PurchasesService', () => {
       broker: { findUnique: jest.fn() },
       auctionAccountAccessGrant: { findMany: jest.fn() },
       invoice: { create: jest.fn() },
+      $transaction: jest.fn((callback: (tx: unknown) => unknown) => callback(prisma)),
       purchase: {
         findUnique: jest.fn(),
         create: jest.fn(),

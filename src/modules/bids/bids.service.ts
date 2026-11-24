@@ -367,6 +367,7 @@ export class BidsService {
       const activeVehicles = await this.prisma.bid.findMany({
         where: {
           customerId,
+          vehicleId: { not: dto.vehicleId },
           status: { in: [BidStatus.pending, BidStatus.submitted] },
         },
         select: { vehicleId: true },
@@ -519,7 +520,10 @@ export class BidsService {
     const rejectionReason = dto.reason?.trim() || 'Rejected by broker review';
     const nextStatus = dto.approved ? BidStatus.submitted : BidStatus.cancelled;
     const updatedBid = await this.prisma.bid.update({
-      where: { id: bid.id },
+      where: {
+        id: bid.id,
+        ...(typeof bid.version === 'number' ? { version: bid.version } : {}),
+      },
       data: {
         status: nextStatus,
         approvedAmount: dto.approved ? bid.amount : null,
