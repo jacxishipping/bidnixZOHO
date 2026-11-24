@@ -24,3 +24,8 @@ lot.html
 temp.html
 *.log
 .husky/_
+.env*.example
+Dockerfile*
+aws/sam/samconfig.toml.example
+*.sh
+.aws-sam

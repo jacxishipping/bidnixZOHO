@@ -1,0 +1,26 @@
+# Gitleaks config for Bidnix.
+# Allow documented placeholders and checked-in scraper dumps that are not live secrets.
+# Real credentials must still never be committed under other paths.
+
+title = "bidnix"
+
+[allowlist]
+description = "Placeholder env templates, CI fixtures, and non-secret scraper captures"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.env\.[^/]+\.example$''',
+  '''(^|/)k8s/secret\.template\.yaml$''',
+  '''(^|/)\.github/workflows/ci\.yml$''',
+  '''(^|/)g2a auction without logging in to c\.txt$''',
+  '''(^|/)lot\.html$''',
+  '''(^|/)temp\.html$''',
+  '''render\.env\.example$''',
+]
+
+regexTarget = "match"
+regexes = [
+  '''(?i)replace-with-[a-z0-9-]+''',
+  '''(?i)ci-test-[a-z0-9-]+''',
+  '''(?i)development-jwt-secret-please-change-[a-z0-9-]+''',
+  '''(?i)development-encryption-key-change-me-[a-z0-9-]+''',
+]

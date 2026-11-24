@@ -201,8 +201,8 @@ export default function WatchlistPage() {
             view === 'tracked'
               ? 'Review vehicle watchlists tracked by brokers and customers across your dealership.'
               : isAdmin && scope === 'all'
-              ? 'Review every saved Copart lot across admin, dealer, and broker accounts.'
-              : 'Keep track of the public Copart lots you saved from the vehicle search.'
+                ? 'Review every saved Copart lot across admin, dealer, and broker accounts.'
+                : 'Keep track of the public Copart lots you saved from the vehicle search.'
           }
         />
 
@@ -225,40 +225,44 @@ export default function WatchlistPage() {
           </div>
         ) : null}
 
-        {view === 'copart' ? <Card className="space-y-4 p-4 sm:p-6">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-textPrimary">Saved public lots</p>
-              <p className="text-sm text-textSecondary">
-                {isDealer
-                  ? 'See every saved lot associated with auction accounts you own.'
-                  : 'Each broker keeps a personal lot watchlist. Admins can switch to a full cross-account view here.'}
-              </p>
+        {view === 'copart' ? (
+          <Card className="space-y-4 p-4 sm:p-6">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-textPrimary">Saved public lots</p>
+                <p className="text-sm text-textSecondary">
+                  {isDealer
+                    ? 'See every saved lot associated with auction accounts you own.'
+                    : 'Each broker keeps a personal lot watchlist. Admins can switch to a full cross-account view here.'}
+                </p>
+              </div>
+              <div className="grid w-full gap-3 sm:grid-cols-2 lg:max-w-3xl">
+                <Input
+                  placeholder="Search lot number, title, owner, location..."
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+                {isAdmin ? (
+                  <FilterSelect
+                    label="Watchlist scope"
+                    value={scope}
+                    onChange={(event) => setScope(event.target.value as 'mine' | 'all')}
+                  >
+                    <option value="all">All watchlists</option>
+                    <option value="mine">My watchlist</option>
+                  </FilterSelect>
+                ) : null}
+              </div>
             </div>
-            <div className="grid w-full gap-3 sm:grid-cols-2 lg:max-w-3xl">
-              <Input
-                placeholder="Search lot number, title, owner, location..."
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {isAdmin ? (
-                <FilterSelect
-                  label="Watchlist scope"
-                  value={scope}
-                  onChange={(event) => setScope(event.target.value as 'mine' | 'all')}
-                >
-                  <option value="all">All watchlists</option>
-                  <option value="mine">My watchlist</option>
-                </FilterSelect>
-              ) : null}
-            </div>
-          </div>
-        </Card> : null}
+          </Card>
+        ) : null}
 
         {view === 'tracked' && isDealer ? (
           <>
             {trackedLoading ? <PageSkeleton cards={3} rows={4} /> : null}
-            {trackedError ? <ApiFallback title="Unable to load tracked inventory" message={trackedError} /> : null}
+            {trackedError ? (
+              <ApiFallback title="Unable to load tracked inventory" message={trackedError} />
+            ) : null}
             {!trackedLoading && !trackedError && trackedItems.length === 0 ? (
               <Card className="p-10 text-center text-sm text-textSecondary">
                 No broker or customer tracked inventory is available for this dealership.
@@ -268,8 +272,9 @@ export default function WatchlistPage() {
               <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
                 {trackedItems.map((item) => {
                   const title =
-                    [item.vehicle.year, item.vehicle.make, item.vehicle.model].filter(Boolean).join(' ') ||
-                    `Lot ${item.vehicle.lotNumber}`;
+                    [item.vehicle.year, item.vehicle.make, item.vehicle.model]
+                      .filter(Boolean)
+                      .join(' ') || `Lot ${item.vehicle.lotNumber}`;
                   return (
                     <Card key={item.id} className="space-y-4 p-4">
                       <div className="flex items-start justify-between gap-3">
@@ -289,12 +294,24 @@ export default function WatchlistPage() {
                         ) : null}
                       </div>
                       <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div><p className="text-textSecondary">Damage</p><p>{item.vehicle.damage ?? '—'}</p></div>
-                        <div><p className="text-textSecondary">Est. Value</p><p>{item.vehicle.estimatedValue != null ? usd.format(item.vehicle.estimatedValue) : '—'}</p></div>
+                        <div>
+                          <p className="text-textSecondary">Damage</p>
+                          <p>{item.vehicle.damage ?? '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-textSecondary">Est. Value</p>
+                          <p>
+                            {item.vehicle.estimatedValue != null
+                              ? usd.format(item.vehicle.estimatedValue)
+                              : '—'}
+                          </p>
+                        </div>
                       </div>
                       <div className="border-t border-border pt-3 text-xs text-textSecondary">
                         <p>Broker: {item.vehicle.broker?.user.name ?? 'Unassigned'}</p>
-                        <p className="mt-1">Customer: {item.vehicle.customer?.user.name ?? 'Unassigned'}</p>
+                        <p className="mt-1">
+                          Customer: {item.vehicle.customer?.user.name ?? 'Unassigned'}
+                        </p>
                         {item.notes ? <p className="mt-2">{item.notes}</p> : null}
                       </div>
                     </Card>
@@ -306,7 +323,9 @@ export default function WatchlistPage() {
         ) : null}
 
         {view === 'copart' && loading && !data ? <PageSkeleton cards={3} rows={4} /> : null}
-        {view === 'copart' && error ? <ApiFallback title="Unable to load watchlist" message={error} /> : null}
+        {view === 'copart' && error ? (
+          <ApiFallback title="Unable to load watchlist" message={error} />
+        ) : null}
 
         {view === 'copart' && !loading && !error && filteredItems.length === 0 ? (
           <Card className="flex flex-col items-center justify-center gap-3 p-10 text-center">
@@ -458,7 +477,12 @@ export default function WatchlistPage() {
                   <h2 className="text-lg font-semibold text-textPrimary">Submit Pre-bid</h2>
                   <p className="mt-1 text-sm text-textSecondary">Lot #{preBidItem.lotNumber}</p>
                 </div>
-                <Button variant="ghost" size="sm" className="h-9 w-9 p-0" onClick={() => setPreBidItem(null)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 w-9 p-0"
+                  onClick={() => setPreBidItem(null)}
+                >
                   <X size={18} />
                   <span className="sr-only">Close</span>
                 </Button>
@@ -471,10 +495,18 @@ export default function WatchlistPage() {
                 onChange={(event) => setPreBidAmount(event.target.value)}
               />
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setPreBidItem(null)} disabled={submittingPreBid}>
+                <Button
+                  variant="outline"
+                  onClick={() => setPreBidItem(null)}
+                  disabled={submittingPreBid}
+                >
                   Cancel
                 </Button>
-                <Button className="gap-2" onClick={() => void submitPreBid()} disabled={submittingPreBid}>
+                <Button
+                  className="gap-2"
+                  onClick={() => void submitPreBid()}
+                  disabled={submittingPreBid}
+                >
                   <Gavel size={16} />
                   {submittingPreBid ? 'Submitting...' : 'Submit Pre-bid'}
                 </Button>

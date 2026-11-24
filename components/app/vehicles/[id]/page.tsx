@@ -394,9 +394,17 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 onChange={(event) => setPreBidAmount(event.target.value)}
                 className="sm:w-44"
               />
-              <Button className="gap-2" onClick={() => void submitPreBid()} disabled={submittingPreBid}>
+              <Button
+                className="gap-2"
+                onClick={() => void submitPreBid()}
+                disabled={submittingPreBid}
+              >
                 <Gavel size={16} />
-                {submittingPreBid ? 'Submitting...' : userRole === 'customer' ? 'Request Pre-bid' : 'Submit Pre-bid'}
+                {submittingPreBid
+                  ? 'Submitting...'
+                  : userRole === 'customer'
+                    ? 'Request Pre-bid'
+                    : 'Submit Pre-bid'}
               </Button>
             </div>
           </Card>

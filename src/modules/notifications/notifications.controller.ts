@@ -40,10 +40,7 @@ export class NotificationsController {
   }
 
   @Patch('preferences')
-  updatePreferences(
-    @Req() req: { user: AuthUser },
-    @Body() dto: UpdateNotificationPreferencesDto,
-  ) {
+  updatePreferences(@Req() req: { user: AuthUser }, @Body() dto: UpdateNotificationPreferencesDto) {
     return this.notificationsService.updatePreferences(req.user.id, dto);
   }
 

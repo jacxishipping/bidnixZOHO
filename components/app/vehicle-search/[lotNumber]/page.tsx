@@ -288,9 +288,7 @@ export default function VehicleSearchLotPage({
         showToast({
           title: 'Pre-bid failed',
           description:
-            preBidError instanceof Error
-              ? preBidError.message
-              : 'Unable to submit this pre-bid.',
+            preBidError instanceof Error ? preBidError.message : 'Unable to submit this pre-bid.',
           variant: 'error',
         });
       } finally {

@@ -79,7 +79,7 @@ export const BidCard = ({ bid, onPress, showSubmittedByEmail = false }: Props) =
   const losing = bid.status === 'outbid' || bid.status === 'lost';
   const amountDisplay = bid.amount == null ? null : usd.format(Number(bid.amount));
   const submittedByLabel = bid.submittedBy?.name ?? null;
-  const submittedByEmail = showSubmittedByEmail ? bid.submittedBy?.email ?? null : null;
+  const submittedByEmail = showSubmittedByEmail ? (bid.submittedBy?.email ?? null) : null;
 
   return (
     <TouchableOpacity
