@@ -17,6 +17,7 @@ import {
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
+import { LandedCostCalculator } from '@/components/shared/landed-cost-calculator';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { Button } from '@/components/ui/button';
@@ -329,8 +330,8 @@ export default function VehicleSearchLotPage({
         {canPlacePreBid ? (
           <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-base font-semibold text-textPrimary">Pre-bid</h2>
-              <p className="mt-1 text-sm text-textSecondary">
+              <h2 className="text-textPrimary text-base font-semibold">Pre-bid</h2>
+              <p className="text-textSecondary mt-1 text-sm">
                 Track this lot in your workspace and submit a maximum bid before the live sale.
               </p>
             </div>
@@ -340,7 +341,7 @@ export default function VehicleSearchLotPage({
                   aria-label="Broker reviewing this pre-bid"
                   value={selectedBrokerId}
                   onChange={(event) => setSelectedBrokerId(event.target.value)}
-                  className="h-10 rounded-md border border-border bg-background px-3 text-sm text-textPrimary sm:w-52"
+                  className="border-border bg-background text-textPrimary h-10 rounded-md border px-3 text-sm sm:w-52"
                 >
                   <option value="">
                     {brokerOptions.length === 0 ? 'No brokers available' : 'Select broker'}
@@ -377,39 +378,39 @@ export default function VehicleSearchLotPage({
 
         <div className="grid gap-4 md:grid-cols-4">
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Platform
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">COPART</p>
-            <p className="text-sm text-textSecondary">
+            <p className="text-textPrimary text-2xl font-semibold">COPART</p>
+            <p className="text-textSecondary text-sm">
               {data.source === 'authenticated-copart-session'
                 ? 'Authenticated inventory session.'
                 : 'Public inventory listing opened inside JX Bidding.'}
             </p>
           </Card>
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Lot Number
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">{data.lotNumber}</p>
-            <p className="text-sm text-textSecondary">Canonical Copart lot identifier.</p>
+            <p className="text-textPrimary text-2xl font-semibold">{data.lotNumber}</p>
+            <p className="text-textSecondary text-sm">Canonical Copart lot identifier.</p>
           </Card>
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Est. Value
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">
+            <p className="text-textPrimary text-2xl font-semibold">
               {data.estimatedValue != null ? usd.format(data.estimatedValue) : '—'}
             </p>
-            <p className="text-sm text-textSecondary">
+            <p className="text-textSecondary text-sm">
               Current estimated retail value from the public listing.
             </p>
           </Card>
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Sale Date
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">
+            <p className="text-textPrimary text-2xl font-semibold">
               {data.auctionDate
                 ? new Date(data.auctionDate).toLocaleDateString('en-US', {
                     month: 'short',
@@ -418,7 +419,7 @@ export default function VehicleSearchLotPage({
                   })
                 : '—'}
             </p>
-            <p className="text-sm text-textSecondary">
+            <p className="text-textSecondary text-sm">
               Auction timing extracted from the public Copart page.
             </p>
           </Card>
@@ -428,13 +429,13 @@ export default function VehicleSearchLotPage({
           <Card className="space-y-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold text-textPrimary">AI Lot Advisory</h2>
-                <p className="text-sm text-textSecondary">{data.aiReview.disclaimer}</p>
+                <h2 className="text-textPrimary text-base font-semibold">AI Lot Advisory</h2>
+                <p className="text-textSecondary text-sm">{data.aiReview.disclaimer}</p>
               </div>
               <Badge tone="info">{data.aiReview.confidence}% data confidence</Badge>
             </div>
             {data.aiReview.signals.slice(0, 4).map((signal) => (
-              <div key={`${signal.title}-${signal.detail}`} className="border-t border-border pt-3">
+              <div key={`${signal.title}-${signal.detail}`} className="border-border border-t pt-3">
                 <Badge
                   tone={
                     signal.severity === 'high'
@@ -446,11 +447,11 @@ export default function VehicleSearchLotPage({
                 >
                   {signal.title}
                 </Badge>
-                <p className="mt-1 text-sm text-textSecondary">{signal.detail}</p>
+                <p className="text-textSecondary mt-1 text-sm">{signal.detail}</p>
               </div>
             ))}
             {data.scrapeAudit ? (
-              <p className="border-t border-border pt-3 text-sm text-textSecondary">
+              <p className="border-border text-textSecondary border-t pt-3 text-sm">
                 Scrape audit: {data.scrapeAudit.status.replace(/-/g, ' ')}
                 {data.scrapeAudit.issues[0] ? ` - ${data.scrapeAudit.issues[0].detail}` : ''}
               </p>
@@ -467,11 +468,11 @@ export default function VehicleSearchLotPage({
                 vehicleName={vehicleName}
               />
             ) : (
-              <div className="flex min-h-72 flex-col items-center justify-center gap-3 bg-background p-6 text-center text-textSecondary sm:min-h-96">
+              <div className="bg-background text-textSecondary flex min-h-72 flex-col items-center justify-center gap-3 p-6 text-center sm:min-h-96">
                 <ImageIcon size={28} />
                 <div>
-                  <p className="text-sm font-medium text-textPrimary">No lot photos available</p>
-                  <p className="text-sm text-textSecondary">
+                  <p className="text-textPrimary text-sm font-medium">No lot photos available</p>
+                  <p className="text-textSecondary text-sm">
                     The public listing loaded, but Copart did not expose gallery images for this
                     lot.
                   </p>
@@ -482,48 +483,48 @@ export default function VehicleSearchLotPage({
 
           <Card className="space-y-4 p-4 sm:p-5">
             <div>
-              <h2 className="text-base font-semibold text-textPrimary">Lot Snapshot</h2>
-              <p className="text-sm text-textSecondary">
+              <h2 className="text-textPrimary text-base font-semibold">Lot Snapshot</h2>
+              <p className="text-textSecondary text-sm">
                 Public listing metadata captured from Copart.
               </p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <p className="text-sm text-textSecondary">Location</p>
-                <p className="mt-1 inline-flex items-center gap-2 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Location</p>
+                <p className="text-textPrimary mt-1 inline-flex items-center gap-2 text-sm font-medium">
                   <MapPin size={14} />
                   {data.location ?? '—'}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Title</p>
-                <p className="mt-1 inline-flex items-center gap-2 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Title</p>
+                <p className="text-textPrimary mt-1 inline-flex items-center gap-2 text-sm font-medium">
                   <ShieldCheck size={14} />
                   {data.titleCode ?? '—'}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Damage</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">{data.damage ?? '—'}</p>
+                <p className="text-textSecondary text-sm">Damage</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">{data.damage ?? '—'}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Odometer</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">{data.odometer ?? '—'}</p>
+                <p className="text-textSecondary text-sm">Odometer</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">{data.odometer ?? '—'}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">VIN</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">{data.vin ?? '—'}</p>
+                <p className="text-textSecondary text-sm">VIN</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">{data.vin ?? '—'}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Seller</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Seller</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {data.sellerName ?? '—'}
                 </p>
               </div>
               <div className="sm:col-span-2">
-                <p className="text-sm text-textSecondary">Sale Title</p>
-                <p className="mt-1 inline-flex items-center gap-2 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Sale Title</p>
+                <p className="text-textPrimary mt-1 inline-flex items-center gap-2 text-sm font-medium">
                   <Calendar size={14} />
                   {data.saleTitle ?? '—'}
                 </p>
@@ -531,13 +532,13 @@ export default function VehicleSearchLotPage({
             </div>
 
             {Object.keys(data.specifications ?? {}).length > 0 ? (
-              <div className="border-t border-border pt-4">
-                <p className="text-sm font-semibold text-textPrimary">Copart Specifications</p>
+              <div className="border-border border-t pt-4">
+                <p className="text-textPrimary text-sm font-semibold">Copart Specifications</p>
                 <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">
                   {Object.entries(data.specifications ?? {}).map(([label, value]) => (
                     <div key={label}>
-                      <p className="text-sm text-textSecondary">{label}</p>
-                      <p className="mt-1 text-sm font-medium text-textPrimary">{value}</p>
+                      <p className="text-textSecondary text-sm">{label}</p>
+                      <p className="text-textPrimary mt-1 text-sm font-medium">{value}</p>
                     </div>
                   ))}
                 </div>
@@ -546,8 +547,8 @@ export default function VehicleSearchLotPage({
 
             {data.description ? (
               <div>
-                <p className="text-sm text-textSecondary">Description</p>
-                <p className="mt-1 inline-flex items-start gap-2 text-sm text-textPrimary">
+                <p className="text-textSecondary text-sm">Description</p>
+                <p className="text-textPrimary mt-1 inline-flex items-start gap-2 text-sm">
                   <FileText size={14} className="mt-0.5 shrink-0" />
                   {data.description}
                 </p>
@@ -559,7 +560,7 @@ export default function VehicleSearchLotPage({
                 href={data.sourceUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 text-sm font-medium text-gold hover:underline"
+                className="text-gold inline-flex items-center gap-2 text-sm font-medium hover:underline"
               >
                 <ExternalLink size={15} />
                 Open original Copart listing
@@ -567,6 +568,12 @@ export default function VehicleSearchLotPage({
             ) : null}
           </Card>
         </div>
+
+        <LandedCostCalculator
+          initialBid={data.estimatedValue != null ? Number(data.estimatedValue) : 5000}
+          vin={data.vin}
+          enableVinDecode={isAuthenticated}
+        />
       </section>
     );
   })();

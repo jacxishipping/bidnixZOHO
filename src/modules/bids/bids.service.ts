@@ -2,8 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { Bid, BidSource, BidStatus, Prisma, Role } from '@prisma/client';
 
@@ -17,6 +21,7 @@ import {
 } from '../../common/pagination/pagination-query.dto';
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
+import { QueueService } from '../queue/queue.service';
 
 import { ApproveBidDto } from './dto/approve-bid.dto';
 import { CreateBidDto } from './dto/create-bid.dto';
@@ -72,12 +77,17 @@ export interface BidListItem extends Bid {
 
 @Injectable()
 export class BidsService {
+  private readonly logger = new Logger(BidsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly accessResolutionService: AccessResolutionService,
     private readonly activityService: ActivityService,
     private readonly notificationsService: NotificationsService,
     private readonly liveBiddingGateway: LiveBiddingGateway,
+    @Optional()
+    @Inject(forwardRef(() => QueueService))
+    private readonly queueService?: QueueService,
   ) {}
 
   private isGrantActive(grant: {
@@ -532,6 +542,28 @@ export class BidsService {
       },
     });
 
+    let copartJobId: string | undefined;
+    let copartDispatchError: string | undefined;
+
+    if (dto.approved && this.queueService && updatedBid.auctionAccountId && vehicle.lotNumber) {
+      try {
+        const queued = await this.queueService.enqueueBid({
+          accountId: updatedBid.auctionAccountId,
+          vehicleId: vehicle.id,
+          lotNumber: vehicle.lotNumber,
+          amount: Number(updatedBid.amount),
+          actor,
+        });
+        copartJobId = queued.jobId !== undefined ? String(queued.jobId) : undefined;
+      } catch (error) {
+        copartDispatchError =
+          error instanceof Error ? error.message : 'Unable to dispatch bid to Copart queue';
+        this.logger.warn(
+          `Approved bid ${updatedBid.id} for lot ${vehicle.lotNumber} could not be enqueued: ${copartDispatchError}`,
+        );
+      }
+    }
+
     await this.activityService.record({
       dealerId: vehicle.dealerId,
       actorUserId: actor.id,
@@ -543,13 +575,17 @@ export class BidsService {
       type: 'bid_status_changed',
       title: dto.approved ? 'Customer bid approved by broker' : 'Customer bid rejected by broker',
       body: dto.approved
-        ? `Approved $${Number(updatedBid.amount).toLocaleString('en-US')} for lot ${vehicle.lotNumber}.`
+        ? copartJobId
+          ? `Approved $${Number(updatedBid.amount).toLocaleString('en-US')} for lot ${vehicle.lotNumber} and queued Copart bid job ${copartJobId}.`
+          : `Approved $${Number(updatedBid.amount).toLocaleString('en-US')} for lot ${vehicle.lotNumber}.`
         : `Rejected lot ${vehicle.lotNumber}: ${rejectionReason}`,
       metadata: {
         oldStatus: bid.status,
         newStatus: updatedBid.status,
         approvalDecision: dto.approved ? 'approved' : 'rejected',
         lotNumber: vehicle.lotNumber,
+        ...(copartJobId ? { copartJobId } : {}),
+        ...(copartDispatchError ? { copartDispatchError } : {}),
       },
     });
 

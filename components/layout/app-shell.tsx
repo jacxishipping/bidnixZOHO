@@ -95,12 +95,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   useKeyboardShortcuts(roleShortcuts);
 
   return (
-    <div className="min-h-screen bg-background text-textPrimary md:flex">
+    <div className="bg-background text-textPrimary min-h-screen md:flex">
       <Sidebar mobileOpen={mobileSidebarOpen} onMobileClose={closeMobileSidebar} />
       <div className="flex min-h-screen flex-1 flex-col">
         <TopHeader onMenuClick={() => setMobileSidebarOpen((current) => !current)} />
         {user?.impersonatedBy ? (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 md:px-6">
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 md:px-6 print:hidden">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-start gap-3">
                 <div className="rounded-full bg-amber-100 p-2 text-amber-700">
@@ -130,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         ) : null}
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <main className="flex-1 p-4 md:p-6 print:p-0">{children}</main>
       </div>
 
       <KeyboardShortcutHelp

@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -18,6 +19,7 @@ import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentQueryDto } from './dto/payment-query.dto';
+import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 import { PaymentsService } from './payments.service';
 
 @UseGuards(JwtAuthGuard, RbacGuard)
@@ -47,5 +49,15 @@ export class PaymentsController {
   @Get(':id')
   findOne(@Req() req: { user: AuthUser }, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.paymentsService.findOne(id, req.user);
+  }
+
+  @AccessControl(AccessResource.PAYMENT, 'write')
+  @Patch(':id/status')
+  updateStatus(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdatePaymentStatusDto,
+  ) {
+    return this.paymentsService.updateStatus(id, dto, req.user);
   }
 }

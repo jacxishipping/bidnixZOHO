@@ -12,6 +12,7 @@ import { ActivityService } from '../activity/activity.service';
 
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentQueryDto } from './dto/payment-query.dto';
+import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 
 export type PaymentListItem = Payment & {
   invoice: {
@@ -260,6 +261,77 @@ export class PaymentsService {
     return payment;
   }
 
+  async updateStatus(
+    id: string,
+    dto: UpdatePaymentStatusDto,
+    actor?: AuthUser,
+  ): Promise<PaymentListItem> {
+    const existing = await this.findOne(id, actor);
+    const previousStatus = existing.status;
+
+    if (previousStatus === dto.status) {
+      return existing;
+    }
+
+    const updatedPayment = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.payment.update({
+        where: { id: existing.id },
+        data: { status: dto.status },
+        include: {
+          invoice: {
+            select: {
+              id: true,
+              total: true,
+              status: true,
+              auctionAccountId: true,
+              vehicle: { select: { auctionAccountId: true } },
+            },
+          },
+          customer: { select: { id: true, customerCode: true, user: { select: { name: true } } } },
+        },
+      });
+
+      const invoice = await tx.invoice.findUnique({
+        where: { id: existing.invoiceId },
+        select: {
+          id: true,
+          total: true,
+          status: true,
+          dueAt: true,
+          paidAt: true,
+        },
+      });
+
+      if (invoice && invoice.status !== 'cancelled') {
+        await this.reconcileInvoiceStatus(invoice.id, invoice.total, invoice.status, tx, {
+          allowReopenPaid: true,
+          dueAt: invoice.dueAt,
+          existingPaidAt: invoice.paidAt,
+        });
+      }
+
+      return updated;
+    });
+
+    await this.activityService.record({
+      dealerId: updatedPayment.dealerId,
+      actorUserId: actor?.id,
+      customerId: updatedPayment.customerId,
+      invoiceId: updatedPayment.invoiceId,
+      type: 'payment_recorded',
+      title: `Payment marked ${dto.status}`,
+      body: `Payment of $${Number(updatedPayment.amount).toLocaleString('en-US')} changed from ${previousStatus} to ${dto.status}${dto.reason?.trim() ? ` (${dto.reason.trim()})` : ''}.`,
+      metadata: {
+        paymentId: updatedPayment.id,
+        previousStatus,
+        newStatus: dto.status,
+        reason: dto.reason?.trim() || null,
+      },
+    });
+
+    return updatedPayment;
+  }
+
   private async resolveVisibility(actor: AuthUser): Promise<PaymentVisibility | null> {
     if (actor.role === Role.ADMIN) {
       return null;
@@ -342,9 +414,17 @@ export class PaymentsService {
     invoiceTotal: Prisma.Decimal,
     currentStatus: string,
     tx: Prisma.TransactionClient | PrismaService = this.prisma,
+    options?: {
+      allowReopenPaid?: boolean;
+      dueAt?: Date | null;
+      existingPaidAt?: Date | null;
+    },
   ): Promise<void> {
-    // Only reconcile if the invoice is in a payable state
-    if (currentStatus === 'paid' || currentStatus === 'cancelled') {
+    if (currentStatus === 'cancelled') {
+      return;
+    }
+
+    if (currentStatus === 'paid' && !options?.allowReopenPaid) {
       return;
     }
 
@@ -358,12 +438,18 @@ export class PaymentsService {
     if (postedTotal.gte(invoiceTotal)) {
       await tx.invoice.update({
         where: { id: invoiceId },
-        data: { status: 'paid', paidAt: new Date() },
+        data: { status: 'paid', paidAt: options?.existingPaidAt ?? new Date() },
       });
     } else if (postedTotal.gt(0)) {
       await tx.invoice.update({
         where: { id: invoiceId },
-        data: { status: 'partially_paid' },
+        data: { status: 'partially_paid', paidAt: null },
+      });
+    } else if (options?.allowReopenPaid) {
+      const reopenedStatus = options.dueAt && options.dueAt < new Date() ? 'overdue' : 'issued';
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { status: reopenedStatus, paidAt: null },
       });
     }
   }

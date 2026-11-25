@@ -83,7 +83,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex flex-col gap-3 border-b border-border bg-card/95 p-4 backdrop-blur md:flex-row md:items-center md:justify-between md:px-6">
+    <header className="border-border bg-card/95 sticky top-0 z-30 flex flex-col gap-3 border-b p-4 backdrop-blur md:flex-row md:items-center md:justify-between md:px-6 print:hidden">
       <div className="flex items-center gap-3">
         <Button
           id="mobile-nav-trigger"
@@ -97,13 +97,13 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
         <div ref={containerRef} className="relative w-full max-w-xl flex-1">
           <Search
             size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
+            className="text-textSecondary pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
           />
           <Input
             id="global-search"
             ref={inputRef}
             placeholder="Search vehicles, people, invoices, or bids"
-            className="h-10 border-border/80 bg-background/70 pl-9 shadow-sm focus:bg-card"
+            className="border-border/80 bg-background/70 focus:bg-card h-10 pl-9 shadow-sm"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -118,7 +118,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
           />
           {showDropdown ? (
             <div
-              className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-card"
+              className="border-border bg-card shadow-card absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border"
               role="listbox"
               aria-label="Search suggestions"
             >
@@ -142,8 +142,8 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
                 >
                   <Search size={13} className="shrink-0 opacity-60" />
                   <span>
-                    Search <span className="font-medium text-textPrimary">{cat.label}</span> for{' '}
-                    <span className="font-medium text-gold">'{searchQuery.trim()}'</span>
+                    Search <span className="text-textPrimary font-medium">{cat.label}</span> for{' '}
+                    <span className="text-gold font-medium">'{searchQuery.trim()}'</span>
                   </span>
                 </button>
               ))}
@@ -168,7 +168,7 @@ export function TopHeader({ onMenuClick }: TopHeaderProps) {
         </Link>
         <Link
           href="/profile"
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-textPrimary transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+          className="border-border bg-card text-textPrimary hover:bg-background focus-visible:ring-gold inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2"
         >
           <UserCircle2 size={18} />
           <span className="hidden sm:inline">{user?.name ?? user?.email ?? 'User'}</span>

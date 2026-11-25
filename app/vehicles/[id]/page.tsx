@@ -20,6 +20,7 @@ import {
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { FullscreenImageGallery } from '@/components/shared/fullscreen-image-gallery';
+import { LandedCostCalculator } from '@/components/shared/landed-cost-calculator';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -298,42 +299,42 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
 
         <div className="grid gap-4 md:grid-cols-4">
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Inventory Status
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">
+            <p className="text-textPrimary text-2xl font-semibold">
               {inventoryStatusLabel === 'purchased' ? 'Purchased' : inventoryStatusLabel}
             </p>
-            <p className="text-sm text-textSecondary">
+            <p className="text-textSecondary text-sm">
               This record stays in the purchased inventory view, not the live bidding queue.
             </p>
           </Card>
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Platform
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">
+            <p className="text-textPrimary text-2xl font-semibold">
               {vehicle.platform.toUpperCase()}
             </p>
-            <p className="text-sm text-textSecondary">Auction source for the acquired vehicle.</p>
+            <p className="text-textSecondary text-sm">Auction source for the acquired vehicle.</p>
           </Card>
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Est. Value
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">
+            <p className="text-textPrimary text-2xl font-semibold">
               {vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}
             </p>
-            <p className="text-sm text-textSecondary">
+            <p className="text-textSecondary text-sm">
               Current estimated market value attached to this inventory record.
             </p>
           </Card>
           <Card className="space-y-2 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-textSecondary">
+            <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.2em]">
               Recorded
             </p>
-            <p className="text-2xl font-semibold text-textPrimary">{purchaseRecordedDate}</p>
-            <p className="text-sm text-textSecondary">
+            <p className="text-textPrimary text-2xl font-semibold">{purchaseRecordedDate}</p>
+            <p className="text-textSecondary text-sm">
               Using auction date when available, otherwise the internal record creation date.
             </p>
           </Card>
@@ -345,9 +346,9 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               <div>
                 <div className="flex items-center gap-2">
                   <ShieldCheck size={17} className="text-textSecondary" />
-                  <h2 className="text-base font-semibold text-textPrimary">AI Pre-Bid Readiness</h2>
+                  <h2 className="text-textPrimary text-base font-semibold">AI Pre-Bid Readiness</h2>
                 </div>
-                <p className="mt-2 text-sm text-textSecondary">{aiPreBidChecklist.summary}</p>
+                <p className="text-textSecondary mt-2 text-sm">{aiPreBidChecklist.summary}</p>
               </div>
               <span
                 className={`w-fit rounded-full border px-2 py-0.5 text-xs font-semibold ${
@@ -374,15 +375,15 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-xs text-textSecondary">{aiPreBidChecklist.disclaimer}</p>
+            <p className="text-textSecondary mt-4 text-xs">{aiPreBidChecklist.disclaimer}</p>
           </Card>
         ) : null}
 
         {canPlacePreBid ? (
           <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
             <div>
-              <h2 className="text-base font-semibold text-textPrimary">Pre-bid</h2>
-              <p className="mt-1 text-sm text-textSecondary">
+              <h2 className="text-textPrimary text-base font-semibold">Pre-bid</h2>
+              <p className="text-textSecondary mt-1 text-sm">
                 Set the maximum amount for this tracked lot before its live sale.
               </p>
             </div>
@@ -416,8 +417,8 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <Sparkles size={18} className="text-brandBlue" />
-                  <h2 className="text-base font-semibold text-textPrimary">AI Lot Review</h2>
-                  <span className="border-brandBlueLight text-brandBlue rounded-full border bg-card px-2 py-0.5 text-xs font-semibold">
+                  <h2 className="text-textPrimary text-base font-semibold">AI Lot Review</h2>
+                  <span className="border-brandBlueLight text-brandBlue bg-card rounded-full border px-2 py-0.5 text-xs font-semibold">
                     {aiLotReview.confidence}% data confidence
                   </span>
                   {aiLotReview.providerStatus === 'available' ? (
@@ -426,30 +427,30 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 max-w-3xl text-sm text-textSecondary">
+                <p className="text-textSecondary mt-2 max-w-3xl text-sm">
                   {aiLotReview.disclaimer}
                 </p>
               </div>
               <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-border bg-card px-3 py-2">
-                  <p className="text-xs text-textSecondary">Suggested ceiling</p>
-                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                <div className="border-border bg-card rounded-lg border px-3 py-2">
+                  <p className="text-textSecondary text-xs">Suggested ceiling</p>
+                  <p className="text-textPrimary mt-1 text-sm font-semibold">
                     {aiLotReview.suggestedBidCeiling == null
                       ? 'Unavailable'
                       : usd.format(aiLotReview.suggestedBidCeiling)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-border bg-card px-3 py-2">
-                  <p className="text-xs text-textSecondary">Estimated value</p>
-                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                <div className="border-border bg-card rounded-lg border px-3 py-2">
+                  <p className="text-textSecondary text-xs">Estimated value</p>
+                  <p className="text-textPrimary mt-1 text-sm font-semibold">
                     {aiLotReview.estimatedValue == null
                       ? 'Unavailable'
                       : usd.format(aiLotReview.estimatedValue)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-border bg-card px-3 py-2">
-                  <p className="text-xs text-textSecondary">Purchase margin</p>
-                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                <div className="border-border bg-card rounded-lg border px-3 py-2">
+                  <p className="text-textSecondary text-xs">Purchase margin</p>
+                  <p className="text-textPrimary mt-1 text-sm font-semibold">
                     {aiLotReview.acquisitionDelta == null
                       ? 'Unavailable'
                       : usd.format(aiLotReview.acquisitionDelta)}
@@ -461,39 +462,39 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             {aiLotReview.narrative ? (
               <div className="border-brandBlueLight/30 mt-4 grid gap-3 border-t pt-4 lg:grid-cols-3">
                 <div className="lg:col-span-1">
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+                  <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.16em]">
                     Research summary
                   </p>
-                  <p className="mt-2 text-sm text-textPrimary">{aiLotReview.narrative.summary}</p>
+                  <p className="text-textPrimary mt-2 text-sm">{aiLotReview.narrative.summary}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+                  <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.16em]">
                     Cautions
                   </p>
                   {aiLotReview.narrative.cautions.length ? (
-                    <ul className="mt-2 space-y-1 text-sm text-textPrimary">
+                    <ul className="text-textPrimary mt-2 space-y-1 text-sm">
                       {aiLotReview.narrative.cautions.map((caution) => (
                         <li key={caution}>• {caution}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-sm text-textSecondary">
+                    <p className="text-textSecondary mt-2 text-sm">
                       No additional cautions returned.
                     </p>
                   )}
                 </div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+                  <p className="text-textSecondary text-xs font-semibold uppercase tracking-[0.16em]">
                     Verify next
                   </p>
                   {aiLotReview.narrative.nextSteps.length ? (
-                    <ul className="mt-2 space-y-1 text-sm text-textPrimary">
+                    <ul className="text-textPrimary mt-2 space-y-1 text-sm">
                       {aiLotReview.narrative.nextSteps.map((nextStep) => (
                         <li key={nextStep}>• {nextStep}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-sm text-textSecondary">
+                    <p className="text-textSecondary mt-2 text-sm">
                       No additional verification steps returned.
                     </p>
                   )}
@@ -522,7 +523,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 ))}
               </div>
             ) : (
-              <p className="mt-4 text-sm text-textSecondary">
+              <p className="text-textSecondary mt-4 text-sm">
                 The stored lot data has no immediate risk flags. Confirm the auction source before
                 acting.
               </p>
@@ -536,25 +537,25 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               <div>
                 <div className="flex items-center gap-2">
                   <FileText size={17} className="text-textSecondary" />
-                  <h2 className="text-base font-semibold text-textPrimary">AI Scrape Audit</h2>
+                  <h2 className="text-textPrimary text-base font-semibold">AI Scrape Audit</h2>
                   <span
                     className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${scrapeStatusTone[aiScrapeAudit.status]}`}
                   >
                     {aiScrapeAudit.status.replace('-', ' ')}
                   </span>
                 </div>
-                <p className="mt-2 text-sm text-textSecondary">{aiScrapeAudit.disclaimer}</p>
+                <p className="text-textSecondary mt-2 text-sm">{aiScrapeAudit.disclaimer}</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <p className="text-xs text-textSecondary">Quality score</p>
-                  <p className="mt-1 text-sm font-semibold text-textPrimary">
+                <div className="border-border bg-background rounded-lg border px-3 py-2">
+                  <p className="text-textSecondary text-xs">Quality score</p>
+                  <p className="text-textPrimary mt-1 text-sm font-semibold">
                     {aiScrapeAudit.score}/100
                   </p>
                 </div>
-                <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <p className="text-xs text-textSecondary">Recommended action</p>
-                  <p className="mt-1 text-sm font-semibold capitalize text-textPrimary">
+                <div className="border-border bg-background rounded-lg border px-3 py-2">
+                  <p className="text-textSecondary text-xs">Recommended action</p>
+                  <p className="text-textPrimary mt-1 text-sm font-semibold capitalize">
                     {aiScrapeAudit.recommendedAction.replace('-', ' ')}
                   </p>
                 </div>
@@ -577,7 +578,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 ))}
               </div>
             ) : (
-              <p className="mt-4 text-sm text-textSecondary">
+              <p className="text-textSecondary mt-4 text-sm">
                 The stored scrape is complete and internally consistent.
               </p>
             )}
@@ -593,11 +594,11 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 vehicleName={vehicleName}
               />
             ) : (
-              <div className="flex h-full min-h-72 flex-col items-center justify-center gap-3 bg-background p-6 text-center text-textSecondary sm:min-h-96">
+              <div className="bg-background text-textSecondary flex h-full min-h-72 flex-col items-center justify-center gap-3 p-6 text-center sm:min-h-96">
                 <ImageIcon size={28} />
                 <div>
-                  <p className="text-sm font-medium text-textPrimary">No lot photos saved yet</p>
-                  <p className="text-sm text-textSecondary">
+                  <p className="text-textPrimary text-sm font-medium">No lot photos saved yet</p>
+                  <p className="text-textSecondary text-sm">
                     The inventory record exists, but this lot does not have an imported photo
                     gallery.
                   </p>
@@ -609,44 +610,44 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           <Card className="space-y-4 p-4 sm:p-5">
             <div>
               <h2 className="text-base font-semibold">Lot Snapshot</h2>
-              <p className="text-sm text-textSecondary">
+              <p className="text-textSecondary text-sm">
                 Primary lot metadata captured from the auction source.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <p className="text-sm text-textSecondary">Lot Number</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">{vehicle.lotNumber}</p>
+                <p className="text-textSecondary text-sm">Lot Number</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">{vehicle.lotNumber}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Auction Account</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Auction Account</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.auctionAccount?.platform?.toUpperCase() ??
                     vehicle.platform.toUpperCase()}{' '}
                   · {vehicle.auctionAccount?.id ?? vehicle.auctionAccountId ?? '—'}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Sale Title</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Sale Title</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.saleTitle ?? '—'}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Seller</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Seller</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.sellerName ?? '—'}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Record Created</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Record Created</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {formatDate.format(new Date(vehicle.createdAt))}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Last Synced</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Last Synced</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.updatedAt ? formatDate.format(new Date(vehicle.updatedAt)) : '—'}
                 </p>
               </div>
@@ -656,7 +657,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 href={vehicle.sourceUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 text-sm font-medium text-gold hover:underline"
+                className="text-gold inline-flex items-center gap-2 text-sm font-medium hover:underline"
               >
                 <ExternalLink size={15} />
                 Open {auctionSourceLabel}
@@ -664,12 +665,12 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             ) : null}
             {sellerHighlights.length > 0 ? (
               <div className="space-y-2">
-                <p className="text-sm text-textSecondary">Seller Highlights</p>
+                <p className="text-textSecondary text-sm">Seller Highlights</p>
                 <div className="flex flex-wrap gap-2">
                   {sellerHighlights.map((highlight) => (
                     <span
                       key={highlight}
-                      className="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-textPrimary"
+                      className="border-border bg-background text-textPrimary rounded-full border px-3 py-1 text-xs font-medium"
                     >
                       {highlight}
                     </span>
@@ -684,64 +685,69 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           <h2 className="mb-4 text-base font-semibold">Vehicle Profile</h2>
           <div className="grid gap-4 md:grid-cols-3">
             <div className="flex items-start gap-3">
-              <Hash size={16} className="mt-0.5 text-textSecondary" />
+              <Hash size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">Lot #</p>
-                <p className="text-sm font-medium text-textPrimary">{vehicle.lotNumber}</p>
+                <p className="text-textSecondary text-sm">Lot #</p>
+                <p className="text-textPrimary text-sm font-medium">{vehicle.lotNumber}</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Car size={16} className="mt-0.5 text-textSecondary" />
+              <Car size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">VIN</p>
-                <p className="text-sm font-medium text-textPrimary">{vehicle.vin ?? '—'}</p>
+                <p className="text-textSecondary text-sm">VIN</p>
+                <p className="text-textPrimary text-sm font-medium">{vehicle.vin ?? '—'}</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <MapPin size={16} className="mt-0.5 text-textSecondary" />
+              <MapPin size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">Location</p>
-                <p className="text-sm font-medium text-textPrimary">{vehicle.location ?? '—'}</p>
+                <p className="text-textSecondary text-sm">Location</p>
+                <p className="text-textPrimary text-sm font-medium">{vehicle.location ?? '—'}</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <FileText size={16} className="mt-0.5 text-textSecondary" />
+              <FileText size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">Title Code</p>
-                <p className="text-sm font-medium text-textPrimary">{vehicle.titleCode ?? '—'}</p>
+                <p className="text-textSecondary text-sm">Title Code</p>
+                <p className="text-textPrimary text-sm font-medium">{vehicle.titleCode ?? '—'}</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Hash size={16} className="mt-0.5 text-textSecondary" />
+              <Hash size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">Odometer</p>
-                <p className="text-sm font-medium text-textPrimary">{vehicle.odometer ?? '—'}</p>
+                <p className="text-textSecondary text-sm">Odometer</p>
+                <p className="text-textPrimary text-sm font-medium">{vehicle.odometer ?? '—'}</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Calendar size={16} className="mt-0.5 text-textSecondary" />
+              <Calendar size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">Auction Date</p>
-                <p className="text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Auction Date</p>
+                <p className="text-textPrimary text-sm font-medium">
                   {vehicle.auctionDate ? formatDate.format(new Date(vehicle.auctionDate)) : '—'}
                 </p>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <DollarSign size={16} className="mt-0.5 text-textSecondary" />
+              <DollarSign size={16} className="text-textSecondary mt-0.5" />
               <div>
-                <p className="text-sm text-textSecondary">Damage</p>
-                <p className="text-sm font-medium text-textPrimary">{vehicle.damage ?? '—'}</p>
+                <p className="text-textSecondary text-sm">Damage</p>
+                <p className="text-textPrimary text-sm font-medium">{vehicle.damage ?? '—'}</p>
               </div>
             </div>
           </div>
           {vehicle.description ? (
-            <div className="mt-4 rounded-lg border border-border bg-background p-3">
-              <p className="text-sm text-textSecondary">Notes</p>
-              <p className="mt-1 text-sm text-textPrimary">{vehicle.description}</p>
+            <div className="border-border bg-background mt-4 rounded-lg border p-3">
+              <p className="text-textSecondary text-sm">Notes</p>
+              <p className="text-textPrimary mt-1 text-sm">{vehicle.description}</p>
             </div>
           ) : null}
         </Card>
+
+        <LandedCostCalculator
+          initialBid={vehicle.estimatedValue != null ? Number(vehicle.estimatedValue) : 5000}
+          vin={vehicle.vin}
+        />
 
         <Card className="p-4 sm:p-5">
           <h2 className="mb-4 text-base font-semibold">Purchase Ledger</h2>
@@ -749,37 +755,37 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             <>
               <div className="grid gap-4 md:grid-cols-4">
                 <div>
-                  <p className="text-sm text-textSecondary">Final Price</p>
-                  <p className="mt-1 text-lg font-semibold text-textPrimary">
+                  <p className="text-textSecondary text-sm">Final Price</p>
+                  <p className="text-textPrimary mt-1 text-lg font-semibold">
                     {usd.format(Number(vehicle.purchase.finalPrice))}
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm text-textSecondary">Fees</p>
-                  <p className="mt-1 text-lg font-semibold text-textPrimary">
+                  <p className="text-textSecondary text-sm">Fees</p>
+                  <p className="text-textPrimary mt-1 text-lg font-semibold">
                     {usd.format(Number(vehicle.purchase.fees))}
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm text-textSecondary">Total Cost</p>
-                  <p className="mt-1 text-lg font-semibold text-gold">
+                  <p className="text-textSecondary text-sm">Total Cost</p>
+                  <p className="text-gold mt-1 text-lg font-semibold">
                     {usd.format(Number(vehicle.purchase.totalCost))}
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm text-textSecondary">Recorded At</p>
-                  <p className="mt-1 text-lg font-semibold text-textPrimary">
+                  <p className="text-textSecondary text-sm">Recorded At</p>
+                  <p className="text-textPrimary mt-1 text-lg font-semibold">
                     {formatDate.format(new Date(vehicle.purchase.createdAt))}
                   </p>
                 </div>
               </div>
 
               {invoiceSummary ? (
-                <div className="mt-6 space-y-4 border-t border-border pt-4">
+                <div className="border-border mt-6 space-y-4 border-t pt-4">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-medium text-textPrimary">Billing Snapshot</p>
-                      <p className="text-sm text-textSecondary">
+                      <p className="text-textPrimary text-sm font-medium">Billing Snapshot</p>
+                      <p className="text-textSecondary text-sm">
                         Invoice totals and posted payment progress for this purchase.
                       </p>
                     </div>
@@ -790,56 +796,56 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                   <div className="grid gap-4 md:grid-cols-4 xl:grid-cols-5">
                     <div>
-                      <p className="text-sm text-textSecondary">Invoice Total</p>
-                      <p className="mt-1 text-lg font-semibold text-textPrimary">
+                      <p className="text-textSecondary text-sm">Invoice Total</p>
+                      <p className="text-textPrimary mt-1 text-lg font-semibold">
                         {usd.format(Number(invoiceSummary.total))}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sm text-textSecondary">Amount Paid</p>
-                      <p className="mt-1 text-lg font-semibold text-textPrimary">
+                      <p className="text-textSecondary text-sm">Amount Paid</p>
+                      <p className="text-textPrimary mt-1 text-lg font-semibold">
                         {usd.format(invoiceSummary.amountPaid)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sm text-textSecondary">Balance Due</p>
-                      <p className="mt-1 text-lg font-semibold text-gold">
+                      <p className="text-textSecondary text-sm">Balance Due</p>
+                      <p className="text-gold mt-1 text-lg font-semibold">
                         {usd.format(invoiceSummary.balanceDue)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sm text-textSecondary">Invoice Number</p>
-                      <p className="mt-1 text-lg font-semibold text-textPrimary">
+                      <p className="text-textSecondary text-sm">Invoice Number</p>
+                      <p className="text-textPrimary mt-1 text-lg font-semibold">
                         {invoiceSummary.externalInvoiceNo ?? 'Internal draft'}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sm text-textSecondary">Payments Recorded</p>
-                      <p className="mt-1 text-lg font-semibold text-textPrimary">
+                      <p className="text-textSecondary text-sm">Payments Recorded</p>
+                      <p className="text-textPrimary mt-1 text-lg font-semibold">
                         {invoiceSummary.paymentsCount}
                       </p>
                     </div>
                   </div>
                   <div className="grid gap-4 md:grid-cols-3">
                     <div>
-                      <p className="text-sm text-textSecondary">Invoice Subtotal</p>
-                      <p className="mt-1 text-base font-medium text-textPrimary">
+                      <p className="text-textSecondary text-sm">Invoice Subtotal</p>
+                      <p className="text-textPrimary mt-1 text-base font-medium">
                         {invoiceSummary.subtotal == null
                           ? '—'
                           : usd.format(Number(invoiceSummary.subtotal))}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sm text-textSecondary">Invoice Fees</p>
-                      <p className="mt-1 text-base font-medium text-textPrimary">
+                      <p className="text-textSecondary text-sm">Invoice Fees</p>
+                      <p className="text-textPrimary mt-1 text-base font-medium">
                         {invoiceSummary.fees == null
                           ? '—'
                           : usd.format(Number(invoiceSummary.fees))}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sm text-textSecondary">Due Date</p>
-                      <p className="mt-1 text-base font-medium text-textPrimary">
+                      <p className="text-textSecondary text-sm">Due Date</p>
+                      <p className="text-textPrimary mt-1 text-base font-medium">
                         {invoiceSummary.dueAt
                           ? formatDate.format(new Date(invoiceSummary.dueAt))
                           : 'Open'}
@@ -848,13 +854,13 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 </div>
               ) : (
-                <p className="mt-4 text-sm text-textSecondary">
+                <p className="text-textSecondary mt-4 text-sm">
                   Billing totals have not been attached to this purchase yet.
                 </p>
               )}
             </>
           ) : (
-            <p className="text-sm text-textSecondary">
+            <p className="text-textSecondary text-sm">
               Purchase pricing has not been recorded yet for this inventory record.
             </p>
           )}
@@ -865,57 +871,57 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             <h2 className="mb-4 text-base font-semibold">Inventory Assignment</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="text-sm text-textSecondary">Dealer</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Dealer</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.dealer?.name ?? '—'}
                 </p>
-                <p className="text-xs text-textSecondary">{vehicle.dealerId}</p>
+                <p className="text-textSecondary text-xs">{vehicle.dealerId}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Broker</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Broker</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.broker?.user.name ?? '—'}
                 </p>
-                <p className="text-xs text-textSecondary">
+                <p className="text-textSecondary text-xs">
                   {vehicle.broker?.brokerCode
                     ? `Code ${vehicle.broker.brokerCode}`
                     : vehicle.brokerId}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Customer</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Customer</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.customer?.user.name ?? '—'}
                 </p>
-                <p className="text-xs text-textSecondary">
+                <p className="text-textSecondary text-xs">
                   {vehicle.customer?.customerCode
                     ? `Code ${vehicle.customer.customerCode}`
                     : vehicle.customerId}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Auction Account</p>
-                <p className="mt-1 text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Auction Account</p>
+                <p className="text-textPrimary mt-1 text-sm font-medium">
                   {vehicle.auctionAccount?.platform?.toUpperCase() ??
                     vehicle.platform.toUpperCase()}
                 </p>
-                <p className="text-xs text-textSecondary">
+                <p className="text-textSecondary text-xs">
                   {vehicle.auctionAccount?.id ?? vehicle.auctionAccountId ?? '—'}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Inventory Record ID</p>
-                <p className="mt-1 break-all text-sm font-medium text-textPrimary">{vehicle.id}</p>
+                <p className="text-textSecondary text-sm">Inventory Record ID</p>
+                <p className="text-textPrimary mt-1 break-all text-sm font-medium">{vehicle.id}</p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Broker ID</p>
-                <p className="mt-1 break-all text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Broker ID</p>
+                <p className="text-textPrimary mt-1 break-all text-sm font-medium">
                   {vehicle.brokerId}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-textSecondary">Customer ID</p>
-                <p className="mt-1 break-all text-sm font-medium text-textPrimary">
+                <p className="text-textSecondary text-sm">Customer ID</p>
+                <p className="text-textPrimary mt-1 break-all text-sm font-medium">
                   {vehicle.customerId}
                 </p>
               </div>
@@ -925,20 +931,20 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           <Card className="p-4 sm:p-5">
             <h2 className="mb-4 text-base font-semibold">Inventory Context</h2>
             <div className="space-y-3">
-              <div className="flex items-start gap-3 rounded-lg border border-border bg-background p-3">
-                <ShieldCheck size={16} className="mt-0.5 text-textSecondary" />
+              <div className="border-border bg-background flex items-start gap-3 rounded-lg border p-3">
+                <ShieldCheck size={16} className="text-textSecondary mt-0.5" />
                 <div>
-                  <p className="text-sm font-medium text-textPrimary">Purchased inventory view</p>
-                  <p className="text-sm text-textSecondary">
+                  <p className="text-textPrimary text-sm font-medium">Purchased inventory view</p>
+                  <p className="text-textSecondary text-sm">
                     This record is presented as owned inventory. Live bidding workflows and broad
                     status management are intentionally kept off this page.
                   </p>
                 </div>
               </div>
-              <div className="flex items-center justify-between rounded-lg border border-border bg-background p-3">
+              <div className="border-border bg-background flex items-center justify-between rounded-lg border p-3">
                 <div>
-                  <p className="text-sm font-medium text-textPrimary">Current record status</p>
-                  <p className="text-sm text-textSecondary">Visible for audit context only.</p>
+                  <p className="text-textPrimary text-sm font-medium">Current record status</p>
+                  <p className="text-textSecondary text-sm">Visible for audit context only.</p>
                 </div>
                 <StatusBadge
                   label={inventoryStatusLabel}
@@ -952,7 +958,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         <Card className="p-4 sm:p-5">
           <h2 className="mb-4 text-base font-semibold">Auction Activity</h2>
           {bids.length === 0 ? (
-            <p className="text-sm text-textSecondary">
+            <p className="text-textSecondary text-sm">
               No auction activity is attached to this purchased inventory record.
             </p>
           ) : (
@@ -963,7 +969,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                     {['Amount', 'Status', 'Broker', 'Recorded', 'Bid ID'].map((h) => (
                       <th
                         key={h}
-                        className="border-b border-border px-3 py-3 text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                        className="border-border text-textSecondary border-b px-3 py-3 text-xs font-semibold uppercase tracking-wider"
                       >
                         {h}
                       </th>
@@ -972,11 +978,11 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                 </thead>
                 <tbody>
                   {bids.map((bid) => (
-                    <tr key={bid.id} className="transition-colors hover:bg-background/70">
-                      <td className="border-b border-border px-3 py-3 font-medium text-textPrimary">
+                    <tr key={bid.id} className="hover:bg-background/70 transition-colors">
+                      <td className="border-border text-textPrimary border-b px-3 py-3 font-medium">
                         {usd.format(Number(bid.amount))}
                       </td>
-                      <td className="border-b border-border px-3 py-3">
+                      <td className="border-border border-b px-3 py-3">
                         <StatusBadge
                           label={bid.status}
                           tone={
@@ -992,13 +998,13 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                           }
                         />
                       </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                      <td className="border-border text-textSecondary border-b px-3 py-3">
                         {bid.broker?.user.name ?? '—'}
                       </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                      <td className="border-border text-textSecondary border-b px-3 py-3">
                         {formatDate.format(new Date(bid.createdAt))}
                       </td>
-                      <td className="border-b border-border px-3 py-3 text-textSecondary">
+                      <td className="border-border text-textSecondary border-b px-3 py-3">
                         {bid.id}
                       </td>
                     </tr>

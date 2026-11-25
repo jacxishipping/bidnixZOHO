@@ -30,10 +30,9 @@ ENV NEXT_PUBLIC_SENTRY_ENVIRONMENT=$NEXT_PUBLIC_SENTRY_ENVIRONMENT
 ENV INTERNAL_API_URL=$INTERNAL_API_URL
 
 # Copy app source
-COPY scripts/run-next-build.mjs ./scripts/run-next-build.mjs
 COPY instrumentation.ts ./instrumentation.ts
 COPY sentry.client.config.ts sentry.edge.config.ts sentry.server.config.ts ./
-COPY components/app ./app
+COPY app ./app
 COPY components ./components
 COPY hooks ./hooks
 COPY lib ./lib

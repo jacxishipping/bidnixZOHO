@@ -13,12 +13,12 @@ on:
       - 'prisma/**'
       - 'src/**'
       - 'shared/**'
+      - 'app/**'
       - 'components/**'
       - 'hooks/**'
       - 'lib/**'
       - 'public/**'
       - 'store/**'
-      - 'scripts/run-next-build.mjs'
       - 'instrumentation.ts'
       - 'sentry.*.config.ts'
       - 'next.config.ts'
@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
 
           rm -rf .deploy-context
-          mkdir -p .deploy-context/scripts
+          mkdir -p .deploy-context
 
           cp Dockerfile.backend Dockerfile.frontend docker-compose.ec2.yml .dockerignore \
             package.json package-lock.json nest-cli.json prisma.config.ts \
@@ -103,8 +103,7 @@ jobs:
             instrumentation.ts sentry.client.config.ts sentry.edge.config.ts sentry.server.config.ts \
             .deploy-context/
           cp tsconfig*.json .deploy-context/
-          cp scripts/run-next-build.mjs .deploy-context/scripts/
-          cp -R docker prisma shared src components hooks lib public store .deploy-context/
+          cp -R docker prisma shared src app components hooks lib public store .deploy-context/
 
       - name: Sync deployment files to EC2
         shell: bash

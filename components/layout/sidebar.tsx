@@ -95,15 +95,15 @@ function NavItem({
       title={collapsed ? route.label : undefined}
       onClick={onLinkClick}
       className={cn(
-        'group relative flex w-full items-center overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
+        'focus-visible:ring-gold group relative flex w-full items-center overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2',
         isActive
-          ? 'bg-primaryLight border border-gold/20 text-textPrimary shadow-[0_10px_24px_rgba(212,160,23,0.12)]'
-          : 'border-transparent bg-transparent text-textSecondary hover:border-border hover:bg-card hover:text-textPrimary',
+          ? 'bg-primaryLight border-gold/20 text-textPrimary border shadow-[0_10px_24px_rgba(212,160,23,0.12)]'
+          : 'text-textSecondary hover:border-border hover:bg-card hover:text-textPrimary border-transparent bg-transparent',
         collapsed ? 'justify-center' : 'gap-3',
       )}
     >
       {isActive ? (
-        <div className="absolute left-0 top-1/2 h-10 w-1 -translate-y-1/2 rounded-r-md bg-gold shadow-[0_0_12px_rgba(212,160,23,0.45)]" />
+        <div className="bg-gold absolute left-0 top-1/2 h-10 w-1 -translate-y-1/2 rounded-r-md shadow-[0_0_12px_rgba(212,160,23,0.45)]" />
       ) : null}
 
       <span
@@ -122,7 +122,7 @@ function NavItem({
 
       <span className={cn(collapsed && 'hidden', 'min-w-0 flex-1 truncate')}>{route.label}</span>
       {!collapsed && isActive ? (
-        <span className="h-2 w-2 rounded-full bg-gold shadow-[0_0_10px_rgba(212,160,23,0.45)]" />
+        <span className="bg-gold h-2 w-2 rounded-full shadow-[0_0_10px_rgba(212,160,23,0.45)]" />
       ) : null}
     </Link>
   );
@@ -210,14 +210,14 @@ function SidebarContent({
     return (
       <>
         {showBranding ? (
-          <div className="mb-6 rounded-2xl border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center gap-3 text-lg font-bold tracking-tight text-textPrimary">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
+          <div className="border-border bg-card mb-6 rounded-2xl border p-4 shadow-sm">
+            <div className="text-textPrimary flex items-center gap-3 text-lg font-bold tracking-tight">
+              <div className="bg-gold flex h-10 w-10 items-center justify-center rounded-xl text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
                 <Radio size={14} className="font-bold" />
               </div>
               <div>
                 JX<span className="text-gold">bidding</span>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-textSecondary">
+                <p className="text-textSecondary text-[11px] font-semibold uppercase tracking-[0.24em]">
                   Command Center
                 </p>
               </div>
@@ -232,10 +232,10 @@ function SidebarContent({
           {priorityItems.length > 0 ? (
             <>
               <div className="mb-2 flex items-center gap-3 px-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-textSecondary">
+                <span className="text-textSecondary text-[10px] font-semibold uppercase tracking-[0.24em]">
                   Quick Access
                 </span>
-                <span className="h-px flex-1 bg-border" />
+                <span className="bg-border h-px flex-1" />
               </div>
               {priorityItems.map((route) => (
                 <Fragment key={route.path}>
@@ -247,7 +247,7 @@ function SidebarContent({
                   />
                 </Fragment>
               ))}
-              {otherItems.length > 0 ? <div className="my-3 border-t border-border" /> : null}
+              {otherItems.length > 0 ? <div className="border-border my-3 border-t" /> : null}
             </>
           ) : null}
           {otherItems.map((route) => (
@@ -270,20 +270,20 @@ function SidebarContent({
       {showBranding ? (
         <div
           className={cn(
-            'mb-5 rounded-2xl border border-border bg-card p-3 shadow-sm',
+            'border-border bg-card mb-5 rounded-2xl border p-3 shadow-sm',
             collapsed && 'px-2 py-3',
           )}
         >
           <div className={cn('flex items-center gap-3', collapsed && 'justify-center')}>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
+            <div className="bg-gold flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
               <Radio size={16} className="font-bold" />
             </div>
             {!collapsed ? (
               <div className="min-w-0">
-                <div className="text-lg font-bold tracking-tight text-textPrimary">
+                <div className="text-textPrimary text-lg font-bold tracking-tight">
                   JX<span className="text-gold">bidding</span>
                 </div>
-                <p className="text-[11px] uppercase tracking-[0.24em] text-textSecondary">
+                <p className="text-textSecondary text-[11px] uppercase tracking-[0.24em]">
                   Command Center
                 </p>
               </div>
@@ -301,7 +301,7 @@ function SidebarContent({
             {!collapsed ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-card"
+                className="hover:bg-card flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors"
                 onClick={() => setOpenGroups((current) => ({ ...current, [key]: !current[key] }))}
                 aria-expanded={openGroups[key] !== false}
               >
@@ -314,10 +314,10 @@ function SidebarContent({
                   >
                     {label}
                   </span>
-                  <span className="h-px flex-1 bg-border" />
+                  <span className="bg-border h-px flex-1" />
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[9px] tracking-[0.2em] text-textSecondary">
+                  <span className="border-border bg-card text-textSecondary rounded-full border px-2 py-0.5 text-[9px] tracking-[0.2em]">
                     {routes.length}
                   </span>
                   <ChevronDown
@@ -330,7 +330,7 @@ function SidebarContent({
                 </span>
               </button>
             ) : (
-              <div className="mx-auto my-3 h-px w-8 bg-border" />
+              <div className="bg-border mx-auto my-3 h-px w-8" />
             )}
             {collapsed || openGroups[key] !== false ? (
               <div className={cn('space-y-1.5', !collapsed && 'pl-1')}>
@@ -362,7 +362,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
     <>
       <div
         className={cn(
-          'fixed inset-0 z-40 bg-black/20 backdrop-blur-sm transition-opacity duration-200 md:hidden',
+          'fixed inset-0 z-40 bg-black/20 backdrop-blur-sm transition-opacity duration-200 md:hidden print:hidden',
           mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         aria-hidden={!mobileOpen}
@@ -371,26 +371,26 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border bg-background p-4 shadow-[18px_0_60px_rgba(15,23,42,0.16)] transition-transform duration-300 md:hidden',
+          'border-border bg-background fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r p-4 shadow-[18px_0_60px_rgba(15,23,42,0.16)] transition-transform duration-300 md:hidden print:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-hidden={!mobileOpen}
       >
-        <div className="mb-4 flex items-center justify-between rounded-2xl border border-border bg-card p-3 shadow-sm">
-          <div className="flex items-center gap-3 text-lg font-bold tracking-tight text-textPrimary">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
+        <div className="border-border bg-card mb-4 flex items-center justify-between rounded-2xl border p-3 shadow-sm">
+          <div className="text-textPrimary flex items-center gap-3 text-lg font-bold tracking-tight">
+            <div className="bg-gold flex h-10 w-10 items-center justify-center rounded-xl text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
               <Radio size={16} className="font-bold" />
             </div>
             <div>
               JX<span className="text-gold">bidding</span>
-              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-textSecondary">
+              <p className="text-textSecondary text-[11px] font-medium uppercase tracking-[0.24em]">
                 Command Center
               </p>
             </div>
           </div>
           <Button
             variant="ghost"
-            className="h-9 w-9 rounded-xl p-0 text-textSecondary hover:bg-background hover:text-textPrimary"
+            className="text-textSecondary hover:bg-background hover:text-textPrimary h-9 w-9 rounded-xl p-0"
             onClick={onMobileClose}
             title="Close navigation"
           >
@@ -410,40 +410,40 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
 
       <aside
         className={cn(
-          'sticky top-0 hidden h-screen shrink-0 border-r border-border bg-background p-4 shadow-[12px_0_30px_rgba(15,23,42,0.06)] transition-all duration-300 md:flex md:flex-col',
+          'border-border bg-background sticky top-0 hidden h-screen shrink-0 border-r p-4 shadow-[12px_0_30px_rgba(15,23,42,0.06)] transition-all duration-300 md:flex md:flex-col print:hidden',
           sidebarCollapsed ? 'w-[92px]' : 'w-[278px]',
         )}
       >
         <div
           className={cn(
-            'mb-5 flex items-center justify-between rounded-2xl border border-border bg-card p-3 shadow-sm',
+            'border-border bg-card mb-5 flex items-center justify-between rounded-2xl border p-3 shadow-sm',
             sidebarCollapsed && 'justify-center px-2',
           )}
         >
           <div
-            className={cn('flex items-center gap-3 text-textPrimary', sidebarCollapsed && 'hidden')}
+            className={cn('text-textPrimary flex items-center gap-3', sidebarCollapsed && 'hidden')}
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
+            <div className="bg-gold flex h-10 w-10 items-center justify-center rounded-xl text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
               <Radio size={16} className="font-bold" />
             </div>
             <div>
               <div className="text-lg font-bold tracking-tight">
                 JX<span className="text-gold">bidding</span>
               </div>
-              <p className="text-[11px] uppercase tracking-[0.24em] text-textSecondary">
+              <p className="text-textSecondary text-[11px] uppercase tracking-[0.24em]">
                 Command Center
               </p>
             </div>
           </div>
           {sidebarCollapsed ? (
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
+            <div className="bg-gold flex h-10 w-10 items-center justify-center rounded-xl text-black shadow-[0_12px_24px_rgba(212,160,23,0.22)]">
               <Radio size={16} className="font-bold" />
             </div>
           ) : null}
           <Button
             variant="ghost"
             className={cn(
-              'h-9 w-9 rounded-xl p-0 text-textSecondary hover:bg-background hover:text-textPrimary',
+              'text-textSecondary hover:bg-background hover:text-textPrimary h-9 w-9 rounded-xl p-0',
               sidebarCollapsed && 'pointer-events-none absolute opacity-0',
             )}
             onClick={toggleSidebar}
@@ -456,7 +456,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
         {sidebarCollapsed ? (
           <Button
             variant="ghost"
-            className="hover:bg-cardAlt mb-4 h-10 w-full rounded-xl border border-border bg-background p-0 text-textSecondary hover:text-textPrimary"
+            className="hover:bg-cardAlt border-border bg-background text-textSecondary hover:text-textPrimary mb-4 h-10 w-full rounded-xl border p-0"
             onClick={toggleSidebar}
             title="Expand sidebar"
           >

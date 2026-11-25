@@ -8,6 +8,8 @@ import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { VehiclesService } from '../vehicles/vehicles.service';
 
 import { AiInsightsService } from './ai-insights.service';
+import { calculateCopartLandedCost, type CopartPaymentMethod } from './copart-fee-calculator';
+import { VinDecoderService } from './vin-decoder.service';
 
 @UseGuards(JwtAuthGuard, RbacGuard)
 @Controller('ai')
@@ -15,7 +17,32 @@ export class AiInsightsController {
   constructor(
     private readonly aiInsightsService: AiInsightsService,
     private readonly vehiclesService: VehiclesService,
+    private readonly vinDecoderService: VinDecoderService,
   ) {}
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('vin/:vin')
+  decodeVin(@Param('vin') vin: string) {
+    return this.vinDecoderService.decodeVin(vin);
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('landed-cost')
+  getLandedCost(
+    @Query('bidAmount') bidAmount?: string,
+    @Query('paymentMethod') paymentMethod?: CopartPaymentMethod,
+    @Query('shippingEstimate') shippingEstimate?: string,
+    @Query('brokerFee') brokerFee?: string,
+    @Query('exportFee') exportFee?: string,
+  ) {
+    return calculateCopartLandedCost({
+      bidAmount: Number.parseFloat(bidAmount ?? '0') || 0,
+      paymentMethod,
+      shippingEstimate: Number.parseFloat(shippingEstimate ?? '0') || 0,
+      brokerFee: Number.parseFloat(brokerFee ?? '0') || 0,
+      exportFee: Number.parseFloat(exportFee ?? '0') || 0,
+    });
+  }
 
   @AccessControl(AccessResource.VEHICLE, 'read')
   @Get('lot-reviews/:vehicleId')

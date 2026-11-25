@@ -8,6 +8,7 @@ import { AccessResolutionService } from '../access-resolution/access-resolution.
 import { ActivityService } from '../activity/activity.service';
 import { LiveBiddingGateway } from '../live-bidding/live-bidding.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
+import { QueueService } from '../queue/queue.service';
 
 import { BidsService } from './bids.service';
 
@@ -840,6 +841,162 @@ describe('BidsService', () => {
       expect(result.data[0]?.broker).toEqual({ id: 'broker-1', name: 'Broker One' });
       expect(result.data[0]?.customer).toEqual({ id: 'customer-1', name: 'Customer One' });
       expect(result.data[0]?.dealer).toEqual({ id: 'dealer-1', name: 'Dealer One' });
+    });
+  });
+
+  describe('approveCustomerRequest', () => {
+    const brokerActor = {
+      id: 'broker-user-1',
+      email: 'broker@example.com',
+      role: Role.BROKER,
+    };
+
+    const pendingBid = {
+      id: 'bid-req-1',
+      vehicleId: 'vehicle-1',
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      amount: new Decimal(6500),
+      status: BidStatus.pending,
+      source: BidSource.desk,
+      auctionAccountId: 'account-1',
+      accessGrantId: 'grant-1',
+      enteredByUserId: 'customer-user-1',
+      requestedAmount: new Decimal(6500),
+      approvedAmount: null,
+      maxAllowedAmount: null,
+      rejectedReason: null,
+      version: 1,
+      createdAt: new Date(),
+    };
+
+    it('enqueues Copart bid execution when a broker approves a customer request', async () => {
+      const queueMock = {
+        enqueueBid: jest
+          .fn()
+          .mockResolvedValue({ jobId: 'job-42', status: 'queued', message: 'ok' }),
+      };
+      const serviceWithQueue = new BidsService(
+        prisma as unknown as PrismaService,
+        accessResolution as unknown as AccessResolutionService,
+        activity as unknown as ActivityService,
+        notifications as unknown as NotificationsService,
+        liveBidding as unknown as LiveBiddingGateway,
+        queueMock as unknown as QueueService,
+      );
+
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: dealer1 });
+      prisma.bid.findUnique.mockResolvedValue(pendingBid);
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.vehicle.findUnique.mockResolvedValue({
+        id: 'vehicle-1',
+        dealerId: dealer1,
+        lotNumber: '98765432',
+      });
+      prisma.bid.update.mockResolvedValue({
+        ...pendingBid,
+        status: BidStatus.submitted,
+        approvedAmount: new Decimal(6500),
+        version: 2,
+      });
+
+      const result = await serviceWithQueue.approveCustomerRequest(
+        'bid-req-1',
+        { approved: true },
+        brokerActor,
+      );
+
+      expect(result.status).toBe(BidStatus.submitted);
+      expect(queueMock.enqueueBid).toHaveBeenCalledWith({
+        accountId: 'account-1',
+        vehicleId: 'vehicle-1',
+        lotNumber: '98765432',
+        amount: 6500,
+        actor: brokerActor,
+      });
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ copartJobId: 'job-42' }),
+        }),
+      );
+    });
+
+    it('still completes approval if Copart queue dispatch fails', async () => {
+      const queueMock = {
+        enqueueBid: jest.fn().mockRejectedValue(new Error('Redis offline')),
+      };
+      const serviceWithQueue = new BidsService(
+        prisma as unknown as PrismaService,
+        accessResolution as unknown as AccessResolutionService,
+        activity as unknown as ActivityService,
+        notifications as unknown as NotificationsService,
+        liveBidding as unknown as LiveBiddingGateway,
+        queueMock as unknown as QueueService,
+      );
+
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: dealer1 });
+      prisma.bid.findUnique.mockResolvedValue(pendingBid);
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.vehicle.findUnique.mockResolvedValue({
+        id: 'vehicle-1',
+        dealerId: dealer1,
+        lotNumber: '98765432',
+      });
+      prisma.bid.update.mockResolvedValue({
+        ...pendingBid,
+        status: BidStatus.submitted,
+        approvedAmount: new Decimal(6500),
+        version: 2,
+      });
+
+      const result = await serviceWithQueue.approveCustomerRequest(
+        'bid-req-1',
+        { approved: true },
+        brokerActor,
+      );
+
+      expect(result.status).toBe(BidStatus.submitted);
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ copartDispatchError: 'Redis offline' }),
+        }),
+      );
+    });
+
+    it('does not enqueue a Copart bid when the broker rejects the request', async () => {
+      const queueMock = { enqueueBid: jest.fn() };
+      const serviceWithQueue = new BidsService(
+        prisma as unknown as PrismaService,
+        accessResolution as unknown as AccessResolutionService,
+        activity as unknown as ActivityService,
+        notifications as unknown as NotificationsService,
+        liveBidding as unknown as LiveBiddingGateway,
+        queueMock as unknown as QueueService,
+      );
+
+      prisma.broker.findUnique.mockResolvedValue({ id: 'broker-1', dealerId: dealer1 });
+      prisma.bid.findUnique.mockResolvedValue(pendingBid);
+      prisma.bid.findMany.mockResolvedValue([]);
+      prisma.vehicle.findUnique.mockResolvedValue({
+        id: 'vehicle-1',
+        dealerId: dealer1,
+        lotNumber: '98765432',
+      });
+      prisma.bid.update.mockResolvedValue({
+        ...pendingBid,
+        status: BidStatus.cancelled,
+        rejectedReason: 'Over budget',
+        version: 2,
+      });
+
+      const result = await serviceWithQueue.approveCustomerRequest(
+        'bid-req-1',
+        { approved: false, reason: 'Over budget' },
+        brokerActor,
+      );
+
+      expect(result.status).toBe(BidStatus.cancelled);
+      expect(queueMock.enqueueBid).not.toHaveBeenCalled();
     });
   });
 });

@@ -31,12 +31,12 @@
 /webview_resp.json
 
 # Explicitly preserve frontend source required by Next imports.
+!app/**
 !components/**
 !hooks/**
 !lib/**
 !shared/**
 !store/**
-!scripts/run-next-build.mjs
 !package.json
 !package-lock.json
 !tsconfig.json
