@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useGet } from '@/hooks/useApi';
-import { isMobileAllowedRole } from '@/lib/role-access';
+import { canAccessRealtimeCopartAuctions, isMobileAllowedRole } from '@/lib/role-access';
 import { useAuthStore } from '@/store/auth-store';
 import Colors from '@/constants/colors';
 import Spacing from '@/constants/spacing';
@@ -11,13 +11,35 @@ import Typography from '@/constants/typography';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
-function TabIcon({ name, focused }: { name: IoniconName; focused: boolean }) {
+function TabIcon({
+  name,
+  focused,
+  prominent = false,
+}: {
+  name: IoniconName;
+  focused: boolean;
+  prominent?: boolean;
+}) {
   return (
-    <View style={[tabIconStyles.wrap, focused && tabIconStyles.wrapActive]}>
+    <View
+      style={[
+        tabIconStyles.wrap,
+        prominent && tabIconStyles.wrapProminent,
+        focused && (prominent ? tabIconStyles.wrapProminentActive : tabIconStyles.wrapActive),
+      ]}
+    >
       <Ionicons
         name={focused ? name : (`${name}-outline` as IoniconName)}
-        size={20}
-        color={focused ? Colors.highlightSoft : Colors.textSecondary}
+        size={prominent ? 21 : 20}
+        color={
+          prominent && focused
+            ? Colors.slate
+            : focused
+              ? Colors.highlightSoft
+              : prominent
+                ? Colors.highlightSoft
+                : Colors.textSecondary
+        }
       />
     </View>
   );
@@ -35,6 +57,16 @@ const tabIconStyles = StyleSheet.create({
     backgroundColor: Colors.highlightSoftLight,
     borderWidth: 1,
     borderColor: 'rgba(212,160,23,0.20)',
+  },
+  wrapProminent: {
+    backgroundColor: 'rgba(212,160,23,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(212,160,23,0.32)',
+  },
+  wrapProminentActive: {
+    backgroundColor: Colors.gold,
+    borderWidth: 1,
+    borderColor: Colors.goldDark,
   },
 });
 
@@ -64,6 +96,7 @@ export default function TabsLayout() {
 
   const unreadCount = unreadAlerts?.total ?? 0;
   const unreadBadge = unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : undefined;
+  const canJoinLiveAuctions = canAccessRealtimeCopartAuctions(user?.role);
 
   return (
     <Tabs
@@ -143,9 +176,33 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="live-bidding"
-        options={{
-          href: null,
-        }}
+        options={
+          canJoinLiveAuctions
+            ? {
+                title: 'Auctions',
+                tabBarIcon: ({ focused }: { focused: boolean }) => (
+                  <TabIcon name="radio" focused={focused} prominent />
+                ),
+              }
+            : {
+                href: null,
+              }
+        }
+      />
+      <Tabs.Screen
+        name="bids"
+        options={
+          canJoinLiveAuctions
+            ? {
+                href: null,
+              }
+            : {
+                title: 'My Bids',
+                tabBarIcon: ({ focused }: { focused: boolean }) => (
+                  <TabIcon name="flash" focused={focused} prominent />
+                ),
+              }
+        }
       />
       <Tabs.Screen
         name="watchlist"
@@ -157,12 +214,6 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="bids"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
         name="invoices"
         options={{
           href: null,
@@ -171,10 +222,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="account"
         options={{
-          title: 'Profile',
-          tabBarIcon: ({ focused }: { focused: boolean }) => (
-            <TabIcon name="person-circle" focused={focused} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen

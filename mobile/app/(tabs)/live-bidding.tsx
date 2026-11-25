@@ -25,6 +25,7 @@ import {
   CopartWebView,
   CopartWebViewRef,
 } from '@/components/auction/CopartWebView';
+import { LiveAuctionCockpit } from '@/components/auction/LiveAuctionCockpit';
 import {
   buildCopartAuctionDashboardUrl,
   buildCopartLotUrl,
@@ -978,39 +979,34 @@ export default function LiveBiddingScreen() {
             </View>
           </View>
 
-          <View style={styles.auctionStateRow}>
-            <View style={styles.auctionStateCard}>
-              <Text style={styles.auctionStateLabel}>Lot</Text>
-              <Text style={styles.auctionStateValue} numberOfLines={1}>
-                {auctionState.currentLot ?? selectedAuctionRow?.lotNumber ?? 'Pending'}
-              </Text>
-            </View>
-            <View style={styles.auctionStateCard}>
-              <Text style={styles.auctionStateLabel}>Current bid</Text>
-              <Text style={styles.auctionStateValue} numberOfLines={1}>
-                {formatMoney(auctionState.currentBid) ?? '$0'}
-              </Text>
-            </View>
-            <View style={styles.auctionStateCard}>
-              <Text style={styles.auctionStateLabel}>Timer</Text>
-              <Text style={styles.auctionStateValue} numberOfLines={1}>
-                {formatMillisecondsRemaining(auctionState.timeRemaining)}
-              </Text>
-            </View>
-            <View style={styles.auctionStateCard}>
-              <Text style={styles.auctionStateLabel}>My status</Text>
-              <Text style={styles.auctionStateValue} numberOfLines={1}>
-                {auctionState.myBidStatus}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.auctionStateMetaCard}>
-            <Text style={styles.auctionStateMetaText}>{`Lane status: ${auctionState.status}`}</Text>
-            <Text style={styles.auctionStateMetaText}>
-              {`Tracked max: ${formatMoney(auctionState.myBidAmount) ?? '$0'}`}
-            </Text>
-          </View>
+          <LiveAuctionCockpit
+            auctionState={auctionState}
+            selectedRow={selectedAuctionRow}
+            laneRows={activeRows}
+            canPlaceBid={canPlaceBid}
+            onSelectLaneRow={(row) => {
+              const matched = activeRows.find(
+                (candidate) =>
+                  (row.lotNumber && candidate.lotNumber === row.lotNumber) ||
+                  (row.yardNumber &&
+                    row.laneName &&
+                    candidate.yardNumber === row.yardNumber &&
+                    candidate.laneName === row.laneName),
+              );
+              if (matched) {
+                openSecureAuction(matched);
+              }
+            }}
+            onQuickBid={(amount) => {
+              if (!selectedAuctionRow?.vehicleId) {
+                return;
+              }
+              setSelectedRow(selectedAuctionRow);
+              setBidAmount(String(amount));
+              setBidModalVisible(true);
+            }}
+            onReloadSession={() => void reloadSecureAuction()}
+          />
 
           <View style={styles.auctionWebViewShell}>
             {!secureAuctionError && (secureAuctionLoading || !secureAuctionSession) ? (
