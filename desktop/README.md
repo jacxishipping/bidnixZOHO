@@ -24,7 +24,7 @@ npm run start
 By default the app opens:
 
 ```text
-https://j-xbidding.vercel.app
+https://bidnix.io
 ```
 
 To point the shell at a local or staging frontend, create `desktop/.env`:

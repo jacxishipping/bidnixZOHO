@@ -31,7 +31,7 @@ try {
   console.warn('Failed to set dev userData path', err?.message || err);
 }
 
-const DEFAULT_APP_URL = 'https://j-xbidding.vercel.app';
+const DEFAULT_APP_URL = 'https://bidnix.io';
 const APP_URL = process.env.JXBIDDING_DESKTOP_URL || DEFAULT_APP_URL;
 const allowedOrigin = new URL(APP_URL).origin;
 
