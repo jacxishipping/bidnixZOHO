@@ -71,6 +71,7 @@ export default function SearchScreen() {
   const [showFilters, setShowFilters] = useState(false);
   const [damageFilter, setDamageFilter] = useState('All');
   const [locationFilter, setLocationFilter] = useState('All');
+  const [titleQuickFilter, setTitleQuickFilter] = useState<'all' | 'clean' | 'salvage'>('all');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
 
@@ -113,6 +114,7 @@ export default function SearchScreen() {
       setResults(response?.results ?? []);
       setDamageFilter('All');
       setLocationFilter('All');
+      setTitleQuickFilter('all');
       setMinPrice('');
       setMaxPrice('');
     } catch (err: any) {
@@ -142,6 +144,18 @@ export default function SearchScreen() {
         return false;
       }
 
+      if (titleQuickFilter === 'clean') {
+        const title = (item.titleType ?? '').toLowerCase();
+        if (!title.includes('clean') && !title.includes('clear')) {
+          return false;
+        }
+      } else if (titleQuickFilter === 'salvage') {
+        const title = (item.titleType ?? '').toLowerCase();
+        if (!title.includes('salvage')) {
+          return false;
+        }
+      }
+
       if (minPrice.trim() !== '') {
         const minVal = parseFloat(minPrice);
         if (!isNaN(minVal) && (item.estimatedRetailValue ?? 0) < minVal) {
@@ -158,7 +172,7 @@ export default function SearchScreen() {
 
       return true;
     });
-  }, [results, damageFilter, locationFilter, minPrice, maxPrice]);
+  }, [results, damageFilter, locationFilter, titleQuickFilter, minPrice, maxPrice]);
 
   const handleToggleWatchlist = async (result: CopartPublicSearchResult) => {
     if (!isAuthenticated) {
@@ -361,6 +375,67 @@ export default function SearchScreen() {
           <Text style={styles.searchButtonText}>Search</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Copart-Style 1-Tap Quick Chips */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickChipsRow}
+        style={styles.quickChipsScroll}
+      >
+        {results.length === 0 ? (
+          ['Toyota Camry', 'Honda Accord', 'Ford F-150', 'BMW X5', 'Lexus RX', 'Tesla Model 3'].map(
+            (preset) => (
+              <TouchableOpacity
+                key={preset}
+                style={styles.quickChip}
+                onPress={() => {
+                  setSearchInput(preset);
+                  void handleSearch(preset);
+                }}
+              >
+                <Ionicons name="sparkles-outline" size={12} color={Colors.highlightSoft} />
+                <Text style={styles.quickChipText}>{preset}</Text>
+              </TouchableOpacity>
+            ),
+          )
+        ) : (
+          <>
+            {(
+              [
+                { key: 'all', label: 'All Titles' },
+                { key: 'clean', label: 'Clean Title' },
+                { key: 'salvage', label: 'Salvage' },
+              ] as const
+            ).map((chip) => (
+              <TouchableOpacity
+                key={chip.key}
+                style={[styles.quickChip, titleQuickFilter === chip.key && styles.quickChipActive]}
+                onPress={() => setTitleQuickFilter(chip.key)}
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    titleQuickFilter === chip.key && styles.quickChipTextActive,
+                  ]}
+                >
+                  {chip.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={[styles.quickChip, maxPrice === '15000' && styles.quickChipActive]}
+              onPress={() => setMaxPrice((current) => (current === '15000' ? '' : '15000'))}
+            >
+              <Text
+                style={[styles.quickChipText, maxPrice === '15000' && styles.quickChipTextActive]}
+              >
+                Under $15K
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </ScrollView>
 
       {/* Filter Bar Button */}
       {results.length > 0 && !loading && (
@@ -975,5 +1050,37 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontWeight: '600',
     fontSize: 13,
+  },
+  quickChipsScroll: {
+    maxHeight: 42,
+    marginBottom: Spacing.sm,
+  },
+  quickChipsRow: {
+    paddingHorizontal: Spacing.lg,
+    gap: 8,
+    alignItems: 'center',
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  quickChipActive: {
+    backgroundColor: Colors.slate,
+    borderColor: Colors.slate,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  quickChipTextActive: {
+    color: Colors.white,
   },
 });

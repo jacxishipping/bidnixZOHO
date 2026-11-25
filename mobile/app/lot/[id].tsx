@@ -14,10 +14,12 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '../../constants/colors';
 import Shadows from '../../constants/shadows';
 import Spacing from '../../constants/spacing';
 import Typography from '../../constants/typography';
+import { LotInsightsCard } from '../../components/LotInsightsCard';
 import MobileHeader from '../../components/MobileHeader';
 import ProgressiveImage from '../../components/ProgressiveImage';
 import { useAuthStore } from '../../store/auth-store';
@@ -148,6 +150,7 @@ function getAssignmentTitle(role: string | undefined) {
 export default function LotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const userRole = useAuthStore((state) => state.user?.role);
   const authToken = useAuthStore((state) => state.token);
@@ -320,487 +323,549 @@ export default function LotDetailScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <Stack.Screen options={{ title: vehicleName }} />
-
-      <MobileHeader
-        eyebrow={isPublicCopartLot ? 'Live Copart Lot' : copy.eyebrow}
-        title={vehicleName}
-        subtitle={
-          isPublicCopartLot ? 'Scraped live from Copart public bidding registry.' : copy.subtitle
-        }
-        statusText={
-          refreshing
-            ? 'Refreshing...'
-            : isPublicCopartLot
-              ? 'Monitoring'
-              : formatStatusLabel(vehicle.status)
-        }
-        backLabel="Back"
-        onBackPress={() => router.back()}
-        containerStyle={{
-          marginHorizontal: 0,
-          borderRadius: 0,
-          borderLeftWidth: 0,
-          borderRightWidth: 0,
-          borderTopWidth: 0,
-          marginBottom: 0,
-        }}
-      />
-
-      {images.length > 0 ? (
-        <View style={styles.carouselContainer}>
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onScroll={(event) => {
-              const offsetX = event.nativeEvent.contentOffset.x;
-              const slideWidth = event.nativeEvent.layoutMeasurement.width || windowWidth;
-              const slide = Math.round(offsetX / slideWidth);
-              if (slide !== activeImageIndex) {
-                setActiveImageIndex(slide);
-              }
-            }}
-            scrollEventThrottle={16}
-          >
-            {images.map((imgUrl, index) => (
-              <TouchableOpacity
-                key={index}
-                activeOpacity={0.9}
-                onPress={() => setFullscreenImageIndex(index)}
-              >
-                <Image
-                  source={{ uri: imgUrl }}
-                  style={[styles.carouselImage, { width: windowWidth }]}
-                />
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          {images.length > 1 ? (
-            <View style={styles.paginationContainer}>
-              <View style={styles.paginationBadge}>
-                <Text style={styles.paginationText}>
-                  {activeImageIndex + 1} / {images.length}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-        </View>
-      ) : (
-        <ProgressiveImage uri={null} style={styles.image} placeholderLabel="No lot photos" />
-      )}
-
-      {/* Fullscreen Image Preview Modal */}
-      <Modal
-        visible={fullscreenImageIndex !== null}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setFullscreenImageIndex(null)}
+    <View style={{ flex: 1, backgroundColor: Colors.background }}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[
+          styles.contentContainer,
+          showPreBidCard ? { paddingBottom: 110 + insets.bottom } : null,
+        ]}
       >
-        <View style={styles.modalBackground}>
-          <TouchableOpacity
-            style={styles.modalCloseButton}
-            onPress={() => setFullscreenImageIndex(null)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="close" size={28} color={Colors.white} />
-          </TouchableOpacity>
-          {fullscreenImageIndex !== null && (
-            <View style={styles.modalContent}>
-              <ScrollView
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                contentOffset={{ x: (fullscreenImageIndex ?? 0) * windowWidth, y: 0 }}
-                onScroll={(event) => {
-                  const offsetX = event.nativeEvent.contentOffset.x;
-                  const slideWidth = event.nativeEvent.layoutMeasurement.width || windowWidth;
-                  const slide = Math.round(offsetX / slideWidth);
-                  setFullscreenImageIndex(slide);
-                }}
-                scrollEventThrottle={16}
-              >
-                {images.map((imgUrl, index) => (
-                  <View
-                    key={index}
-                    style={{
-                      width: windowWidth,
-                      height: windowHeight,
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Image source={{ uri: imgUrl }} style={styles.fullscreenImage} />
-                  </View>
-                ))}
-              </ScrollView>
+        <Stack.Screen options={{ title: vehicleName }} />
 
-              {images.length > 1 ? (
-                <View style={[styles.paginationContainer, { bottom: 40 }]}>
-                  <View style={styles.paginationBadge}>
-                    <Text style={styles.paginationText}>
-                      {(fullscreenImageIndex ?? 0) + 1} / {images.length}
+        <MobileHeader
+          eyebrow={isPublicCopartLot ? 'Live Copart Lot' : copy.eyebrow}
+          title={vehicleName}
+          subtitle={
+            isPublicCopartLot ? 'Scraped live from Copart public bidding registry.' : copy.subtitle
+          }
+          statusText={
+            refreshing
+              ? 'Refreshing...'
+              : isPublicCopartLot
+                ? 'Monitoring'
+                : formatStatusLabel(vehicle.status)
+          }
+          backLabel="Back"
+          onBackPress={() => router.back()}
+          containerStyle={{
+            marginHorizontal: 0,
+            borderRadius: 0,
+            borderLeftWidth: 0,
+            borderRightWidth: 0,
+            borderTopWidth: 0,
+            marginBottom: 0,
+          }}
+        />
+
+        {images.length > 0 ? (
+          <View style={styles.carouselContainer}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onScroll={(event) => {
+                const offsetX = event.nativeEvent.contentOffset.x;
+                const slideWidth = event.nativeEvent.layoutMeasurement.width || windowWidth;
+                const slide = Math.round(offsetX / slideWidth);
+                if (slide !== activeImageIndex) {
+                  setActiveImageIndex(slide);
+                }
+              }}
+              scrollEventThrottle={16}
+            >
+              {images.map((imgUrl, index) => (
+                <TouchableOpacity
+                  key={index}
+                  activeOpacity={0.9}
+                  onPress={() => setFullscreenImageIndex(index)}
+                >
+                  <Image
+                    source={{ uri: imgUrl }}
+                    style={[styles.carouselImage, { width: windowWidth }]}
+                  />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            {images.length > 1 ? (
+              <View style={styles.paginationContainer}>
+                <View style={styles.paginationBadge}>
+                  <Text style={styles.paginationText}>
+                    {activeImageIndex + 1} / {images.length}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <ProgressiveImage uri={null} style={styles.image} placeholderLabel="No lot photos" />
+        )}
+
+        {/* Fullscreen Image Preview Modal */}
+        <Modal
+          visible={fullscreenImageIndex !== null}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setFullscreenImageIndex(null)}
+        >
+          <View style={styles.modalBackground}>
+            <TouchableOpacity
+              style={styles.modalCloseButton}
+              onPress={() => setFullscreenImageIndex(null)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={28} color={Colors.white} />
+            </TouchableOpacity>
+            {fullscreenImageIndex !== null && (
+              <View style={styles.modalContent}>
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  contentOffset={{ x: (fullscreenImageIndex ?? 0) * windowWidth, y: 0 }}
+                  onScroll={(event) => {
+                    const offsetX = event.nativeEvent.contentOffset.x;
+                    const slideWidth = event.nativeEvent.layoutMeasurement.width || windowWidth;
+                    const slide = Math.round(offsetX / slideWidth);
+                    setFullscreenImageIndex(slide);
+                  }}
+                  scrollEventThrottle={16}
+                >
+                  {images.map((imgUrl, index) => (
+                    <View
+                      key={index}
+                      style={{
+                        width: windowWidth,
+                        height: windowHeight,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Image source={{ uri: imgUrl }} style={styles.fullscreenImage} />
+                    </View>
+                  ))}
+                </ScrollView>
+
+                {images.length > 1 ? (
+                  <View style={[styles.paginationContainer, { bottom: 40 }]}>
+                    <View style={styles.paginationBadge}>
+                      <Text style={styles.paginationText}>
+                        {(fullscreenImageIndex ?? 0) + 1} / {images.length}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            )}
+          </View>
+        </Modal>
+
+        <View style={[styles.detailsContainer, { paddingTop: 0 }]}>
+          <View style={styles.metricRow}>
+            <MetricCard
+              icon="ribbon-outline"
+              label="Status"
+              value={isPublicCopartLot ? 'Watching' : formatStatusLabel(vehicle.status)}
+            />
+            <MetricCard
+              icon="globe-outline"
+              label="Platform"
+              value={(vehicle.platform ?? 'copart').toUpperCase()}
+            />
+            <MetricCard
+              icon="cash-outline"
+              label="Est. Value"
+              value={vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}
+            />
+            <MetricCard
+              icon="business-outline"
+              label="Seller"
+              value={vehicle.sellerName || 'Public'}
+            />
+          </View>
+
+          <LotInsightsCard
+            vin={vehicle.vin}
+            year={vehicle.year}
+            odometer={vehicle.odometer}
+            damage={vehicle.damage}
+            titleCode={vehicle.titleCode}
+            estimatedValue={vehicle.estimatedValue}
+            canDecodeVin={Boolean(authToken)}
+            onApplyBidAmount={(amount) => {
+              setPreBidAmount(String(amount));
+              setPreBidFeedback(null);
+            }}
+          />
+
+          {showPreBidCard ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{isCustomer ? 'Request a Pre-bid' : 'Pre-bid'}</Text>
+              <Text style={styles.supportingText}>
+                {isCustomer
+                  ? 'Choose your broker and request a maximum bid for review before the sale.'
+                  : 'Track this lot and set the maximum amount to submit before the live sale.'}
+              </Text>
+              {isPublicCopartLot && isCustomer ? (
+                <TouchableOpacity
+                  style={styles.brokerPickerButton}
+                  onPress={() => setBrokerPickerVisible(true)}
+                >
+                  <View>
+                    <Text style={styles.brokerPickerLabel}>Reviewing Broker</Text>
+                    <Text style={styles.brokerPickerValue}>
+                      {selectedBroker?.user.name ??
+                        (brokerOptions.length === 0 ? 'No brokers available' : 'Select broker')}
                     </Text>
                   </View>
-                </View>
+                  <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
+                </TouchableOpacity>
               ) : null}
+              <TextInput
+                value={preBidAmount}
+                onChangeText={setPreBidAmount}
+                keyboardType="decimal-pad"
+                placeholder="Maximum amount"
+                placeholderTextColor={Colors.textMuted}
+                style={styles.preBidInput}
+              />
+              {preBidFeedback ? <Text style={styles.preBidFeedback}>{preBidFeedback}</Text> : null}
+              <TouchableOpacity
+                style={[
+                  styles.primaryButton,
+                  (submittingPreBid || (isCustomer && !selectedBrokerId)) && styles.buttonDisabled,
+                ]}
+                onPress={() => void submitPreBid()}
+                disabled={submittingPreBid || (isCustomer && !selectedBrokerId)}
+              >
+                {submittingPreBid ? (
+                  <ActivityIndicator color={Colors.white} />
+                ) : (
+                  <>
+                    <Ionicons name="hammer-outline" size={18} color={Colors.white} />
+                    <Text style={styles.primaryButtonText}>
+                      {isCustomer ? 'Request Pre-bid' : 'Submit Pre-bid'}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {vehicle.aiReview ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>AI Lot Advisory</Text>
+              <Text style={styles.supportingText}>
+                {vehicle.aiReview.confidence}% data confidence. {vehicle.aiReview.disclaimer}
+              </Text>
+              {vehicle.aiReview.signals.slice(0, 3).map((signal, index) => (
+                <View key={`${signal.title}-${index}`} style={styles.detailRow}>
+                  <Ionicons
+                    name={
+                      signal.severity === 'high' ? 'alert-circle' : 'information-circle-outline'
+                    }
+                    size={16}
+                    color={signal.severity === 'high' ? Colors.danger : Colors.highlightSoft}
+                  />
+                  <View style={styles.detailRowContent}>
+                    <Text style={styles.detailLabel}>{signal.title}</Text>
+                    <Text style={styles.detailValue}>{signal.detail}</Text>
+                  </View>
+                </View>
+              ))}
+              {vehicle.scrapeAudit ? (
+                <Text style={styles.supportingText}>
+                  Scrape audit: {vehicle.scrapeAudit.status.replace(/-/g, ' ')}
+                  {vehicle.scrapeAudit.issues[0]
+                    ? ` · ${vehicle.scrapeAudit.issues[0].detail}`
+                    : ''}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {!isPublicCopartLot && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Purchase Ledger</Text>
+              {vehicle.purchase ? (
+                <>
+                  <View style={styles.ledgerGrid}>
+                    <LedgerItem
+                      label="Final Price"
+                      value={usd.format(Number(vehicle.purchase.finalPrice))}
+                    />
+                    <LedgerItem label="Fees" value={usd.format(Number(vehicle.purchase.fees))} />
+                    <LedgerItem
+                      label="Total Cost"
+                      value={usd.format(Number(vehicle.purchase.totalCost))}
+                      accent
+                    />
+                    <LedgerItem
+                      label="Recorded At"
+                      value={new Date(vehicle.purchase.createdAt).toLocaleDateString('en-US')}
+                    />
+                  </View>
+
+                  {invoiceSummary ? (
+                    <View style={styles.billingCard}>
+                      <View style={styles.billingHeaderRow}>
+                        <View style={styles.billingHeaderCopy}>
+                          <Text style={styles.billingTitle}>Billing Snapshot</Text>
+                          <Text style={styles.supportingText}>
+                            Invoice totals and posted payment progress for this purchase.
+                          </Text>
+                        </View>
+                        <StatusChip status={invoiceSummary.status} />
+                      </View>
+
+                      <View style={styles.ledgerGrid}>
+                        <LedgerItem
+                          label="Invoice Total"
+                          value={usd.format(Number(invoiceSummary.total))}
+                        />
+                        <LedgerItem
+                          label="Amount Paid"
+                          value={usd.format(Number(invoiceSummary.amountPaid))}
+                        />
+                        <LedgerItem
+                          label="Balance Due"
+                          value={usd.format(Number(invoiceSummary.balanceDue))}
+                          accent
+                        />
+                        <LedgerItem
+                          label="Payments Recorded"
+                          value={String(invoiceSummary.paymentsCount)}
+                        />
+                      </View>
+
+                      <View style={styles.ledgerGrid}>
+                        <LedgerItem
+                          label="Invoice Number"
+                          value={invoiceSummary.externalInvoiceNo ?? 'Internal draft'}
+                        />
+                        <LedgerItem
+                          label="Subtotal"
+                          value={
+                            invoiceSummary.subtotal == null
+                              ? '—'
+                              : usd.format(Number(invoiceSummary.subtotal))
+                          }
+                        />
+                        <LedgerItem
+                          label="Invoice Fees"
+                          value={
+                            invoiceSummary.fees == null
+                              ? '—'
+                              : usd.format(Number(invoiceSummary.fees))
+                          }
+                        />
+                        <LedgerItem
+                          label="Due Date"
+                          value={
+                            invoiceSummary.dueAt
+                              ? new Date(invoiceSummary.dueAt).toLocaleDateString('en-US')
+                              : 'Open'
+                          }
+                        />
+                      </View>
+
+                      <TouchableOpacity
+                        style={styles.secondaryButton}
+                        onPress={() => router.push(`/invoices/${invoiceSummary.id}`)}
+                      >
+                        <Text style={styles.secondaryButtonText}>Open Invoice Details</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <Text style={styles.supportingText}>
+                      Billing totals have not been attached to this purchase yet.
+                    </Text>
+                  )}
+                </>
+              ) : (
+                <Text style={styles.supportingText}>
+                  Purchase pricing has not been recorded yet for this vehicle.
+                </Text>
+              )}
+            </View>
+          )}
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Vehicle Profile</Text>
+            <View style={styles.profileGrid}>
+              <ProfileItem icon="barcode-outline" label="VIN" value={vehicle.vin} />
+              <ProfileItem icon="location-outline" label="Location" value={vehicle.location} />
+              <ProfileItem
+                icon="document-text-outline"
+                label="Title Code"
+                value={vehicle.titleCode}
+              />
+              <ProfileItem icon="speedometer-outline" label="Odometer" value={vehicle.odometer} />
+              <ProfileItem
+                icon="calendar-outline"
+                label="Auction Date"
+                value={
+                  vehicle.auctionDate
+                    ? new Date(vehicle.auctionDate).toLocaleDateString('en-US')
+                    : null
+                }
+              />
+              <ProfileItem icon="alert-circle-outline" label="Damage" value={vehicle.damage} />
+            </View>
+            {vehicle.description ? (
+              <Text style={styles.notesText}>{vehicle.description}</Text>
+            ) : null}
+            {Object.keys(vehicle.specifications ?? {}).length > 0 ? (
+              <View style={{ marginTop: 12 }}>
+                <Text style={styles.metricLabel}>Copart Specifications</Text>
+                <View style={[styles.profileGrid, { marginTop: 8 }]}>
+                  {Object.entries(vehicle.specifications ?? {}).map(([label, value]) => (
+                    <ProfileItem
+                      key={label}
+                      icon="information-circle-outline"
+                      label={label}
+                      value={value}
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+            {vehicle.sellerHighlights && vehicle.sellerHighlights.length > 0 ? (
+              <View style={{ marginTop: 12 }}>
+                <Text style={styles.metricLabel}>Seller Highlights</Text>
+                <Text style={[styles.profileValue, { marginTop: 4, marginLeft: 8 }]}>
+                  {vehicle.sellerHighlights.join(' · ')}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {!isPublicCopartLot && userRole !== 'customer' && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{assignmentTitle}</Text>
+              <View style={styles.profileGrid}>
+                <ProfileItem icon="car-outline" label="Vehicle ID" value={vehicle.id} />
+                <ProfileItem icon="business-outline" label="Dealer ID" value={vehicle.dealerId} />
+                <ProfileItem
+                  icon="person-outline"
+                  label="Assigned Broker"
+                  value={vehicle.brokerId}
+                />
+                <ProfileItem
+                  icon="people-outline"
+                  label="Assigned Customer"
+                  value={vehicle.customerId}
+                />
+              </View>
+            </View>
+          )}
+
+          {!isPublicCopartLot && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Auction Activity</Text>
+              {bids.length === 0 ? (
+                <Text style={styles.supportingText}>
+                  No auction activity is attached to this record yet.
+                </Text>
+              ) : (
+                <View style={styles.activityList}>
+                  {bids.map((bid: any) => (
+                    <View key={bid.id} style={styles.activityCard}>
+                      <View style={styles.activityTopRow}>
+                        <Text style={styles.activityAmount}>{usd.format(Number(bid.amount))}</Text>
+                        <Text style={styles.activityStatus}>{formatStatusLabel(bid.status)}</Text>
+                      </View>
+                      <Text style={styles.activityMeta}>
+                        {userRole === 'customer' ? 'Handled By' : 'Broker'}:{' '}
+                        {bid.broker?.user?.name ?? bid.broker?.id ?? '—'}
+                      </Text>
+                      {userRole !== 'customer' ? (
+                        <Text style={styles.activityMeta}>
+                          Customer: {bid.customer?.user?.name ?? bid.customer?.id ?? '—'}
+                        </Text>
+                      ) : null}
+                      <Text style={styles.activityTime}>
+                        {new Date(bid.createdAt).toLocaleString('en-US')}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
             </View>
           )}
         </View>
-      </Modal>
 
-      <View style={[styles.detailsContainer, { paddingTop: 0 }]}>
-        <View style={styles.metricRow}>
-          <MetricCard
-            icon="ribbon-outline"
-            label="Status"
-            value={isPublicCopartLot ? 'Watching' : formatStatusLabel(vehicle.status)}
-          />
-          <MetricCard
-            icon="globe-outline"
-            label="Platform"
-            value={(vehicle.platform ?? 'copart').toUpperCase()}
-          />
-          <MetricCard
-            icon="cash-outline"
-            label="Est. Value"
-            value={vehicle.estimatedValue != null ? usd.format(vehicle.estimatedValue) : '—'}
-          />
-          <MetricCard
-            icon="business-outline"
-            label="Seller"
-            value={vehicle.sellerName || 'Public'}
-          />
-        </View>
-
-        {showPreBidCard ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{isCustomer ? 'Request a Pre-bid' : 'Pre-bid'}</Text>
-            <Text style={styles.supportingText}>
-              {isCustomer
-                ? 'Choose your broker and request a maximum bid for review before the sale.'
-                : 'Track this lot and set the maximum amount to submit before the live sale.'}
-            </Text>
-            {isPublicCopartLot && isCustomer ? (
-              <TouchableOpacity
-                style={styles.brokerPickerButton}
-                onPress={() => setBrokerPickerVisible(true)}
-              >
-                <View>
-                  <Text style={styles.brokerPickerLabel}>Reviewing Broker</Text>
-                  <Text style={styles.brokerPickerValue}>
-                    {selectedBroker?.user.name ??
-                      (brokerOptions.length === 0 ? 'No brokers available' : 'Select broker')}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
-              </TouchableOpacity>
-            ) : null}
-            <TextInput
-              value={preBidAmount}
-              onChangeText={setPreBidAmount}
-              keyboardType="decimal-pad"
-              placeholder="Maximum amount"
-              placeholderTextColor={Colors.textMuted}
-              style={styles.preBidInput}
-            />
-            {preBidFeedback ? <Text style={styles.preBidFeedback}>{preBidFeedback}</Text> : null}
-            <TouchableOpacity
-              style={[
-                styles.primaryButton,
-                (submittingPreBid || (isCustomer && !selectedBrokerId)) && styles.buttonDisabled,
-              ]}
-              onPress={() => void submitPreBid()}
-              disabled={submittingPreBid || (isCustomer && !selectedBrokerId)}
-            >
-              {submittingPreBid ? (
-                <ActivityIndicator color={Colors.white} />
-              ) : (
-                <>
-                  <Ionicons name="hammer-outline" size={18} color={Colors.white} />
-                  <Text style={styles.primaryButtonText}>
-                    {isCustomer ? 'Request Pre-bid' : 'Submit Pre-bid'}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {vehicle.aiReview ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>AI Lot Advisory</Text>
-            <Text style={styles.supportingText}>
-              {vehicle.aiReview.confidence}% data confidence. {vehicle.aiReview.disclaimer}
-            </Text>
-            {vehicle.aiReview.signals.slice(0, 3).map((signal, index) => (
-              <View key={`${signal.title}-${index}`} style={styles.detailRow}>
-                <Ionicons
-                  name={signal.severity === 'high' ? 'alert-circle' : 'information-circle-outline'}
-                  size={16}
-                  color={signal.severity === 'high' ? Colors.danger : Colors.highlightSoft}
-                />
-                <View style={styles.detailRowContent}>
-                  <Text style={styles.detailLabel}>{signal.title}</Text>
-                  <Text style={styles.detailValue}>{signal.detail}</Text>
-                </View>
-              </View>
-            ))}
-            {vehicle.scrapeAudit ? (
-              <Text style={styles.supportingText}>
-                Scrape audit: {vehicle.scrapeAudit.status.replace(/-/g, ' ')}
-                {vehicle.scrapeAudit.issues[0] ? ` · ${vehicle.scrapeAudit.issues[0].detail}` : ''}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {!isPublicCopartLot && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Purchase Ledger</Text>
-            {vehicle.purchase ? (
-              <>
-                <View style={styles.ledgerGrid}>
-                  <LedgerItem
-                    label="Final Price"
-                    value={usd.format(Number(vehicle.purchase.finalPrice))}
-                  />
-                  <LedgerItem label="Fees" value={usd.format(Number(vehicle.purchase.fees))} />
-                  <LedgerItem
-                    label="Total Cost"
-                    value={usd.format(Number(vehicle.purchase.totalCost))}
-                    accent
-                  />
-                  <LedgerItem
-                    label="Recorded At"
-                    value={new Date(vehicle.purchase.createdAt).toLocaleDateString('en-US')}
-                  />
-                </View>
-
-                {invoiceSummary ? (
-                  <View style={styles.billingCard}>
-                    <View style={styles.billingHeaderRow}>
-                      <View style={styles.billingHeaderCopy}>
-                        <Text style={styles.billingTitle}>Billing Snapshot</Text>
-                        <Text style={styles.supportingText}>
-                          Invoice totals and posted payment progress for this purchase.
-                        </Text>
-                      </View>
-                      <StatusChip status={invoiceSummary.status} />
-                    </View>
-
-                    <View style={styles.ledgerGrid}>
-                      <LedgerItem
-                        label="Invoice Total"
-                        value={usd.format(Number(invoiceSummary.total))}
-                      />
-                      <LedgerItem
-                        label="Amount Paid"
-                        value={usd.format(Number(invoiceSummary.amountPaid))}
-                      />
-                      <LedgerItem
-                        label="Balance Due"
-                        value={usd.format(Number(invoiceSummary.balanceDue))}
-                        accent
-                      />
-                      <LedgerItem
-                        label="Payments Recorded"
-                        value={String(invoiceSummary.paymentsCount)}
-                      />
-                    </View>
-
-                    <View style={styles.ledgerGrid}>
-                      <LedgerItem
-                        label="Invoice Number"
-                        value={invoiceSummary.externalInvoiceNo ?? 'Internal draft'}
-                      />
-                      <LedgerItem
-                        label="Subtotal"
-                        value={
-                          invoiceSummary.subtotal == null
-                            ? '—'
-                            : usd.format(Number(invoiceSummary.subtotal))
-                        }
-                      />
-                      <LedgerItem
-                        label="Invoice Fees"
-                        value={
-                          invoiceSummary.fees == null
-                            ? '—'
-                            : usd.format(Number(invoiceSummary.fees))
-                        }
-                      />
-                      <LedgerItem
-                        label="Due Date"
-                        value={
-                          invoiceSummary.dueAt
-                            ? new Date(invoiceSummary.dueAt).toLocaleDateString('en-US')
-                            : 'Open'
-                        }
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.secondaryButton}
-                      onPress={() => router.push(`/invoices/${invoiceSummary.id}`)}
-                    >
-                      <Text style={styles.secondaryButtonText}>Open Invoice Details</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <Text style={styles.supportingText}>
-                    Billing totals have not been attached to this purchase yet.
-                  </Text>
-                )}
-              </>
-            ) : (
-              <Text style={styles.supportingText}>
-                Purchase pricing has not been recorded yet for this vehicle.
-              </Text>
-            )}
-          </View>
-        )}
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Vehicle Profile</Text>
-          <View style={styles.profileGrid}>
-            <ProfileItem icon="barcode-outline" label="VIN" value={vehicle.vin} />
-            <ProfileItem icon="location-outline" label="Location" value={vehicle.location} />
-            <ProfileItem
-              icon="document-text-outline"
-              label="Title Code"
-              value={vehicle.titleCode}
-            />
-            <ProfileItem icon="speedometer-outline" label="Odometer" value={vehicle.odometer} />
-            <ProfileItem
-              icon="calendar-outline"
-              label="Auction Date"
-              value={
-                vehicle.auctionDate
-                  ? new Date(vehicle.auctionDate).toLocaleDateString('en-US')
-                  : null
-              }
-            />
-            <ProfileItem icon="alert-circle-outline" label="Damage" value={vehicle.damage} />
-          </View>
-          {vehicle.description ? <Text style={styles.notesText}>{vehicle.description}</Text> : null}
-          {Object.keys(vehicle.specifications ?? {}).length > 0 ? (
-            <View style={{ marginTop: 12 }}>
-              <Text style={styles.metricLabel}>Copart Specifications</Text>
-              <View style={[styles.profileGrid, { marginTop: 8 }]}>
-                {Object.entries(vehicle.specifications ?? {}).map(([label, value]) => (
-                  <ProfileItem
-                    key={label}
-                    icon="information-circle-outline"
-                    label={label}
-                    value={value}
-                  />
-                ))}
-              </View>
-            </View>
-          ) : null}
-          {vehicle.sellerHighlights && vehicle.sellerHighlights.length > 0 ? (
-            <View style={{ marginTop: 12 }}>
-              <Text style={styles.metricLabel}>Seller Highlights</Text>
-              <Text style={[styles.profileValue, { marginTop: 4, marginLeft: 8 }]}>
-                {vehicle.sellerHighlights.join(' · ')}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {!isPublicCopartLot && userRole !== 'customer' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{assignmentTitle}</Text>
-            <View style={styles.profileGrid}>
-              <ProfileItem icon="car-outline" label="Vehicle ID" value={vehicle.id} />
-              <ProfileItem icon="business-outline" label="Dealer ID" value={vehicle.dealerId} />
-              <ProfileItem icon="person-outline" label="Assigned Broker" value={vehicle.brokerId} />
-              <ProfileItem
-                icon="people-outline"
-                label="Assigned Customer"
-                value={vehicle.customerId}
-              />
-            </View>
-          </View>
-        )}
-
-        {!isPublicCopartLot && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Auction Activity</Text>
-            {bids.length === 0 ? (
-              <Text style={styles.supportingText}>
-                No auction activity is attached to this record yet.
-              </Text>
-            ) : (
-              <View style={styles.activityList}>
-                {bids.map((bid: any) => (
-                  <View key={bid.id} style={styles.activityCard}>
-                    <View style={styles.activityTopRow}>
-                      <Text style={styles.activityAmount}>{usd.format(Number(bid.amount))}</Text>
-                      <Text style={styles.activityStatus}>{formatStatusLabel(bid.status)}</Text>
-                    </View>
-                    <Text style={styles.activityMeta}>
-                      {userRole === 'customer' ? 'Handled By' : 'Broker'}:{' '}
-                      {bid.broker?.user?.name ?? bid.broker?.id ?? '—'}
-                    </Text>
-                    {userRole !== 'customer' ? (
-                      <Text style={styles.activityMeta}>
-                        Customer: {bid.customer?.user?.name ?? bid.customer?.id ?? '—'}
-                      </Text>
+        <Modal
+          visible={brokerPickerVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setBrokerPickerVisible(false)}
+        >
+          <View style={styles.brokerModalBackdrop}>
+            <View style={styles.brokerModal}>
+              <Text style={styles.cardTitle}>Choose Broker</Text>
+              <ScrollView style={styles.brokerModalList}>
+                {brokerOptions.map((broker) => (
+                  <TouchableOpacity
+                    key={broker.id}
+                    style={styles.brokerOption}
+                    onPress={() => {
+                      setSelectedBrokerId(broker.id);
+                      setBrokerPickerVisible(false);
+                      setPreBidFeedback(null);
+                    }}
+                  >
+                    <Text style={styles.brokerOptionText}>{broker.user.name}</Text>
+                    {selectedBrokerId === broker.id ? (
+                      <Ionicons name="checkmark" size={20} color={Colors.highlightSoft} />
                     ) : null}
-                    <Text style={styles.activityTime}>
-                      {new Date(bid.createdAt).toLocaleString('en-US')}
-                    </Text>
-                  </View>
+                  </TouchableOpacity>
                 ))}
-              </View>
-            )}
+                {brokerOptions.length === 0 ? (
+                  <Text style={styles.supportingText}>No eligible brokers are available.</Text>
+                ) : null}
+              </ScrollView>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => setBrokerPickerVisible(false)}
+              >
+                <Text style={styles.secondaryButtonText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        )}
-      </View>
+        </Modal>
+      </ScrollView>
 
-      <Modal
-        visible={brokerPickerVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setBrokerPickerVisible(false)}
-      >
-        <View style={styles.brokerModalBackdrop}>
-          <View style={styles.brokerModal}>
-            <Text style={styles.cardTitle}>Choose Broker</Text>
-            <ScrollView style={styles.brokerModalList}>
-              {brokerOptions.map((broker) => (
-                <TouchableOpacity
-                  key={broker.id}
-                  style={styles.brokerOption}
-                  onPress={() => {
-                    setSelectedBrokerId(broker.id);
-                    setBrokerPickerVisible(false);
-                    setPreBidFeedback(null);
-                  }}
-                >
-                  <Text style={styles.brokerOptionText}>{broker.user.name}</Text>
-                  {selectedBrokerId === broker.id ? (
-                    <Ionicons name="checkmark" size={20} color={Colors.highlightSoft} />
-                  ) : null}
-                </TouchableOpacity>
-              ))}
-              {brokerOptions.length === 0 ? (
-                <Text style={styles.supportingText}>No eligible brokers are available.</Text>
-              ) : null}
-            </ScrollView>
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={() => setBrokerPickerVisible(false)}
-            >
-              <Text style={styles.secondaryButtonText}>Cancel</Text>
-            </TouchableOpacity>
+      {/* Copart-Style Sticky Bottom Pre-Bid Bar */}
+      {showPreBidCard ? (
+        <View style={[styles.stickyBidBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={styles.stickyBidInputWrap}>
+            <Text style={styles.stickyDollar}>$</Text>
+            <TextInput
+              style={styles.stickyBidInput}
+              placeholder="Max bid"
+              placeholderTextColor={Colors.textMuted}
+              keyboardType="numeric"
+              value={preBidAmount}
+              onChangeText={(value) => {
+                setPreBidAmount(value);
+                setPreBidFeedback(null);
+              }}
+            />
           </View>
+          <TouchableOpacity
+            style={[styles.stickyBidBtn, submittingPreBid && { opacity: 0.6 }]}
+            disabled={submittingPreBid}
+            onPress={() => void submitPreBid()}
+          >
+            <Ionicons name="flash" size={16} color={Colors.slate} />
+            <Text style={styles.stickyBidBtnText}>
+              {submittingPreBid ? 'Sending...' : isCustomer ? 'Request Bid' : 'Place Pre-Bid'}
+            </Text>
+          </TouchableOpacity>
         </View>
-      </Modal>
-    </ScrollView>
+      ) : null}
+    </View>
   );
 }
 
@@ -1310,5 +1375,58 @@ const styles = StyleSheet.create({
     color: Colors.textInverse,
     fontSize: 14,
     fontWeight: '700',
+  },
+  stickyBidBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: Colors.card,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    ...Shadows.md,
+  },
+  stickyBidInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceRaised,
+    paddingHorizontal: 12,
+  },
+  stickyDollar: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+    marginRight: 4,
+  },
+  stickyBidInput: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.slate,
+  },
+  stickyBidBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 46,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: Colors.gold,
+  },
+  stickyBidBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.slate,
   },
 });
