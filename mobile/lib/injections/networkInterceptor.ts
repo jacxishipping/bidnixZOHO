@@ -229,7 +229,12 @@ export const NETWORK_INTERCEPTOR_SCRIPT = `
     return true;
   };
 
-  // ============== FETCH INTERCEPTOR ==============
+  // ============== FETCH & XHR INTERCEPTORS (OPT-IN) ==============
+  // Only intercept fetch/XHR when the host explicitly enables HTTP mediation
+  // via window.__BM_INTERCEPT_HTTP__ = true. Leaving native fetch/XHR intact
+  // preserves the backend proxy's XMLHttpRequest.prototype.open URL rewriter
+  // and avoids stalling iOS WKWebView boot requests across the RN bridge.
+  if (window.__BM_INTERCEPT_HTTP__ === true) {
   window.fetch = function() {
     var args = Array.prototype.slice.call(arguments);
     var input = args[0];
@@ -683,14 +688,18 @@ export const NETWORK_INTERCEPTOR_SCRIPT = `
 
     return xhr;
   };
+  }
 
   // ============== WEBSOCKET INTERCEPTOR ==============
-  window.WebSocket = function(...args) {
+  var WrappedWebSocket = function(...args) {
     const url = args[0];
     const ws = new OriginalWebSocket(...args);
     
     const originalSend = ws.send;
     const originalAddEventListener = ws.addEventListener;
+    const originalRemoveEventListener = ws.removeEventListener;
+    var activeOnMessageHandler = null;
+    var activeOnMessageWrapper = null;
     
     notifyRN('WEBSOCKET_CREATED', { url });
 
@@ -712,57 +721,78 @@ export const NETWORK_INTERCEPTOR_SCRIPT = `
       return originalSend.call(ws, data);
     };
 
-    ws.addEventListener = function(type, handler, ...rest) {
-      if (type === 'message') {
-        const wrapHandler = function(event) {
-          let shouldBlock = false;
-          let eventData = event.data;
-          let blockedEventName = '';
+    function createMessageWrapper(handler) {
+      return function(event) {
+        let shouldBlock = false;
+        let eventData = event.data;
+        let blockedEventName = '';
 
-          try {
-            if (typeof eventData === 'string') {
-              var blockedEvents = Array.isArray(window.__BM_BLOCKED_WS_EVENTS__)
-                ? window.__BM_BLOCKED_WS_EVENTS__
-                : DEFAULT_BLOCKED_WS_EVENTS;
+        try {
+          if (typeof eventData === 'string') {
+            var blockedEvents = Array.isArray(window.__BM_BLOCKED_WS_EVENTS__)
+              ? window.__BM_BLOCKED_WS_EVENTS__
+              : DEFAULT_BLOCKED_WS_EVENTS;
 
-              blockedEventName = blockedEvents.find(function(eventName) {
-                return eventData.indexOf(String(eventName)) >= 0;
-              }) || '';
+            blockedEventName = blockedEvents.find(function(eventName) {
+              return eventData.indexOf(String(eventName)) >= 0;
+            }) || '';
 
-              if (blockedEventName) {
-                shouldBlock = true;
-                notifyRN('WEBSOCKET_BLOCKED', { url, event: blockedEventName });
-              }
-              
-              if (!shouldBlock) {
-                notifyRN('WEBSOCKET_RECEIVE', { url, data: eventData });
-              }
+            if (blockedEventName) {
+              shouldBlock = true;
+              notifyRN('WEBSOCKET_BLOCKED', { url, event: blockedEventName });
             }
-          } catch (error) {
-            notifyRN('WEBSOCKET_ERROR', {
-              url,
-              detail: error && error.message ? error.message : String(error),
-            });
+            
+            if (!shouldBlock) {
+              notifyRN('WEBSOCKET_RECEIVE', { url, data: eventData });
+            }
           }
+        } catch (error) {
+          notifyRN('WEBSOCKET_ERROR', {
+            url,
+            detail: error && error.message ? error.message : String(error),
+          });
+        }
 
-          if (!shouldBlock) {
-            return handler.call(this, event);
-          }
-        };
-        return originalAddEventListener.call(ws, type, wrapHandler, ...rest);
+        if (!shouldBlock) {
+          return handler.call(this, event);
+        }
+      };
+    }
+
+    ws.addEventListener = function(type, handler, ...rest) {
+      if (type === 'message' && typeof handler === 'function') {
+        return originalAddEventListener.call(ws, type, createMessageWrapper(handler), ...rest);
       }
       return originalAddEventListener.call(ws, type, handler, ...rest);
     };
 
     // To intercept properties like .onmessage if set directly
     Object.defineProperty(ws, 'onmessage', {
+      configurable: true,
+      get: function() {
+        return activeOnMessageHandler;
+      },
       set: function(handler) {
-        this.addEventListener('message', handler);
-      }
+        if (activeOnMessageWrapper) {
+          originalRemoveEventListener.call(ws, 'message', activeOnMessageWrapper);
+          activeOnMessageWrapper = null;
+        }
+        activeOnMessageHandler = typeof handler === 'function' ? handler : null;
+        if (activeOnMessageHandler) {
+          activeOnMessageWrapper = createMessageWrapper(activeOnMessageHandler);
+          originalAddEventListener.call(ws, 'message', activeOnMessageWrapper);
+        }
+      },
     });
 
     return ws;
   };
+  WrappedWebSocket.prototype = OriginalWebSocket.prototype;
+  WrappedWebSocket.CONNECTING = OriginalWebSocket.CONNECTING;
+  WrappedWebSocket.OPEN = OriginalWebSocket.OPEN;
+  WrappedWebSocket.CLOSING = OriginalWebSocket.CLOSING;
+  WrappedWebSocket.CLOSED = OriginalWebSocket.CLOSED;
+  window.WebSocket = WrappedWebSocket;
 
   notifyRN('INTERCEPTOR_READY', {});
 })();

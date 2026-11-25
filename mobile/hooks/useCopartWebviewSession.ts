@@ -176,8 +176,12 @@ export function useCopartWebviewSession({
   const normalizedYardNumber = normalizeValue(yardNumber) ?? parsedTarget.yardNumber;
   const normalizedLane = normalizeValue(lane) ?? parsedTarget.lane;
   const canLoad =
-    enabled && Boolean(normalizedAccountId && (normalizedLotNumber || normalizedTargetUrl));
-  const autoJoinTriggeredRef = useRef(false);
+    enabled &&
+    Boolean(
+      normalizedAccountId &&
+      (normalizedLotNumber || normalizedTargetUrl || (normalizedYardNumber && normalizedLane)),
+    );
+  const autoJoinCompletedRef = useRef(false);
   const lastAutoRecoverAtRef = useRef(0);
 
   const [sessionData, setSessionData] = useState<CopartWebviewSession | null>(null);
@@ -384,14 +388,18 @@ export function useCopartWebviewSession({
   ]);
 
   useEffect(() => {
-    autoJoinTriggeredRef.current = false;
+    autoJoinCompletedRef.current = false;
   }, [sessionData?.proxySessionId, sessionData?.yardNumber, sessionData?.lane]);
+
+  const handleAutoJoinDone = useCallback(() => {
+    autoJoinCompletedRef.current = true;
+  }, []);
 
   const handleCopartAdapterReady = useCallback(() => {
     const nextYardNumber = sessionData?.yardNumber?.trim();
     const nextLane = sessionData?.lane?.trim();
 
-    if (autoJoinTriggeredRef.current || !webViewRef?.current || !nextYardNumber || !nextLane) {
+    if (autoJoinCompletedRef.current || !webViewRef?.current || (!nextYardNumber && !nextLane)) {
       return;
     }
 
@@ -399,7 +407,6 @@ export function useCopartWebviewSession({
       yardNumber: nextYardNumber,
       lane: nextLane,
     });
-    autoJoinTriggeredRef.current = true;
   }, [sessionData?.lane, sessionData?.yardNumber, webViewRef]);
 
   return {
@@ -409,5 +416,6 @@ export function useCopartWebviewSession({
     reload,
     recoverExpiredProxySession,
     handleCopartAdapterReady,
+    handleAutoJoinDone,
   };
 }

@@ -713,6 +713,9 @@ function rewriteHtmlDocument(
           return resolvedUrl;
         }
 
+        window.__JXB_PROXY_REWRITE_URL__ = rewriteUrl;
+        window.__JXB_PROXY_SESSION_ID__ = ${JSON.stringify(sessionId)};
+
         function rewriteSocketUrl(url) {
           if (!url) return url;
           var rawValue = typeof url === 'string' ? url : String(url);
@@ -864,14 +867,16 @@ function rewriteHtmlDocument(
           return originalFetch.apply(this, args);
         };
 
-        var originalXhrOpen = XMLHttpRequest.prototype.open;
-        XMLHttpRequest.prototype.open = function() {
-          var args = Array.prototype.slice.call(arguments);
-          if (args[1] && typeof args[1] === 'string') {
-            args[1] = rewriteUrl(args[1]);
-          }
-          return originalXhrOpen.apply(this, args);
-        };
+        var originalXhrOpen = XMLHttpRequest && XMLHttpRequest.prototype && XMLHttpRequest.prototype.open;
+        if (typeof originalXhrOpen === 'function') {
+          XMLHttpRequest.prototype.open = function() {
+            var args = Array.prototype.slice.call(arguments);
+            if (args[1] && typeof args[1] === 'string') {
+              args[1] = rewriteUrl(args[1]);
+            }
+            return originalXhrOpen.apply(this, args);
+          };
+        }
 
         var OriginalWebSocket = window.WebSocket;
         if (OriginalWebSocket) {
@@ -1103,13 +1108,19 @@ export class CopartLiveProxyService {
       const contentType = response.headers.get('content-type') || '';
       const destination = (req.header('sec-fetch-dest') || '').toLowerCase();
 
+      this.mergeUpstreamSetCookiesIntoSession(session, response);
+
       res.removeHeader('X-Frame-Options');
       res.removeHeader('Content-Security-Policy');
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       res.setHeader('Cache-Control', 'no-store');
       res.status(response.status);
 
-      this.copyResponseHeaders(req, res, response);
+      this.copyResponseHeaders(req, res, response, {
+        sessionId,
+        targetUrl,
+        upstreamReferer,
+      });
 
       if (
         isSpecialPassthroughResponse(targetUrl) ||
@@ -1405,10 +1416,56 @@ export class CopartLiveProxyService {
     return 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/json,text/plain';
   }
 
+  private extractSetCookieHeaders(response: globalThis.Response): string[] {
+    const responseHeaders = response.headers as Headers & { getSetCookie?: () => string[] };
+    return responseHeaders.getSetCookie
+      ? responseHeaders.getSetCookie()
+      : response.headers.get('set-cookie')?.split(/,(?=\s*[a-zA-Z0-9_-]+\=)/) || [];
+  }
+
+  private mergeUpstreamSetCookiesIntoSession(
+    session: CopartLiveProxySession,
+    response: globalThis.Response,
+  ) {
+    const setCookieHeaders = this.extractSetCookieHeaders(response);
+    if (setCookieHeaders.length === 0) {
+      return;
+    }
+
+    const pairs = setCookieHeaders
+      .map((header) => header.split(';')[0]?.trim())
+      .filter((pair): pair is string => Boolean(pair && pair.includes('=')));
+
+    if (pairs.length > 0) {
+      session.cookieHeader = mergeCookieHeaders(session.cookieHeader, pairs.join('; '));
+    }
+  }
+
+  private rewriteLocationHeader(
+    rawLocation: string,
+    context?: { sessionId: string; targetUrl: URL; upstreamReferer: string },
+  ): string {
+    if (!context) {
+      return rawLocation;
+    }
+
+    try {
+      const resolved = new URL(rawLocation, context.targetUrl);
+      if (resolved.protocol === 'https:' && isAllowedProxyOrigin(resolved)) {
+        return buildProxyUrl(context.sessionId, resolved, context.upstreamReferer);
+      }
+    } catch {
+      // Leave malformed Location values unchanged.
+    }
+
+    return rawLocation;
+  }
+
   private copyResponseHeaders(
     req: ExpressRequest,
     res: ExpressResponse,
     response: globalThis.Response,
+    redirectContext?: { sessionId: string; targetUrl: URL; upstreamReferer: string },
   ) {
     const rewrittenCookies = this.rewriteSetCookieHeaders(req, response);
 
@@ -1426,6 +1483,11 @@ export class CopartLiveProxyService {
         return;
       }
 
+      if (normalizedKey === 'location') {
+        res.setHeader(key, this.rewriteLocationHeader(value, redirectContext));
+        return;
+      }
+
       res.setHeader(key, value);
     });
 
@@ -1435,10 +1497,7 @@ export class CopartLiveProxyService {
   }
 
   private rewriteSetCookieHeaders(req: ExpressRequest, response: globalThis.Response) {
-    const responseHeaders = response.headers as Headers & { getSetCookie?: () => string[] };
-    const setCookieHeaders = responseHeaders.getSetCookie
-      ? responseHeaders.getSetCookie()
-      : response.headers.get('set-cookie')?.split(/,(?=\s*[a-zA-Z0-9_-]+\=)/) || [];
+    const setCookieHeaders = this.extractSetCookieHeaders(response);
 
     const isLocalhost = (req.header('host') || '').includes('localhost');
 

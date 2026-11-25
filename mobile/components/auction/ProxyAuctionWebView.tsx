@@ -215,6 +215,41 @@ const buildCopartPageDebugScript = () => `
   })();
 `;
 
+const isProxyUrl = (candidate: string) =>
+  candidate.includes('/api/auction-accounts/copart-live/proxy/');
+
+const extractProxyBase = (
+  proxyUrl: string,
+): { baseUrl: string; upstreamReferer: string | null } | null => {
+  try {
+    const parsed = new URL(proxyUrl);
+    if (!parsed.pathname.includes('/api/auction-accounts/copart-live/proxy/')) {
+      return null;
+    }
+
+    return {
+      baseUrl: `${parsed.origin}${parsed.pathname}`,
+      upstreamReferer: parsed.searchParams.get('upstreamReferer'),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const isDirectCopartNavigationUrl = (candidate: string) => {
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    return host === 'copart.com' || host === 'www.copart.com' || host.endsWith('.copart.com');
+  } catch {
+    return false;
+  }
+};
+
 const isExpiredProxySessionHttpError = ({
   statusCode,
   url,
@@ -267,22 +302,59 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
       [injectJavaScript],
     );
 
-    const cookieInjectionScript = useMemo(() => buildCookieInjectionScript(cookies), [cookies]);
-    const cookieHeader = useMemo(() => buildCookieHeader(cookies), [cookies]);
+    const isProxiedSession = useMemo(() => isProxyUrl(url), [url]);
+    const proxyBase = useMemo(() => extractProxyBase(url), [url]);
+
+    const cookieInjectionScript = useMemo(
+      () => (isProxiedSession ? '' : buildCookieInjectionScript(cookies)),
+      [cookies, isProxiedSession],
+    );
+    const cookieHeader = useMemo(
+      () => (isProxiedSession ? '' : buildCookieHeader(cookies)),
+      [cookies, isProxiedSession],
+    );
     const blockedWsEventsScript = useMemo(
       () => buildBlockedWsEventsScript(blockedWsEvents),
       [blockedWsEvents],
+    );
+    const httpInterceptFlagScript = useMemo(
+      () => `window.__BM_INTERCEPT_HTTP__ = ${Boolean(onNetworkRequest)};`,
+      [onNetworkRequest],
     );
 
     const combinedInjectionScript = useMemo(
       () => `
       ${cookieInjectionScript}
       ${blockedWsEventsScript}
+      ${httpInterceptFlagScript}
       ${NETWORK_INTERCEPTOR_SCRIPT}
       ${COPART_ADAPTER_SCRIPT}
       ${extraInjectedScript}
     `,
-      [blockedWsEventsScript, cookieInjectionScript, extraInjectedScript],
+      [blockedWsEventsScript, cookieInjectionScript, extraInjectedScript, httpInterceptFlagScript],
+    );
+
+    const redirectDirectCopartUrlThroughProxy = useCallback(
+      (rawUrl: string) => {
+        if (!proxyBase || !isDirectCopartNavigationUrl(rawUrl)) {
+          return false;
+        }
+
+        const nextUrl = new URL(proxyBase.baseUrl);
+        nextUrl.searchParams.set('url', rawUrl.replace(/^http:\/\//i, 'https://'));
+        if (proxyBase.upstreamReferer) {
+          nextUrl.searchParams.set('upstreamReferer', proxyBase.upstreamReferer);
+        }
+
+        logCopartProxyDebug('proxy:redirect-escaped-navigation', {
+          escapedUrl: rawUrl,
+          rewrittenUrl: nextUrl.toString(),
+        });
+
+        injectJavaScript(`window.location.assign(${JSON.stringify(nextUrl.toString())}); true;`);
+        return true;
+      },
+      [injectJavaScript, proxyBase],
     );
 
     useEffect(() => {
@@ -448,17 +520,40 @@ export const ProxyAuctionWebView = forwardRef<ProxyAuctionWebViewRef, ProxyAucti
           ref={webviewRef}
           source={{
             uri: url,
-            headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+            ...(cookieHeader ? { headers: { Cookie: cookieHeader } } : {}),
           }}
+          originWhitelist={['*']}
           sharedCookiesEnabled={true}
           thirdPartyCookiesEnabled={true}
           javaScriptEnabled={true}
           javaScriptCanOpenWindowsAutomatically={true}
           domStorageEnabled={true}
+          allowsInlineMediaPlayback={true}
+          mediaPlaybackRequiresUserAction={false}
+          mixedContentMode="compatibility"
+          allowsBackForwardNavigationGestures={false}
           setSupportMultipleWindows={false}
           userAgent={MOBILE_SAFARI_USER_AGENT}
           scalesPageToFit={false}
           injectedJavaScriptBeforeContentLoaded={combinedInjectionScript}
+          onShouldStartLoadWithRequest={(request) => {
+            if (request.url && redirectDirectCopartUrlThroughProxy(request.url)) {
+              return false;
+            }
+            return true;
+          }}
+          onOpenWindow={(syntheticEvent) => {
+            const targetUrl = syntheticEvent.nativeEvent?.targetUrl;
+            if (!targetUrl) {
+              return;
+            }
+
+            if (redirectDirectCopartUrlThroughProxy(targetUrl)) {
+              return;
+            }
+
+            injectJavaScript(`window.location.assign(${JSON.stringify(targetUrl)}); true;`);
+          }}
           onMessage={onMessage}
           onHttpError={handleHttpError}
           onLoadStart={(event) => {

@@ -281,19 +281,36 @@ export default function AuctionCalendarScreen() {
                           .join(' | ')}
                       </Text>
                     ) : null}
-                    {entry.viewListUrl ? (
-                      <TouchableOpacity
-                        onPress={() =>
-                          router.push(
-                            `/auction-sale-list?accountId=${encodeURIComponent(normalizedAccountId)}&url=${encodeURIComponent(entry.viewListUrl ?? '')}&yardNumber=${encodeURIComponent(entry.yardNumber ?? '')}&laneName=${encodeURIComponent(entry.laneName ?? '')}` as never,
-                          )
-                        }
-                        style={styles.saleListButton}
-                      >
-                        <Text style={styles.saleListButtonText}>View sale list</Text>
-                        <Ionicons name="chevron-forward" size={16} color={Colors.highlightSoft} />
-                      </TouchableOpacity>
-                    ) : null}
+                    <View style={styles.auctionActionsRow}>
+                      {(entry.auctionState === 'live-now' ||
+                        entry.auctionState === 'later-today') &&
+                      (entry.primaryUrl || (entry.yardNumber && entry.laneName)) ? (
+                        <TouchableOpacity
+                          onPress={() =>
+                            router.push(
+                              `/(tabs)/live-bidding?joinYard=${encodeURIComponent(entry.yardNumber ?? '')}&joinLane=${encodeURIComponent(entry.laneName ?? '')}&joinName=${encodeURIComponent(title)}&joinUrl=${encodeURIComponent(entry.primaryUrl ?? '')}` as never,
+                            )
+                          }
+                          style={styles.joinLiveButton}
+                        >
+                          <Ionicons name="radio" size={14} color={Colors.background} />
+                          <Text style={styles.joinLiveButtonText}>Join Live Auction</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      {entry.viewListUrl ? (
+                        <TouchableOpacity
+                          onPress={() =>
+                            router.push(
+                              `/auction-sale-list?accountId=${encodeURIComponent(normalizedAccountId)}&url=${encodeURIComponent(entry.viewListUrl ?? '')}&yardNumber=${encodeURIComponent(entry.yardNumber ?? '')}&laneName=${encodeURIComponent(entry.laneName ?? '')}` as never,
+                            )
+                          }
+                          style={styles.saleListButton}
+                        >
+                          <Text style={styles.saleListButtonText}>View sale list</Text>
+                          <Ionicons name="chevron-forward" size={16} color={Colors.highlightSoft} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
                   </View>
                 );
               })}
@@ -384,12 +401,32 @@ const styles = StyleSheet.create({
     ...Typography.label,
     color: Colors.textMuted,
   },
+  auctionActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.md,
+    marginTop: 4,
+  },
+  joinLiveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Spacing.cardRadiusSm,
+    backgroundColor: Colors.highlightSoft,
+  },
+  joinLiveButtonText: {
+    ...Typography.label,
+    fontWeight: '700',
+    color: Colors.background,
+  },
   saleListButton: {
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: 2,
   },
   saleListButtonText: {
     ...Typography.label,

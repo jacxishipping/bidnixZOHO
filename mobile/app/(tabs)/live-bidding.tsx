@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import MobileHeader from '@/components/MobileHeader';
@@ -307,7 +307,11 @@ export default function LiveBiddingScreen() {
   );
 
   const selectedAuctionTargetUrl = useMemo(() => {
-    if (!selectedAuctionRow?.lotNumber) {
+    if (
+      !selectedAuctionRow?.lotNumber &&
+      !selectedAuctionRow?.sourceUrl &&
+      !(selectedAuctionRow?.yardNumber && selectedAuctionRow?.laneName)
+    ) {
       return undefined;
     }
 
@@ -318,8 +322,10 @@ export default function LiveBiddingScreen() {
               selectedAuctionRow.yardNumber,
               selectedAuctionRow.laneName,
             )
-          : buildCopartLotUrl(selectedAuctionRow.lotNumber)),
-      selectedAuctionRow.lotNumber,
+          : selectedAuctionRow.lotNumber
+            ? buildCopartLotUrl(selectedAuctionRow.lotNumber)
+            : undefined),
+      selectedAuctionRow.lotNumber || undefined,
       {
         preferG2Auction: true,
         yardNumber: selectedAuctionRow.yardNumber,
@@ -335,19 +341,15 @@ export default function LiveBiddingScreen() {
     reload: reloadSecureAuction,
     recoverExpiredProxySession,
     handleCopartAdapterReady,
+    handleAutoJoinDone,
   } = useCopartWebviewSession({
     accountId: data?.accountId,
     vehicleId: selectedAuctionRow?.vehicleId ?? undefined,
-    lotNumber: selectedAuctionRow?.lotNumber ?? undefined,
+    lotNumber: selectedAuctionRow?.lotNumber || undefined,
     targetUrl: selectedAuctionTargetUrl,
     yardNumber: selectedAuctionRow?.yardNumber ?? undefined,
     lane: selectedAuctionRow?.laneName ?? undefined,
-    enabled: Boolean(
-      auctionModalVisible &&
-      data?.accountId &&
-      selectedAuctionRow?.lotNumber &&
-      selectedAuctionTargetUrl,
-    ),
+    enabled: Boolean(auctionModalVisible && data?.accountId && selectedAuctionTargetUrl),
     webViewRef: liveAuctionWebViewRef,
   });
 
@@ -421,10 +423,18 @@ export default function LiveBiddingScreen() {
     return 'Copart live lane';
   }, [data?.checkedAt, data?.loginMode, lastUpdatedAt, refreshing]);
 
+  const calendarLaunchParams = useLocalSearchParams<{
+    joinYard?: string;
+    joinLane?: string;
+    joinName?: string;
+    joinUrl?: string;
+  }>();
+  const lastCalendarJoinKeyRef = useRef<string>('');
+
   const openSecureAuction = useCallback(
     (row?: LiveLaneRow | null) => {
-      if (!row?.lotNumber) {
-        Alert.alert('Unavailable', 'This Copart lot does not have an auction reference yet.');
+      if (!row?.lotNumber && !row?.sourceUrl && !(row?.yardNumber && row?.laneName)) {
+        Alert.alert('Unavailable', 'This Copart lane does not have an auction reference yet.');
         return;
       }
 
@@ -443,6 +453,64 @@ export default function LiveBiddingScreen() {
     [data?.accountId, resetAuctionState],
   );
 
+  useEffect(() => {
+    const yard = calendarLaunchParams.joinYard?.trim() || '';
+    const lane = calendarLaunchParams.joinLane?.trim() || '';
+    const sourceUrl = calendarLaunchParams.joinUrl?.trim() || '';
+
+    if (!data?.accountId || (!sourceUrl && !(yard && lane))) {
+      return;
+    }
+
+    const joinKey = `${yard}:${lane}:${sourceUrl}`;
+    if (lastCalendarJoinKeyRef.current === joinKey) {
+      return;
+    }
+    lastCalendarJoinKeyRef.current = joinKey;
+
+    const label =
+      calendarLaunchParams.joinName?.trim() ||
+      [yard ? `Yard ${yard}` : '', lane ? `Lane ${lane}` : ''].filter(Boolean).join(' · ') ||
+      'Live Copart Auction';
+
+    openSecureAuction({
+      lotNumber: '',
+      vehicleId: null,
+      label,
+      location: null,
+      auctionDate: null,
+      imageUrl: null,
+      sourceUrl: sourceUrl || null,
+      viewListUrl: null,
+      currentBid: null,
+      myMaxBid: null,
+      invoiceAmount: null,
+      bidStatus: null,
+      paymentStatus: null,
+      status: null,
+      year: null,
+      make: null,
+      model: null,
+      damage: null,
+      titleCode: null,
+      saleTitle: label,
+      sellerName: null,
+      sellerHighlights: [],
+      estimatedValue: null,
+      localStatus: null,
+      latestTrackedBid: null,
+      yardNumber: yard || null,
+      laneName: lane || null,
+    });
+  }, [
+    calendarLaunchParams.joinLane,
+    calendarLaunchParams.joinName,
+    calendarLaunchParams.joinUrl,
+    calendarLaunchParams.joinYard,
+    data?.accountId,
+    openSecureAuction,
+  ]);
+
   const closeSecureAuction = useCallback(() => {
     setAuctionModalVisible(false);
     setSelectedAuctionRow(null);
@@ -451,7 +519,7 @@ export default function LiveBiddingScreen() {
 
   const handleJoinAuction = useCallback(
     async (_auctionId: string, _lane: string, continueJoin: () => void) => {
-      if (!data?.accountId || !selectedAuctionRow?.lotNumber) {
+      if (!data?.accountId) {
         Alert.alert(
           'Join blocked',
           'The selected Copart lane is missing the context needed to validate the join.',
@@ -471,8 +539,8 @@ export default function LiveBiddingScreen() {
           }
         >('/auction-accounts/copart-live/bid-check', {
           accountId: data.accountId,
-          ...(selectedAuctionRow.vehicleId ? { vehicleId: selectedAuctionRow.vehicleId } : {}),
-          lotNumber: selectedAuctionRow.lotNumber,
+          ...(selectedAuctionRow?.vehicleId ? { vehicleId: selectedAuctionRow.vehicleId } : {}),
+          lotNumber: selectedAuctionRow?.lotNumber || auctionState.currentLot || '000000',
           amount: 0,
           targetUrl: secureAuctionSession?.targetUrl || selectedAuctionTargetUrl,
         });
@@ -491,6 +559,7 @@ export default function LiveBiddingScreen() {
       }
     },
     [
+      auctionState.currentLot,
       data?.accountId,
       secureAuctionSession?.targetUrl,
       selectedAuctionRow,
@@ -985,6 +1054,7 @@ export default function LiveBiddingScreen() {
                 onProxySessionExpired={recoverExpiredProxySession}
                 messageHandlers={{
                   COPART_ADAPTER_READY: handleCopartAdapterReady,
+                  AUTO_JOIN_DONE: handleAutoJoinDone,
                 }}
               />
             ) : null}

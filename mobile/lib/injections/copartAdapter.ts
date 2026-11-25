@@ -7,6 +7,8 @@
 
 import { COPART_WEBVIEW_TARGET_WIDTH } from '@/lib/injections/webviewConstants';
 
+void COPART_WEBVIEW_TARGET_WIDTH;
+
 export const COPART_ADAPTER_SCRIPT = `
 (function() {
   if (window.__COPART_ADAPTER_ACTIVE__) return;
@@ -194,58 +196,20 @@ export const COPART_ADAPTER_SCRIPT = `
     }
   }
 
-  // 1. Viewport / Hide unnecessary UI
-  // Run this IMMEDIATELY to catch any Copart JS running during parse
-  function defineDimension(target, property) {
-    try {
-      Object.defineProperty(target, property, {
-        configurable: true,
-        get: function() {
-          return ${COPART_WEBVIEW_TARGET_WIDTH};
-        }
-      });
-    } catch (error) {}
+  // 1. Viewport / Hide unnecessary UI & keep window.open inside the active proxy
+  function rewriteForProxy(targetUrl) {
+    if (!targetUrl || typeof targetUrl !== 'string') {
+      return targetUrl;
+    }
+
+    if (typeof window.__JXB_PROXY_REWRITE_URL__ === 'function') {
+      try {
+        return window.__JXB_PROXY_REWRITE_URL__(targetUrl) || targetUrl;
+      } catch (error) {}
+    }
+
+    return targetUrl;
   }
-
-  defineDimension(window, 'innerWidth');
-  defineDimension(window, 'outerWidth');
-  defineDimension(screen, 'width');
-  defineDimension(screen, 'availWidth');
-  if (document.documentElement) {
-    defineDimension(document.documentElement, 'clientWidth');
-  }
-
-  var originalMatchMedia = window.matchMedia ? window.matchMedia.bind(window) : null;
-  window.matchMedia = function(query) {
-    var minMatch = /min-width\s*:\s*(\d+)px/i.exec(query || '');
-    var maxMatch = /max-width\s*:\s*(\d+)px/i.exec(query || '');
-    var matches = true;
-
-    if (minMatch) {
-      matches = matches && ${COPART_WEBVIEW_TARGET_WIDTH} >= Number(minMatch[1]);
-    }
-
-    if (maxMatch) {
-      matches = matches && ${COPART_WEBVIEW_TARGET_WIDTH} <= Number(maxMatch[1]);
-    }
-
-    if (!minMatch && !maxMatch && originalMatchMedia) {
-      return originalMatchMedia(query);
-    }
-
-    return {
-      matches: matches,
-      media: query,
-      onchange: null,
-      addListener: function() {},
-      removeListener: function() {},
-      addEventListener: function() {},
-      removeEventListener: function() {},
-      dispatchEvent: function() {
-        return false;
-      }
-    };
-  };
 
   function setupViewportDOM() {
     var meta = document.querySelector('meta[name="viewport"]');
@@ -256,15 +220,14 @@ export const COPART_ADAPTER_SCRIPT = `
         document.head.appendChild(meta);
       }
     }
-    meta.content = 'width=${COPART_WEBVIEW_TARGET_WIDTH}, initial-scale=1.0, user-scalable=no';
+    meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
 
-    var originalOpen = window.open;
     window.open = function(targetUrl) {
-      if (!targetUrl || targetUrl === 'about:blank' || targetUrl.indexOf('about:srcdoc') === 0) {
+      if (!targetUrl || targetUrl === 'about:blank' || String(targetUrl).indexOf('about:srcdoc') === 0) {
         return window;
       }
 
-      window.location.assign(targetUrl);
+      window.location.assign(rewriteForProxy(String(targetUrl)));
       return window;
     };
 
@@ -280,10 +243,10 @@ export const COPART_ADAPTER_SCRIPT = `
       '  display: none !important;',
       '}',
       'html, body, #root, #app, .auction-app {',
-      '  width: ${COPART_WEBVIEW_TARGET_WIDTH}px !important;',
+      '  width: 100% !important;',
       '  max-width: 100% !important;',
       '  margin: 0 auto !important;',
-      '  height: 100% !important;',
+      '  min-height: 100% !important;',
       '  overflow-x: hidden !important;',
       '  background: #0b1020 !important;',
       '}',
