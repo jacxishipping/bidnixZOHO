@@ -5,7 +5,6 @@ import {
   FlatList,
   StyleSheet,
   ActivityIndicator,
-  Image,
   Pressable,
   TouchableOpacity,
   TextInput,
@@ -16,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import EmptyState from '@/components/EmptyState';
 import MobileHeader from '@/components/MobileHeader';
+import ProgressiveImage from '@/components/ProgressiveImage';
 import Colors from '@/constants/colors';
 import Shadows from '@/constants/shadows';
 import Spacing from '@/constants/spacing';
@@ -89,9 +89,10 @@ const InventoryCard = ({ item }: { item: InventoryVehicle }) => {
   return (
     <Link href={`/lot/${item.id}`} asChild>
       <Pressable style={styles.itemContainer}>
-        <Image
-          source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
+        <ProgressiveImage
+          uri={item.imageUrl}
           style={styles.itemImage}
+          placeholderLabel="No photo"
         />
         <View style={styles.itemDetails}>
           <View style={styles.itemHeader}>

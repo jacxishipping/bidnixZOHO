@@ -5,7 +5,6 @@ import {
   FlatList,
   StyleSheet,
   ActivityIndicator,
-  Image,
   TouchableOpacity,
   TextInput,
   Alert,
@@ -22,6 +21,7 @@ import Spacing from '@/constants/spacing';
 import Typography from '@/constants/typography';
 import MobileHeader from '@/components/MobileHeader';
 import EmptyState from '@/components/EmptyState';
+import ProgressiveImage from '@/components/ProgressiveImage';
 import { get, post, del } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -58,6 +58,8 @@ export default function SearchScreen() {
   const user = useAuthStore((state) => state.user);
   const token = useAuthStore((state) => state.token);
   const isAuthenticated = Boolean(user && token);
+  const canManageCopartWatchlist =
+    isAuthenticated && ['admin', 'dealer', 'broker'].includes(user?.role ?? '');
 
   const [searchInput, setSearchInput] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -75,7 +77,7 @@ export default function SearchScreen() {
   // Keep track of which lot numbers are currently in user's watchlist
   const [savedLotKeys, setSavedLotKeys] = useState<string[]>([]);
   const fetchWatchlist = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!canManageCopartWatchlist) return;
     try {
       const currentWatchlist = await get<any[]>('/vehicles/watchlist');
       if (Array.isArray(currentWatchlist)) {
@@ -84,7 +86,7 @@ export default function SearchScreen() {
     } catch (err) {
       console.log('Error fetching watchlist for sync:', err);
     }
-  }, [isAuthenticated]);
+  }, [canManageCopartWatchlist]);
 
   useEffect(() => {
     void fetchWatchlist();
@@ -115,6 +117,7 @@ export default function SearchScreen() {
       setMaxPrice('');
     } catch (err: any) {
       setError(err?.message ?? 'Failed to search Copart inventory.');
+    } finally {
       setLoading(false);
     }
   };
@@ -211,9 +214,10 @@ export default function SearchScreen() {
         activeOpacity={0.7}
         onPress={() => router.push(`/lot/${item.lotNumber}`)}
       >
-        <Image
-          source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
+        <ProgressiveImage
+          uri={item.imageUrl}
           style={styles.listImage}
+          placeholderLabel="No photo"
         />
 
         <View style={styles.listContent}>
@@ -221,17 +225,22 @@ export default function SearchScreen() {
             <Text style={styles.listVehicleName} numberOfLines={1}>
               {vehicleName}
             </Text>
-            <TouchableOpacity
-              style={[styles.listHeartBtn, isSaved && styles.listHeartBtnActive]}
-              onPress={() => handleToggleWatchlist(item)}
-              activeOpacity={0.6}
-            >
-              <Ionicons
-                name={isSaved ? 'heart' : 'heart-outline'}
-                size={16}
-                color={isSaved ? Colors.white : Colors.textSecondary}
-              />
-            </TouchableOpacity>
+            {canManageCopartWatchlist ? (
+              <TouchableOpacity
+                style={[styles.listHeartBtn, isSaved && styles.listHeartBtnActive]}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  void handleToggleWatchlist(item);
+                }}
+                activeOpacity={0.6}
+              >
+                <Ionicons
+                  name={isSaved ? 'heart' : 'heart-outline'}
+                  size={16}
+                  color={isSaved ? Colors.white : Colors.textSecondary}
+                />
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <View style={styles.listMetaRow}>

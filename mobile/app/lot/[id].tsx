@@ -19,6 +19,7 @@ import Shadows from '../../constants/shadows';
 import Spacing from '../../constants/spacing';
 import Typography from '../../constants/typography';
 import MobileHeader from '../../components/MobileHeader';
+import ProgressiveImage from '../../components/ProgressiveImage';
 import { useAuthStore } from '../../store/auth-store';
 import { useGetOne } from '../../hooks/useApi';
 import { post } from '../../lib/api';
@@ -153,8 +154,8 @@ export default function LotDetailScreen() {
   const copy = useMemo(() => getDetailCopy(userRole), [userRole]);
   const assignmentTitle = useMemo(() => getAssignmentTitle(userRole), [userRole]);
 
-  // Detect if the id parameter is an 8-digit Copart lot number
-  const isPublicCopartLot = useMemo(() => /^\d{8}$/.test(id ?? ''), [id]);
+  // Detect if the id parameter is a numeric Copart lot number (6–10 digits)
+  const isPublicCopartLot = useMemo(() => /^\d{6,10}$/.test(id ?? ''), [id]);
 
   const endpoint = isPublicCopartLot
     ? authToken
@@ -215,15 +216,21 @@ export default function LotDetailScreen() {
   const invoiceSummary = vehicle?.purchase?.invoice ?? null;
   const selectedBroker = brokerOptions.find((broker) => broker.id === selectedBrokerId);
 
+  const canSubmitTrackedPreBid =
+    !isPublicCopartLot &&
+    canPlacePreBid &&
+    Boolean(vehicle && ['watching', 'bidding'].includes(vehicle.status));
+  const showPreBidCard = (isPublicCopartLot && canPlacePreBid) || canSubmitTrackedPreBid;
+
   const submitPreBid = async () => {
-    if (!vehicle || !isPublicCopartLot || !canPlacePreBid) return;
+    if (!vehicle || !showPreBidCard) return;
 
     const amount = Number(preBidAmount.replace(/[^0-9.]/g, ''));
     if (!Number.isFinite(amount) || amount <= 0) {
       setPreBidFeedback('Enter a positive maximum amount.');
       return;
     }
-    if (isCustomer && !selectedBrokerId) {
+    if (isPublicCopartLot && isCustomer && !selectedBrokerId) {
       setPreBidFeedback('Choose the broker who should review this request.');
       return;
     }
@@ -231,16 +238,26 @@ export default function LotDetailScreen() {
     setSubmittingPreBid(true);
     setPreBidFeedback(null);
     try {
-      const imported = await post<ImportedCopartLot, { lotInput: string; brokerId?: string }>(
-        '/vehicles/import/copart-lot',
-        { lotInput: vehicle.lotNumber, ...(isCustomer ? { brokerId: selectedBrokerId } : {}) },
-      );
-      await post('/bids', {
-        vehicleId: imported.vehicleId,
-        amount,
-        source: 'desk',
-        ...(isCustomer ? { brokerId: selectedBrokerId } : {}),
-      });
+      if (isPublicCopartLot) {
+        const imported = await post<ImportedCopartLot, { lotInput: string; brokerId?: string }>(
+          '/vehicles/import/copart-lot',
+          { lotInput: vehicle.lotNumber, ...(isCustomer ? { brokerId: selectedBrokerId } : {}) },
+        );
+        await post('/bids', {
+          vehicleId: imported.vehicleId,
+          amount,
+          source: 'desk',
+          ...(isCustomer ? { brokerId: selectedBrokerId } : {}),
+        });
+      } else {
+        await post('/bids', {
+          vehicleId: vehicle.id,
+          ...(vehicle.brokerId ? { brokerId: vehicle.brokerId } : {}),
+          ...(vehicle.customerId ? { customerId: vehicle.customerId } : {}),
+          amount,
+          source: 'desk',
+        });
+      }
       setPreBidAmount('');
       Alert.alert(
         isCustomer ? 'Pre-bid request submitted' : 'Pre-bid submitted',
@@ -371,7 +388,7 @@ export default function LotDetailScreen() {
           ) : null}
         </View>
       ) : (
-        <Image source={{ uri: 'https://via.placeholder.com/400' }} style={styles.image} />
+        <ProgressiveImage uri={null} style={styles.image} placeholderLabel="No lot photos" />
       )}
 
       {/* Fullscreen Image Preview Modal */}
@@ -457,7 +474,7 @@ export default function LotDetailScreen() {
           />
         </View>
 
-        {isPublicCopartLot && canPlacePreBid ? (
+        {showPreBidCard ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{isCustomer ? 'Request a Pre-bid' : 'Pre-bid'}</Text>
             <Text style={styles.supportingText}>
@@ -465,7 +482,7 @@ export default function LotDetailScreen() {
                 ? 'Choose your broker and request a maximum bid for review before the sale.'
                 : 'Track this lot and set the maximum amount to submit before the live sale.'}
             </Text>
-            {isCustomer ? (
+            {isPublicCopartLot && isCustomer ? (
               <TouchableOpacity
                 style={styles.brokerPickerButton}
                 onPress={() => setBrokerPickerVisible(true)}

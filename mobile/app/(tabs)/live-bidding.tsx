@@ -928,7 +928,10 @@ export default function LiveBiddingScreen() {
                       {canPlaceBid && activeLane.key !== 'lots-won' && row.vehicleId ? (
                         <TouchableOpacity
                           style={styles.rowBidPill}
-                          onPress={() => openBidModal(row)}
+                          onPress={(event) => {
+                            event.stopPropagation();
+                            openBidModal(row);
+                          }}
                         >
                           <Text style={styles.rowBidPillText}>Bid</Text>
                         </TouchableOpacity>

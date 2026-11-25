@@ -7,7 +7,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +16,7 @@ import { InlineLoader } from '@/components/LoadingState';
 import LotCompareSheet from '@/components/LotCompareSheet';
 import { ScreenListSkeleton } from '@/components/LoadingSkeletons';
 import MobileHeader from '@/components/MobileHeader';
+import ProgressiveImage from '@/components/ProgressiveImage';
 import VehicleCard from '@/components/VehicleCard';
 import { useGetOne, useMutation } from '@/hooks/useApi';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,9 +76,7 @@ export default function WatchlistScreen() {
     isCustomer ? 'inventory' : 'copart',
   );
 
-  const watchlistEndpoint = isCustomer
-    ? '/broker-workspace/watchlist'
-    : '/broker-workspace/watchlist';
+  const watchlistEndpoint = '/broker-workspace/watchlist';
 
   const {
     data: inventoryData,
@@ -241,9 +239,10 @@ export default function WatchlistScreen() {
               )
             }
           >
-            <Image
-              source={{ uri: item.vehicle.imageUrl || 'https://via.placeholder.com/150' }}
+            <ProgressiveImage
+              uri={item.vehicle.imageUrl}
               style={styles.listImage}
+              placeholderLabel="No photo"
             />
 
             <View style={styles.listContent}>

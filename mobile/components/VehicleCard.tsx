@@ -166,7 +166,7 @@ export const VehicleCard = ({ vehicle, onPress, onPlaceBid, watchlisted = false 
         {/* Damage chip */}
         {vehicle.damage ? (
           <View style={styles.damageRow}>
-            <Ionicons name="warning-outline" size={11} color={Colors.warning} />
+            <Ionicons name="warning-outline" size={11} color={Colors.warningDark} />
             <Text style={styles.damageText} numberOfLines={1}>
               {vehicle.damage}
             </Text>
@@ -341,7 +341,8 @@ const styles = StyleSheet.create({
   },
   damageText: {
     ...Typography.bodySm,
-    color: Colors.warning,
+    color: Colors.warningDark,
+    fontWeight: '600',
   },
   footerRow: {
     flexDirection: 'row',
