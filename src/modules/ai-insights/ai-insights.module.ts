@@ -12,6 +12,6 @@ import { VinDecoderService } from './vin-decoder.service';
   imports: [AppConfigModule, RedisCacheModule, VehiclesModule],
   controllers: [AiInsightsController],
   providers: [AiInsightsService, VinDecoderService],
-  exports: [VinDecoderService],
+  exports: [AiInsightsService, VinDecoderService],
 })
 export class AiInsightsModule {}
