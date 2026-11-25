@@ -4,7 +4,31 @@ import { RedisCacheService } from '../../common/redis/redis-cache.service';
 
 const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/;
 const VIN_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const RECALL_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const NHTSA_TIMEOUT_MS = 6000;
+
+export interface NhtsaRecallItem {
+  campaignNumber: string;
+  component: string | null;
+  summary: string | null;
+  consequence: string | null;
+  remedy: string | null;
+  reportReceivedDate: string | null;
+  parkIt: boolean;
+  parkOutSide: boolean;
+}
+
+export interface SafetyRecallsResult {
+  source: 'nhtsa-recalls';
+  cached: boolean;
+  year: number;
+  make: string;
+  model: string;
+  recallCount: number;
+  hasDoNotDrive: boolean;
+  hasParkOutside: boolean;
+  recalls: NhtsaRecallItem[];
+}
 
 export interface DecodedVinResult {
   vin: string;
@@ -132,5 +156,119 @@ export class VinDecoderService {
       clearTimeout(timeout);
     }
   }
-}
 
+  async getSafetyRecalls(params: {
+    make: string;
+    model: string;
+    year: number;
+  }): Promise<SafetyRecallsResult> {
+    const make = params.make.trim();
+    const model = params.model.trim();
+    const year = Math.trunc(params.year);
+
+    if (!make || !model || !Number.isFinite(year) || year < 1940 || year > 2100) {
+      throw new BadRequestException('Valid make, model, and year are required to check recalls');
+    }
+
+    const cacheKey = `nhtsa:recalls:${year}:${make.toUpperCase()}:${model.toUpperCase()}`;
+
+    if (this.redisCache) {
+      const cached = await this.redisCache.get(cacheKey);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached) as SafetyRecallsResult;
+          return { ...parsed, cached: true };
+        } catch {
+          // Ignore malformed cache entries and refetch.
+        }
+      }
+    }
+
+    const endpoint = `https://api.nhtsa.gov/recalls/recallsByVehicle?make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}&modelYear=${year}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), NHTSA_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(endpoint, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`NHTSA Recalls API returned HTTP ${response.status}`);
+      }
+
+      const body = (await response.json()) as {
+        results?: Array<Record<string, unknown>>;
+        Results?: Array<Record<string, unknown>>;
+      };
+      const rows = Array.isArray(body.results)
+        ? body.results
+        : Array.isArray(body.Results)
+          ? body.Results
+          : [];
+
+      const recalls: NhtsaRecallItem[] = rows.map((row) => ({
+        campaignNumber: String(row.NHTSACampaignNumber ?? row.CampaignNumber ?? 'UNKNOWN'),
+        component: cleanValue(row.Component),
+        summary: cleanValue(row.Summary),
+        consequence: cleanValue(row.Consequence ?? row.Conequence),
+        remedy: cleanValue(row.Remedy),
+        reportReceivedDate: cleanValue(row.ReportReceivedDate),
+        parkIt: Boolean(row.parkIt),
+        parkOutSide: Boolean(row.parkOutSide),
+      }));
+
+      const result: SafetyRecallsResult = {
+        source: 'nhtsa-recalls',
+        cached: false,
+        year,
+        make,
+        model,
+        recallCount: recalls.length,
+        hasDoNotDrive: recalls.some((item) => item.parkIt),
+        hasParkOutside: recalls.some((item) => item.parkOutSide),
+        recalls,
+      };
+
+      if (this.redisCache) {
+        await this.redisCache.set(cacheKey, JSON.stringify(result), RECALL_CACHE_TTL_SECONDS);
+      }
+
+      return result;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`NHTSA recalls lookup failed for ${year} ${make} ${model}: ${message}`);
+      return {
+        source: 'nhtsa-recalls',
+        cached: false,
+        year,
+        make,
+        model,
+        recallCount: 0,
+        hasDoNotDrive: false,
+        hasParkOutside: false,
+        recalls: [],
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async getSafetyRecallsByVin(
+    rawVin: string,
+  ): Promise<{ decoded: DecodedVinResult; recalls: SafetyRecallsResult | null }> {
+    const decoded = await this.decodeVin(rawVin);
+    if (!decoded.make || !decoded.model || !decoded.year) {
+      return { decoded, recalls: null };
+    }
+
+    const recalls = await this.getSafetyRecalls({
+      make: decoded.make,
+      model: decoded.model,
+      year: decoded.year,
+    });
+
+    return { decoded, recalls };
+  }
+}

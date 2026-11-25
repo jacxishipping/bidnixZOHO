@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 
 import { EmailService } from './email.service';
+import { renderBidAlertEmail, renderInvoiceStatementEmail } from './email-templates';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { SavePushTokenDto } from './dto/save-push-token.dto';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
@@ -198,7 +199,7 @@ export class NotificationsService {
       },
     });
 
-    // Send email for critical bid events
+    // Send branded transactional email for critical bid events
     const criticalTypes: NotificationType[] = [
       NotificationType.bid_won,
       NotificationType.bid_lost,
@@ -210,12 +211,77 @@ export class NotificationsService {
         select: { email: true },
       });
       if (user?.email) {
-        void this.emailService
-          .send(user.email, params.title, `<h2>${params.title}</h2><p>${params.body}</p>`)
-          .catch((err: unknown) => {
-            const msg = err instanceof Error ? err.message : 'Unknown email error';
-            this.logger.warn(`Email delivery failed: ${msg}`);
-          });
+        const html = renderBidAlertEmail({
+          title: params.title,
+          body: params.body,
+          lotNumber: params.lotNumber,
+          statusLabel: params.type.replace(/_/g, ' '),
+        });
+        void this.emailService.send(user.email, params.title, html).catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : 'Unknown email error';
+          this.logger.warn(`Email delivery failed: ${msg}`);
+        });
+      }
+    }
+
+    return alert;
+  }
+
+  async createBidAlertForCustomerId(params: {
+    customerId: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    vehicleId: string;
+    bidId: string;
+    lotNumber?: string | null;
+    amount?: number | null;
+  }) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: params.customerId },
+      select: { userId: true },
+    });
+
+    if (!customer) {
+      return null;
+    }
+
+    const alert = await this.createAlert({
+      userId: customer.userId,
+      type: params.type,
+      title: params.title,
+      body: params.body,
+      data: {
+        type: params.type,
+        route: '/vehicles/[id]',
+        id: params.vehicleId,
+        bidId: params.bidId,
+        lotNumber: params.lotNumber ?? null,
+      },
+    });
+
+    const criticalTypes: NotificationType[] = [
+      NotificationType.bid_won,
+      NotificationType.bid_lost,
+      NotificationType.bid_outbid,
+    ];
+    if (criticalTypes.includes(params.type)) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: customer.userId },
+        select: { email: true },
+      });
+      if (user?.email) {
+        const html = renderBidAlertEmail({
+          title: params.title,
+          body: params.body,
+          lotNumber: params.lotNumber,
+          amount: params.amount,
+          statusLabel: params.type.replace(/_/g, ' '),
+        });
+        void this.emailService.send(user.email, params.title, html).catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : 'Unknown email error';
+          this.logger.warn(`Customer email delivery failed: ${msg}`);
+        });
       }
     }
 
@@ -224,6 +290,7 @@ export class NotificationsService {
 
   async createBidStatusAlertForBrokerId(params: {
     brokerId: string;
+    customerId?: string | null;
     vehicleId: string;
     bidId: string;
     lotNumber: string;
@@ -233,7 +300,7 @@ export class NotificationsService {
   }) {
     const copy = this.buildBidAlertCopy(params);
 
-    return this.createBidAlertForBrokerId({
+    const brokerAlert = await this.createBidAlertForBrokerId({
       brokerId: params.brokerId,
       type: copy.type,
       title: copy.title,
@@ -242,6 +309,41 @@ export class NotificationsService {
       bidId: params.bidId,
       lotNumber: params.lotNumber,
     });
+
+    if (params.customerId) {
+      await this.createBidAlertForCustomerId({
+        customerId: params.customerId,
+        type: copy.type,
+        title: copy.title,
+        body: copy.body,
+        vehicleId: params.vehicleId,
+        bidId: params.bidId,
+        lotNumber: params.lotNumber,
+        amount: params.amount,
+      }).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Unknown customer alert error';
+        this.logger.warn(`Customer bid alert failed: ${msg}`);
+      });
+    }
+
+    return brokerAlert;
+  }
+
+  async sendInvoiceStatementEmail(params: {
+    to: string;
+    invoiceNumber: string;
+    customerName: string;
+    lotNumber?: string | null;
+    status: string;
+    total: number;
+    amountPaid: number;
+    balanceDue: number;
+    dueDateLabel: string;
+    invoiceUrl: string;
+  }): Promise<boolean> {
+    const subject = `Bidnix Invoice Statement — ${params.invoiceNumber}`;
+    const html = renderInvoiceStatementEmail(params);
+    return this.emailService.send(params.to, subject, html);
   }
 
   private buildBidAlertCopy(params: {

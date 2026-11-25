@@ -60,4 +60,14 @@ export class InvoicesController {
   ) {
     return this.invoicesService.update(id, dto, req.user.id);
   }
+
+  @AccessControl(AccessResource.INVOICE, 'write')
+  @Post(':id/send-email')
+  sendEmail(
+    @Req() req: { user: AuthUser },
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body?: { recipientEmail?: string },
+  ) {
+    return this.invoicesService.sendStatementEmail(id, req.user, body?.recipientEmail);
+  }
 }

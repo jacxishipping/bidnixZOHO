@@ -8,15 +8,20 @@ import { NotificationsService } from './notifications.service';
 describe('NotificationsService', () => {
   let prisma: {
     user: { findUnique: jest.Mock };
+    broker: { findUnique: jest.Mock };
+    customer: { findUnique: jest.Mock };
     userPushToken: { findMany: jest.Mock };
     notificationPreference: { upsert: jest.Mock };
     notificationEvent: { create: jest.Mock; update: jest.Mock };
   };
+  let emailService: { send: jest.Mock };
   let service: NotificationsService;
 
   beforeEach(() => {
     prisma = {
       user: { findUnique: jest.fn() },
+      broker: { findUnique: jest.fn() },
+      customer: { findUnique: jest.fn() },
       userPushToken: { findMany: jest.fn().mockResolvedValue([]) },
       notificationPreference: {
         upsert: jest.fn().mockResolvedValue({
@@ -32,8 +37,12 @@ describe('NotificationsService', () => {
         update: jest.fn(),
       },
     };
+    emailService = { send: jest.fn().mockResolvedValue(true) };
 
-    service = new NotificationsService(prisma as unknown as PrismaService, {} as EmailService);
+    service = new NotificationsService(
+      prisma as unknown as PrismaService,
+      emailService as unknown as EmailService,
+    );
   });
 
   it('skips alert creation when the user does not exist', async () => {
@@ -94,5 +103,39 @@ describe('NotificationsService', () => {
       }),
     ).resolves.toBeNull();
     expect(prisma.notificationEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('alerts both broker and customer with branded email when a bid is outbid', async () => {
+    prisma.broker.findUnique.mockResolvedValue({ userId: 'broker-user-1' });
+    prisma.customer.findUnique.mockResolvedValue({ userId: 'customer-user-1' });
+    prisma.user.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve({ id: where.id, email: `${where.id}@bidnix.io` }),
+    );
+    prisma.notificationEvent.create.mockImplementation(({ data }: { data: any }) =>
+      Promise.resolve({ id: `notif-${data.userId}`, ...data }),
+    );
+
+    await service.createBidStatusAlertForBrokerId({
+      brokerId: 'broker-1',
+      customerId: 'customer-1',
+      vehicleId: 'veh-1',
+      bidId: 'bid-1',
+      lotNumber: '55443322',
+      amount: 7200,
+      status: 'outbid' as never,
+      source: 'copart',
+    });
+
+    expect(prisma.notificationEvent.create).toHaveBeenCalledTimes(2);
+    expect(emailService.send).toHaveBeenCalledWith(
+      'broker-user-1@bidnix.io',
+      'Outbid on Lot 55443322',
+      expect.stringContaining('BID OUTBID'),
+    );
+    expect(emailService.send).toHaveBeenCalledWith(
+      'customer-user-1@bidnix.io',
+      'Outbid on Lot 55443322',
+      expect.stringContaining('55443322'),
+    );
   });
 });

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { notFound } from 'next/navigation';
-import { FileText, Printer, Receipt, RotateCcw, Wallet } from 'lucide-react';
+import { FileText, Mail, Printer, Receipt, RotateCcw, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApiFallback } from '@/components/shared/api-fallback';
 import { PageHeader } from '@/components/shared/page-header';
@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast-provider';
 import { useGet } from '@/hooks/useApi';
-import { patch } from '@/lib/api';
+import { patch, post } from '@/lib/api';
 import { useAuthStore } from '@/store/auth-store';
 import type { InvoiceRecord, PaginatedResponse, PaymentRecord } from '@/shared/types';
 import type { BreadcrumbItem } from '@/components/shared/breadcrumbs';
@@ -45,6 +45,31 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const canReversePayments = userRole === 'admin' || userRole === 'dealer';
   const [refreshTick, setRefreshTick] = useState(0);
   const [reversingId, setReversingId] = useState<string | null>(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
+
+  const handleEmailInvoice = async () => {
+    setSendingEmail(true);
+    try {
+      const result = await post<{ delivered: boolean; recipient: string; message: string }, object>(
+        `/invoices/${id}/send-email`,
+        {},
+      );
+      showToast({
+        title: result.delivered ? 'Invoice emailed' : 'SMTP not configured',
+        description: result.message,
+        variant: result.delivered ? 'success' : 'info',
+      });
+    } catch (emailError) {
+      showToast({
+        title: 'Unable to email invoice',
+        description:
+          emailError instanceof Error ? emailError.message : 'Could not send invoice email.',
+        variant: 'error',
+      });
+    } finally {
+      setSendingEmail(false);
+    }
+  };
   const {
     data: invoice,
     loading,
@@ -139,6 +164,18 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           breadcrumbs={breadcrumbs}
           actions={
             <div className="flex items-center gap-2">
+              {canReversePayments ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2 print:hidden"
+                  disabled={sendingEmail}
+                  onClick={() => void handleEmailInvoice()}
+                >
+                  <Mail size={15} />
+                  {sendingEmail ? 'Sending...' : 'Email Invoice'}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"

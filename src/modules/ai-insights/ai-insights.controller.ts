@@ -9,6 +9,7 @@ import { VehiclesService } from '../vehicles/vehicles.service';
 
 import { AiInsightsService } from './ai-insights.service';
 import { calculateCopartLandedCost, type CopartPaymentMethod } from './copart-fee-calculator';
+import { estimateVehicleValuation } from './vehicle-valuation';
 import { VinDecoderService } from './vin-decoder.service';
 
 @UseGuards(JwtAuthGuard, RbacGuard)
@@ -22,8 +23,83 @@ export class AiInsightsController {
 
   @AccessControl(AccessResource.VEHICLE, 'read')
   @Get('vin/:vin')
-  decodeVin(@Param('vin') vin: string) {
-    return this.vinDecoderService.decodeVin(vin);
+  async decodeVin(@Param('vin') vin: string, @Query('includeRecalls') includeRecalls?: string) {
+    if (includeRecalls === 'false') {
+      return this.vinDecoderService.decodeVin(vin);
+    }
+
+    const { decoded, recalls } = await this.vinDecoderService.getSafetyRecallsByVin(vin);
+    return {
+      ...decoded,
+      recalls,
+    };
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('recalls')
+  getRecalls(
+    @Query('vin') vin?: string,
+    @Query('make') make?: string,
+    @Query('model') model?: string,
+    @Query('year') year?: string,
+  ) {
+    if (vin?.trim()) {
+      return this.vinDecoderService.getSafetyRecallsByVin(vin);
+    }
+
+    return this.vinDecoderService.getSafetyRecalls({
+      make: make ?? '',
+      model: model ?? '',
+      year: Number.parseInt(year ?? '', 10),
+    });
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('valuation')
+  getValuationEstimate(
+    @Query('year') year?: string,
+    @Query('make') make?: string,
+    @Query('model') model?: string,
+    @Query('odometer') odometer?: string,
+    @Query('damage') damage?: string,
+    @Query('titleCode') titleCode?: string,
+    @Query('estimatedRetailValue') estimatedRetailValue?: string,
+    @Query('shippingEstimate') shippingEstimate?: string,
+    @Query('brokerFee') brokerFee?: string,
+    @Query('exportFee') exportFee?: string,
+  ) {
+    return estimateVehicleValuation({
+      year: year ? Number.parseInt(year, 10) : undefined,
+      make,
+      model,
+      odometer,
+      damage,
+      titleCode,
+      estimatedRetailValue: estimatedRetailValue
+        ? Number.parseFloat(estimatedRetailValue)
+        : undefined,
+      shippingEstimate: shippingEstimate ? Number.parseFloat(shippingEstimate) : undefined,
+      brokerFee: brokerFee ? Number.parseFloat(brokerFee) : undefined,
+      exportFee: exportFee ? Number.parseFloat(exportFee) : undefined,
+    });
+  }
+
+  @AccessControl(AccessResource.VEHICLE, 'read')
+  @Get('valuation/:vehicleId')
+  async getVehicleValuation(
+    @Req() req: { user: AuthUser },
+    @Param('vehicleId', new ParseUUIDPipe()) vehicleId: string,
+  ) {
+    const vehicle = await this.vehiclesService.findOneDetailed(vehicleId, req.user);
+    return estimateVehicleValuation({
+      year: vehicle.year,
+      make: vehicle.make,
+      model: vehicle.model,
+      odometer: vehicle.odometer,
+      damage: vehicle.damage,
+      titleCode: vehicle.titleCode,
+      estimatedRetailValue: vehicle.estimatedValue != null ? Number(vehicle.estimatedValue) : null,
+    });
   }
 
   @AccessControl(AccessResource.VEHICLE, 'read')

@@ -480,4 +480,74 @@ export class InvoicesService {
 
     return invoice;
   }
+
+  async sendStatementEmail(
+    id: string,
+    actor: AuthUser,
+    recipientEmail?: string,
+  ): Promise<{ delivered: boolean; recipient: string; message: string }> {
+    const invoice = await this.findOne(id, actor);
+
+    let targetEmail = recipientEmail?.trim() || '';
+    let customerName = invoice.customer?.user.name ?? 'Customer';
+
+    if (!targetEmail && invoice.customerId) {
+      const customerRecord = await this.prisma.customer.findUnique({
+        where: { id: invoice.customerId },
+        select: { user: { select: { email: true, name: true } } },
+      });
+      targetEmail = customerRecord?.user.email ?? '';
+      if (customerRecord?.user.name) {
+        customerName = customerRecord.user.name;
+      }
+    }
+
+    if (!targetEmail) {
+      throw new BadRequestException(
+        'No customer email address is available for this invoice. Provide recipientEmail to send.',
+      );
+    }
+
+    const postedAggregate = await this.prisma.payment.aggregate({
+      where: { invoiceId: invoice.id, status: 'posted' },
+      _sum: { amount: true },
+    });
+    const total = Number(invoice.total);
+    const amountPaid = Number(postedAggregate._sum.amount ?? 0);
+    const balanceDue = Math.max(0, Math.round((total - amountPaid) * 100) / 100);
+    const invoiceNumber = invoice.externalInvoiceNo ?? `Invoice ${invoice.id.slice(0, 8)}`;
+    const appBaseUrl = (process.env.APP_BASE_URL || 'https://bidnix.io').replace(/\/+$/, '');
+
+    const delivered = await this.notificationsService.sendInvoiceStatementEmail({
+      to: targetEmail,
+      invoiceNumber,
+      customerName,
+      lotNumber: invoice.vehicle?.lotNumber ?? null,
+      status: invoice.status,
+      total,
+      amountPaid,
+      balanceDue,
+      dueDateLabel: invoice.dueAt ? new Date(invoice.dueAt).toLocaleDateString('en-US') : 'Open',
+      invoiceUrl: `${appBaseUrl}/invoices/${invoice.id}`,
+    });
+
+    await this.activityService.record({
+      dealerId: invoice.dealerId,
+      actorUserId: actor.id,
+      customerId: invoice.customerId,
+      invoiceId: invoice.id,
+      type: 'invoice_created',
+      title: delivered ? 'Invoice statement emailed' : 'Invoice email skipped (SMTP unconfigured)',
+      body: `Invoice ${invoiceNumber} statement targeted ${targetEmail}.`,
+      metadata: { recipient: targetEmail, delivered },
+    });
+
+    return {
+      delivered,
+      recipient: targetEmail,
+      message: delivered
+        ? `Invoice statement emailed to ${targetEmail}.`
+        : `SMTP is not configured on the server yet; preview prepared for ${targetEmail}.`,
+    };
+  }
 }

@@ -572,6 +572,11 @@ export default function VehicleSearchLotPage({
         <LandedCostCalculator
           initialBid={data.estimatedValue != null ? Number(data.estimatedValue) : 5000}
           vin={data.vin}
+          year={data.year}
+          odometer={data.odometer}
+          damage={data.damage}
+          titleCode={data.titleCode}
+          estimatedRetailValue={data.estimatedValue != null ? Number(data.estimatedValue) : null}
           enableVinDecode={isAuthenticated}
         />
       </section>

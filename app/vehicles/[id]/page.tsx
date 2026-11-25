@@ -747,6 +747,13 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         <LandedCostCalculator
           initialBid={vehicle.estimatedValue != null ? Number(vehicle.estimatedValue) : 5000}
           vin={vehicle.vin}
+          year={vehicle.year}
+          odometer={vehicle.odometer}
+          damage={vehicle.damage}
+          titleCode={vehicle.titleCode}
+          estimatedRetailValue={
+            vehicle.estimatedValue != null ? Number(vehicle.estimatedValue) : null
+          }
         />
 
         <Card className="p-4 sm:p-5">

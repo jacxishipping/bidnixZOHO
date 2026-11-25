@@ -591,6 +591,7 @@ export class BidsService {
 
     await this.notificationsService.createBidStatusAlertForBrokerId({
       brokerId: updatedBid.brokerId,
+      customerId: updatedBid.customerId,
       vehicleId: vehicle.id,
       bidId: updatedBid.id,
       lotNumber: vehicle.lotNumber,
@@ -874,6 +875,7 @@ export class BidsService {
       if (vehicle) {
         await this.notificationsService.createBidStatusAlertForBrokerId({
           brokerId: bid.brokerId,
+          customerId: bid.customerId,
           vehicleId: vehicle.id,
           bidId: bid.id,
           lotNumber: vehicle.lotNumber,

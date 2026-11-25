@@ -25,6 +25,7 @@ import { AccessResolutionModule } from './modules/access-resolution/access-resol
 import { CustomersModule } from './modules/customers/customers.module';
 import { DealersModule } from './modules/dealers/dealers.module';
 import { LiveBiddingModule } from './modules/live-bidding/live-bidding.module';
+import { McpModule } from './modules/mcp/mcp.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -93,6 +94,7 @@ import { HealthController } from './health.controller';
     AuctionAccountsModule,
     AnalyticsModule,
     LiveBiddingModule,
+    McpModule,
     NotificationsModule,
     QueueModule,
     SchedulerModule,
