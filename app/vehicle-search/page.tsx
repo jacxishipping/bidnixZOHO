@@ -1214,49 +1214,48 @@ export default function VehicleSearchPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[radial-gradient(circle_at_top,_rgba(217,180,67,0.16),_transparent_32%),linear-gradient(180deg,_#f8fafc_0%,_#eef2f7_100%)]">
-      <header className="border-b border-border/80 bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
             href="/"
             prefetch={false}
-            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+            className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background">
-              <Gavel aria-hidden="true" className="h-4 w-4 text-textPrimary" />
-            </div>
-            <div className="flex flex-col">
-              <span
-                translate="no"
-                className="font-grotesk text-lg font-bold leading-none tracking-tight text-textPrimary"
-              >
-                Bidnix
-              </span>
-              <span className="text-[11px] font-medium text-textSecondary">
-                Public Auction Search
-              </span>
-            </div>
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-textPrimary text-white">
+              <Gavel aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
+            </span>
+            <span
+              translate="no"
+              className="font-grotesk text-[17px] font-medium leading-none tracking-[-0.01em] text-textPrimary"
+            >
+              Bidnix
+            </span>
           </Link>
 
           <nav
             aria-label="Public navigation"
-            className="flex items-center gap-2 sm:gap-3"
+            className="flex items-center gap-3"
           >
             <Link
               href="/"
               prefetch={false}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-textSecondary transition-colors hover:bg-background hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-normal text-textSecondary transition-colors hover:bg-surfaceRaised hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
             >
-              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+              <ArrowLeft
+                aria-hidden="true"
+                className="h-4 w-4 text-textMuted"
+                strokeWidth={1.5}
+              />
               <span>Home</span>
             </Link>
             <Link
               href="/login"
               prefetch={false}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-textPrimary px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-textPrimary px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-textPrimary/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
             >
-              <LogIn aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Sign In</span>
+              <LogIn aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
+              <span>Sign in</span>
             </Link>
           </nav>
         </div>

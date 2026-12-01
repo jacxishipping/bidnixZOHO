@@ -1,129 +1,122 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  KeyRound,
-  SlidersHorizontal,
-  Cpu,
-  Trophy,
-  CheckCircle,
-  ArrowRight,
-  Activity,
-} from "lucide-react";
-import { MagneticButton } from "../ui/MagneticButton";
+import Link from "next/link";
+import { ArrowRight, Check } from "lucide-react";
 
 const STEPS = [
   {
     id: "01",
-    title: "Link Auction Accounts",
-    subtitle: "Secure Multi-Platform Binding",
+    title: "Connect buyer accounts",
+    subtitle: "Encrypted account vault",
     description:
-      "Connect your Copart, IAAI, and Manheim buyer accounts with AES-256 encrypted credentials and managed session keep-alive.",
-    icon: KeyRound,
-    badge: "Step 1 • Authentication",
+      "Link Copart, IAAI, and Manheim buyer credentials inside an AES-256-GCM vault with server-isolated session cookies.",
     details: [
-      "Encrypted Buyer Credentials",
-      "Multi-Account Fast Switch",
-      "Automatic Proxy Keep-Alive",
+      "Encrypted credentials at rest",
+      "Role-scoped broker grants",
+      "Automated session keep-alive",
     ],
-    simData: {
-      status: "Connected & Authenticated",
-      account: "Copart #842019 (Dealer Pro)",
-      tokenState: "Active Token AES-256",
-      latency: "4ms",
-    },
+    simData: [
+      {
+        label: "State",
+        value: "Session authenticated",
+        tone: "positive" as const,
+      },
+      { label: "Buyer account", value: "Copart #842019" },
+      { label: "Credential storage", value: "AES-256-GCM vault" },
+      { label: "Proxy routing", value: "Dedicated session" },
+    ],
   },
   {
     id: "02",
-    title: "Set Parameters & Bid Limits",
-    subtitle: "Smart Margin Protection",
+    title: "Underwrite lot and max bid",
+    subtitle: "Landed-cost guardrails",
     description:
-      "Configure max bid ceilings, Copart buyer-fee calculations, and broker approval guardrails before a lane goes live.",
-    icon: SlidersHorizontal,
-    badge: "Step 2 • Configuration",
+      "Decode the VIN, pull open NHTSA safety recalls, estimate Copart buyer fees, and set an approved bid ceiling before the lane opens.",
     details: [
-      "Max Bid Guardrails",
-      "Dynamic Fee Calculator",
-      "Broker Approval Desk",
+      "NHTSA VIN & recall checks",
+      "Copart fee estimator",
+      "Salvage max-bid guardrail",
     ],
-    simData: {
-      status: "Rules Engaged",
-      maxBid: "$34,500 USD",
-      estimatedFees: "$840 USD",
-      marginProtect: "ENABLED (Max +$500)",
-    },
+    simData: [
+      { label: "Lot", value: "#491028" },
+      { label: "Approved max bid", value: "$34,500" },
+      { label: "Estimated buyer fees", value: "$1,045" },
+      {
+        label: "Guardrail status",
+        value: "Enforced on desk",
+        tone: "positive" as const,
+      },
+    ],
   },
   {
     id: "03",
-    title: "Automated Bidding Takes Over",
-    subtitle: "Low-Latency Live Execution",
+    title: "Execute live auction lanes",
+    subtitle: "Web, desktop, and mobile sync",
     description:
-      "Distributed cloud workers monitor live auction lanes and execute approved bids right up to your configured ceiling.",
-    icon: Cpu,
-    badge: "Step 3 • Execution",
+      "Run live Copart lanes from the browser, desktop workstation, or mobile cockpit with instant outbid notifications.",
     details: [
-      "WebSocket Live Feed",
-      "Sub-10ms Execution Signal",
-      "Instant Outbid Alerts",
+      "Live countdown cockpit",
+      "Instant outbid alerts",
+      "Broker approval queueing",
     ],
-    simData: {
-      status: "Bidding Active",
-      currentBid: "$32,100",
-      timeRemaining: "00:03.2s",
-      signalState: "OPTIMAL (2ms Ping)",
-    },
+    simData: [
+      { label: "Lane", value: "Copart Dallas East · A" },
+      { label: "Current bid", value: "$32,100" },
+      {
+        label: "Desk approval",
+        value: "Approved & queued",
+        tone: "positive" as const,
+      },
+      { label: "Alert channel", value: "Push + email" },
+    ],
   },
   {
     id: "04",
-    title: "Secure the Win & Track Invoices",
-    subtitle: "Automated Post-Auction Workflow",
+    title: "Reconcile invoices and payments",
+    subtitle: "Post-sale accounting",
     description:
-      "Once won, Bidnix tracks invoices, reconciles customer payments, and sends branded invoice summaries with one click.",
-    icon: Trophy,
-    badge: "Step 4 • Post-Sale",
+      "Generate printable invoices, send branded invoice emails to customers, and track payment statuses and reversals cleanly.",
     details: [
-      "Invoice PDF & Email",
-      "Payment Reconciliation",
-      "Customer Ledger Sync",
+      "Printable PDF invoice view",
+      "One-click invoice email",
+      "Customer balance ledger",
     ],
-    simData: {
-      status: "LOT WON #3910482",
-      finalPrice: "$32,600 USD",
-      invoiceStatus: "Generated & Ready",
-      dispatch: "Ready for Pickup",
-    },
+    simData: [
+      { label: "Lot won", value: "#391048" },
+      { label: "Final hammer", value: "$32,600" },
+      {
+        label: "Invoice status",
+        value: "Issued and emailed",
+        tone: "positive" as const,
+      },
+      { label: "Ledger", value: "Synced to customer" },
+    ],
   },
 ];
 
 export function HowItWorksSection() {
   const [activeStep, setActiveStep] = useState(0);
+  const current = STEPS[activeStep];
 
   return (
-    <section
-      id="how-it-works"
-      className="relative border-y border-border/80 bg-card py-16 md:py-24"
-    >
-      <div className="bg-dots-pattern pointer-events-none absolute inset-0 opacity-50" />
-
-      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="mx-auto mb-12 max-w-3xl space-y-3 text-center">
-          <h2 className="font-grotesk text-balance text-3xl font-bold tracking-tight text-textPrimary sm:text-5xl">
-            How <span translate="no">Bidnix</span> Streamlines Every Auction
-            Lane
+    <section id="how-it-works" className="bg-background py-16 md:py-20">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-12 max-w-2xl space-y-3">
+          <h2 className="font-grotesk text-3xl font-medium leading-[1.12] tracking-[-0.02em] text-textPrimary sm:text-4xl">
+            How <span translate="no">Bidnix</span> runs an auction from intake
+            to invoice
           </h2>
-          <p className="font-jakarta text-base text-textSecondary sm:text-lg">
-            From account linking to invoice reconciliation, every desk step
-            stays synchronized with your team.
+          <p className="text-base leading-6 text-textSecondary">
+            Every step from credential setup to customer billing stays in one
+            role-scoped workflow
           </p>
         </div>
 
-        {/* Step Selector & Simulator Grid */}
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-          {/* Left Column: Interactive Steps */}
-          <div className="space-y-3 lg:col-span-6">
+          {/* Step Selector List */}
+          <div className="space-y-2 lg:col-span-6">
             {STEPS.map((step, idx) => {
-              const Icon = step.icon;
               const isActive = activeStep === idx;
               return (
                 <button
@@ -131,55 +124,48 @@ export function HowItWorksSection() {
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => setActiveStep(idx)}
-                  className={`w-full rounded-2xl border p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary ${
+                  className={`w-full rounded-xl border p-5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30 ${
                     isActive
-                      ? "glass-panel-blue border-blue-400/80 shadow-md"
-                      : "border-border bg-background/70 hover:bg-card"
+                      ? "border-textPrimary/20 bg-card shadow-card"
+                      : "border-transparent bg-transparent hover:border-border hover:bg-card/60"
                   }`}
                 >
                   <div className="flex items-start gap-4">
-                    <div
-                      className={`font-grotesk flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                    <span
+                      className={`mt-0.5 font-mono text-xs tabular-nums ${
                         isActive
-                          ? "bg-gold text-textPrimary shadow-sm"
-                          : "bg-border text-textSecondary"
+                          ? "font-medium text-goldText"
+                          : "text-textMuted"
                       }`}
                     >
-                      <Icon aria-hidden="true" className="h-5 w-5" />
-                    </div>
+                      {step.id}
+                    </span>
 
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-grotesk text-xs font-bold text-goldText">
-                          {step.badge}
-                        </span>
-                        <span className="font-mono text-xs font-semibold text-textSecondary">
-                          {step.id}
-                        </span>
-                      </div>
-                      <h3 className="font-grotesk text-lg font-bold text-textPrimary">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <h3 className="text-base font-medium text-textPrimary">
                         {step.title}
                       </h3>
-                      <p className="font-jakarta pt-0.5 text-sm leading-relaxed text-textSecondary">
+                      <p className="text-sm leading-6 text-textSecondary">
                         {step.description}
                       </p>
 
-                      {isActive && (
-                        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-blue-200/70 pt-3 sm:grid-cols-3">
+                      {isActive ? (
+                        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border pt-3">
                           {step.details.map((detail) => (
-                            <div
+                            <li
                               key={detail}
-                              className="font-jakarta flex items-center gap-1.5 text-xs font-medium text-textPrimary"
+                              className="inline-flex items-center gap-1.5 text-xs text-textSecondary"
                             >
-                              <CheckCircle
+                              <Check
                                 aria-hidden="true"
-                                className="h-3.5 w-3.5 shrink-0 text-goldText"
+                                className="h-3.5 w-3.5 text-goldText"
+                                strokeWidth={1.5}
                               />
                               <span>{detail}</span>
-                            </div>
+                            </li>
                           ))}
-                        </div>
-                      )}
+                        </ul>
+                      ) : null}
                     </div>
                   </div>
                 </button>
@@ -187,90 +173,54 @@ export function HowItWorksSection() {
             })}
           </div>
 
-          {/* Right Column: Live Simulator Screen */}
-          <div className="sticky top-28 lg:col-span-6">
-            <div className="glass-panel-light w-full space-y-5 rounded-2xl border border-border p-6 shadow-card sm:p-7">
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className="h-3 w-3 rounded-full bg-red-400"
+          {/* Step Inspector Card */}
+          <div className="lg:sticky lg:top-24 lg:col-span-6">
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+              <div className="flex items-center justify-between border-b border-border bg-background px-5 py-3">
+                <span className="font-mono text-xs text-textMuted">
+                  Step {current.id} · {current.subtitle}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs text-textSecondary">
+                  <span
                     aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-emerald-600"
                   />
-                  <div
-                    className="h-3 w-3 rounded-full bg-amber-300"
-                    aria-hidden="true"
-                  />
-                  <div
-                    className="h-3 w-3 rounded-full bg-emerald-400"
-                    aria-hidden="true"
-                  />
-                  <span className="ml-1 font-mono text-xs text-textSecondary">
-                    simulator://bidnix-engine
-                  </span>
-                </div>
-                <div className="font-grotesk flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900">
-                  <Activity aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Interactive Preview</span>
-                </div>
+                  Active preview
+                </span>
               </div>
 
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-jakarta text-xs font-medium text-textSecondary">
-                    Current Phase
-                  </span>
-                  <span className="font-grotesk rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-                    {STEPS[activeStep].subtitle}
-                  </span>
-                </div>
-
-                <div className="space-y-3 rounded-xl bg-textPrimary p-5 font-mono text-sm text-slate-100 shadow-inner">
-                  <div className="flex items-center justify-between border-b border-slate-700 pb-2 text-xs text-slate-300">
-                    <span>SYSTEM STATE</span>
-                    <span className="font-bold text-emerald-300">
-                      {STEPS[activeStep].simData.status}
-                    </span>
-                  </div>
-
-                  {Object.entries(STEPS[activeStep].simData).map(
-                    ([key, val]) => (
-                      <div
-                        key={key}
-                        className="flex items-center justify-between text-xs sm:text-sm"
+              <div className="space-y-5 p-6">
+                <div className="divide-y divide-border rounded-xl border border-border bg-background px-4">
+                  {current.simData.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-center justify-between gap-4 py-3 text-sm"
+                    >
+                      <span className="text-textSecondary">{row.label}</span>
+                      <span
+                        className={`font-mono text-xs font-medium tabular-nums ${
+                          row.tone === "positive"
+                            ? "text-emerald-800"
+                            : "text-textPrimary"
+                        }`}
                       >
-                        <span className="uppercase text-slate-300">
-                          {key.replace(/([A-Z])/g, " $1")}:
-                        </span>
-                        <span className="tabular-nums font-bold text-amber-300">
-                          {val}
-                        </span>
-                      </div>
-                    ),
-                  )}
+                        {row.value}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              </div>
 
-              <div className="space-y-2 rounded-xl border border-border bg-background p-4">
-                <div className="font-jakarta flex justify-between text-xs font-semibold text-textSecondary">
-                  <span>Execution Latency Benchmark</span>
-                  <span className="font-mono text-goldText">
-                    1.8 ms (Sub-10 ms Target)
-                  </span>
-                </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-border">
-                  <div className="h-2.5 w-[94%] rounded-full bg-gold" />
-                </div>
-              </div>
-
-              <div className="pt-1 text-center">
-                <MagneticButton
+                <Link
                   href="/login"
-                  variant="primary"
-                  className="w-full justify-center"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-textPrimary px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-textPrimary/90 active:scale-[0.98]"
                 >
-                  <span>Open Bidnix Console</span>
-                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                </MagneticButton>
+                  <span>Open Bidnix console</span>
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                    strokeWidth={1.5}
+                  />
+                </Link>
               </div>
             </div>
           </div>

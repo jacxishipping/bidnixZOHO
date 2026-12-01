@@ -55,23 +55,23 @@ export default function LandingPage() {
         exit: { opacity: 1 },
       }
     : {
-        initial: { opacity: 0, y: 8 },
+        initial: { opacity: 0, y: 6 },
         animate: { opacity: 1, y: 0 },
-        exit: { opacity: 0, y: -8 },
+        exit: { opacity: 0, y: -6 },
       };
 
   return (
-    <div className="landing-body relative flex min-h-screen w-full flex-col overflow-x-hidden bg-background text-textPrimary selection:bg-gold/30 selection:text-textPrimary">
+    <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-background text-textPrimary">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-textPrimary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-textPrimary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-elevated"
       >
         Skip to main content
       </a>
 
       <Navbar activeTab={activeTab} onTabChange={handleTabChange} />
 
-      <main id="main-content" className="relative flex-1 pt-20">
+      <main id="main-content" className="relative flex-1">
         <AnimatePresence mode="wait" initial={false}>
           {activeTab === "overview" && (
             <motion.div
@@ -84,7 +84,7 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{
-                duration: prefersReducedMotion ? 0 : 0.25,
+                duration: prefersReducedMotion ? 0 : 0.22,
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="w-full"
@@ -106,7 +106,7 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{
-                duration: prefersReducedMotion ? 0 : 0.25,
+                duration: prefersReducedMotion ? 0 : 0.22,
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="w-full"
@@ -126,7 +126,7 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{
-                duration: prefersReducedMotion ? 0 : 0.25,
+                duration: prefersReducedMotion ? 0 : 0.22,
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="w-full"
@@ -146,7 +146,7 @@ export default function LandingPage() {
               exit="exit"
               variants={variants}
               transition={{
-                duration: prefersReducedMotion ? 0 : 0.25,
+                duration: prefersReducedMotion ? 0 : 0.22,
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="w-full"

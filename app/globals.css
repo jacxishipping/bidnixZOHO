@@ -3,19 +3,22 @@
 @tailwind utilities;
 
 :root {
-  --background: 220 33% 98%;
+  /* Auction-lane warm stone & graphite neutral ramp */
+  --background: 45 18% 96%;
   --card: 0 0% 100%;
-  --border: 220 13% 91%;
-  --gold: 46 65% 52%;
+  --surface-raised: 40 16% 93%;
+  --border: 40 10% 88%;
+  --gold: 45 66% 48%;
   --gold-text: 43 85% 28%;
-  --text-primary: 240 4% 12%;
-  --text-secondary: 215 6% 39%;
-  --scrollbar-track: 220 21% 94%;
-  --scrollbar-thumb: 215 12% 74%;
-  --scrollbar-thumb-hover: 215 13% 58%;
-  --sidebar-scrollbar-track: 220 21% 94%;
-  --sidebar-scrollbar-thumb: 215 12% 74%;
-  --sidebar-scrollbar-thumb-hover: 46 65% 52%;
+  --text-primary: 40 6% 10%;
+  --text-secondary: 40 5% 32%;
+  --text-muted: 40 5% 44%;
+  --scrollbar-track: 40 14% 94%;
+  --scrollbar-thumb: 40 8% 76%;
+  --scrollbar-thumb-hover: 40 6% 60%;
+  --sidebar-scrollbar-track: 40 14% 94%;
+  --sidebar-scrollbar-thumb: 40 8% 76%;
+  --sidebar-scrollbar-thumb-hover: 40 6% 56%;
 }
 
 html {
@@ -29,8 +32,8 @@ html {
 }
 
 *::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
 }
 
 *::-webkit-scrollbar-track {
@@ -38,13 +41,9 @@ html {
 }
 
 *::-webkit-scrollbar-thumb {
-  border: 3px solid hsl(var(--scrollbar-track));
+  border: 2px solid hsl(var(--scrollbar-track));
   border-radius: 9999px;
-  background: linear-gradient(
-    180deg,
-    hsl(var(--scrollbar-thumb)),
-    hsl(var(--scrollbar-thumb-hover))
-  );
+  background: hsl(var(--scrollbar-thumb));
   background-clip: padding-box;
 }
 
@@ -58,31 +57,20 @@ html {
 
 .sidebar-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: hsl(var(--sidebar-scrollbar-thumb))
-    hsl(var(--sidebar-scrollbar-track));
+  scrollbar-color: hsl(var(--sidebar-scrollbar-thumb)) transparent;
 }
 
 .sidebar-scrollbar::-webkit-scrollbar {
-  width: 10px;
+  width: 6px;
 }
 
 .sidebar-scrollbar::-webkit-scrollbar-track {
-  border-radius: 9999px;
-  background: linear-gradient(
-    180deg,
-    hsl(var(--sidebar-scrollbar-track)),
-    hsl(var(--background))
-  );
+  background: transparent;
 }
 
 .sidebar-scrollbar::-webkit-scrollbar-thumb {
-  border: 2px solid hsl(var(--sidebar-scrollbar-track));
   border-radius: 9999px;
-  background: linear-gradient(
-    180deg,
-    hsl(var(--sidebar-scrollbar-thumb)),
-    hsl(var(--sidebar-scrollbar-thumb-hover))
-  );
+  background: hsl(var(--sidebar-scrollbar-thumb));
 }
 
 .sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
@@ -92,15 +80,11 @@ html {
 body {
   min-height: 100vh;
   background-color: hsl(var(--background));
-  background-image:
-    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
   @apply text-textPrimary antialiased;
 }
 
 ::selection {
-  background: hsl(var(--gold) / 0.26);
+  background: hsl(var(--gold) / 0.22);
   color: hsl(var(--text-primary));
 }
 

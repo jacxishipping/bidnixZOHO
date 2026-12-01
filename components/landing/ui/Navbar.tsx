@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { Gavel, ArrowRight, Search } from "lucide-react";
-import { MagneticButton } from "./MagneticButton";
+import { Gavel, Menu, X } from "lucide-react";
 
 export type ActiveTab = "overview" | "workflow" | "ecosystem" | "security";
 
@@ -16,144 +15,160 @@ const NAV_TABS: { id: ActiveTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "workflow", label: "Workflow" },
   { id: "ecosystem", label: "Apps" },
-  { id: "security", label: "Security & Policy" },
+  { id: "security", label: "Security" },
 ];
 
 export function Navbar({
   activeTab = "overview",
   onTabChange = () => {},
 }: NavbarProps) {
-  const [scrolled, setScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 16);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  const selectTab = (tab: ActiveTab) => {
+    onTabChange(tab);
+    setMobileMenuOpen(false);
+  };
 
   return (
-    <header
-      className={`fixed left-0 right-0 top-0 z-40 transition-[background-color,border-color,padding,box-shadow] duration-200 ${
-        scrolled
-          ? "border-b border-border bg-card/90 py-3 shadow-sm backdrop-blur-xl"
-          : "border-b border-border/60 bg-background/85 py-3.5 backdrop-blur-md"
-      }`}
-    >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* Brand Logo */}
-        <Link
-          href="/"
-          onClick={() => onTabChange("overview")}
-          className="group flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary focus-visible:ring-offset-2"
-        >
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-textPrimary via-textSecondary to-gold p-0.5 shadow-sm transition-transform group-hover:scale-105">
-            <div className="flex h-full w-full items-center justify-center rounded-[10px] bg-card">
-              <Gavel
-                aria-hidden="true"
-                className="h-5 w-5 text-textPrimary transition-transform group-hover:rotate-12"
-              />
-            </div>
-          </div>
-          <div className="flex flex-col">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+        {/* Left: Flat brand mark + wordmark + quiet navigation links */}
+        <div className="flex items-center gap-8">
+          <Link
+            href="/"
+            onClick={() => selectTab("overview")}
+            className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-textPrimary text-white">
+              <Gavel aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
+            </span>
             <span
               translate="no"
-              className="font-grotesk flex items-center gap-2 text-xl font-bold tracking-tight text-textPrimary"
+              className="font-grotesk text-[17px] font-medium leading-none tracking-[-0.01em] text-textPrimary"
             >
               Bidnix
             </span>
-            <span className="font-jakarta hidden text-[11px] font-medium text-textSecondary sm:inline-block">
-              USA Auto Auction Desk
-            </span>
-          </div>
-        </Link>
+          </Link>
 
-        {/* Center Section Tabs */}
-        <nav aria-label="Platform sections" className="hidden md:block">
-          <div
-            role="tablist"
-            aria-label="Platform overview sections"
-            className="flex items-center gap-1 rounded-full border border-border bg-card/90 p-1 shadow-sm"
+          <nav aria-label="Primary sections" className="hidden md:block">
+            <div
+              role="tablist"
+              aria-label="Platform sections"
+              className="flex items-center gap-1"
+            >
+              {NAV_TABS.map((item) => {
+                const isSelected = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    aria-controls={`panel-${item.id}`}
+                    onClick={() => selectTab(item.id)}
+                    className={`h-8 rounded-md px-3 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30 ${
+                      isSelected
+                        ? "bg-surfaceRaised font-medium text-textPrimary"
+                        : "font-normal text-textSecondary hover:text-textPrimary"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+              <Link
+                href="/vehicle-search"
+                className="inline-flex h-8 items-center rounded-md px-3 text-sm font-normal text-textSecondary transition-colors duration-150 hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
+              >
+                Inventory
+              </Link>
+            </div>
+          </nav>
+        </div>
+
+        {/* Right: Quiet Sign in text link + single primary console button */}
+        <div className="hidden items-center gap-4 md:flex">
+          <Link
+            href="/login"
+            className="text-sm font-normal text-textSecondary transition-colors duration-150 hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
           >
+            Sign in
+          </Link>
+          <Link
+            href="/login"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-textPrimary px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-textPrimary/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30 focus-visible:ring-offset-1"
+          >
+            Launch console
+          </Link>
+        </div>
+
+        {/* Mobile Menu Trigger */}
+        <button
+          type="button"
+          aria-expanded={mobileMenuOpen}
+          aria-label={
+            mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"
+          }
+          onClick={() => setMobileMenuOpen((open) => !open)}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-textPrimary md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
+        >
+          {mobileMenuOpen ? (
+            <X aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
+          ) : (
+            <Menu aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
+          )}
+        </button>
+      </div>
+
+      {/* Mobile Menu Drawer */}
+      {mobileMenuOpen ? (
+        <div className="border-t border-border bg-card px-4 py-3 md:hidden">
+          <div className="flex flex-col gap-1">
             {NAV_TABS.map((item) => {
               const isSelected = activeTab === item.id;
               return (
                 <button
                   key={item.id}
-                  id={`tab-${item.id}`}
                   type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  aria-controls={`panel-${item.id}`}
-                  onClick={() => onTabChange(item.id)}
-                  className={`font-grotesk rounded-full px-4 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary ${
+                  aria-pressed={isSelected}
+                  onClick={() => selectTab(item.id)}
+                  className={`flex h-9 items-center rounded-md px-3 text-left text-sm ${
                     isSelected
-                      ? "bg-textPrimary text-white shadow-sm"
-                      : "text-textSecondary hover:bg-background hover:text-textPrimary"
+                      ? "bg-surfaceRaised font-medium text-textPrimary"
+                      : "text-textSecondary hover:text-textPrimary"
                   }`}
                 >
                   {item.label}
                 </button>
               );
             })}
-          </div>
-        </nav>
-
-        {/* Right Actions */}
-        <div className="flex items-center gap-2.5">
-          {/* Live Engine Status Indicator */}
-          <div className="font-jakarta hidden items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 xl:flex">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-emerald-600"
-            />
-            <span>Proxy Grid: Online</span>
-          </div>
-
-          <Link
-            href="/vehicle-search"
-            className="font-grotesk hidden items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2.5 text-xs font-semibold text-textPrimary shadow-sm transition-colors hover:border-textPrimary/30 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary sm:inline-flex"
-          >
-            <Search aria-hidden="true" className="h-3.5 w-3.5 text-goldText" />
-            <span>Vehicle Search</span>
-          </Link>
-
-          <MagneticButton href="/login" variant="amber">
-            <span>Launch Console</span>
-            <ArrowRight aria-hidden="true" className="h-4 w-4" />
-          </MagneticButton>
-        </div>
-      </div>
-
-      {/* Compact Mobile Section Switcher */}
-      <div className="mx-auto mt-2.5 flex max-w-7xl items-center gap-1.5 overflow-x-auto px-4 pb-0.5 md:hidden">
-        {NAV_TABS.map((item) => {
-          const isSelected = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => onTabChange(item.id)}
-              className={`font-grotesk shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary ${
-                isSelected
-                  ? "bg-textPrimary text-white"
-                  : "border border-border bg-card text-textSecondary hover:text-textPrimary"
-              }`}
+            <Link
+              href="/vehicle-search"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex h-9 items-center rounded-md px-3 text-sm text-textSecondary hover:text-textPrimary"
             >
-              {item.label}
-            </button>
-          );
-        })}
-        <Link
-          href="/vehicle-search"
-          className="font-grotesk inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-textPrimary"
-        >
-          <Search aria-hidden="true" className="h-3 w-3 text-goldText" />
-          <span>Search</span>
-        </Link>
-      </div>
+              Inventory
+            </Link>
+            <div className="mt-2 flex items-center gap-2 border-t border-border pt-3">
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-border bg-card text-sm font-medium text-textPrimary"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex h-9 flex-1 items-center justify-center rounded-lg bg-textPrimary text-sm font-medium text-white"
+              >
+                Launch console
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }

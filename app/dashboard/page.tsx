@@ -1,39 +1,32 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
+import Link from "next/link";
 import {
-  Activity,
   ArrowRight,
   Building2,
   CarFront,
   CheckSquare,
-  CircleDot,
   FileText,
   Gavel,
   Key,
   Search,
-  ShieldCheck,
   UserPlus,
   Users,
-} from 'lucide-react';
+} from "lucide-react";
 import {
-  ResponsiveContainer,
+  Area,
+  AreaChart,
   CartesianGrid,
+  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  Legend,
-} from 'recharts';
-import { AppShell } from '@/components/layout/app-shell';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { useGet } from '@/hooks/useApi';
-import { useAuthStore } from '@/store/auth-store';
+} from "recharts";
+import { AppShell } from "@/components/layout/app-shell";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { useGet } from "@/hooks/useApi";
+import { useAuthStore } from "@/store/auth-store";
 
 type DashboardResponse = {
   overview: {
@@ -59,64 +52,70 @@ type BrokerGrantOverview = {
   revokedGrantsCount: number;
 };
 
-const adminStatIcons = [Users, Activity, Gavel, CarFront];
-const adminStatHrefs = ['/dealers', '/brokers', '/bids', '/bids'];
-
-const brokerStatIcons = [Key, Users, Gavel, ShieldCheck];
+const adminStatHrefs = ["/dealers", "/brokers", "/bids", "/bids"];
 const brokerStatHrefs = [
-  '/auction-accounts',
-  '/customers',
-  '/bids',
-  '/auction-accounts/assignments',
+  "/auction-accounts",
+  "/customers",
+  "/bids",
+  "/auction-accounts/assignments",
 ];
 
 const dashboardActions = {
   admin: [
-    { label: 'Add dealer', href: '/dealers', icon: Building2 },
-    { label: 'Add broker', href: '/brokers', icon: UserPlus },
-    { label: 'Review verifications', href: '/operations', icon: CheckSquare },
-    { label: 'Manage invoices', href: '/invoices', icon: FileText },
+    { label: "Add dealer", href: "/dealers", icon: Building2 },
+    { label: "Add broker", href: "/brokers", icon: UserPlus },
+    { label: "Review verifications", href: "/operations", icon: CheckSquare },
+    { label: "Manage invoices", href: "/invoices", icon: FileText },
   ],
   dealer: [
-    { label: 'Manage brokers', href: '/brokers', icon: Users },
-    { label: 'Manage customers', href: '/customers', icon: Users },
-    { label: 'Account assignments', href: '/auction-accounts/assignments', icon: Key },
-    { label: 'Review invoices', href: '/invoices', icon: FileText },
+    { label: "Manage brokers", href: "/brokers", icon: Users },
+    { label: "Manage customers", href: "/customers", icon: Users },
+    {
+      label: "Account assignments",
+      href: "/auction-accounts/assignments",
+      icon: Key,
+    },
+    { label: "Review invoices", href: "/invoices", icon: FileText },
   ],
   broker: [
-    { label: 'Manage assignments', href: '/auction-accounts/assignments', icon: Key },
-    { label: 'View customers', href: '/customers', icon: Users },
-    { label: 'Review bids', href: '/bids', icon: Gavel },
-    { label: 'Search vehicles', href: '/vehicle-search', icon: Search },
+    {
+      label: "Manage assignments",
+      href: "/auction-accounts/assignments",
+      icon: Key,
+    },
+    { label: "View customers", href: "/customers", icon: Users },
+    { label: "Review bids", href: "/bids", icon: Gavel },
+    { label: "Search vehicles", href: "/vehicle-search", icon: Search },
   ],
   customer: [
-    { label: 'Browse vehicles', href: '/vehicle-search', icon: Search },
-    { label: 'Open watchlist', href: '/watchlist', icon: CarFront },
-    { label: 'Review my bids', href: '/my-bids', icon: Gavel },
-    { label: 'View purchases', href: '/my-purchases', icon: FileText },
+    { label: "Browse vehicles", href: "/vehicle-search", icon: Search },
+    { label: "Open watchlist", href: "/watchlist", icon: CarFront },
+    { label: "Review my bids", href: "/my-bids", icon: Gavel },
+    { label: "View purchases", href: "/my-purchases", icon: FileText },
   ],
 };
 
-const formatCompact = (value: number) =>
-  new Intl.NumberFormat('en-US', { notation: 'compact' }).format(value);
+const formatCount = (value: number) =>
+  new Intl.NumberFormat("en-US").format(value);
 
 const DashboardSkeleton = () => (
-  <section className="animate-pulse space-y-6">
+  <section className="space-y-6">
     <div className="space-y-2">
-      <div className="h-8 w-64 rounded-md bg-border" />
-      <div className="h-4 w-96 max-w-full rounded-md bg-border" />
+      <div className="h-7 w-56 rounded-md bg-surfaceRaised" />
+      <div className="h-4 w-80 max-w-full rounded-md bg-surfaceRaised" />
     </div>
 
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {Array.from({ length: 4 }).map((_, index) => (
-        <Card key={index} className="space-y-3 p-4 sm:p-5">
-          <div className="h-4 w-24 rounded-md bg-border" />
-          <div className="h-8 w-32 rounded-md bg-border" />
+        <Card key={index} className="space-y-3 p-5">
+          <div className="h-3.5 w-24 rounded bg-surfaceRaised" />
+          <div className="h-8 w-20 rounded bg-surfaceRaised" />
+          <div className="h-3 w-28 rounded bg-surfaceRaised" />
         </Card>
       ))}
     </div>
 
-    <div className="grid gap-6 xl:grid-cols-3">
+    <div className="grid gap-4 xl:grid-cols-3">
       <Card className="h-80 xl:col-span-2" />
       <Card className="h-80" />
     </div>
@@ -124,66 +123,68 @@ const DashboardSkeleton = () => (
 );
 
 function getDashboardCopy(role: string | undefined) {
-  if (role === 'dealer') {
+  if (role === "dealer") {
     return {
-      title: 'Dealership Overview',
+      title: "Dealership overview",
       description:
-        'Monitor the performance of your owned dealerships, broker network, and bidding outcomes in real time.',
+        "Owned dealerships, active broker network, and daily auction outcomes",
       stats: [
-        { label: 'My Dealerships', delta: 'Owned' },
-        { label: 'Network Brokers', delta: 'Active' },
-        { label: 'Bids Today', delta: 'Today' },
-        { label: 'Wins Today', delta: 'Today' },
+        { label: "Dealerships", note: "Owned accounts" },
+        { label: "Network brokers", note: "Active seats" },
+        { label: "Bids today", note: "Submitted today" },
+        { label: "Wins today", note: "Confirmed wins" },
       ],
     };
   }
 
-  if (role === 'broker') {
+  if (role === "broker") {
     return {
-      title: 'Account Sharing Overview',
+      title: "Broker desk overview",
       description:
-        'Monitor active account grants, customer assignments, and bidding velocity across your shared auction accounts.',
+        "Shared buyer accounts, customer grants, and daily bidding volume",
       stats: [
-        { label: 'Accounts Shared', delta: 'Active' },
-        { label: 'Customers Assigned', delta: 'Active' },
-        { label: 'Bids Today', delta: 'Today' },
-        { label: 'Active Grants', delta: 'Live' },
+        { label: "Accounts shared", note: "Connected buyer accounts" },
+        { label: "Customers assigned", note: "Active customer grants" },
+        { label: "Bids today", note: "Submitted today" },
+        { label: "Active grants", note: "Live assignments" },
       ],
     };
   }
 
-  if (role === 'customer') {
+  if (role === "customer") {
     return {
-      title: 'Customer Overview',
-      description:
-        'See the bidding activity and auction outcomes available to your customer account.',
+      title: "Buyer overview",
+      description: "Assigned dealer desks and today’s bidding outcomes",
       stats: [
-        { label: 'Assigned Dealers', delta: 'Scope' },
-        { label: 'Dealer Brokers', delta: 'Network' },
-        { label: 'Bids Today', delta: 'Today' },
-        { label: 'Wins Today', delta: 'Today' },
+        { label: "Assigned dealers", note: "Authorized scope" },
+        { label: "Dealer brokers", note: "Active desk" },
+        { label: "Bids today", note: "Submitted today" },
+        { label: "Wins today", note: "Confirmed wins" },
       ],
     };
   }
 
   return {
-    title: 'Account Sharing Overview',
-    description: 'Monitor dealer activity, broker growth, and bidding velocity in real time.',
+    title: "Operations overview",
+    description:
+      "Dealer network activity, broker seats, and daily auction outcomes",
     stats: [
-      { label: 'Total Dealers', delta: 'Live' },
-      { label: 'Total Brokers', delta: 'Live' },
-      { label: 'Bids Today', delta: 'Today' },
-      { label: 'Wins Today', delta: 'Today' },
+      { label: "Dealers", note: "Active tenants" },
+      { label: "Brokers", note: "Active desks" },
+      { label: "Bids today", note: "Submitted today" },
+      { label: "Wins today", note: "Confirmed wins" },
     ],
   };
 }
 
 export default function HomePage() {
   const userRole = useAuthStore((state) => state.user?.role);
-  const isBroker = userRole === 'broker';
-  const { data, loading, error } = useGet<DashboardResponse>('/analytics/dashboard');
+  const isBroker = userRole === "broker";
+  const { data, loading, error } = useGet<DashboardResponse>(
+    "/analytics/dashboard",
+  );
   const { data: grantData } = useGet<BrokerGrantOverview>(
-    isBroker ? '/analytics/broker-overview' : '',
+    isBroker ? "/analytics/broker-overview" : "",
   );
 
   if (loading) {
@@ -198,7 +199,9 @@ export default function HomePage() {
     return (
       <AppShell>
         <Card className="space-y-4 p-6">
-          <h1 className="text-xl font-semibold">Unable to load dashboard</h1>
+          <h1 className="text-xl font-medium text-textPrimary">
+            Unable to load overview
+          </h1>
           <p className="text-sm text-textSecondary">{error}</p>
           <Button onClick={() => window.location.reload()} className="w-fit">
             Retry
@@ -216,9 +219,6 @@ export default function HomePage() {
   };
 
   const dashboardCopy = getDashboardCopy(userRole);
-
-  // Build stat items: broker gets grant-centric stats, others get analytics stats
-  const statIcons = isBroker ? brokerStatIcons : adminStatIcons;
   const statHrefs = isBroker ? brokerStatHrefs : adminStatHrefs;
 
   const statValues = isBroker
@@ -228,207 +228,365 @@ export default function HomePage() {
         overview.bidsToday,
         grantData?.activeGrantsCount ?? 0,
       ]
-    : [overview.totalDealers, overview.totalBrokers, overview.bidsToday, overview.winsToday];
+    : [
+        overview.totalDealers,
+        overview.totalBrokers,
+        overview.bidsToday,
+        overview.winsToday,
+      ];
 
   const statItems = dashboardCopy.stats.map((s, i) => ({
     label: s.label,
     value: statValues[i],
-    delta: s.delta,
+    note: s.note,
+    href: statHrefs[i],
   }));
 
   const bidsOverTime = (data?.charts.bidsOverTime ?? []).map((point) => ({
-    time: new Date(point.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    time: new Date(point.date).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    }),
     bids: point.bids,
   }));
 
-  const winsVsLosses = [
-    {
-      label: 'Outcomes',
-      wins: data?.charts.winsVsLosses.wins ?? 0,
-      losses: data?.charts.winsVsLosses.losses ?? 0,
-    },
-  ];
-  const quickActions = dashboardActions[userRole ?? 'admin'] ?? dashboardActions.admin;
+  const winsCount = data?.charts.winsVsLosses.wins ?? 0;
+  const lossesCount = data?.charts.winsVsLosses.losses ?? 0;
+  const totalResolved = winsCount + lossesCount;
+  const winRatePct =
+    totalResolved > 0 ? Math.round((winsCount / totalResolved) * 100) : 0;
+
+  const quickActions =
+    dashboardActions[userRole ?? "admin"] ?? dashboardActions.admin;
 
   return (
     <AppShell>
       <section className="space-y-6">
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
-              <CircleDot size={13} className="text-gold" />
-              Live operational view
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-2xl font-semibold text-textPrimary sm:text-3xl">
-                {dashboardCopy.title}
-              </h1>
-              <p className="max-w-3xl text-sm leading-6 text-textSecondary">
-                {dashboardCopy.description}
-              </p>
-            </div>
+        {/* Page Header */}
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="space-y-1">
+            <h1 className="font-grotesk text-2xl font-medium tracking-[-0.02em] text-textPrimary sm:text-[28px]">
+              {dashboardCopy.title}
+            </h1>
+            <p className="text-sm text-textSecondary">
+              {dashboardCopy.description}
+            </p>
           </div>
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-textSecondary shadow-card">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.14)]" />
-            Workspace is up to date
+          <div className="inline-flex items-center gap-2 text-xs text-textSecondary">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-emerald-600"
+            />
+            <span>Live workspace</span>
           </div>
         </div>
 
+        {/* Compact Stat Row (numbers, labels, context only) */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {statItems.map((stat, index) => {
-            const Icon = statIcons[index];
-            const href = statHrefs[index];
-            return (
-              <Link
-                key={stat.label}
-                href={href}
-                className="group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-              >
-                <Card className="relative h-full overflow-hidden p-4 sm:p-5">
-                  <div className="absolute inset-x-0 top-0 h-0.5 bg-gold opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-textSecondary">{stat.label}</span>
-                    <div className="rounded-md border border-border bg-background p-2 text-textSecondary transition-colors group-hover:border-gold/30 group-hover:text-gold">
-                      <Icon size={16} />
-                    </div>
-                  </div>
-                  <div className="mt-6 flex items-end justify-between gap-3">
-                    <p className="text-3xl font-semibold tabular-nums tracking-normal">
-                      {formatCompact(stat.value)}
-                    </p>
-                    <Badge className="border-gold/30 bg-gold/10 text-gold">{stat.delta}</Badge>
-                  </div>
-                  <div className="mt-4 flex items-center gap-1 text-xs font-medium text-textSecondary transition-colors group-hover:text-textPrimary">
-                    Open workspace <ArrowRight size={12} />
-                  </div>
-                </Card>
-              </Link>
-            );
-          })}
+          {statItems.map((stat) => (
+            <Link
+              key={stat.label}
+              href={stat.href}
+              className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/25"
+            >
+              <Card className="h-full p-5 transition-colors duration-150 group-hover:border-textPrimary/25 group-hover:bg-card">
+                <p className="text-xs font-normal text-textSecondary">
+                  {stat.label}
+                </p>
+                <p className="mt-2 font-grotesk text-[30px] font-medium leading-none tabular-nums text-textPrimary">
+                  {formatCount(stat.value)}
+                </p>
+                <p className="mt-2.5 text-xs text-textMuted">{stat.note}</p>
+              </Card>
+            </Link>
+          ))}
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-3">
-          <Card className="p-4 sm:p-5 xl:col-span-2">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-semibold">Bids Over Time</h2>
-              <Badge className="border-gold/30 bg-gold/10 text-gold">Last 14 Days</Badge>
+        {/* Main Chart (2/3) + Compact Outcomes Breakdown Rail (1/3) */}
+        <div className="grid gap-4 xl:grid-cols-3">
+          <Card className="p-5 xl:col-span-2">
+            <div className="mb-5 flex items-baseline justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-medium text-textPrimary">
+                  Bids over time
+                </h2>
+                <p className="mt-0.5 text-xs text-textMuted">
+                  Daily bid submissions across lanes
+                </p>
+              </div>
+              <span className="font-mono text-xs text-textMuted">
+                Last 14 days
+              </span>
             </div>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={bidsOverTime}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="time" stroke="hsl(var(--text-secondary))" />
-                  <YAxis stroke="hsl(var(--text-secondary))" />
-                  <Tooltip />
-                  <Line
+                <AreaChart
+                  data={bidsOverTime}
+                  margin={{ top: 6, right: 8, left: -16, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient
+                      id="bidnixBidsFill"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor="#a8841a"
+                        stopOpacity={0.18}
+                      />
+                      <stop offset="100%" stopColor="#a8841a" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    vertical={false}
+                    stroke="hsl(var(--border))"
+                    strokeDasharray="2 3"
+                  />
+                  <XAxis
+                    dataKey="time"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "hsl(var(--text-muted))", fontSize: 11 }}
+                    dy={6}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    allowDecimals={false}
+                    tick={{ fill: "hsl(var(--text-muted))", fontSize: 11 }}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                      boxShadow: "0 8px 24px rgba(24, 24, 23, 0.08)",
+                    }}
+                  />
+                  <Area
                     type="monotone"
                     dataKey="bids"
-                    stroke="hsl(var(--gold))"
-                    strokeWidth={3}
-                    dot={{ r: 3 }}
+                    stroke="#a8841a"
+                    strokeWidth={2}
+                    fill="url(#bidnixBidsFill)"
+                    dot={false}
+                    activeDot={{
+                      r: 4,
+                      fill: "#a8841a",
+                      stroke: "#ffffff",
+                      strokeWidth: 2,
+                    }}
                   />
-                </LineChart>
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           </Card>
 
-          <Card className="p-4 sm:p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-semibold">Wins vs Losses</h2>
-              <Badge tone="muted">All Time</Badge>
+          <Card className="flex flex-col justify-between p-5">
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-medium text-textPrimary">
+                  Auction outcomes
+                </h2>
+                <span className="font-mono text-xs text-textMuted">
+                  All time
+                </span>
+              </div>
+
+              <div className="mt-5">
+                <p className="font-grotesk text-[32px] font-medium leading-none tabular-nums text-textPrimary">
+                  {winRatePct}%
+                </p>
+                <p className="mt-1.5 text-xs text-textSecondary">
+                  Win rate across {formatCount(totalResolved)} resolved bids
+                </p>
+              </div>
+
+              {/* Single Proportional Bar */}
+              <div className="mt-5 h-2.5 w-full overflow-hidden rounded-full bg-surfaceRaised">
+                <div
+                  className="h-full rounded-full bg-gold transition-[width] duration-300"
+                  style={{ width: `${winRatePct}%` }}
+                />
+              </div>
             </div>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={winsVsLosses}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="label" stroke="hsl(var(--text-secondary))" />
-                  <YAxis stroke="hsl(var(--text-secondary))" />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="wins" fill="hsl(var(--gold))" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="losses" fill="hsl(var(--text-secondary))" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+
+            <div className="mt-6 divide-y divide-border border-t border-border text-sm">
+              <div className="flex items-center justify-between py-3">
+                <span className="inline-flex items-center gap-2 text-textSecondary">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-gold"
+                  />
+                  Won lots
+                </span>
+                <span className="font-mono font-medium tabular-nums text-textPrimary">
+                  {formatCount(winsCount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="inline-flex items-center gap-2 text-textSecondary">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-border"
+                  />
+                  Outbid or lost
+                </span>
+                <span className="font-mono font-medium tabular-nums text-textSecondary">
+                  {formatCount(lossesCount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-3">
+                <span className="text-textMuted">Total resolved</span>
+                <span className="font-mono font-medium tabular-nums text-textPrimary">
+                  {formatCount(totalResolved)}
+                </span>
+              </div>
             </div>
           </Card>
         </div>
 
-        {/* Broker: Grant Health Panel */}
+        {/* Broker: Grant Health */}
         {isBroker && grantData ? (
-          <Card className="p-4 sm:p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <ShieldCheck size={18} className="text-gold" />
-              <h2 className="text-base font-semibold">Grant Health</h2>
+          <Card className="p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-medium text-textPrimary">
+                Grant health
+              </h2>
+              <Link
+                href="/auction-accounts/assignments"
+                className="inline-flex items-center gap-1 text-xs font-medium text-goldText hover:text-textPrimary"
+              >
+                <span>Manage assignments</span>
+                <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4">
-                <p className="text-xs text-textSecondary">Active Grants</p>
-                <p className="mt-1 text-2xl font-semibold text-emerald-700">
-                  {grantData.activeGrantsCount}
+              <div className="rounded-lg border border-border bg-background p-4">
+                <p className="text-xs text-textSecondary">Active grants</p>
+                <p className="mt-1.5 font-grotesk text-2xl font-medium tabular-nums text-emerald-800">
+                  {formatCount(grantData.activeGrantsCount)}
                 </p>
               </div>
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-4">
+              <div className="rounded-lg border border-border bg-background p-4">
                 <p className="text-xs text-textSecondary">Suspended</p>
-                <p className="mt-1 text-2xl font-semibold text-amber-700">
-                  {grantData.suspendedGrantsCount}
+                <p className="mt-1.5 font-grotesk text-2xl font-medium tabular-nums text-goldText">
+                  {formatCount(grantData.suspendedGrantsCount)}
                 </p>
               </div>
-              <div className="rounded-md border border-rose-200 bg-rose-50 p-4">
+              <div className="rounded-lg border border-border bg-background p-4">
                 <p className="text-xs text-textSecondary">Revoked</p>
-                <p className="mt-1 text-2xl font-semibold text-rose-700">
-                  {grantData.revokedGrantsCount}
+                <p className="mt-1.5 font-grotesk text-2xl font-medium tabular-nums text-red-700">
+                  {formatCount(grantData.revokedGrantsCount)}
                 </p>
               </div>
-            </div>
-            <div className="mt-3">
-              <Link href="/auction-accounts/assignments">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1 text-xs text-textSecondary hover:text-textPrimary"
-                >
-                  Manage Assignments <ArrowRight size={12} />
-                </Button>
-              </Link>
             </div>
           </Card>
         ) : null}
 
         {/* Admin/Dealer: Decisions Queue */}
-        {userRole === 'admin' || userRole === 'dealer' ? (
-          <Card className="p-4 sm:p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <CheckSquare size={18} className="text-gold" />
-              <h2 className="text-base font-semibold">Decisions Queue</h2>
-            </div>
-            <div className="grid overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4">
+        {userRole === "admin" || userRole === "dealer" ? (
+          <Card className="p-5">
+            <h2 className="mb-4 text-sm font-medium text-textPrimary">
+              Decisions queue
+            </h2>
+            <div className="grid overflow-hidden rounded-lg border border-border sm:grid-cols-2 xl:grid-cols-4">
               {[
                 {
-                  label: 'Pending Verifications',
-                  description: 'Accounts awaiting approval',
-                  href: '/operations',
+                  label: "Pending verifications",
+                  description: "Accounts awaiting approval",
+                  href: "/operations",
                 },
                 {
-                  label: 'Overdue Invoices',
-                  description: 'Invoices past due date',
-                  href: '/invoices',
+                  label: "Overdue invoices",
+                  description: "Invoices past due date",
+                  href: "/invoices",
                 },
-                { label: 'Active Bids', description: 'Bids still in auction', href: '/bids' },
-                { label: 'Recent Losses', description: 'Outbid lots to review', href: '/bids' },
+                {
+                  label: "Active bids",
+                  description: "Bids still in auction",
+                  href: "/bids",
+                },
+                {
+                  label: "Recent losses",
+                  description: "Outbid lots to review",
+                  href: "/bids",
+                },
               ].map((item) => (
                 <Link
                   key={item.label}
                   href={item.href}
-                  className="group border-b border-border bg-background/40 p-4 transition-colors hover:bg-gold/5 xl:border-b-0 xl:border-r xl:last:border-r-0 sm:[&:nth-child(odd)]:border-r"
+                  className="group border-b border-border bg-background/50 p-4 transition-colors duration-150 hover:bg-surfaceRaised/70 xl:border-b-0 xl:border-r xl:last:border-r-0 sm:[&:nth-child(odd)]:border-r"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
-                      <p className="text-xs leading-5 text-textSecondary">{item.description}</p>
+                      <p className="text-sm font-medium text-textPrimary">
+                        {item.label}
+                      </p>
+                      <p className="text-xs text-textSecondary">
+                        {item.description}
+                      </p>
                     </div>
                     <ArrowRight
                       size={15}
-                      className="mt-1 shrink-0 text-textSecondary transition-colors group-hover:text-gold"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                      className="mt-0.5 shrink-0 text-textMuted transition-colors group-hover:text-textPrimary"
+                    />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+
+        {/* Customer Account Links */}
+        {userRole === "customer" ? (
+          <Card className="p-5">
+            <h2 className="mb-4 text-sm font-medium text-textPrimary">
+              My account
+            </h2>
+            <div className="grid overflow-hidden rounded-lg border border-border sm:grid-cols-3">
+              {[
+                {
+                  label: "My bids",
+                  description: "Active and past bid requests",
+                  href: "/my-bids",
+                },
+                {
+                  label: "My purchases",
+                  description: "Purchased vehicles and invoices",
+                  href: "/my-purchases",
+                },
+                {
+                  label: "My watchlist",
+                  description: "Tracked auction lots",
+                  href: "/watchlist",
+                },
+              ].map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="group border-b border-border bg-background/50 p-4 transition-colors duration-150 hover:bg-surfaceRaised/70 sm:border-b-0 sm:border-r sm:last:border-r-0"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-textPrimary">
+                        {item.label}
+                      </p>
+                      <p className="text-xs text-textSecondary">
+                        {item.description}
+                      </p>
+                    </div>
+                    <ArrowRight
+                      size={15}
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                      className="mt-0.5 shrink-0 text-textMuted transition-colors group-hover:text-textPrimary"
                     />
                   </div>
                 </Link>
@@ -438,70 +596,31 @@ export default function HomePage() {
         ) : null}
 
         {/* Quick Actions */}
-        {userRole === 'customer' ? (
-          <Card className="p-4 sm:p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <FileText size={18} className="text-gold" />
-              <h2 className="text-base font-semibold">My Account</h2>
-            </div>
-            <div className="grid overflow-hidden rounded-md border border-border sm:grid-cols-3">
-              {[
-                {
-                  label: 'My Bids',
-                  description: 'View your active and past bids',
-                  href: '/my-bids',
-                },
-                {
-                  label: 'My Purchases',
-                  description: 'Review purchased vehicles and invoices',
-                  href: '/my-purchases',
-                },
-                {
-                  label: 'My Watchlist',
-                  description: 'Vehicles you are tracking',
-                  href: '/watchlist',
-                },
-              ].map((item) => (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className="group border-b border-border bg-background/40 p-4 transition-colors hover:bg-gold/5 sm:border-b-0 sm:border-r sm:last:border-r-0"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold text-textPrimary">{item.label}</p>
-                      <p className="text-xs leading-5 text-textSecondary">{item.description}</p>
-                    </div>
-                    <ArrowRight
-                      size={15}
-                      className="mt-1 shrink-0 text-textSecondary transition-colors group-hover:text-gold"
-                    />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </Card>
-        ) : null}
-
-        <Card className="p-4 sm:p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">Quick Actions</h2>
-              <p className="mt-1 text-xs text-textSecondary">
-                Common workspace tasks for your role
-              </p>
-            </div>
-            <Badge tone="muted">{quickActions.length} shortcuts</Badge>
+        <Card className="p-5">
+          <div className="mb-4 flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-medium text-textPrimary">
+              Quick actions
+            </h2>
+            <span className="font-mono text-xs text-textMuted">
+              {quickActions.length} shortcuts
+            </span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
             {quickActions.map((action) => {
               const Icon = action.icon;
               return (
-                <Link key={action.label} href={action.href} className="block">
-                  <Button variant="outline" className="h-11 w-full justify-start gap-2 px-3">
-                    <Icon size={16} className="text-gold" />
-                    <span>{action.label}</span>
-                  </Button>
+                <Link
+                  key={action.label}
+                  href={action.href}
+                  className="inline-flex h-10 items-center gap-2.5 rounded-lg border border-border bg-background px-3 text-sm font-normal text-textPrimary transition-colors duration-150 hover:bg-surfaceRaised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/25"
+                >
+                  <Icon
+                    size={16}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                    className="shrink-0 text-textMuted"
+                  />
+                  <span className="truncate">{action.label}</span>
                 </Link>
               );
             })}

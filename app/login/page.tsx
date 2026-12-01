@@ -161,19 +161,19 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <header className="border-b border-border/80 bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
+      <header className="border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link
             href="/"
             prefetch={false}
-            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+            className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background">
-              <Gavel aria-hidden="true" className="h-4 w-4 text-textPrimary" />
-            </div>
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-textPrimary text-white">
+              <Gavel aria-hidden="true" className="h-4 w-4" strokeWidth={1.5} />
+            </span>
             <span
               translate="no"
-              className="font-grotesk text-lg font-bold tracking-tight text-textPrimary"
+              className="font-grotesk text-[17px] font-medium leading-none tracking-[-0.01em] text-textPrimary"
             >
               Bidnix
             </span>
@@ -181,25 +181,30 @@ export default function LoginPage() {
 
           <nav
             aria-label="Sign in navigation"
-            className="flex items-center gap-3 text-sm"
+            className="flex items-center gap-2 text-sm"
           >
             <Link
               href="/vehicle-search"
               prefetch={false}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-textSecondary transition-colors hover:bg-background hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 font-normal text-textSecondary transition-colors hover:bg-surfaceRaised hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
             >
               <Search
                 aria-hidden="true"
-                className="h-3.5 w-3.5 text-goldText"
+                className="h-4 w-4 text-textMuted"
+                strokeWidth={1.5}
               />
-              <span>Vehicle Search</span>
+              <span>Inventory</span>
             </Link>
             <Link
               href="/"
               prefetch={false}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium text-textSecondary transition-colors hover:bg-background hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 font-normal text-textSecondary transition-colors hover:bg-surfaceRaised hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
             >
-              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+              <ArrowLeft
+                aria-hidden="true"
+                className="h-4 w-4 text-textMuted"
+                strokeWidth={1.5}
+              />
               <span>Home</span>
             </Link>
           </nav>

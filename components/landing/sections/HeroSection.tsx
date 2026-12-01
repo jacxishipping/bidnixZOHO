@@ -1,294 +1,244 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import {
-  ArrowRight,
-  ShieldCheck,
-  Zap,
-  CheckCircle2,
-  TrendingUp,
-  Activity,
-  Search,
-  MonitorSmartphone,
-} from "lucide-react";
-import { MagneticButton } from "../ui/MagneticButton";
+import React from "react";
+import Link from "next/link";
+import { ArrowRight, Check, Clock, Gavel } from "lucide-react";
 
 interface HeroSectionProps {
   onOpenEcosystem?: () => void;
 }
 
-const WINS_LIST = [
+const PREVIEW_LOTS = [
   {
-    lot: "2024 PORSCHE 911 GT3 RS",
-    amount: "$184,500",
-    auction: "Copart Dallas East",
-    saved: "$22,400",
+    lot: "#491028",
+    vehicle: "2024 Ford F-150 Raptor",
+    yard: "Copart Dallas East · Lane A",
+    currentBid: "$42,100",
+    maxBid: "$46,500",
+    estLanded: "$44,985",
+    status: "Leading",
+    live: true,
   },
   {
-    lot: "2025 BMW M4 COMPETITION",
-    amount: "$68,200",
-    auction: "IAAI Atlanta South",
-    saved: "$11,800",
+    lot: "#740298",
+    vehicle: "2023 Toyota Camry SE",
+    yard: "Copart Houston · Lane C",
+    currentBid: "$14,200",
+    maxBid: "$15,500",
+    estLanded: "$15,910",
+    status: "Awaiting approval",
+    live: false,
   },
   {
-    lot: "2023 MERCEDES-AMG G63",
-    amount: "$142,000",
-    auction: "Manheim Pennsylvania",
-    saved: "$19,500",
-  },
-  {
-    lot: "2024 AUDI RS6 AVANT",
-    amount: "$94,000",
-    auction: "Copart Chicago North",
-    saved: "$14,200",
+    lot: "#628194",
+    vehicle: "2022 BMW M340i xDrive",
+    yard: "Copart Atlanta North · Lane B",
+    currentBid: "$26,800",
+    maxBid: "$29,000",
+    estLanded: "$29,640",
+    status: "Pre-bid queued",
+    live: false,
   },
 ];
 
 export function HeroSection({ onOpenEcosystem }: HeroSectionProps) {
-  const [liveBidCount, setLiveBidCount] = useState(148209);
-  const [winIndex, setWinIndex] = useState(0);
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setLiveBidCount((prev) => prev + Math.floor(Math.random() * 3) + 1);
-    }, 3200);
-
-    const winInterval = setInterval(() => {
-      setWinIndex((prev) => (prev + 1) % WINS_LIST.length);
-    }, 5000);
-
-    return () => {
-      clearInterval(interval);
-      clearInterval(winInterval);
-    };
-  }, []);
-
-  const activeWinNotification = WINS_LIST[winIndex];
-
   return (
-    <section
-      id="hero"
-      className="bg-grid-pattern relative flex min-h-[calc(100vh-80px)] w-full items-center overflow-hidden py-10 sm:py-14"
-    >
-      {/* Subtle ambient depth accents */}
-      <div
-        aria-hidden="true"
-        className="animate-pulse-glow pointer-events-none absolute left-10 top-1/4 h-80 w-80 rounded-full bg-blue-400/10 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="animate-pulse-glow pointer-events-none absolute right-10 top-1/3 h-96 w-96 rounded-full bg-amber-400/15 blur-3xl"
-      />
+    <section id="hero" className="relative overflow-hidden bg-background">
+      {/* Editorial Scene Hero */}
+      <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-12 sm:px-6 sm:pt-20 lg:px-8 lg:pt-24">
+        {/* Background Editorial Photograph aligned right with soft blend into #f7f6f3 */}
+        <div
+          aria-hidden="true"
+          className="hero-scene-mask pointer-events-none absolute inset-x-0 top-0 h-[440px] sm:h-[520px] lg:h-[560px]"
+        >
+          <img
+            src="/images/hero-auction-lane.jpg"
+            alt=""
+            width={1376}
+            height={768}
+            fetchPriority="high"
+            className="h-full w-full object-cover object-[76%_62%] opacity-40 sm:opacity-75 lg:opacity-95"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-transparent lg:via-background/65" />
+          <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-background/40" />
+        </div>
 
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* Left Column: Copy & Primary Actions */}
-          <div className="flex flex-col items-start space-y-6 lg:col-span-7">
-            <h1 className="font-grotesk text-balance text-4xl font-bold leading-[1.06] tracking-[-0.03em] text-textPrimary sm:text-5xl lg:text-6xl">
-              Win More Auction Vehicles. Spend Less Time on the Desk.
-            </h1>
+        {/* Left-aligned Headline & Two Actions on Calm Negative Space */}
+        <div className="relative z-10 max-w-xl space-y-6 pb-10 sm:pb-16 lg:pb-20">
+          <h1 className="font-grotesk text-balance text-4xl font-medium leading-[1.04] tracking-[-0.03em] text-textPrimary sm:text-5xl lg:text-[56px]">
+            Wholesale auto auctions, run from one desk
+          </h1>
 
-            <p className="font-jakarta max-w-2xl text-base leading-relaxed text-textSecondary sm:text-lg">
-              <span translate="no" className="font-semibold text-textPrimary">
-                Bidnix
-              </span>{" "}
-              unifies Copart lot discovery, landed-cost math, broker approvals,
-              and automated live bidding across web, desktop, and mobile.
-            </p>
+          <p className="max-w-[34rem] text-base font-normal leading-7 text-textSecondary sm:text-lg">
+            Search Copart inventory, calculate landed fees, approve customer
+            bids, and execute live lanes across web, desktop, and mobile
+          </p>
 
-            {/* CTA Group */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <MagneticButton
-                href="/login"
-                variant="primary"
-                className="text-sm sm:text-base"
-              >
-                <span>Launch Console</span>
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </MagneticButton>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href="/login"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-textPrimary px-5 text-sm font-medium text-white shadow-card transition-[background-color,transform] duration-150 hover:bg-textPrimary/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30 focus-visible:ring-offset-1"
+            >
+              <span>Launch console</span>
+              <ArrowRight
+                aria-hidden="true"
+                className="h-4 w-4"
+                strokeWidth={1.5}
+              />
+            </Link>
 
-              <MagneticButton
-                href="/vehicle-search"
-                variant="outline"
-                className="text-sm sm:text-base"
-              >
-                <Search aria-hidden="true" className="h-4 w-4 text-goldText" />
-                <span>Search Public Inventory</span>
-              </MagneticButton>
+            <Link
+              href="/vehicle-search"
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-card px-5 text-sm font-medium text-textPrimary shadow-card transition-colors duration-150 hover:bg-surfaceRaised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30 focus-visible:ring-offset-1"
+            >
+              Search inventory
+            </Link>
+          </div>
+        </div>
 
-              <button
-                type="button"
-                onClick={onOpenEcosystem}
-                className="font-grotesk inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold text-goldText transition-colors hover:bg-card hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
-              >
-                <MonitorSmartphone aria-hidden="true" className="h-4 w-4" />
-                <span>Desktop &amp; Mobile Apps</span>
-              </button>
+        {/* Rising Bidnix Desk Product Preview */}
+        <div className="relative z-10 overflow-hidden rounded-2xl border border-border bg-card shadow-elevated">
+          {/* Window Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-5 py-3">
+            <div className="flex items-center gap-2.5">
+              <Gavel
+                aria-hidden="true"
+                className="h-4 w-4 text-textSecondary"
+                strokeWidth={1.5}
+              />
+              <span className="text-sm font-medium text-textPrimary">
+                Live bidding desk
+              </span>
+              <span className="text-xs text-textMuted">Illustrative queue</span>
             </div>
 
-            {/* Live Real-Time Bidding Activity Strip */}
-            <div className="glass-panel-light mt-2 flex w-full flex-col justify-between gap-4 rounded-2xl border border-border p-4 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-800">
-                  <TrendingUp aria-hidden="true" className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="font-jakarta text-xs font-semibold text-textSecondary">
-                    Automated Bids Executed
-                  </div>
-                  <div className="font-grotesk tabular-nums text-2xl font-bold tracking-tight text-textPrimary">
-                    {liveBidCount.toLocaleString("en-US")}{" "}
-                    <span className="text-xs font-semibold text-goldText">
-                      +14 today
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Sample Win Activity */}
-              <div className="hidden min-w-[215px] flex-col items-end border-l border-border pl-4 sm:flex">
-                <div className="font-jakarta flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-                  <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Sample Live Win</span>
-                </div>
-                <div className="font-grotesk text-xs font-bold text-textPrimary">
-                  {activeWinNotification.lot}
-                </div>
-                <div className="font-jakarta tabular-nums text-xs text-textSecondary">
-                  Saved{" "}
-                  <span className="font-semibold text-goldText">
-                    {activeWinNotification.saved}
-                  </span>{" "}
-                  at {activeWinNotification.auction}
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Metrics Bar */}
-            <div className="grid w-full grid-cols-3 gap-6 border-t border-border pt-4">
-              <div>
-                <div className="font-grotesk tabular-nums text-2xl font-bold text-textPrimary">
-                  &lt; 8 ms
-                </div>
-                <div className="font-jakarta text-xs font-medium text-textSecondary">
-                  Bidding Latency
-                </div>
-              </div>
-              <div>
-                <div className="font-grotesk tabular-nums text-2xl font-bold text-goldText">
-                  100%
-                </div>
-                <div className="font-jakarta text-xs font-medium text-textSecondary">
-                  Policy Compliance
-                </div>
-              </div>
-              <div>
-                <div className="font-grotesk text-2xl font-bold text-textPrimary">
-                  AES-256
-                </div>
-                <div className="font-jakarta text-xs font-medium text-textSecondary">
-                  Credential Vault
-                </div>
-              </div>
+            <div className="flex items-center gap-4 text-xs text-textSecondary">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-600"
+                />
+                <span>Copart Dallas East · Lane A</span>
+              </span>
+              <span className="hidden font-mono tabular-nums text-textMuted sm:inline">
+                3 lots queued
+              </span>
             </div>
           </div>
 
-          {/* Right Column: Live Auction Execution Preview */}
-          <div className="relative flex items-center justify-center lg:col-span-5">
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 -z-10 rounded-3xl bg-gradient-to-tr from-gold/15 via-gold/5 to-transparent blur-2xl"
-            />
-
-            <div className="glass-panel-light w-full space-y-5 rounded-2xl border border-border p-6 shadow-card sm:p-7">
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-goldText">
-                    <Activity aria-hidden="true" className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="font-grotesk text-base font-bold text-textPrimary">
-                      Live Bid Engine
-                    </div>
-                    <div className="font-jakarta text-xs text-textSecondary">
-                      Copart Dallas East • Illustrative Lane
-                    </div>
-                  </div>
-                </div>
-                <span className="font-jakarta flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 rounded-full bg-emerald-600"
-                  />{" "}
-                  Live
-                </span>
-              </div>
-
-              <div className="rounded-xl bg-textPrimary p-5 font-mono text-slate-100 shadow-inner">
-                <div className="flex items-center justify-between border-b border-slate-700 pb-3 text-xs">
-                  <span className="text-slate-300">LOT #491028</span>
-                  <span className="font-semibold text-emerald-300">
-                    EXECUTING
-                  </span>
-                </div>
-                <div className="pt-5">
-                  <div className="font-grotesk text-xl font-bold text-white">
-                    2024 Ford F-150 Raptor
-                  </div>
-                  <div className="mt-5 flex items-end justify-between">
-                    <div>
-                      <div className="text-xs text-slate-300">Current bid</div>
-                      <div className="font-grotesk tabular-nums text-3xl font-bold text-amber-300">
-                        $42,100
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xs text-slate-300">
-                        Max bid guardrail
-                      </div>
-                      <div className="tabular-nums text-lg font-bold text-white">
-                        $46,500
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="glass-panel-amber flex items-center gap-2.5 rounded-xl px-3.5 py-3">
-                  <Zap
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-amber-800"
-                  />
-                  <div>
-                    <div className="font-jakarta text-[11px] font-semibold text-amber-900">
-                      Auto-Sniper
-                    </div>
-                    <div className="font-grotesk text-xs font-bold text-textPrimary">
-                      Active Execution
-                    </div>
-                  </div>
-                </div>
-                <div className="glass-panel-blue flex items-center gap-2.5 rounded-xl px-3.5 py-3">
-                  <ShieldCheck
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-blue-800"
-                  />
-                  <div>
-                    <div className="font-jakarta text-[11px] font-semibold text-blue-900">
-                      Auction Shield
-                    </div>
-                    <div className="font-grotesk text-xs font-bold text-textPrimary">
-                      Session Secured
-                    </div>
-                  </div>
-                </div>
-              </div>
+          {/* Desk Table */}
+          <div className="p-4 sm:p-5">
+            <div className="hidden grid-cols-[96px_minmax(0,1.5fr)_110px_110px_116px_136px] items-center gap-4 border-b border-border px-3 pb-2.5 text-xs font-normal text-textMuted md:grid">
+              <span>Lot</span>
+              <span>Vehicle and lane</span>
+              <span className="text-right">Current bid</span>
+              <span className="text-right">Max limit</span>
+              <span className="text-right">Est. landed</span>
+              <span className="text-right">Status</span>
             </div>
+
+            <div className="divide-y divide-border">
+              {PREVIEW_LOTS.map((item) => (
+                <div
+                  key={item.lot}
+                  className="grid grid-cols-1 gap-3 px-3 py-3.5 md:grid-cols-[96px_minmax(0,1.5fr)_110px_110px_116px_136px] md:items-center md:gap-4"
+                >
+                  <div>
+                    <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-textPrimary">
+                      {item.lot}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-textPrimary">
+                      {item.vehicle}
+                    </p>
+                    <p className="truncate text-xs text-textMuted">
+                      {item.yard}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between md:block md:text-right">
+                    <span className="text-xs text-textMuted md:hidden">
+                      Current bid
+                    </span>
+                    <span className="font-mono text-sm font-medium tabular-nums text-textPrimary">
+                      {item.currentBid}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between md:block md:text-right">
+                    <span className="text-xs text-textMuted md:hidden">
+                      Max limit
+                    </span>
+                    <span className="font-mono text-sm tabular-nums text-textSecondary">
+                      {item.maxBid}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between md:block md:text-right">
+                    <span className="text-xs text-textMuted md:hidden">
+                      Est. landed
+                    </span>
+                    <span className="font-mono text-sm tabular-nums text-goldText">
+                      {item.estLanded}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between md:justify-end">
+                    <span className="text-xs text-textMuted md:hidden">
+                      Status
+                    </span>
+                    {item.live ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800">
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-emerald-600"
+                        />
+                        {item.status}
+                      </span>
+                    ) : item.status === "Awaiting approval" ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-goldText">
+                        <Clock
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.5}
+                        />
+                        {item.status}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-normal text-textSecondary">
+                        <Check
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.5}
+                        />
+                        {item.status}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Quiet Capability Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-background px-5 py-3 text-xs text-textSecondary">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+              <span>NHTSA VIN &amp; recall lookup</span>
+              <span>Copart buyer-fee estimator</span>
+              <span>Broker approval workflow</span>
+              <span>Instant outbid push &amp; email alerts</span>
+            </div>
+            {onOpenEcosystem ? (
+              <button
+                type="button"
+                onClick={onOpenEcosystem}
+                className="font-medium text-goldText transition-colors hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary/30"
+              >
+                Desktop and mobile clients
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
