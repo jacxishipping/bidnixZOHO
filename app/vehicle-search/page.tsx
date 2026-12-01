@@ -1,38 +1,48 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowDownUp,
+  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Clock,
   ExternalLink,
   Filter,
   Gauge,
+  Gavel,
   Grid3X3,
   Heart,
   LayoutList,
+  LogIn,
   MapPin,
   Search,
   SlidersHorizontal,
   X,
-} from 'lucide-react';
+} from "lucide-react";
 
-import { AppShell } from '@/components/layout/app-shell';
-import { ApiFallback } from '@/components/shared/api-fallback';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageSkeleton } from '@/components/shared/page-skeleton';
-import { FilterSelect } from '@/components/shared/filter-select';
-import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { useGet } from '@/hooks/useApi';
-import { post } from '@/lib/api';
-import { useAuthStore } from '@/store/auth-store';
-import { useToast } from '@/components/ui/toast-provider';
-import type { LotWatchlistItem } from '@/shared/types';
+import { AppShell } from "@/components/layout/app-shell";
+import { ApiFallback } from "@/components/shared/api-fallback";
+import { PageHeader } from "@/components/shared/page-header";
+import { PageSkeleton } from "@/components/shared/page-skeleton";
+import { FilterSelect } from "@/components/shared/filter-select";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { useGet } from "@/hooks/useApi";
+import { post } from "@/lib/api";
+import { useAuthStore } from "@/store/auth-store";
+import { useToast } from "@/components/ui/toast-provider";
+import type { LotWatchlistItem } from "@/shared/types";
 
 type CopartPublicSearchResult = {
   lotNumber: string;
@@ -48,7 +58,7 @@ type CopartPublicSearchResult = {
   currentBid: number | null;
   aiReview?: {
     confidence: number;
-    signals: Array<{ severity: 'info' | 'warning' | 'high'; title: string }>;
+    signals: Array<{ severity: "info" | "warning" | "high"; title: string }>;
   };
 };
 
@@ -60,7 +70,7 @@ type CopartPublicSearchResponse = {
 
 type SaveLotWatchlistPayload = {
   lotNumber: string;
-  platform: 'copart';
+  platform: "copart";
   sourceUrl: string | null;
   location: string | null;
   titleCode: string | null;
@@ -72,56 +82,64 @@ type SaveLotWatchlistPayload = {
   saleTitle: string | null;
 };
 
-type SortKey = 'default' | 'erv_asc' | 'erv_desc' | 'bid_asc' | 'bid_desc' | 'lot_asc';
-type ViewMode = 'grid' | 'list';
+type SortKey =
+  | "default"
+  | "erv_asc"
+  | "erv_desc"
+  | "bid_asc"
+  | "bid_desc"
+  | "lot_asc";
+type ViewMode = "grid" | "list";
 
-const SEARCH_HISTORY_KEY = 'jxbidding:vehicle-search-history';
+const SEARCH_HISTORY_KEY = "jxbidding:vehicle-search-history";
 const MAX_HISTORY = 8;
 
 const formatMoney = (value: number | null) =>
-  value == null ? null : `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  value == null
+    ? null
+    : `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
 const parseOdometer = (raw: string | null): number | null => {
   if (!raw) return null;
-  const digits = raw.replace(/[^0-9]/g, '');
+  const digits = raw.replace(/[^0-9]/g, "");
   const n = parseInt(digits, 10);
   return isNaN(n) ? null : n;
 };
 
 const KNOWN_MAKES = [
-  'TOYOTA',
-  'HONDA',
-  'FORD',
-  'CHEVROLET',
-  'CHEVY',
-  'BMW',
-  'MERCEDES',
-  'AUDI',
-  'NISSAN',
-  'HYUNDAI',
-  'KIA',
-  'SUBARU',
-  'VOLKSWAGEN',
-  'JEEP',
-  'RAM',
-  'DODGE',
-  'LEXUS',
-  'ACURA',
-  'MAZDA',
-  'MITSUBISHI',
-  'INFINITI',
-  'CADILLAC',
-  'BUICK',
-  'GMC',
-  'LINCOLN',
-  'VOLVO',
-  'PORSCHE',
-  'TESLA',
-  'LAND ROVER',
-  'JAGUAR',
-  'CHRYSLER',
-  'FIAT',
-  'MINI',
+  "TOYOTA",
+  "HONDA",
+  "FORD",
+  "CHEVROLET",
+  "CHEVY",
+  "BMW",
+  "MERCEDES",
+  "AUDI",
+  "NISSAN",
+  "HYUNDAI",
+  "KIA",
+  "SUBARU",
+  "VOLKSWAGEN",
+  "JEEP",
+  "RAM",
+  "DODGE",
+  "LEXUS",
+  "ACURA",
+  "MAZDA",
+  "MITSUBISHI",
+  "INFINITI",
+  "CADILLAC",
+  "BUICK",
+  "GMC",
+  "LINCOLN",
+  "VOLVO",
+  "PORSCHE",
+  "TESLA",
+  "LAND ROVER",
+  "JAGUAR",
+  "CHRYSLER",
+  "FIAT",
+  "MINI",
 ];
 
 const extractMake = (title: string | null): string | null => {
@@ -131,12 +149,12 @@ const extractMake = (title: string | null): string | null => {
 };
 
 const sortOptions: { value: SortKey; label: string }[] = [
-  { value: 'default', label: 'Default order' },
-  { value: 'erv_desc', label: 'Retail value: High → Low' },
-  { value: 'erv_asc', label: 'Retail value: Low → High' },
-  { value: 'bid_desc', label: 'Current bid: High → Low' },
-  { value: 'bid_asc', label: 'Current bid: Low → High' },
-  { value: 'lot_asc', label: 'Lot number' },
+  { value: "default", label: "Default order" },
+  { value: "erv_desc", label: "Retail value: High → Low" },
+  { value: "erv_asc", label: "Retail value: Low → High" },
+  { value: "bid_desc", label: "Current bid: High → Low" },
+  { value: "bid_asc", label: "Current bid: Low → High" },
+  { value: "lot_asc", label: "Lot number" },
 ];
 
 function loadHistory(): string[] {
@@ -162,24 +180,24 @@ export default function VehicleSearchPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   // ── query state ──
-  const [draftQuery, setDraftQuery] = useState('');
-  const [activeQuery, setActiveQuery] = useState('');
+  const [draftQuery, setDraftQuery] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [showHistory, setShowHistory] = useState(false);
 
   // ── filter state ──
-  const [locationFilter, setLocationFilter] = useState('all');
-  const [damageFilter, setDamageFilter] = useState('all');
-  const [titleFilter, setTitleFilter] = useState('all');
-  const [makeFilter, setMakeFilter] = useState('all');
-  const [minErv, setMinErv] = useState('');
-  const [maxErv, setMaxErv] = useState('');
-  const [maxOdo, setMaxOdo] = useState('');
+  const [locationFilter, setLocationFilter] = useState("all");
+  const [damageFilter, setDamageFilter] = useState("all");
+  const [titleFilter, setTitleFilter] = useState("all");
+  const [makeFilter, setMakeFilter] = useState("all");
+  const [minErv, setMinErv] = useState("");
+  const [maxErv, setMaxErv] = useState("");
+  const [maxOdo, setMaxOdo] = useState("");
   const [showFilters, setShowFilters] = useState(false);
 
   // ── sort / view ──
-  const [sortKey, setSortKey] = useState<SortKey>('default');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [sortKey, setSortKey] = useState<SortKey>("default");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
 
   // ── watchlist ──
   const [savedLotKeys, setSavedLotKeys] = useState<string[]>([]);
@@ -189,7 +207,9 @@ export default function VehicleSearchPage() {
   const token = useAuthStore((state) => state.token);
   const isAuthenticated = Boolean(user && token);
   const canManageWatchlist =
-    user?.role === 'admin' || user?.role === 'dealer' || user?.role === 'broker';
+    user?.role === "admin" ||
+    user?.role === "dealer" ||
+    user?.role === "broker";
 
   useEffect(() => {
     setHistory(loadHistory());
@@ -199,19 +219,22 @@ export default function VehicleSearchPage() {
     const query = activeQuery.trim();
     if (query.length < 2) return null;
     const endpoint = isAuthenticated
-      ? '/ai/authenticated-copart-search'
-      : '/public/vehicles/copart-search';
+      ? "/ai/authenticated-copart-search"
+      : "/public/vehicles/copart-search";
     return `${endpoint}?query=${encodeURIComponent(query)}&limit=48`;
   }, [activeQuery, isAuthenticated]);
 
-  const { data, loading, error } = useGet<CopartPublicSearchResponse>(searchUrl);
+  const { data, loading, error } =
+    useGet<CopartPublicSearchResponse>(searchUrl);
   const { data: watchlistData } = useGet<LotWatchlistItem[]>(
-    canManageWatchlist ? '/vehicles/watchlist' : null,
+    canManageWatchlist ? "/vehicles/watchlist" : null,
   );
 
   useEffect(() => {
     if (watchlistData)
-      setSavedLotKeys(watchlistData.map((item) => `${item.platform}:${item.lotNumber}`));
+      setSavedLotKeys(
+        watchlistData.map((item) => `${item.platform}:${item.lotNumber}`),
+      );
   }, [watchlistData]);
 
   // derived filter option lists
@@ -230,7 +253,9 @@ export default function VehicleSearchPage() {
     () =>
       Array.from(
         new Set(
-          (data?.results ?? []).map((r) => r.damage?.trim()).filter((v): v is string => Boolean(v)),
+          (data?.results ?? [])
+            .map((r) => r.damage?.trim())
+            .filter((v): v is string => Boolean(v)),
         ),
       ).sort((a, b) => a.localeCompare(b)),
     [data?.results],
@@ -265,31 +290,52 @@ export default function VehicleSearchPage() {
     const maxOdoNum = maxOdo ? parseFloat(maxOdo) * 1000 : null;
 
     const filtered = (data?.results ?? []).filter((r) => {
-      if (locationFilter !== 'all' && r.location?.trim() !== locationFilter) return false;
-      if (damageFilter !== 'all' && r.damage?.trim() !== damageFilter) return false;
-      if (titleFilter !== 'all' && r.titleType?.trim() !== titleFilter) return false;
-      if (makeFilter !== 'all' && extractMake(r.title) !== makeFilter) return false;
-      if (minErvNum !== null && (r.estimatedRetailValue ?? 0) < minErvNum) return false;
-      if (maxErvNum !== null && (r.estimatedRetailValue ?? Infinity) > maxErvNum) return false;
-      if (maxOdoNum !== null && (parseOdometer(r.odometer) ?? Infinity) > maxOdoNum) return false;
+      if (locationFilter !== "all" && r.location?.trim() !== locationFilter)
+        return false;
+      if (damageFilter !== "all" && r.damage?.trim() !== damageFilter)
+        return false;
+      if (titleFilter !== "all" && r.titleType?.trim() !== titleFilter)
+        return false;
+      if (makeFilter !== "all" && extractMake(r.title) !== makeFilter)
+        return false;
+      if (minErvNum !== null && (r.estimatedRetailValue ?? 0) < minErvNum)
+        return false;
+      if (
+        maxErvNum !== null &&
+        (r.estimatedRetailValue ?? Infinity) > maxErvNum
+      )
+        return false;
+      if (
+        maxOdoNum !== null &&
+        (parseOdometer(r.odometer) ?? Infinity) > maxOdoNum
+      )
+        return false;
       return true;
     });
 
     switch (sortKey) {
-      case 'erv_desc':
+      case "erv_desc":
         return [...filtered].sort(
-          (a, b) => (b.estimatedRetailValue ?? 0) - (a.estimatedRetailValue ?? 0),
+          (a, b) =>
+            (b.estimatedRetailValue ?? 0) - (a.estimatedRetailValue ?? 0),
         );
-      case 'erv_asc':
+      case "erv_asc":
         return [...filtered].sort(
-          (a, b) => (a.estimatedRetailValue ?? 0) - (b.estimatedRetailValue ?? 0),
+          (a, b) =>
+            (a.estimatedRetailValue ?? 0) - (b.estimatedRetailValue ?? 0),
         );
-      case 'bid_desc':
-        return [...filtered].sort((a, b) => (b.currentBid ?? 0) - (a.currentBid ?? 0));
-      case 'bid_asc':
-        return [...filtered].sort((a, b) => (a.currentBid ?? 0) - (b.currentBid ?? 0));
-      case 'lot_asc':
-        return [...filtered].sort((a, b) => a.lotNumber.localeCompare(b.lotNumber));
+      case "bid_desc":
+        return [...filtered].sort(
+          (a, b) => (b.currentBid ?? 0) - (a.currentBid ?? 0),
+        );
+      case "bid_asc":
+        return [...filtered].sort(
+          (a, b) => (a.currentBid ?? 0) - (b.currentBid ?? 0),
+        );
+      case "lot_asc":
+        return [...filtered].sort((a, b) =>
+          a.lotNumber.localeCompare(b.lotNumber),
+        );
       default:
         return filtered;
     }
@@ -317,47 +363,67 @@ export default function VehicleSearchPage() {
   // active filter chips
   const activeFilters = useMemo(() => {
     const chips: { key: string; label: string; clear: () => void }[] = [];
-    if (locationFilter !== 'all')
+    if (locationFilter !== "all")
       chips.push({
-        key: 'location',
+        key: "location",
         label: `Location: ${locationFilter}`,
-        clear: () => setLocationFilter('all'),
+        clear: () => setLocationFilter("all"),
       });
-    if (damageFilter !== 'all')
+    if (damageFilter !== "all")
       chips.push({
-        key: 'damage',
+        key: "damage",
         label: `Damage: ${damageFilter}`,
-        clear: () => setDamageFilter('all'),
+        clear: () => setDamageFilter("all"),
       });
-    if (titleFilter !== 'all')
+    if (titleFilter !== "all")
       chips.push({
-        key: 'title',
+        key: "title",
         label: `Title: ${titleFilter}`,
-        clear: () => setTitleFilter('all'),
+        clear: () => setTitleFilter("all"),
       });
-    if (makeFilter !== 'all')
-      chips.push({ key: 'make', label: `Make: ${makeFilter}`, clear: () => setMakeFilter('all') });
+    if (makeFilter !== "all")
+      chips.push({
+        key: "make",
+        label: `Make: ${makeFilter}`,
+        clear: () => setMakeFilter("all"),
+      });
     if (minErv)
-      chips.push({ key: 'minErv', label: `Min value: $${minErv}`, clear: () => setMinErv('') });
+      chips.push({
+        key: "minErv",
+        label: `Min value: $${minErv}`,
+        clear: () => setMinErv(""),
+      });
     if (maxErv)
-      chips.push({ key: 'maxErv', label: `Max value: $${maxErv}`, clear: () => setMaxErv('') });
+      chips.push({
+        key: "maxErv",
+        label: `Max value: $${maxErv}`,
+        clear: () => setMaxErv(""),
+      });
     if (maxOdo)
       chips.push({
-        key: 'maxOdo',
+        key: "maxOdo",
         label: `Max odometer: ${maxOdo}k mi`,
-        clear: () => setMaxOdo(''),
+        clear: () => setMaxOdo(""),
       });
     return chips;
-  }, [damageFilter, locationFilter, makeFilter, maxErv, maxOdo, minErv, titleFilter]);
+  }, [
+    damageFilter,
+    locationFilter,
+    makeFilter,
+    maxErv,
+    maxOdo,
+    minErv,
+    titleFilter,
+  ]);
 
   const clearAllFilters = useCallback(() => {
-    setLocationFilter('all');
-    setDamageFilter('all');
-    setTitleFilter('all');
-    setMakeFilter('all');
-    setMinErv('');
-    setMaxErv('');
-    setMaxOdo('');
+    setLocationFilter("all");
+    setDamageFilter("all");
+    setTitleFilter("all");
+    setMakeFilter("all");
+    setMinErv("");
+    setMaxErv("");
+    setMaxOdo("");
   }, []);
 
   // detect 8-digit lot number
@@ -368,10 +434,13 @@ export default function VehicleSearchPage() {
     const nextQuery = draftQuery.trim();
     if (nextQuery.length < 2) return;
     clearAllFilters();
-    setSortKey('default');
+    setSortKey("default");
     setActiveQuery(nextQuery);
     setShowHistory(false);
-    const next = [nextQuery, ...history.filter((h) => h !== nextQuery)].slice(0, MAX_HISTORY);
+    const next = [nextQuery, ...history.filter((h) => h !== nextQuery)].slice(
+      0,
+      MAX_HISTORY,
+    );
     setHistory(next);
     saveHistory(next);
   };
@@ -395,18 +464,20 @@ export default function VehicleSearchPage() {
   const onSaveLot = async (result: CopartPublicSearchResult) => {
     if (!isAuthenticated) {
       showToast({
-        title: 'Sign in required',
-        description: 'Sign in as an admin, dealer, or broker to save lots to your watchlist.',
-        variant: 'info',
+        title: "Sign in required",
+        description:
+          "Sign in as an admin, dealer, or broker to save lots to your watchlist.",
+        variant: "info",
       });
-      router.push('/login');
+      router.push("/login");
       return;
     }
     if (!canManageWatchlist) {
       showToast({
-        title: 'Watchlist unavailable',
-        description: 'Watchlists are available for admin, dealer, and broker accounts.',
-        variant: 'error',
+        title: "Watchlist unavailable",
+        description:
+          "Watchlists are available for admin, dealer, and broker accounts.",
+        variant: "error",
       });
       return;
     }
@@ -414,30 +485,38 @@ export default function VehicleSearchPage() {
     if (savedLotKeys.includes(lotKey)) return;
     setSavingLotKey(lotKey);
     try {
-      await post<LotWatchlistItem, SaveLotWatchlistPayload>('/vehicles/watchlist', {
-        lotNumber: result.lotNumber,
-        platform: 'copart',
-        sourceUrl: result.sourceUrl,
-        location: result.location,
-        titleCode: result.titleType,
-        damage: result.damage,
-        odometer: result.odometer,
-        estimatedValue: result.estimatedRetailValue,
-        imageUrl: result.imageUrl,
-        imageUrls: result.imageUrl ? [result.imageUrl] : [],
-        saleTitle: result.title,
-      });
-      setSavedLotKeys((prev) => (prev.includes(lotKey) ? prev : [...prev, lotKey]));
+      await post<LotWatchlistItem, SaveLotWatchlistPayload>(
+        "/vehicles/watchlist",
+        {
+          lotNumber: result.lotNumber,
+          platform: "copart",
+          sourceUrl: result.sourceUrl,
+          location: result.location,
+          titleCode: result.titleType,
+          damage: result.damage,
+          odometer: result.odometer,
+          estimatedValue: result.estimatedRetailValue,
+          imageUrl: result.imageUrl,
+          imageUrls: result.imageUrl ? [result.imageUrl] : [],
+          saleTitle: result.title,
+        },
+      );
+      setSavedLotKeys((prev) =>
+        prev.includes(lotKey) ? prev : [...prev, lotKey],
+      );
       showToast({
-        title: 'Saved to watchlist',
+        title: "Saved to watchlist",
         description: `Lot ${result.lotNumber} added to watchlist.`,
-        variant: 'success',
+        variant: "success",
       });
     } catch (saveError) {
       showToast({
-        title: 'Save failed',
-        description: saveError instanceof Error ? saveError.message : 'Unable to save this lot.',
-        variant: 'error',
+        title: "Save failed",
+        description:
+          saveError instanceof Error
+            ? saveError.message
+            : "Unable to save this lot.",
+        variant: "error",
       });
     } finally {
       setSavingLotKey(null);
@@ -450,8 +529,8 @@ export default function VehicleSearchPage() {
         title="Vehicle Search"
         description={
           isAuthenticated
-            ? 'Search global Copart inventory. Filter by location, damage, title, make, price range, and odometer.'
-            : 'Search global Copart inventory by make, model, lot number, VIN, or damage keywords.'
+            ? "Search global Copart inventory. Filter by location, damage, title, make, price range, and odometer."
+            : "Search global Copart inventory by make, model, lot number, VIN, or damage keywords."
         }
       />
 
@@ -462,12 +541,20 @@ export default function VehicleSearchPage() {
             <div className="relative flex-1">
               <Search
                 size={16}
+                aria-hidden="true"
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
               />
-              <form id="search-form" onSubmit={onSubmit}>
+              <form id="search-form" role="search" onSubmit={onSubmit}>
+                <label htmlFor="vehicle-search-query" className="sr-only">
+                  Search Copart inventory by make, model, lot number, or VIN
+                </label>
                 <input
+                  id="vehicle-search-query"
+                  name="query"
+                  type="search"
                   ref={inputRef}
-                  className="h-10 w-full rounded-md border border-border bg-background pl-9 pr-4 text-sm text-textPrimary placeholder:text-textSecondary focus:outline-none focus:ring-2 focus:ring-gold/50"
+                  aria-label="Search Copart inventory by make, model, lot number, or VIN"
+                  className="h-10 w-full rounded-md border border-border bg-background pl-9 pr-4 text-sm text-textPrimary placeholder:text-textSecondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   placeholder="Toyota Camry, 74029845, front end damage, clean title…"
                   value={draftQuery}
                   onChange={(e) => setDraftQuery(e.target.value)}
@@ -481,26 +568,34 @@ export default function VehicleSearchPage() {
               {showHistory && history.length > 0 && (
                 <div className="absolute left-0 right-0 top-full z-10 mt-1 rounded-md border border-border bg-card shadow-lg">
                   <p className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-textSecondary">
-                    <Clock size={12} /> Recent searches
+                    <Clock size={12} aria-hidden="true" /> Recent searches
                   </p>
                   {history.map((q) => (
-                    <button
+                    <div
                       key={q}
-                      type="button"
-                      className="flex w-full items-center justify-between px-3 py-2 text-sm text-textPrimary hover:bg-gold/10"
-                      onMouseDown={() => applyHistory(q)}
+                      className="flex w-full items-center justify-between hover:bg-gold/10"
                     >
-                      <span className="flex items-center gap-2">
-                        <Search size={13} className="shrink-0 text-textSecondary" />
-                        {q}
-                      </span>
-                      <span
-                        className="ml-4 text-textSecondary hover:text-textPrimary"
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
+                        onMouseDown={() => applyHistory(q)}
+                      >
+                        <Search
+                          size={13}
+                          aria-hidden="true"
+                          className="shrink-0 text-textSecondary"
+                        />
+                        <span className="truncate">{q}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${q} from recent searches`}
+                        className="px-3 py-2 text-textSecondary hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
                         onMouseDown={(e) => removeHistory(q, e)}
                       >
-                        <X size={13} />
-                      </span>
-                    </button>
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -512,19 +607,25 @@ export default function VehicleSearchPage() {
               className="gap-2 sm:min-w-36"
               disabled={draftQuery.trim().length < 2 || loading}
             >
-              <Search size={16} />
-              {loading ? 'Searching…' : 'Search'}
+              <Search size={16} aria-hidden="true" />
+              {loading ? "Searching…" : "Search"}
             </Button>
           </div>
 
           {/* lot-number quick jump */}
           {isLotNumber && (
-            <div className="flex items-center gap-2 rounded-md border border-gold/30 bg-gold/10 px-3 py-2 text-sm">
-              <ExternalLink size={14} className="text-gold" />
-              <span className="text-textSecondary">Looks like a lot number.</span>
+            <div className="flex items-center gap-2 rounded-md border border-gold/40 bg-amber-50/70 px-3 py-2 text-sm">
+              <ExternalLink
+                size={14}
+                aria-hidden="true"
+                className="text-goldText"
+              />
+              <span className="text-textSecondary">
+                Looks like a lot number.
+              </span>
               <Link
                 href={`/vehicle-search/${draftQuery.trim()}`}
-                className="font-semibold text-gold hover:underline"
+                className="font-semibold text-goldText underline-offset-4 hover:underline"
               >
                 Go directly to Lot {draftQuery.trim()} →
               </Link>
@@ -535,14 +636,18 @@ export default function VehicleSearchPage() {
 
       {loading && hasSearch ? <PageSkeleton cards={3} rows={4} /> : null}
       {error && hasSearch && !loading ? (
-        <ApiFallback title="Unable to search Copart inventory" message={error} />
+        <ApiFallback
+          title="Unable to search Copart inventory"
+          message={error}
+        />
       ) : null}
 
       {!hasSearch ? (
         <div className="flex flex-col items-center gap-3 py-12 text-center">
           <Search size={36} className="text-textSecondary/40" />
           <p className="text-sm text-textSecondary">
-            Enter a make, model, lot number, or keyword to search Copart inventory.
+            Enter a make, model, lot number, or keyword to search Copart
+            inventory.
           </p>
           {history.length > 0 && (
             <div className="flex flex-wrap justify-center gap-2 pt-2">
@@ -568,18 +673,22 @@ export default function VehicleSearchPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <p className="text-sm font-semibold text-textPrimary">
-                {filteredResults.length} {filteredResults.length === 1 ? 'lot' : 'lots'}
+                {filteredResults.length}{" "}
+                {filteredResults.length === 1 ? "lot" : "lots"}
                 {filteredResults.length !== (data?.results.length ?? 0)
                   ? ` (filtered from ${data?.results.length ?? 0})`
-                  : ''}
+                  : ""}
               </p>
               {stats && (
                 <p className="text-xs text-textSecondary">
-                  Retail value range: {formatMoney(stats.min)} – {formatMoney(stats.max)}
+                  Retail value range: {formatMoney(stats.min)} –{" "}
+                  {formatMoney(stats.max)}
                 </p>
               )}
               {data?.searchResultsLabel && (
-                <p className="text-xs text-textSecondary">{data.searchResultsLabel}</p>
+                <p className="text-xs text-textSecondary">
+                  {data.searchResultsLabel}
+                </p>
               )}
             </div>
 
@@ -587,50 +696,69 @@ export default function VehicleSearchPage() {
               {/* filter toggle */}
               <button
                 type="button"
+                aria-expanded={showFilters}
                 onClick={() => setShowFilters((v) => !v)}
-                className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors ${
+                className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
                   showFilters
-                    ? 'border-gold/50 bg-gold/10 text-gold'
-                    : 'border-border text-textSecondary hover:border-gold/30 hover:text-textPrimary'
+                    ? "border-gold/60 bg-amber-50 text-goldText"
+                    : "border-border text-textSecondary hover:border-gold/40 hover:text-textPrimary"
                 }`}
               >
-                <SlidersHorizontal size={14} />
+                <SlidersHorizontal size={14} aria-hidden="true" />
                 Filters
                 {activeFilters.length > 0 && (
-                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-gold text-[10px] font-bold text-black">
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-gold text-[10px] font-bold text-textPrimary">
                     {activeFilters.length}
                   </span>
                 )}
-                {showFilters ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                {showFilters ? (
+                  <ChevronUp size={13} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={13} aria-hidden="true" />
+                )}
               </button>
 
               {/* grid / list toggle */}
-              <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+              <div
+                role="group"
+                aria-label="Results view mode"
+                className="flex items-center gap-1 rounded-md border border-border p-0.5"
+              >
                 <button
                   type="button"
                   title="Grid view"
-                  onClick={() => setViewMode('grid')}
-                  className={`rounded p-1.5 ${viewMode === 'grid' ? 'bg-gold/20 text-gold' : 'text-textSecondary hover:text-textPrimary'}`}
+                  aria-label="Grid view"
+                  aria-pressed={viewMode === "grid"}
+                  onClick={() => setViewMode("grid")}
+                  className={`rounded p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${viewMode === "grid" ? "bg-amber-50 text-goldText" : "text-textSecondary hover:text-textPrimary"}`}
                 >
-                  <Grid3X3 size={15} />
+                  <Grid3X3 size={15} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   title="List view"
-                  onClick={() => setViewMode('list')}
-                  className={`rounded p-1.5 ${viewMode === 'list' ? 'bg-gold/20 text-gold' : 'text-textSecondary hover:text-textPrimary'}`}
+                  aria-label="List view"
+                  aria-pressed={viewMode === "list"}
+                  onClick={() => setViewMode("list")}
+                  className={`rounded p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${viewMode === "list" ? "bg-amber-50 text-goldText" : "text-textSecondary hover:text-textPrimary"}`}
                 >
-                  <LayoutList size={15} />
+                  <LayoutList size={15} aria-hidden="true" />
                 </button>
               </div>
 
               {/* sort */}
               <div className="flex items-center gap-1.5">
-                <ArrowDownUp size={14} className="text-textSecondary" />
+                <ArrowDownUp
+                  size={14}
+                  aria-hidden="true"
+                  className="text-textSecondary"
+                />
                 <select
+                  aria-label="Sort vehicle search results"
+                  name="sort"
                   value={sortKey}
                   onChange={(e) => setSortKey(e.target.value as SortKey)}
-                  className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gold/50"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
                   {sortOptions.map((o) => (
                     <option key={o.value} value={o.value}>
@@ -713,44 +841,59 @@ export default function VehicleSearchPage() {
                 </FilterSelect>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-textSecondary">
+                  <label
+                    htmlFor="filter-min-erv"
+                    className="text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                  >
                     Min retail value ($)
                   </label>
                   <input
+                    id="filter-min-erv"
+                    name="minErv"
                     type="number"
                     min={0}
                     placeholder="0"
                     value={minErv}
                     onChange={(e) => setMinErv(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gold/50"
+                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-textSecondary">
+                  <label
+                    htmlFor="filter-max-erv"
+                    className="text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                  >
                     Max retail value ($)
                   </label>
                   <input
+                    id="filter-max-erv"
+                    name="maxErv"
                     type="number"
                     min={0}
-                    placeholder="no limit"
+                    placeholder="No limit"
                     value={maxErv}
                     onChange={(e) => setMaxErv(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gold/50"
+                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-textSecondary">
+                  <label
+                    htmlFor="filter-max-odo"
+                    className="text-xs font-semibold uppercase tracking-wider text-textSecondary"
+                  >
                     Max odometer (k miles)
                   </label>
                   <input
+                    id="filter-max-odo"
+                    name="maxOdo"
                     type="number"
                     min={0}
                     placeholder="e.g. 100"
                     value={maxOdo}
                     onChange={(e) => setMaxOdo(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gold/50"
+                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   />
                 </div>
               </div>
@@ -768,10 +911,11 @@ export default function VehicleSearchPage() {
                   {chip.label}
                   <button
                     type="button"
+                    aria-label={`Remove filter ${chip.label}`}
                     onClick={chip.clear}
                     className="text-textSecondary hover:text-textPrimary"
                   >
-                    <X size={11} />
+                    <X size={11} aria-hidden="true" />
                   </button>
                 </span>
               ))}
@@ -788,13 +932,14 @@ export default function VehicleSearchPage() {
           {/* ── empty states ── */}
           {data && data.results.length === 0 && (
             <p className="text-sm text-textSecondary">
-              No cars matched your search. Try a broader make, a lot number, or a different keyword.
+              No cars matched your search. Try a broader make, a lot number, or
+              a different keyword.
             </p>
           )}
           {data && data.results.length > 0 && filteredResults.length === 0 && (
             <div className="flex items-center gap-3 rounded-md border border-border bg-card px-4 py-3 text-sm text-textSecondary">
               <Filter size={15} />
-              No lots match the active filters.{' '}
+              No lots match the active filters.{" "}
               <button
                 type="button"
                 onClick={clearAllFilters}
@@ -806,7 +951,7 @@ export default function VehicleSearchPage() {
           )}
 
           {/* ── grid view ── */}
-          {filteredResults.length > 0 && viewMode === 'grid' && (
+          {filteredResults.length > 0 && viewMode === "grid" && (
             <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
               {filteredResults.map((result) => {
                 const lotKey = `copart:${result.lotNumber}`;
@@ -814,7 +959,7 @@ export default function VehicleSearchPage() {
                 const isSaving = savingLotKey === lotKey;
                 return (
                   <div
-                    key={`${result.lotNumber}-${result.sourceUrl ?? result.title ?? 'lot'}`}
+                    key={`${result.lotNumber}-${result.sourceUrl ?? result.title ?? "lot"}`}
                     className="flex flex-col rounded-xl border border-border bg-background transition-shadow hover:shadow-md"
                   >
                     {/* image */}
@@ -823,6 +968,9 @@ export default function VehicleSearchPage() {
                         <img
                           src={result.imageUrl}
                           alt={result.title ?? `Lot ${result.lotNumber}`}
+                          width={640}
+                          height={400}
+                          loading="lazy"
                           className="aspect-[16/10] w-full object-cover"
                         />
                       ) : (
@@ -836,9 +984,13 @@ export default function VehicleSearchPage() {
                       {/* badges */}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone="default">#{result.lotNumber}</Badge>
-                        {result.titleType && <Badge tone="info">{result.titleType}</Badge>}
+                        {result.titleType && (
+                          <Badge tone="info">{result.titleType}</Badge>
+                        )}
                         {result.currentBid != null && (
-                          <Badge tone="warning">Bid {formatMoney(result.currentBid)}</Badge>
+                          <Badge tone="warning">
+                            Bid {formatMoney(result.currentBid)}
+                          </Badge>
                         )}
                         {isSaved && <Badge tone="success">Saved</Badge>}
                       </div>
@@ -851,68 +1003,83 @@ export default function VehicleSearchPage() {
                       {/* location */}
                       <div className="flex items-center gap-1.5 text-xs text-textSecondary">
                         <MapPin size={12} />
-                        {result.location ?? 'Location TBD'}
+                        {result.location ?? "Location TBD"}
                       </div>
 
                       {/* stats */}
                       <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-card p-3 text-xs">
                         <div>
-                          <span className="text-textSecondary">Retail value</span>
+                          <span className="text-textSecondary">
+                            Retail value
+                          </span>
                           <p className="mt-0.5 font-semibold text-textPrimary">
-                            {formatMoney(result.estimatedRetailValue) ?? '—'}
+                            {formatMoney(result.estimatedRetailValue) ?? "—"}
                           </p>
                         </div>
                         <div>
-                          <span className="text-textSecondary">Current bid</span>
+                          <span className="text-textSecondary">
+                            Current bid
+                          </span>
                           <p className="mt-0.5 font-semibold text-textPrimary">
-                            {formatMoney(result.currentBid) ?? '—'}
+                            {formatMoney(result.currentBid) ?? "—"}
                           </p>
                         </div>
                         <div>
                           <span className="text-textSecondary">Damage</span>
                           <p className="mt-0.5 truncate font-semibold text-textPrimary">
-                            {result.damage ?? '—'}
+                            {result.damage ?? "—"}
                           </p>
                         </div>
                         <div className="flex items-start gap-1">
-                          <Gauge size={11} className="mt-1 shrink-0 text-textSecondary" />
+                          <Gauge
+                            size={11}
+                            className="mt-1 shrink-0 text-textSecondary"
+                          />
                           <div>
                             <span className="text-textSecondary">Odometer</span>
                             <p className="font-semibold text-textPrimary">
-                              {result.odometer ?? '—'}
+                              {result.odometer ?? "—"}
                             </p>
                           </div>
                         </div>
                       </div>
 
                       {result.saleInfo && (
-                        <p className="text-xs text-textSecondary">{result.saleInfo}</p>
+                        <p className="text-xs text-textSecondary">
+                          {result.saleInfo}
+                        </p>
                       )}
 
                       {result.aiReview && (
                         <div className="flex items-center gap-1.5 text-xs text-textSecondary">
                           <Badge
                             tone={
-                              result.aiReview.signals.some((signal) => signal.severity === 'high')
-                                ? 'critical'
+                              result.aiReview.signals.some(
+                                (signal) => signal.severity === "high",
+                              )
+                                ? "critical"
                                 : result.aiReview.signals.some(
-                                      (signal) => signal.severity === 'warning',
+                                      (signal) => signal.severity === "warning",
                                     )
-                                  ? 'warning'
-                                  : 'success'
+                                  ? "warning"
+                                  : "success"
                             }
                           >
                             AI {result.aiReview.confidence}%
                           </Badge>
                           <span className="truncate">
-                            {result.aiReview.signals[0]?.title ?? 'No high-risk signal'}
+                            {result.aiReview.signals[0]?.title ??
+                              "No high-risk signal"}
                           </span>
                         </div>
                       )}
 
                       {/* actions */}
                       <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                        <Link href={`/vehicle-search/${result.lotNumber}`} className="flex-1">
+                        <Link
+                          href={`/vehicle-search/${result.lotNumber}`}
+                          className="flex-1"
+                        >
                           <Button variant="outline" className="w-full">
                             View Details
                           </Button>
@@ -923,8 +1090,11 @@ export default function VehicleSearchPage() {
                           onClick={() => void onSaveLot(result)}
                           disabled={isSaved || isSaving}
                         >
-                          <Heart size={14} className={isSaved ? 'fill-gold text-gold' : ''} />
-                          {isSaved ? 'Saved' : isSaving ? '…' : 'Save'}
+                          <Heart
+                            size={14}
+                            className={isSaved ? "fill-gold text-gold" : ""}
+                          />
+                          {isSaved ? "Saved" : isSaving ? "…" : "Save"}
                         </Button>
                       </div>
                     </div>
@@ -935,7 +1105,7 @@ export default function VehicleSearchPage() {
           )}
 
           {/* ── list view ── */}
-          {filteredResults.length > 0 && viewMode === 'list' && (
+          {filteredResults.length > 0 && viewMode === "list" && (
             <div className="space-y-2">
               {filteredResults.map((result) => {
                 const lotKey = `copart:${result.lotNumber}`;
@@ -943,7 +1113,7 @@ export default function VehicleSearchPage() {
                 const isSaving = savingLotKey === lotKey;
                 return (
                   <div
-                    key={`${result.lotNumber}-${result.sourceUrl ?? result.title ?? 'lot'}`}
+                    key={`${result.lotNumber}-${result.sourceUrl ?? result.title ?? "lot"}`}
                     className="flex gap-4 rounded-xl border border-border bg-background p-4 transition-shadow hover:shadow-md"
                   >
                     {/* thumbnail */}
@@ -952,6 +1122,9 @@ export default function VehicleSearchPage() {
                         <img
                           src={result.imageUrl}
                           alt={result.title ?? `Lot ${result.lotNumber}`}
+                          width={112}
+                          height={80}
+                          loading="lazy"
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -966,9 +1139,13 @@ export default function VehicleSearchPage() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge tone="default">#{result.lotNumber}</Badge>
-                          {result.titleType && <Badge tone="info">{result.titleType}</Badge>}
+                          {result.titleType && (
+                            <Badge tone="info">{result.titleType}</Badge>
+                          )}
                           {result.currentBid != null && (
-                            <Badge tone="warning">Bid {formatMoney(result.currentBid)}</Badge>
+                            <Badge tone="warning">
+                              Bid {formatMoney(result.currentBid)}
+                            </Badge>
                           )}
                           {isSaved && <Badge tone="success">Saved</Badge>}
                         </div>
@@ -977,7 +1154,7 @@ export default function VehicleSearchPage() {
                         </p>
                         <div className="flex items-center gap-1 text-xs text-textSecondary">
                           <MapPin size={11} />
-                          {result.location ?? 'TBD'}
+                          {result.location ?? "TBD"}
                         </div>
                       </div>
 
@@ -985,16 +1162,20 @@ export default function VehicleSearchPage() {
                         <div>
                           <span className="text-textSecondary">Retail</span>
                           <p className="font-semibold text-textPrimary">
-                            {formatMoney(result.estimatedRetailValue) ?? '—'}
+                            {formatMoney(result.estimatedRetailValue) ?? "—"}
                           </p>
                         </div>
                         <div>
                           <span className="text-textSecondary">Damage</span>
-                          <p className="font-semibold text-textPrimary">{result.damage ?? '—'}</p>
+                          <p className="font-semibold text-textPrimary">
+                            {result.damage ?? "—"}
+                          </p>
                         </div>
                         <div>
                           <span className="text-textSecondary">Odometer</span>
-                          <p className="font-semibold text-textPrimary">{result.odometer ?? '—'}</p>
+                          <p className="font-semibold text-textPrimary">
+                            {result.odometer ?? "—"}
+                          </p>
                         </div>
                       </div>
 
@@ -1010,8 +1191,11 @@ export default function VehicleSearchPage() {
                           onClick={() => void onSaveLot(result)}
                           disabled={isSaved || isSaving}
                         >
-                          <Heart size={13} className={isSaved ? 'fill-gold text-gold' : ''} />
-                          {isSaved ? 'Saved' : isSaving ? '…' : 'Save'}
+                          <Heart
+                            size={13}
+                            className={isSaved ? "fill-gold text-gold" : ""}
+                          />
+                          {isSaved ? "Saved" : isSaving ? "…" : "Save"}
                         </Button>
                       </div>
                     </div>
@@ -1030,8 +1214,59 @@ export default function VehicleSearchPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(217,180,67,0.20),_transparent_32%),linear-gradient(180deg,_#f8fafc_0%,_#eef2f7_100%)] px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-8">{content}</div>
-    </main>
+    <div className="flex min-h-screen flex-col bg-[radial-gradient(circle_at_top,_rgba(217,180,67,0.16),_transparent_32%),linear-gradient(180deg,_#f8fafc_0%,_#eef2f7_100%)]">
+      <header className="border-b border-border/80 bg-card/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            prefetch={false}
+            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background">
+              <Gavel aria-hidden="true" className="h-4 w-4 text-textPrimary" />
+            </div>
+            <div className="flex flex-col">
+              <span
+                translate="no"
+                className="font-grotesk text-lg font-bold leading-none tracking-tight text-textPrimary"
+              >
+                Bidnix
+              </span>
+              <span className="text-[11px] font-medium text-textSecondary">
+                Public Auction Search
+              </span>
+            </div>
+          </Link>
+
+          <nav
+            aria-label="Public navigation"
+            className="flex items-center gap-2 sm:gap-3"
+          >
+            <Link
+              href="/"
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-textSecondary transition-colors hover:bg-background hover:text-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-textPrimary"
+            >
+              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Home</span>
+            </Link>
+            <Link
+              href="/login"
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-textPrimary px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+              <LogIn aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Sign In</span>
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      <main className="flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-8">
+          {content}
+        </div>
+      </main>
+    </div>
   );
 }

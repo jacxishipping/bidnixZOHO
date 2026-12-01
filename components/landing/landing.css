@@ -1,11 +1,9 @@
-/* 2026 Awwwards-Level Ultra-Modern Light Theme CSS for JXbidding */
-
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+/* Bidnix Light Theme Styles */
 
 :root {
   --landing-bg: hsl(var(--background));
   --landing-card: hsl(var(--card));
-  --landing-card-glass: rgba(255, 255, 255, 0.75);
+  --landing-card-glass: rgba(255, 255, 255, 0.82);
   --landing-primary: hsl(var(--gold));
   --landing-primary-hover: hsl(var(--gold));
   --landing-amber: hsl(var(--gold));
@@ -13,14 +11,14 @@
   --landing-emerald: #059669;
   --landing-text-main: hsl(var(--text-primary));
   --landing-text-muted: hsl(var(--text-secondary));
-  --landing-border: rgba(226, 232, 240, 0.8);
+  --landing-border: rgba(226, 232, 240, 0.9);
   --landing-border-glow: rgba(37, 99, 235, 0.2);
   --landing-grid-line: rgba(148, 163, 184, 0.12);
 }
 
 .font-grotesk {
   font-family:
-    'Space Grotesk',
+    var(--font-grotesk),
     -apple-system,
     BlinkMacSystemFont,
     sans-serif;
@@ -28,7 +26,7 @@
 
 .font-jakarta {
   font-family:
-    'Plus Jakarta Sans',
+    var(--font-jakarta),
     -apple-system,
     BlinkMacSystemFont,
     sans-serif;
@@ -43,87 +41,67 @@
 }
 
 .bg-dots-pattern {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1.5px, transparent 1.5px);
+  background-image: radial-gradient(
+    rgba(148, 163, 184, 0.2) 1.5px,
+    transparent 1.5px
+  );
   background-size: 24px 24px;
 }
 
-/* Glassmorphism Light */
+/* Elevated Light Panels */
 .glass-panel-light {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.9);
   box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.05),
+    0 10px 30px -10px rgba(15, 23, 42, 0.06),
     0 0 1px 1px rgba(255, 255, 255, 0.9) inset;
 }
 
 .glass-panel-amber {
-  background: rgba(254, 252, 232, 0.65);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  box-shadow: 0 12px 32px -8px rgba(217, 119, 6, 0.12);
+  background: rgba(254, 252, 232, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+  box-shadow: 0 10px 28px -10px rgba(217, 119, 6, 0.12);
 }
 
 .glass-panel-blue {
-  background: rgba(239, 246, 255, 0.65);
-  backdrop-filter: blur(12px);
+  background: rgba(239, 246, 255, 0.78);
+  backdrop-filter: blur(10px);
   border: 1px solid rgba(59, 130, 246, 0.25);
-  box-shadow: 0 12px 32px -8px rgba(37, 99, 235, 0.12);
-}
-
-/* Text Shimmer Effect */
-.shimmer-text {
-  background: linear-gradient(
-    90deg,
-    hsl(var(--text-primary)) 0%,
-    hsl(var(--gold)) 25%,
-    hsl(var(--gold)) 50%,
-    hsl(var(--gold)) 75%,
-    hsl(var(--text-primary)) 100%
-  );
-  background-size: 200% auto;
-  color: transparent;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: shimmer 6s linear infinite;
-}
-
-@keyframes shimmer {
-  to {
-    background-position: 200% center;
-  }
+  box-shadow: 0 10px 28px -10px rgba(37, 99, 235, 0.12);
 }
 
 /* 3D Dynamic Card Tilt & Soft Shadow */
 .hover-lift {
   transition:
-    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .hover-lift:hover {
-  transform: translateY(-6px) scale(1.01);
+  transform: translateY(-4px);
   box-shadow:
-    0 20px 40px -15px rgba(37, 99, 235, 0.12),
-    0 0 0 1px rgba(37, 99, 235, 0.2);
+    0 20px 40px -15px rgba(15, 23, 42, 0.12),
+    0 0 0 1px rgba(212, 175, 53, 0.35);
 }
 
 /* Pulse Glow Keyframe */
 @keyframes pulseGlow {
   0%,
   100% {
-    opacity: 0.4;
+    opacity: 0.35;
     transform: scale(1);
   }
   50% {
-    opacity: 0.8;
-    transform: scale(1.05);
+    opacity: 0.65;
+    transform: scale(1.04);
   }
 }
 
 .animate-pulse-glow {
-  animation: pulseGlow 4s ease-in-out infinite;
+  animation: pulseGlow 5s ease-in-out infinite;
 }
 
 /* Infinite Marquee Animation */
@@ -159,4 +137,19 @@
 }
 .landing-body::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-glow,
+  .animate-marquee {
+    animation: none;
+  }
+
+  .hover-lift {
+    transition: none;
+  }
+
+  .hover-lift:hover {
+    transform: none;
+  }
 }

@@ -7,6 +7,7 @@
   --card: 0 0% 100%;
   --border: 220 13% 91%;
   --gold: 46 65% 52%;
+  --gold-text: 43 85% 28%;
   --text-primary: 240 4% 12%;
   --text-secondary: 215 6% 39%;
   --scrollbar-track: 220 21% 94%;
@@ -57,7 +58,8 @@ html {
 
 .sidebar-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: hsl(var(--sidebar-scrollbar-thumb)) hsl(var(--sidebar-scrollbar-track));
+  scrollbar-color: hsl(var(--sidebar-scrollbar-thumb))
+    hsl(var(--sidebar-scrollbar-track));
 }
 
 .sidebar-scrollbar::-webkit-scrollbar {
@@ -66,7 +68,11 @@ html {
 
 .sidebar-scrollbar::-webkit-scrollbar-track {
   border-radius: 9999px;
-  background: linear-gradient(180deg, hsl(var(--sidebar-scrollbar-track)), hsl(var(--background)));
+  background: linear-gradient(
+    180deg,
+    hsl(var(--sidebar-scrollbar-track)),
+    hsl(var(--background))
+  );
 }
 
 .sidebar-scrollbar::-webkit-scrollbar-thumb {
@@ -96,4 +102,11 @@ body {
 ::selection {
   background: hsl(var(--gold) / 0.26);
   color: hsl(var(--text-primary));
+}
+
+button,
+a,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
 }

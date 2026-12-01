@@ -1,35 +1,49 @@
-'use client';
+"use client";
 
-import { ReactNode, useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import { AUTH_EXPIRED_EVENT } from '@/lib/api';
-import { useAuthStore } from '@/store/auth-store';
-import { getDefaultRouteForRole, hasRouteAccess } from '@/lib/role-access';
+import { ReactNode, useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { AUTH_EXPIRED_EVENT } from "@/lib/api";
+import { hasLocalSessionHint, useAuthStore } from "@/store/auth-store";
+import { getDefaultRouteForRole, hasRouteAccess } from "@/lib/role-access";
 
 type AuthGuardProps = {
   children: ReactNode;
 };
 
-const LOGIN_ROUTE = '/login';
+const LOGIN_ROUTE = "/login";
 const PUBLIC_ROUTES = new Set([
-  '/',
-  '/login',
-  '/reset-password',
-  '/verify-email',
-  '/vehicle-search',
+  "/",
+  "/login",
+  "/reset-password",
+  "/verify-email",
+  "/vehicle-search",
 ]);
 
 const isPublicRoute = (pathname: string) =>
-  pathname === '/' || pathname === '/vehicle-search' || pathname.startsWith('/vehicle-search/');
+  pathname === "/" ||
+  pathname === "/vehicle-search" ||
+  pathname.startsWith("/vehicle-search/");
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, token, hydrated, restoreSession } = useAuthStore();
+  const {
+    user,
+    token,
+    hydrated,
+    sessionChecked,
+    restoreSession,
+    skipPublicSessionRestore,
+  } = useAuthStore();
 
   useEffect(() => {
     const onAuthExpired = () => {
-      useAuthStore.setState({ user: null, token: null, hydrated: true });
+      useAuthStore.setState({
+        user: null,
+        token: null,
+        hydrated: true,
+        sessionChecked: true,
+      });
 
       if (
         !isPublicRoute(window.location.pathname) &&
@@ -47,21 +61,50 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }, [router]);
 
   useEffect(() => {
-    if (!hydrated) {
+    if (!pathname) {
+      return;
+    }
+
+    const isCurrentPublic =
+      PUBLIC_ROUTES.has(pathname) || isPublicRoute(pathname);
+
+    if (isCurrentPublic && !hasLocalSessionHint()) {
+      if (!hydrated) {
+        skipPublicSessionRestore();
+      }
+      return;
+    }
+
+    if (!sessionChecked) {
       void restoreSession().catch((error) => {
-        console.error('Unexpected restoreSession failure.', error);
+        console.error("Unexpected restoreSession failure.", error);
       });
     }
-  }, [hydrated, restoreSession]);
+  }, [
+    hydrated,
+    pathname,
+    restoreSession,
+    sessionChecked,
+    skipPublicSessionRestore,
+  ]);
 
   useEffect(() => {
-    if (!hydrated || !pathname) {
+    if (!pathname) {
       return;
     }
 
     const isLoginRoute = pathname === LOGIN_ROUTE;
-    const isCurrentPublicRoute = PUBLIC_ROUTES.has(pathname) || isPublicRoute(pathname);
+    const isCurrentPublicRoute =
+      PUBLIC_ROUTES.has(pathname) || isPublicRoute(pathname);
     const isAuthenticated = Boolean(user && token);
+
+    if (!isCurrentPublicRoute && !sessionChecked) {
+      return;
+    }
+
+    if (!hydrated) {
+      return;
+    }
 
     if (!isAuthenticated && !isCurrentPublicRoute) {
       router.replace(LOGIN_ROUTE);
@@ -81,24 +124,25 @@ export function AuthGuard({ children }: AuthGuardProps) {
     ) {
       router.replace(getDefaultRouteForRole(user?.role));
     }
-  }, [hydrated, pathname, router, token, user]);
+  }, [hydrated, pathname, router, sessionChecked, token, user]);
 
   const isAuthenticated = Boolean(user && token);
-  const isCurrentPublicRoute = PUBLIC_ROUTES.has(pathname ?? '') || isPublicRoute(pathname ?? '');
+  const isCurrentPublicRoute =
+    PUBLIC_ROUTES.has(pathname ?? "") || isPublicRoute(pathname ?? "");
 
-  if (!hydrated && !isCurrentPublicRoute) {
+  if (!sessionChecked && !isCurrentPublicRoute) {
     return <div className="min-h-screen bg-background" />;
   }
 
-  if (hydrated && !isAuthenticated && !isCurrentPublicRoute) {
+  if (sessionChecked && !isAuthenticated && !isCurrentPublicRoute) {
     return <div className="min-h-screen bg-background" />;
   }
 
   if (
-    hydrated &&
+    sessionChecked &&
     isAuthenticated &&
     !isCurrentPublicRoute &&
-    !hasRouteAccess(user?.role, pathname ?? '')
+    !hasRouteAccess(user?.role, pathname ?? "")
   ) {
     return <div className="min-h-screen bg-background" />;
   }
