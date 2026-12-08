@@ -75,10 +75,6 @@ export const getApiBaseUrl = (): string | null => {
   return '/api';
 };
 
-const getAuthToken = (): string | null => {
-  return null;
-};
-
 const notifyAuthExpired = () => {
   if (typeof window !== 'undefined') {
     for (const key of TOKEN_STORAGE_KEYS) {
@@ -112,13 +108,10 @@ const createRequestId = () => {
 };
 
 const buildHeaders = (data?: unknown): HeadersInit => {
-  const token = getAuthToken();
-
   return {
     Accept: 'application/json',
     'X-Request-Id': createRequestId(),
     ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 };
 
@@ -194,8 +187,6 @@ const tryRefreshToken = async (): Promise<boolean> => {
     if (!res.ok) return false;
 
     const body = (await res.json()) as {
-      accessToken?: string;
-      refreshToken?: string;
       session?: {
         id?: string;
       };
