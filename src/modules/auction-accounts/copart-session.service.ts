@@ -36,6 +36,12 @@ import {
   resolveCopartWebviewUpstreamReferer,
 } from './copart/copart-g2-urls';
 import {
+  syncLockKey,
+  buildSyncLockValue,
+  parseSyncLockHeartbeatTimestamp,
+  isSyncLockStale,
+} from './copart/copart-sync-lock';
+import {
   parseLotNumber,
   buildTodaysAuctionLabel,
   determineTodaysAuctionState,
@@ -86,7 +92,6 @@ const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
 const COPART_SYNC_LOCK_HEARTBEAT_INTERVAL_MS = 60 * 1000;
-const COPART_SYNC_LOCK_STALE_AFTER_MS = 5 * 60 * 1000;
 const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
 const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won', 'sale-list']);
@@ -2892,40 +2897,6 @@ export class CopartSessionService {
     throw new InternalServerErrorException(lastError?.message ?? 'Unknown Copart automation error');
   }
 
-  private syncLockKey(accountId: string): string {
-    return `auction-sync-lock:${accountId}`;
-  }
-
-  private buildSyncLockValue(owner: string): string {
-    return `${owner}|${Date.now()}`;
-  }
-
-  private parseSyncLockHeartbeatTimestamp(lockValue: string | null): number | null {
-    if (!lockValue) {
-      return null;
-    }
-
-    if (lockValue.includes('|')) {
-      const [, rawTimestamp] = lockValue.split('|', 2);
-      const parsed = Number.parseInt(rawTimestamp, 10);
-      return Number.isFinite(parsed) ? parsed : null;
-    }
-
-    const parsedDate = Date.parse(lockValue);
-
-    return Number.isNaN(parsedDate) ? null : parsedDate;
-  }
-
-  private isSyncLockStale(lockValue: string | null): boolean {
-    const heartbeatTimestamp = this.parseSyncLockHeartbeatTimestamp(lockValue);
-
-    if (!heartbeatTimestamp) {
-      return false;
-    }
-
-    return Date.now() - heartbeatTimestamp > COPART_SYNC_LOCK_STALE_AFTER_MS;
-  }
-
   private startSyncLockHeartbeat(accountId: string, lease: CopartSyncLockLease): () => void {
     if (!lease.lockValue) {
       return () => {
@@ -2967,7 +2938,7 @@ export class CopartSessionService {
   private async tryAcquireSyncLock(accountId: string, lockValue: string): Promise<boolean> {
     const result = await this.redisCache
       .getClient()
-      .set(this.syncLockKey(accountId), lockValue, 'EX', COPART_SYNC_LOCK_TTL_SECONDS, 'NX');
+      .set(syncLockKey(accountId), lockValue, 'EX', COPART_SYNC_LOCK_TTL_SECONDS, 'NX');
 
     return result === 'OK';
   }
@@ -2981,7 +2952,7 @@ export class CopartSessionService {
       .eval(
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
         1,
-        this.syncLockKey(accountId),
+        syncLockKey(accountId),
         expectedLockValue,
       );
 
@@ -2997,14 +2968,14 @@ export class CopartSessionService {
       return null;
     }
 
-    const refreshedLockValue = this.buildSyncLockValue(owner);
+    const refreshedLockValue = buildSyncLockValue(owner);
 
     const result = await this.redisCache
       .getClient()
       .eval(
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) else return nil end",
         1,
-        this.syncLockKey(accountId),
+        syncLockKey(accountId),
         expectedLockValue,
         refreshedLockValue,
         String(COPART_SYNC_LOCK_TTL_SECONDS),
@@ -3018,15 +2989,15 @@ export class CopartSessionService {
     owner: string,
   ): Promise<CopartSyncLockLease | null> {
     try {
-      const initialLockValue = this.buildSyncLockValue(owner);
+      const initialLockValue = buildSyncLockValue(owner);
 
       if (await this.tryAcquireSyncLock(accountId, initialLockValue)) {
         return { owner, lockValue: initialLockValue };
       }
 
-      const existingLockValue = await this.redisCache.get(this.syncLockKey(accountId));
+      const existingLockValue = await this.redisCache.get(syncLockKey(accountId));
 
-      if (!existingLockValue || !this.isSyncLockStale(existingLockValue)) {
+      if (!existingLockValue || !isSyncLockStale(existingLockValue)) {
         return null;
       }
 
@@ -3038,7 +3009,7 @@ export class CopartSessionService {
 
       this.logger.warn(`Recovered stale sync lock for account ${accountId}`);
 
-      const retryLockValue = this.buildSyncLockValue(owner);
+      const retryLockValue = buildSyncLockValue(owner);
 
       if (!(await this.tryAcquireSyncLock(accountId, retryLockValue))) {
         return null;
