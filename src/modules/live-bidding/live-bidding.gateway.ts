@@ -18,6 +18,7 @@ import { ACCESS_TOKEN_COOKIE_NAME, getCookieValue } from '../../auth/auth-cookie
 import { getAccessTokenInvalidAfterKey } from '../../auth/session-invalidation';
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { AppConfigService } from '../../config/app-config.service';
+import { resolveCorsOrigins } from '../../config/cors-origins';
 import { PrismaService } from '../../database/prisma.service';
 
 interface SocketUser {
@@ -25,26 +26,12 @@ interface SocketUser {
   role: Role;
 }
 
-const resolveGatewayCorsOrigins = (): string[] | boolean => {
-  const raw = process.env.CORS_ORIGINS?.trim();
-  if (!raw) {
-    return process.env.NODE_ENV === 'production' ? false : true;
-  }
-  if (raw === '*') {
-    return process.env.NODE_ENV === 'production' ? false : true;
-  }
-  return raw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-};
-
 const WORKER_EMIT_CHANNEL = 'live-bidding:worker-emit';
 
 @WebSocketGateway({
   namespace: '/live-bidding',
   cors: {
-    origin: resolveGatewayCorsOrigins(),
+    origin: resolveCorsOrigins(),
     credentials: true,
   },
 })
@@ -166,11 +153,11 @@ export class LiveBiddingGateway
 
     if (role === Role.dealer) {
       const dealers = await this.prisma.dealer.findMany({
-        where: { ownerId: userId },
+        where: { ownerId: userId, deletedAt: null },
         select: { id: true },
       });
       const accounts = await this.prisma.auctionAccount.findMany({
-        where: { dealerId: { in: dealers.map((d) => d.id) } },
+        where: { dealerId: { in: dealers.map((d) => d.id) }, deletedAt: null },
         select: { id: true },
       });
       return accounts.map((a) => a.id);

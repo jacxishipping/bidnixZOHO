@@ -21,6 +21,7 @@ import { DealerOnlyGuard } from '../common/guards/dealer-only.guard';
 import { AppConfigService } from '../config/app-config.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AuthUser } from '../common/interfaces/auth-user.interface';
+import { resolveClientIp } from '../common/http/client-ip';
 
 import {
   REFRESH_TOKEN_COOKIE_NAME,
@@ -45,6 +46,7 @@ import { DisableMfaDto } from './dto/disable-mfa.dto';
 type AuthRequest = {
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string };
 };
 
 const LOGIN_THROTTLE =
@@ -61,19 +63,6 @@ const resolveUserAgent = (request: AuthRequest) => {
 
 const resolveRefreshToken = (request: AuthRequest, dto?: RefreshTokenDto) =>
   dto?.refreshToken?.trim() || getCookieValue(request, REFRESH_TOKEN_COOKIE_NAME);
-
-const resolveClientIp = (request: AuthRequest): string => {
-  const forwardedForHeader = request.headers?.['x-forwarded-for'];
-  const forwardedFor = Array.isArray(forwardedForHeader)
-    ? forwardedForHeader[0]
-    : forwardedForHeader;
-
-  if (forwardedFor) {
-    return forwardedFor.split(',')[0]?.trim() || 'unknown';
-  }
-
-  return request.ip?.trim() || 'unknown';
-};
 
 @Controller('auth')
 export class AuthController {

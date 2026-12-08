@@ -142,6 +142,8 @@ describe('Auth API', () => {
 
     app = testApp.app;
     baseUrl = testApp.baseUrl;
+    // Match production behind one proxy hop so X-Forwarded-For is honored.
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
   });
 
   afterEach(async () => {

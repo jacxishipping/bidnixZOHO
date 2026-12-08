@@ -62,7 +62,9 @@ export class AuctionAccountAccessGrantsService {
     }
 
     const [account, broker, customer] = await Promise.all([
-      this.prisma.auctionAccount.findUnique({ where: { id: dto.auctionAccountId } }),
+      this.prisma.auctionAccount.findUnique({
+        where: { id: dto.auctionAccountId, deletedAt: null },
+      }),
       dto.brokerId ? this.prisma.broker.findUnique({ where: { id: dto.brokerId } }) : null,
       dto.customerId ? this.prisma.customer.findUnique({ where: { id: dto.customerId } }) : null,
     ]);

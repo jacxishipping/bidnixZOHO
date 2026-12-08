@@ -89,18 +89,21 @@ export class AccessResolutionService {
 
   async resolveAccessibleAccounts(userId: string, role: Role): Promise<string[]> {
     if (role === Role.admin) {
-      const accounts = await this.prisma.auctionAccount.findMany({ select: { id: true } });
+      const accounts = await this.prisma.auctionAccount.findMany({
+        where: { deletedAt: null },
+        select: { id: true },
+      });
       return accounts.map((a) => a.id);
     }
 
     if (role === Role.dealer) {
       const dealers = await this.prisma.dealer.findMany({
-        where: { ownerId: userId },
+        where: { ownerId: userId, deletedAt: null },
         select: { id: true },
       });
       const dealerIds = dealers.map((d) => d.id);
       const accounts = await this.prisma.auctionAccount.findMany({
-        where: { dealerId: { in: dealerIds } },
+        where: { dealerId: { in: dealerIds }, deletedAt: null },
         select: { id: true },
       });
       return accounts.map((a) => a.id);
@@ -111,13 +114,13 @@ export class AccessResolutionService {
 
     if (role === Role.customer) {
       const customer = await this.prisma.customer.findUnique({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: { id: true },
       });
       if (customer) customerId = customer.id;
     } else if (role === Role.broker) {
       const broker = await this.prisma.broker.findUnique({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: { id: true },
       });
       if (broker) brokerId = broker.id;
@@ -163,14 +166,14 @@ export class AccessResolutionService {
 
     if (role === Role.customer) {
       const customer = await this.prisma.customer.findUnique({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: { id: true, dealerId: true },
       });
       customerId = customer?.id;
       dealerId = customer?.dealerId;
     } else if (role === Role.broker) {
       const broker = await this.prisma.broker.findUnique({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: { id: true, dealerId: true },
       });
       brokerId = broker?.id;

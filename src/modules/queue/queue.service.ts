@@ -108,7 +108,7 @@ export class QueueService {
     }
 
     const account = await this.prisma.auctionAccount.findUnique({
-      where: { id: accountId },
+      where: { id: accountId, deletedAt: null },
       select: { dealerId: true },
     });
 

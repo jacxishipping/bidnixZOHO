@@ -1,25 +1,17 @@
 import { config as loadDotenv } from 'dotenv';
 loadDotenv();
 
-import { initSentry } from './common/sentry/sentry.bootstrap';
-initSentry({
-  dsn: process.env.SENTRY_DSN,
-  environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV ?? 'development',
-  release: process.env.APP_RELEASE ?? process.env.APP_GIT_SHA ?? 'unknown',
-  tracesSampleRate: Number.parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1') || 0.1,
-});
+import { initSentryFromEnvironment } from './common/sentry/sentry.bootstrap';
+initSentryFromEnvironment();
 
-import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
-import { json, urlencoded } from 'express';
 import type { Server } from 'http';
 import { Logger as PinoLogger } from 'nestjs-pino';
 
+import { configureHttpApp, VIEWER_ALLOWED_HEADERS } from './common/bootstrap/http-bootstrap';
 import { AppConfigService } from './config/app-config.service';
 import { validateEnvironment } from './config/validate-env';
-import { SentryExceptionFilter } from './common/sentry/sentry-exception.filter';
-import { applySecurity } from './common/security/security.middleware';
 import { CopartLiveBrowserlessViewerService } from './modules/auction-accounts/copart-live-browserless-viewer.service';
 import { ViewerAppModule } from './viewer-app.module';
 
@@ -40,31 +32,11 @@ async function bootstrap() {
     next();
   });
 
-  app.enableCors({
-    origin: configService.corsOrigins,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
-    exposedHeaders: ['X-Request-Id'],
-    credentials: true,
-  });
-
-  app.use(json({ limit: '1mb' }));
-  app.use(urlencoded({ extended: true, limit: '1mb' }));
-
-  const http = app.getHttpAdapter().getInstance();
-  http.disable('x-powered-by');
   // Viewer proxies third-party HTML/JS — a strict CSP would break it.
-  applySecurity(app, { mode: 'viewer-proxy' });
-
-  app.setGlobalPrefix('api');
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
-  app.useGlobalFilters(new SentryExceptionFilter(app.getHttpAdapter()));
+  configureHttpApp(app, configService, {
+    securityMode: 'viewer-proxy',
+    allowedHeaders: VIEWER_ALLOWED_HEADERS,
+  });
 
   const port = configService.port;
   await app.listen(port, '0.0.0.0');

@@ -1,43 +1,9 @@
 import { INestApplication, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 
 import { AppConfigService } from '../config/app-config.service';
 
-const SOFT_DELETE_MODELS = new Set(['Dealer', 'Broker', 'Customer', 'Vehicle', 'AuctionAccount']);
-
-function softDeleteWhere(existing?: Record<string, unknown>): Record<string, unknown> {
-  const where = existing ?? {};
-  if (where['deletedAt'] === undefined) {
-    where['deletedAt'] = null;
-  }
-  return where;
-}
-
-function createSoftDeleteReadExtension() {
-  const wrap =
-    (fn: any) =>
-    async ({ model, args, query }: any) => {
-      if (SOFT_DELETE_MODELS.has(model)) {
-        args.where = softDeleteWhere(args.where);
-      }
-      return query(args);
-    };
-
-  return Prisma.defineExtension({
-    query: {
-      $allModels: {
-        findFirst: wrap('findFirst'),
-        findFirstOrThrow: wrap('findFirstOrThrow'),
-        findUnique: wrap('findUnique'),
-        findUniqueOrThrow: wrap('findUniqueOrThrow'),
-        findMany: wrap('findMany'),
-        count: wrap('count'),
-        aggregate: wrap('aggregate'),
-        groupBy: wrap('groupBy'),
-      } as any,
-    },
-  });
-}
+import { createSoftDeleteReadExtension } from './soft-delete.extension';
 
 type SoftDeleteModel = 'dealer' | 'broker' | 'customer' | 'vehicle' | 'auctionAccount';
 

@@ -17,6 +17,8 @@ pnpm-lock.yaml
 yarn.lock
 dump.json
 clean-dump.json
+shared/api-client/openapi.json
+shared/api-client/types.ts
 live-feed.json
 webview_resp.json
 *.har

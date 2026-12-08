@@ -1,13 +1,8 @@
 import { config as loadDotenv } from 'dotenv';
 loadDotenv();
 
-import { initSentry } from './common/sentry/sentry.bootstrap';
-initSentry({
-  dsn: process.env.SENTRY_DSN,
-  environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV ?? 'development',
-  release: process.env.APP_RELEASE ?? process.env.APP_GIT_SHA ?? 'unknown',
-  tracesSampleRate: Number.parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1') || 0.1,
-});
+import { initSentryFromEnvironment } from './common/sentry/sentry.bootstrap';
+initSentryFromEnvironment();
 
 process.env.QUEUE_WORKERS_ENABLED = process.env.QUEUE_WORKERS_ENABLED ?? 'true';
 process.env.SCHEDULER_ENABLED = process.env.SCHEDULER_ENABLED ?? 'true';

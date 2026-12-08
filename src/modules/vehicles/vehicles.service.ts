@@ -1661,11 +1661,13 @@ export class VehiclesService {
     auctionAccountId?: string | null,
   ): Promise<void> {
     const [dealer, broker, customer, auctionAccount] = await Promise.all([
-      this.prisma.dealer.findUnique({ where: { id: dealerId } }),
-      this.prisma.broker.findUnique({ where: { id: brokerId } }),
-      this.prisma.customer.findUnique({ where: { id: customerId } }),
+      this.prisma.dealer.findUnique({ where: { id: dealerId, deletedAt: null } }),
+      this.prisma.broker.findUnique({ where: { id: brokerId, deletedAt: null } }),
+      this.prisma.customer.findUnique({ where: { id: customerId, deletedAt: null } }),
       auctionAccountId
-        ? this.prisma.auctionAccount.findUnique({ where: { id: auctionAccountId } })
+        ? this.prisma.auctionAccount.findUnique({
+            where: { id: auctionAccountId, deletedAt: null },
+          })
         : null,
     ]);
 

@@ -22,6 +22,8 @@ module.exports = [
       'extracted_app/**',
       'node_modules/**',
       'storage/**',
+      'shared/api-client/openapi.json',
+      'shared/api-client/types.ts',
       'mobile/**',
       'ui/**',
       '*.png',

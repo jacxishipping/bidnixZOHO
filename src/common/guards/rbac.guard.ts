@@ -93,7 +93,7 @@ export class RbacGuard implements CanActivate {
   private async resolveDealerIds(userId: string, role: Role): Promise<string[]> {
     if (role === Role.dealer) {
       const dealers = await this.prisma.dealer.findMany({
-        where: { ownerId: userId },
+        where: { ownerId: userId, deletedAt: null },
         select: { id: true },
       });
       return dealers.map((d) => d.id);
@@ -101,7 +101,7 @@ export class RbacGuard implements CanActivate {
 
     if (role === Role.broker) {
       const broker = await this.prisma.broker.findUnique({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: { dealerId: true },
       });
       return broker ? [broker.dealerId] : [];
@@ -109,7 +109,7 @@ export class RbacGuard implements CanActivate {
 
     if (role === Role.customer) {
       const customer = await this.prisma.customer.findUnique({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: { dealerId: true },
       });
       return customer ? [customer.dealerId] : [];
@@ -190,7 +190,7 @@ export class RbacGuard implements CanActivate {
       }
 
       const broker = await this.prisma.broker.findUnique({
-        where: { id: brokerId },
+        where: { id: brokerId, deletedAt: null },
         select: { dealerId: true },
       });
 
@@ -207,7 +207,7 @@ export class RbacGuard implements CanActivate {
       }
 
       const profile = await this.prisma.broker.findUnique({
-        where: { userId: user.id },
+        where: { userId: user.id, deletedAt: null },
         select: { id: true, dealerId: true },
       });
 
@@ -233,7 +233,7 @@ export class RbacGuard implements CanActivate {
 
       if (request.params.id) {
         const broker = await this.prisma.broker.findUnique({
-          where: { id: request.params.id },
+          where: { id: request.params.id, deletedAt: null },
           select: { dealerId: true },
         });
 
@@ -262,7 +262,7 @@ export class RbacGuard implements CanActivate {
       if (action === 'write') throw new ForbiddenException('Customer read-only access');
 
       const profile = await this.prisma.customer.findUnique({
-        where: { userId: user.id },
+        where: { userId: user.id, deletedAt: null },
         select: { id: true, dealerId: true },
       });
 
@@ -293,7 +293,7 @@ export class RbacGuard implements CanActivate {
       }
 
       const customer = await this.prisma.customer.findUnique({
-        where: { id: customerId },
+        where: { id: customerId, deletedAt: null },
         select: { dealerId: true },
       });
 
@@ -341,7 +341,7 @@ export class RbacGuard implements CanActivate {
 
       if (vehicleId) {
         const vehicle = await this.prisma.vehicle.findUnique({
-          where: { id: vehicleId },
+          where: { id: vehicleId, deletedAt: null },
           select: { dealerId: true, brokerId: true },
         });
 
@@ -363,7 +363,7 @@ export class RbacGuard implements CanActivate {
 
       if (vehicleId) {
         const vehicle = await this.prisma.vehicle.findUnique({
-          where: { id: vehicleId },
+          where: { id: vehicleId, deletedAt: null },
           select: { dealerId: true, customerId: true },
         });
 
@@ -384,7 +384,7 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.dealer && vehicleId) {
       const vehicle = await this.prisma.vehicle.findUnique({
-        where: { id: vehicleId },
+        where: { id: vehicleId, deletedAt: null },
         select: { dealerId: true },
       });
 
@@ -585,7 +585,7 @@ export class RbacGuard implements CanActivate {
 
     if (accountId) {
       const account = await this.prisma.auctionAccount.findUnique({
-        where: { id: accountId },
+        where: { id: accountId, deletedAt: null },
         select: { dealerId: true },
       });
 
@@ -648,7 +648,7 @@ export class RbacGuard implements CanActivate {
     // Validate the parent auction account belongs to the dealer
     if (accountId) {
       const account = await this.prisma.auctionAccount.findUnique({
-        where: { id: accountId },
+        where: { id: accountId, deletedAt: null },
         select: { dealerId: true },
       });
 
@@ -948,7 +948,10 @@ export class RbacGuard implements CanActivate {
   }
 
   private async resolveBrokerProfileId(userId: string): Promise<string> {
-    const broker = await this.prisma.broker.findUnique({ where: { userId }, select: { id: true } });
+    const broker = await this.prisma.broker.findUnique({
+      where: { userId, deletedAt: null },
+      select: { id: true },
+    });
     if (!broker) {
       throw new ForbiddenException('Broker profile not found');
     }
@@ -957,7 +960,7 @@ export class RbacGuard implements CanActivate {
 
   private async resolveCustomerProfileId(userId: string): Promise<string> {
     const customer = await this.prisma.customer.findUnique({
-      where: { userId },
+      where: { userId, deletedAt: null },
       select: { id: true },
     });
     if (!customer) {

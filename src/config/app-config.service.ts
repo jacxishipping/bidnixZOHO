@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { SignOptions } from 'jsonwebtoken';
 
+import { resolveCorsOrigins, type CorsOriginSetting } from './cors-origins';
 import { getOptionalEnv, getPort, getRequiredEnv, initializeEnvironment } from './env';
 
 const DEFAULT_USERNAME_SELECTORS = [
@@ -182,7 +183,7 @@ export class AppConfigService {
   }
 
   get authCookieSecure(): boolean {
-    return parseBooleanEnv(getOptionalEnv('AUTH_COOKIE_SECURE'), false);
+    return parseBooleanEnv(getOptionalEnv('AUTH_COOKIE_SECURE'), this.nodeEnv === 'production');
   }
 
   get auctionCredentialsEncryptionKey(): string {
@@ -254,16 +255,35 @@ export class AppConfigService {
     );
   }
 
-  get corsOrigins(): string[] | true {
-    const raw = getOptionalEnv('CORS_ORIGINS');
-    if (!raw || raw === '*') {
-      return true;
+  get corsOrigins(): CorsOriginSetting {
+    return resolveCorsOrigins(this.nodeEnv);
+  }
+
+  /**
+   * Express `trust proxy` setting. Controls whether `req.ip` honors
+   * X-Forwarded-For. Accepts true/false, a hop count, or an IP/CIDR list.
+   */
+  get trustProxy(): boolean | number | string {
+    const raw = getOptionalEnv('TRUST_PROXY')?.trim();
+
+    if (!raw) {
+      return false;
     }
 
-    return raw
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+    const normalized = raw.toLowerCase();
+    if (normalized === 'true') {
+      return true;
+    }
+    if (normalized === 'false') {
+      return false;
+    }
+
+    const hops = Number(raw);
+    if (Number.isInteger(hops) && hops >= 0) {
+      return hops;
+    }
+
+    return raw;
   }
 
   get databaseUrl(): string {

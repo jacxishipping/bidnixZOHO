@@ -6,16 +6,23 @@
 ## Regenerating
 
 ```bash
-# 1. Make sure the backend is running on http://localhost:4000
-npm run backend:dev      # or: npm run dev:all
-
-# 2. Pull the spec and emit TS types.
-npm run api:types
+# Regenerate openapi.json from the Nest controllers, then the TS types.
+npm run api:spec
+npm run api:types:from-file
 ```
 
-`api:types` calls `openapi-typescript` against `/api/docs-json` and writes
-the result here. To regenerate from a file you already saved, use
-`npm run api:types:from-file` after dropping `openapi.json` next to this README.
+`api:spec` boots the Nest dependency graph without listening or touching the
+database and writes `openapi.json` here. `api:types:from-file` turns that
+document into `types.ts` with `openapi-typescript`.
+
+To pull the spec from a running backend instead, start it on
+http://localhost:4000 and run `npm run api:types`.
+
+## Drift check
+
+`npm run api:contract:check` regenerates both files and fails when the
+committed contract differs. CI runs it on every pull request, so a controller
+or DTO change that is not reflected in the client fails the build.
 
 ## Consuming
 

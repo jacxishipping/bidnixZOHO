@@ -133,6 +133,73 @@ const validateBrowserlessToken = () => {
   }
 };
 
+const parseOriginList = (rawValue: string): string[] =>
+  rawValue
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+/**
+ * With credentialed CORS, a wildcard reflects any origin and lets any site
+ * issue authenticated requests. Production must use an explicit allowlist.
+ */
+const validateProductionCorsOrigins = () => {
+  if (process.env.NODE_ENV !== 'production') {
+    return;
+  }
+
+  const rawValue = process.env.CORS_ORIGINS?.trim();
+
+  if (!rawValue) {
+    throw new Error('CORS_ORIGINS must be set to an explicit origin allowlist in production');
+  }
+
+  const origins = parseOriginList(rawValue);
+
+  if (origins.length === 0) {
+    throw new Error('CORS_ORIGINS must contain at least one origin in production');
+  }
+
+  for (const origin of origins) {
+    if (origin === '*') {
+      throw new Error(
+        'CORS_ORIGINS cannot contain "*" in production: credentialed requests must not reflect arbitrary origins',
+      );
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      throw new Error(`CORS_ORIGINS entry "${origin}" must be an absolute URL`);
+    }
+
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      throw new Error(`CORS_ORIGINS entry "${origin}" must use http or https`);
+    }
+
+    if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      throw new Error(
+        `CORS_ORIGINS entry "${origin}" must be an origin only (scheme://host[:port])`,
+      );
+    }
+  }
+};
+
+const validateProductionCookieSecurity = () => {
+  if (process.env.NODE_ENV !== 'production') {
+    return;
+  }
+
+  const rawValue = process.env.AUTH_COOKIE_SECURE?.trim().toLowerCase();
+
+  if (rawValue && ['0', 'false', 'no', 'off'].includes(rawValue)) {
+    throw new Error(
+      'AUTH_COOKIE_SECURE cannot be disabled in production: auth cookies must use the Secure flag',
+    );
+  }
+};
+
 /**
  * Eagerly validates all required environment variables at startup.
  * Throws a clear, aggregated error message instead of letting
@@ -176,6 +243,14 @@ export function validateEnvironment(): void {
   validateOptionalBrowserlessUrl();
   validateBrowserlessToken();
   validateOptionalPositiveInteger('BROWSERLESS_TIMEOUT_MS');
+  validateProductionCorsOrigins();
+  validateProductionCookieSecurity();
+
+  if (process.env.NODE_ENV === 'production' && !process.env.TRUST_PROXY?.trim()) {
+    logger.warn(
+      'TRUST_PROXY is not set. Behind a load balancer or reverse proxy, client IPs resolve to the proxy and per-IP rate limits are shared. Set TRUST_PROXY to the hop count (e.g. "1") or "true".',
+    );
+  }
 
   logger.log('All required environment variables are present');
 }
