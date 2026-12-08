@@ -13,6 +13,7 @@
     "lib/**/*.tsx",
     "store/**/*.ts",
     "store/**/*.tsx",
+    "jest.setup.ts",
     "next.config.ts",
     "tailwind.config.ts"
   ],
