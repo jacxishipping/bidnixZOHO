@@ -22,6 +22,7 @@
     "test:load:live-bidding": "k6 run load-tests/live-bidding-heartbeat.js",
     "test:critical-paths": "jest --config jest.config.cjs --runInBand --runTestsByPath src/auth/auth.api.spec.ts src/modules/vehicles/lot-watchlist.api.spec.ts",
     "lint": "eslint .",
+    "lint:any": "node scripts/check-any-budget.cjs",
     "test": "prisma generate && jest --config jest.config.cjs --runInBand",
     "scrape:copart": "node scraper.js",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json && tsc --noEmit -p tsconfig.backend.json",

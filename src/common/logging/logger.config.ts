@@ -35,19 +35,16 @@ export function buildLoggerOptions(opts: {
         return 'info';
       },
       serializers: {
-        req(req: any) {
+        req(req: IncomingMessage & { id?: string; remoteAddress?: string }) {
           return {
             id: req.id,
             method: req.method,
             url: req.url,
             remoteAddress: req.remoteAddress,
-            userAgent:
-              typeof req.headers?.['user-agent'] === 'string'
-                ? (req.headers['user-agent'] as string).slice(0, 200)
-                : undefined,
+            userAgent: req.headers['user-agent']?.slice(0, 200),
           };
         },
-        res(res: any) {
+        res(res: ServerResponse) {
           return { statusCode: res.statusCode };
         },
       },

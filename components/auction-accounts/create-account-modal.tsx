@@ -40,6 +40,10 @@ const WIZARD_STEPS = [
   },
 ] as const;
 
+type DealerOption = { id: string; name: string };
+
+type DealerListResponse = { data?: DealerOption[] };
+
 type CreateAccountModalProps = {
   open: boolean;
   onClose: () => void;
@@ -63,9 +67,9 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
   } | null>(null);
 
   // Fetch dealers to assign this account to
-  const { data: dealersRes } = useGet<any>(open ? '/dealers?limit=100' : null);
-  const dealers = dealersRes?.data || [];
-  const selectedDealer = dealers.find((dealer: any) => dealer.id === dealerId);
+  const { data: dealersRes } = useGet<DealerListResponse>(open ? '/dealers?limit=100' : null);
+  const dealers: DealerOption[] = dealersRes?.data ?? [];
+  const selectedDealer = dealers.find((dealer) => dealer.id === dealerId);
 
   useEffect(() => {
     if (!dealerId && dealers.length === 1) {
@@ -246,14 +250,14 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
       onClick={handleClose}
     >
       <div
-        className="relative w-full max-w-2xl rounded-xl border border-border bg-card shadow-2xl"
+        className="border-border bg-card relative w-full max-w-2xl rounded-xl border shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/95 p-5 backdrop-blur">
+        <div className="border-border bg-background/95 sticky top-0 z-10 flex items-center justify-between border-b p-5 backdrop-blur">
           <h2 className="text-xl font-bold tracking-tight">Add Auction Account</h2>
           <Button
             variant="ghost"
@@ -276,7 +280,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
 
             {!isSubmittingFlow ? (
               <>
-                <div className="rounded-lg border border-border bg-background/40 p-4">
+                <div className="border-border bg-background/40 rounded-lg border p-4">
                   <div className="grid gap-2 sm:grid-cols-3">
                     {WIZARD_STEPS.map((step) => {
                       const isComplete = step.id < currentStep;
@@ -292,8 +296,8 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                           >
                             Step {step.id}
                           </p>
-                          <p className="mt-1 text-sm font-medium text-textPrimary">{step.title}</p>
-                          <p className="mt-1 text-textSecondary">{step.description}</p>
+                          <p className="text-textPrimary mt-1 text-sm font-medium">{step.title}</p>
+                          <p className="text-textSecondary mt-1">{step.description}</p>
                         </div>
                       );
                     })}
@@ -312,28 +316,28 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                           setStepError(null);
                         }}
                         disabled={isLocked || setupProgress?.status === 'saved'}
-                        className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                        className="border-border bg-background focus:border-gold focus:ring-gold w-full rounded border p-2.5 text-sm outline-none focus:ring-1"
                       >
                         <option value="" disabled>
                           -- Select Dealership --
                         </option>
-                        {dealers.map((d: any) => (
+                        {dealers.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.name}
                           </option>
                         ))}
                       </select>
-                      <p className="text-xs text-textSecondary">
+                      <p className="text-textSecondary text-xs">
                         Accounts must be bound to a dealership before they can be shared.
                       </p>
                     </div>
 
                     <div className="space-y-2 sm:col-span-2">
                       <label className="text-sm font-medium">Platform</label>
-                      <div className="flex rounded border border-border bg-background p-1">
+                      <div className="border-border bg-background flex rounded border p-1">
                         <button
                           type="button"
-                          className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'copart' ? 'border border-border bg-card font-semibold text-gold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
+                          className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'copart' ? 'border-border bg-card text-gold border font-semibold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
                           disabled={isLocked || setupProgress?.status === 'saved'}
                           onClick={() => {
                             setPlatform('copart');
@@ -344,7 +348,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                         </button>
                         <button
                           type="button"
-                          className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'iaai' ? 'border border-border bg-card font-semibold text-gold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
+                          className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'iaai' ? 'border-border bg-card text-gold border font-semibold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
                           disabled={isLocked || setupProgress?.status === 'saved'}
                           onClick={() => {
                             setPlatform('iaai');
@@ -372,7 +376,7 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                           setStepError(null);
                         }}
                         disabled={isLocked || setupProgress?.status === 'saved'}
-                        className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                        className="border-border bg-background focus:border-gold focus:ring-gold w-full rounded border p-2.5 text-sm outline-none focus:ring-1"
                       />
                     </div>
 
@@ -388,30 +392,30 @@ export function CreateAccountModal({ open, onClose, onSuccess }: CreateAccountMo
                           setStepError(null);
                         }}
                         disabled={isLocked || setupProgress?.status === 'saved'}
-                        className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                        className="border-border bg-background focus:border-gold focus:ring-gold w-full rounded border p-2.5 text-sm outline-none focus:ring-1"
                       />
                     </div>
                   </div>
                 ) : null}
 
                 {currentStep === 3 ? (
-                  <div className="space-y-3 rounded-lg border border-border bg-background/50 p-4">
-                    <h3 className="text-sm font-semibold text-textPrimary">Review Account Setup</h3>
+                  <div className="border-border bg-background/50 space-y-3 rounded-lg border p-4">
+                    <h3 className="text-textPrimary text-sm font-semibold">Review Account Setup</h3>
                     <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                       <p className="text-textSecondary">Dealership</p>
-                      <p className="font-medium text-textPrimary">
+                      <p className="text-textPrimary font-medium">
                         {selectedDealer?.name ?? 'Not selected'}
                       </p>
                       <p className="text-textSecondary">Platform</p>
-                      <p className="font-medium text-textPrimary">{platform.toUpperCase()}</p>
+                      <p className="text-textPrimary font-medium">{platform.toUpperCase()}</p>
                       <p className="text-textSecondary">Login Email</p>
-                      <p className="font-medium text-textPrimary">{email || 'Not entered'}</p>
+                      <p className="text-textPrimary font-medium">{email || 'Not entered'}</p>
                       <p className="text-textSecondary">Password</p>
-                      <p className="font-medium text-textPrimary">
+                      <p className="text-textPrimary font-medium">
                         {password ? '••••••••' : 'Not entered'}
                       </p>
                     </div>
-                    <p className="text-xs text-textSecondary">
+                    <p className="text-textSecondary text-xs">
                       Copart accounts run live verification after creation and stay on this dialog
                       until session token/cookies are persisted.
                     </p>

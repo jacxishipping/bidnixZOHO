@@ -5,15 +5,29 @@ import { Button } from '@/components/ui/button';
 import { Loader2, X } from 'lucide-react';
 import { usePatch } from '@/hooks/useApi';
 
+type EditableAuctionAccount = {
+  id: string;
+  platform?: string | null;
+  email?: string | null;
+  status?: string | null;
+};
+
+type EditAccountUpdatePayload = {
+  platform: string;
+  email: string;
+  status: string;
+  password?: string;
+};
+
 type EditAccountModalProps = {
   open: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  account: any;
+  account: EditableAuctionAccount | null;
 };
 
-type EditAccountModalContentProps = Omit<EditAccountModalProps, 'open'> & {
-  account: any;
+type EditAccountModalContentProps = Omit<EditAccountModalProps, 'open' | 'account'> & {
+  account: EditableAuctionAccount;
 };
 
 function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountModalContentProps) {
@@ -22,13 +36,15 @@ function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountMod
   const [password, setPassword] = useState('');
   const [status, setStatus] = useState(account.status || 'active');
 
-  const { execute, loading, error } = usePatch<any>(`/auction-accounts/${account.id}`);
+  const { execute, loading, error } = usePatch<unknown, EditAccountUpdatePayload>(
+    `/auction-accounts/${account.id}`,
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
     try {
-      const payload: any = {
+      const payload: EditAccountUpdatePayload = {
         platform,
         email,
         status,
@@ -41,21 +57,21 @@ function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountMod
       await execute(payload);
       onSuccess();
       onClose();
-    } catch (err) {
+    } catch {
       // Error handled by hook
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md rounded-xl border border-border bg-card shadow-2xl"
+        className="border-border bg-card relative w-full max-w-md rounded-xl border shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/95 p-5 backdrop-blur">
+        <div className="border-border bg-background/95 sticky top-0 z-10 flex items-center justify-between border-b p-5 backdrop-blur">
           <h2 className="text-xl font-bold tracking-tight">Edit Auction Account</h2>
           <Button
             variant="ghost"
@@ -77,17 +93,17 @@ function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountMod
 
             <div className="space-y-2">
               <label className="text-sm font-medium">Platform</label>
-              <div className="flex rounded border border-border bg-background p-1">
+              <div className="border-border bg-background flex rounded border p-1">
                 <button
                   type="button"
-                  className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'copart' ? 'border border-border bg-card font-semibold text-gold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
+                  className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'copart' ? 'border-border bg-card text-gold border font-semibold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
                   onClick={() => setPlatform('copart')}
                 >
                   Copart
                 </button>
                 <button
                   type="button"
-                  className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'iaai' ? 'border border-border bg-card font-semibold text-gold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
+                  className={`flex-1 rounded py-1.5 text-sm transition-colors ${platform === 'iaai' ? 'border-border bg-card text-gold border font-semibold shadow-sm' : 'text-textSecondary hover:text-textPrimary'}`}
                   onClick={() => setPlatform('iaai')}
                 >
                   IAAI
@@ -101,7 +117,7 @@ function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountMod
                 required
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                className="border-border bg-background focus:border-gold focus:ring-gold w-full rounded border p-2.5 text-sm outline-none focus:ring-1"
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -117,7 +133,7 @@ function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountMod
                 placeholder="buyer@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                className="border-border bg-background focus:border-gold focus:ring-gold w-full rounded border p-2.5 text-sm outline-none focus:ring-1"
               />
             </div>
 
@@ -128,7 +144,7 @@ function EditAccountModalContent({ onClose, onSuccess, account }: EditAccountMod
                 placeholder="Leave blank to keep unchanged"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded border border-border bg-background p-2.5 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                className="border-border bg-background focus:border-gold focus:ring-gold w-full rounded border p-2.5 text-sm outline-none focus:ring-1"
               />
             </div>
 

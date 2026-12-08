@@ -6,6 +6,15 @@ import { PrismaService } from '../../database/prisma.service';
 import { AccessAction, AccessResource } from '../access/access-resource.enum';
 import { ACCESS_CONTROL_KEY, AccessControlMetadata } from '../decorators/access-control.decorator';
 
+interface RbacRequest {
+  method: string;
+  originalUrl?: string;
+  path?: string;
+  params: Record<string, string>;
+  body: Record<string, unknown>;
+  query: Record<string, unknown>;
+}
+
 @Injectable()
 export class RbacGuard implements CanActivate {
   constructor(
@@ -142,7 +151,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     if (user.role !== Role.dealer && user.role !== Role.broker && user.role !== Role.customer) {
       return false;
@@ -178,7 +187,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -254,7 +263,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -311,7 +320,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -327,7 +336,7 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.broker) {
       const brokerId = await this.resolveBrokerProfileId(user.id);
-      const requestedBrokerId = request.query?.brokerId ?? request.body?.brokerId;
+      const requestedBrokerId = this.firstString(request.query?.brokerId, request.body?.brokerId);
 
       if (requestedBrokerId && requestedBrokerId !== brokerId) {
         throw new ForbiddenException('Broker can only access assigned vehicles');
@@ -353,7 +362,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access assigned vehicles');
@@ -377,7 +389,7 @@ export class RbacGuard implements CanActivate {
       }
     }
 
-    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
+    const dealerId = this.firstString(request.body?.dealerId, request.query?.dealerId);
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -400,7 +412,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -414,14 +426,14 @@ export class RbacGuard implements CanActivate {
       throw new ForbiddenException('Customer read-only access');
     }
 
-    const dealerId = request.query.dealerId;
+    const dealerId = this.firstString(request.query.dealerId);
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
 
     if (user.role === Role.broker) {
       const brokerId = await this.resolveBrokerProfileId(user.id);
-      const requestedBrokerId = request.query?.brokerId ?? request.body?.brokerId;
+      const requestedBrokerId = this.firstString(request.query?.brokerId, request.body?.brokerId);
 
       if (requestedBrokerId && requestedBrokerId !== brokerId) {
         throw new ForbiddenException('Broker can only access assigned bid data');
@@ -454,7 +466,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access assigned bid data');
@@ -509,7 +524,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -517,7 +532,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access own purchases');
@@ -541,7 +559,7 @@ export class RbacGuard implements CanActivate {
       }
     }
 
-    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
+    const dealerId = this.firstString(request.body?.dealerId, request.query?.dealerId);
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -564,7 +582,7 @@ export class RbacGuard implements CanActivate {
     user: { role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -578,7 +596,7 @@ export class RbacGuard implements CanActivate {
       throw new ForbiddenException('Customer read-only access');
     }
 
-    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
+    const dealerId = this.firstString(request.body?.dealerId, request.query?.dealerId);
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -601,7 +619,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -625,7 +643,7 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.broker) {
       const brokerId = await this.resolveBrokerProfileId(user.id);
-      const requestedBrokerId = request.query?.brokerId ?? request.body?.brokerId;
+      const requestedBrokerId = this.firstString(request.query?.brokerId, request.body?.brokerId);
 
       if (requestedBrokerId && requestedBrokerId !== brokerId) {
         throw new ForbiddenException('Broker can only access own account grants');
@@ -636,7 +654,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access own account grants');
@@ -689,7 +710,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -711,7 +732,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access own policy');
@@ -746,7 +770,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -758,7 +782,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access own invoices');
@@ -767,7 +794,7 @@ export class RbacGuard implements CanActivate {
       this.mergeRequestQuery(request, { customerId });
     }
 
-    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
+    const dealerId = this.firstString(request.body?.dealerId, request.query?.dealerId);
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -797,7 +824,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -809,7 +836,10 @@ export class RbacGuard implements CanActivate {
 
     if (user.role === Role.customer) {
       const customerId = await this.resolveCustomerProfileId(user.id);
-      const requestedCustomerId = request.query?.customerId ?? request.body?.customerId;
+      const requestedCustomerId = this.firstString(
+        request.query?.customerId,
+        request.body?.customerId,
+      );
 
       if (requestedCustomerId && requestedCustomerId !== customerId) {
         throw new ForbiddenException('Customer can only access own payments');
@@ -818,7 +848,7 @@ export class RbacGuard implements CanActivate {
       this.mergeRequestQuery(request, { customerId });
     }
 
-    const dealerId = request.body?.dealerId ?? request.query?.dealerId;
+    const dealerId = this.firstString(request.body?.dealerId, request.query?.dealerId);
     if (dealerId && dealerIds.length > 0 && !dealerIds.includes(dealerId)) {
       throw new ForbiddenException('Access outside assigned dealer is not allowed');
     }
@@ -848,7 +878,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -885,7 +915,7 @@ export class RbacGuard implements CanActivate {
     user: { id: string; role: Role },
     dealerIds: string[],
     action: AccessAction,
-    request: any,
+    request: RbacRequest,
   ): Promise<boolean> {
     this.enforceDealerScope(user.role, dealerIds, request, action);
 
@@ -943,8 +973,17 @@ export class RbacGuard implements CanActivate {
     return true;
   }
 
-  private getPathResourceId(request: any): string | null {
+  private getPathResourceId(request: RbacRequest): string | null {
     return request.params?.id ?? null;
+  }
+
+  private firstString(...values: unknown[]): string | undefined {
+    for (const value of values) {
+      if (typeof value === 'string') {
+        return value;
+      }
+    }
+    return undefined;
   }
 
   private async resolveBrokerProfileId(userId: string): Promise<string> {
@@ -969,11 +1008,11 @@ export class RbacGuard implements CanActivate {
     return customer.id;
   }
 
-  private mergeRequestQuery(request: any, values: Record<string, unknown>): void {
+  private mergeRequestQuery(request: RbacRequest, values: Record<string, unknown>): void {
     Object.assign(request.query ?? {}, values);
   }
 
-  private mergeRequestBody(request: any, values: Record<string, unknown>): void {
+  private mergeRequestBody(request: RbacRequest, values: Record<string, unknown>): void {
     request.body = {
       ...(request.body ?? {}),
       ...values,
@@ -983,10 +1022,10 @@ export class RbacGuard implements CanActivate {
   private enforceDealerScope(
     role: Role,
     dealerIds: string[],
-    request: any,
+    request: RbacRequest,
     action: AccessAction,
   ): void {
-    const dealerIdFromRequest = request.body?.dealerId ?? request.query?.dealerId;
+    const dealerIdFromRequest = this.firstString(request.body?.dealerId, request.query?.dealerId);
     const pathResourceId = this.getPathResourceId(request);
 
     if (role === Role.broker || role === Role.customer) {
@@ -1001,7 +1040,9 @@ export class RbacGuard implements CanActivate {
 
       // Enforce tenant scope on both read and write paths.
       this.mergeRequestQuery(request, { dealerId: assignedDealerId });
-      this.mergeRequestBody(request, { dealerId: request.body?.dealerId ?? assignedDealerId });
+      this.mergeRequestBody(request, {
+        dealerId: this.firstString(request.body?.dealerId, assignedDealerId),
+      });
 
       return;
     }

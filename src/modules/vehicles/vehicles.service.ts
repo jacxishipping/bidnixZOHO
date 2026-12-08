@@ -24,6 +24,11 @@ import { SaveLotWatchlistItemDto } from './dto/save-lot-watchlist-item.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehicleQueryDto } from './dto/vehicle-query.dto';
 
+type InvoiceSummarySource = {
+  total?: Prisma.Decimal | number | string | null;
+  payments: Array<{ amount: Prisma.Decimal | number | string }>;
+};
+
 type CopartVehicleFields = {
   sourceUrl?: string | null;
   year?: number | null;
@@ -1696,8 +1701,8 @@ export class VehiclesService {
     }
   }
 
-  private applyVisibility(
-    vehicle: any,
+  private applyVisibility<T extends object>(
+    vehicle: T,
     visibility: {
       hasGrantAccess: boolean;
       hideAuctionName?: boolean;
@@ -1705,12 +1710,12 @@ export class VehiclesService {
       hideMaxBid?: boolean;
       hideUnscheduled?: boolean;
     } | null,
-  ) {
+  ): T {
     if (!visibility || !visibility.hasGrantAccess) {
       return vehicle;
     }
 
-    const nextVehicle = { ...vehicle };
+    const nextVehicle = { ...vehicle } as Record<string, unknown>;
 
     if (visibility.hideAuctionName && 'saleTitle' in nextVehicle) {
       nextVehicle.saleTitle = null;
@@ -1730,10 +1735,12 @@ export class VehiclesService {
       nextVehicle.bids = [];
     }
 
-    return nextVehicle;
+    return nextVehicle as T;
   }
 
-  private decoratePurchaseDetails(purchase: any) {
+  private decoratePurchaseDetails<T extends { invoice?: InvoiceSummarySource | null }>(
+    purchase: T | null,
+  ) {
     if (!purchase) {
       return purchase;
     }
@@ -1744,7 +1751,7 @@ export class VehiclesService {
     };
   }
 
-  private buildInvoiceSummary(invoice: any) {
+  private buildInvoiceSummary(invoice: InvoiceSummarySource | null | undefined) {
     if (!invoice) {
       return null;
     }

@@ -29,6 +29,14 @@ import type { PaginatedResponse } from '@/shared/types';
 import { ManageAccessModal } from '@/components/auction-accounts/manage-access-modal';
 import { EditAccountModal } from '@/components/auction-accounts/edit-account-modal';
 
+const getErrorMessage = (error: unknown): string | undefined => {
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return undefined;
+};
+
 type AuctionAccount = {
   id: string;
   platform: 'copart' | 'iaai';
@@ -134,16 +142,16 @@ const AccountRowSkeleton = () => (
     <div className="flex items-start justify-between">
       <div className="space-y-2">
         <div className="flex items-center gap-2">
-          <div className="h-5 w-24 rounded bg-border" />
-          <div className="h-5 w-16 rounded-full bg-border" />
+          <div className="bg-border h-5 w-24 rounded" />
+          <div className="bg-border h-5 w-16 rounded-full" />
         </div>
-        <div className="h-4 w-48 rounded bg-border" />
+        <div className="bg-border h-4 w-48 rounded" />
       </div>
-      <div className="h-8 w-24 rounded bg-border" />
+      <div className="bg-border h-8 w-24 rounded" />
     </div>
     <div className="flex gap-4">
-      <div className="h-4 w-1/4 rounded bg-border" />
-      <div className="h-4 w-1/4 rounded bg-border" />
+      <div className="bg-border h-4 w-1/4 rounded" />
+      <div className="bg-border h-4 w-1/4 rounded" />
     </div>
   </Card>
 );
@@ -206,8 +214,8 @@ export default function AuctionAccountsPage() {
     try {
       await deleteRequest(`/auction-accounts/${id}`);
       setRefetchTrigger((t) => t + 1);
-    } catch (err: any) {
-      alert(`Failed to delete account: ${err.message || 'Unknown error'}`);
+    } catch (err: unknown) {
+      alert(`Failed to delete account: ${getErrorMessage(err) || 'Unknown error'}`);
     }
   };
 
@@ -218,8 +226,8 @@ export default function AuctionAccountsPage() {
         `Copart refresh completed for ${email}. The account name, session cookies, and today's auction lanes were refreshed.`,
       );
       setRefetchTrigger((t) => t + 1);
-    } catch (err: any) {
-      alert(`Failed to refresh account: ${err.message || 'Unknown error'}`);
+    } catch (err: unknown) {
+      alert(`Failed to refresh account: ${getErrorMessage(err) || 'Unknown error'}`);
     }
   };
 
@@ -229,8 +237,8 @@ export default function AuctionAccountsPage() {
     try {
       await patchRequest(`/auction-accounts/${id}`, { isDefault: true });
       setRefetchTrigger((t) => t + 1);
-    } catch (err: any) {
-      alert(`Failed to set the default account: ${err.message || 'Unknown error'}`);
+    } catch (err: unknown) {
+      alert(`Failed to set the default account: ${getErrorMessage(err) || 'Unknown error'}`);
     } finally {
       setDefaultingId(null);
     }
@@ -245,8 +253,10 @@ export default function AuctionAccountsPage() {
         '/auction-accounts/copart-live/browserless-diagnostics',
       );
       setBrowserlessDiagnostics(diagnostics);
-    } catch (err: any) {
-      setDiagnosticsError(err?.message || 'Unable to check Browserless diagnostics right now.');
+    } catch (err: unknown) {
+      setDiagnosticsError(
+        getErrorMessage(err) || 'Unable to check Browserless diagnostics right now.',
+      );
     } finally {
       setDiagnosticsLoading(false);
     }
@@ -296,7 +306,7 @@ export default function AuctionAccountsPage() {
                   setPlatformFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="h-10 rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                className="border-border bg-card focus:border-gold focus:ring-gold h-10 rounded-md border px-3 py-2 text-sm outline-none focus:ring-1"
               >
                 <option value="">All Platforms</option>
                 <option value="copart">Copart Only</option>
@@ -313,11 +323,11 @@ export default function AuctionAccountsPage() {
           }
         />
 
-        <Card className="space-y-3 border-border p-4">
+        <Card className="border-border space-y-3 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-textPrimary">Browserless Diagnostics</h3>
-              <p className="text-xs text-textSecondary">
+              <h3 className="text-textPrimary text-sm font-semibold">Browserless Diagnostics</h3>
+              <p className="text-textSecondary text-xs">
                 Verify Browserless auth and token source used by this runtime.
               </p>
             </div>
@@ -350,7 +360,7 @@ export default function AuctionAccountsPage() {
                   <Badge tone="neutral">HTTP {browserlessDiagnostics.probe.httpStatus}</Badge>
                 ) : null}
                 {browserlessDiagnostics?.probe.checkedAt ? (
-                  <span className="text-xs text-textSecondary">
+                  <span className="text-textSecondary text-xs">
                     Checked{' '}
                     {formatDistanceToNow(new Date(browserlessDiagnostics.probe.checkedAt), {
                       addSuffix: true,
@@ -364,22 +374,22 @@ export default function AuctionAccountsPage() {
                   'Run the diagnostics check to validate Browserless auth.'}
               </p>
 
-              <div className="grid gap-2 text-xs text-textSecondary sm:grid-cols-2">
+              <div className="text-textSecondary grid gap-2 text-xs sm:grid-cols-2">
                 <p>
                   Origin:{' '}
-                  <span className="font-mono text-textPrimary">
+                  <span className="text-textPrimary font-mono">
                     {browserlessDiagnostics?.browserlessOrigin ?? 'Not available'}
                   </span>
                 </p>
                 <p>
                   Token source:{' '}
-                  <span className="font-mono text-textPrimary">
+                  <span className="text-textPrimary font-mono">
                     {browserlessDiagnostics?.tokenSource ?? 'unknown'}
                   </span>
                 </p>
                 <p>
                   Token configured:{' '}
-                  <span className="font-mono text-textPrimary">
+                  <span className="text-textPrimary font-mono">
                     {browserlessDiagnostics
                       ? browserlessDiagnostics.tokenConfigured
                         ? 'yes'
@@ -389,7 +399,7 @@ export default function AuctionAccountsPage() {
                 </p>
                 <p>
                   Token preview:{' '}
-                  <span className="font-mono text-textPrimary">
+                  <span className="text-textPrimary font-mono">
                     {browserlessDiagnostics?.tokenPreview ?? 'Not available'}
                   </span>
                 </p>
@@ -410,7 +420,7 @@ export default function AuctionAccountsPage() {
         ) : (
           <div className="space-y-4">
             {accounts.length === 0 && !loading && (
-              <Card className="p-8 text-center text-textSecondary">
+              <Card className="text-textSecondary p-8 text-center">
                 {isBrokerView
                   ? 'No connected auction accounts are currently available through your dealer access grants.'
                   : isAdminView
@@ -423,7 +433,7 @@ export default function AuctionAccountsPage() {
               {accounts.map((account) => (
                 <Card
                   key={account.id}
-                  className="group flex flex-col justify-between p-5 transition-all hover:border-gold/30"
+                  className="group hover:border-gold/30 flex flex-col justify-between p-5 transition-all"
                 >
                   <div className="space-y-4">
                     {(() => {
@@ -450,19 +460,19 @@ export default function AuctionAccountsPage() {
                                   {account.status}
                                 </Badge>
                                 {account.isDefault && (
-                                  <Badge className="border-gold/40 bg-gold/10 text-xs text-gold">
+                                  <Badge className="border-gold/40 bg-gold/10 text-gold text-xs">
                                     Default
                                   </Badge>
                                 )}
                               </div>
-                              <p className="text-sm font-medium text-textPrimary">
+                              <p className="text-textPrimary text-sm font-medium">
                                 {accountName || 'Account name pending from Copart dashboard'}
                               </p>
-                              <div className="flex w-fit items-center gap-2 rounded border border-border bg-background px-2 py-1 font-mono text-sm text-textSecondary">
+                              <div className="border-border bg-background text-textSecondary flex w-fit items-center gap-2 rounded border px-2 py-1 font-mono text-sm">
                                 {account.email}
                                 <button
                                   onClick={() => onCopyText(account.email, account.id)}
-                                  className="text-textSecondary transition-colors hover:text-textPrimary"
+                                  className="text-textSecondary hover:text-textPrimary transition-colors"
                                   title="Copy email"
                                 >
                                   {copiedId === account.id ? (
@@ -474,7 +484,7 @@ export default function AuctionAccountsPage() {
                               </div>
                             </div>
                             <div className="flex flex-col items-end gap-2">
-                              <Badge className="flex gap-1 border-border bg-background text-textSecondary">
+                              <Badge className="border-border bg-background text-textSecondary flex gap-1">
                                 <Server size={14} />
                                 Browserless linked
                               </Badge>
@@ -483,7 +493,7 @@ export default function AuctionAccountsPage() {
                                   <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="hover:text-success hover:bg-success/10 h-8 w-8 p-0 text-textSecondary opacity-0 transition-opacity group-hover:opacity-100"
+                                    className="hover:text-success hover:bg-success/10 text-textSecondary h-8 w-8 p-0 opacity-0 transition-opacity group-hover:opacity-100"
                                     title="Refresh Copart Snapshot"
                                     onClick={() => onTestAccount(account.id, account.email)}
                                   >
@@ -492,7 +502,7 @@ export default function AuctionAccountsPage() {
                                   <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="h-8 w-8 p-0 text-textSecondary opacity-0 transition-opacity hover:bg-background hover:text-textPrimary group-hover:opacity-100"
+                                    className="text-textSecondary hover:bg-background hover:text-textPrimary h-8 w-8 p-0 opacity-0 transition-opacity group-hover:opacity-100"
                                     title="View Account Activity"
                                     onClick={() =>
                                       router.push(
@@ -505,7 +515,7 @@ export default function AuctionAccountsPage() {
                                   <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="h-8 w-8 p-0 text-textSecondary opacity-0 transition-opacity hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
+                                    className="text-textSecondary hover:bg-gold/10 hover:text-gold h-8 w-8 p-0 opacity-0 transition-opacity group-hover:opacity-100"
                                     title="Edit Account"
                                     onClick={() => setEditingAccount(account)}
                                   >
@@ -514,7 +524,7 @@ export default function AuctionAccountsPage() {
                                   <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="hover:text-danger hover:bg-danger/10 h-8 w-8 p-0 text-textSecondary opacity-0 transition-opacity group-hover:opacity-100"
+                                    className="hover:text-danger hover:bg-danger/10 text-textSecondary h-8 w-8 p-0 opacity-0 transition-opacity group-hover:opacity-100"
                                     title="Delete Account"
                                     onClick={() => onDeleteAccount(account.id, account.email)}
                                   >
@@ -527,13 +537,13 @@ export default function AuctionAccountsPage() {
 
                           <div className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
                             <div className="space-y-1">
-                              <span className="block text-xs text-textSecondary">Login Health</span>
+                              <span className="text-textSecondary block text-xs">Login Health</span>
                               <span className="flex items-center gap-1.5 text-sm font-medium">
                                 <span
                                   className={`h-2 w-2 rounded-full ${account.lastRunStatus === 'success' ? 'bg-success' : account.lastRunStatus === 'failed' ? 'bg-danger' : 'bg-warning'}`}
                                 ></span>
                                 {formatRunStatus(account.lastRunStatus)}
-                                <span className="ml-1 text-xs text-textSecondary">
+                                <span className="text-textSecondary ml-1 text-xs">
                                   (
                                   {account.lastRunAt
                                     ? formatDistanceToNow(new Date(account.lastRunAt), {
@@ -545,36 +555,36 @@ export default function AuctionAccountsPage() {
                               </span>
                             </div>
                             <div className="space-y-1">
-                              <span className="block text-xs text-textSecondary">Logged In</span>
-                              <span className="font-medium text-textPrimary">
+                              <span className="text-textSecondary block text-xs">Logged In</span>
+                              <span className="text-textPrimary font-medium">
                                 {lastCheckedAt
                                   ? new Date(lastCheckedAt).toLocaleString()
                                   : 'Not yet verified'}
                               </span>
                             </div>
                             <div className="space-y-1">
-                              <span className="block text-xs text-textSecondary">
+                              <span className="text-textSecondary block text-xs">
                                 Cookie Expiry
                               </span>
-                              <span className="font-medium text-textPrimary">
+                              <span className="text-textPrimary font-medium">
                                 {cookieExpiry
                                   ? new Date(cookieExpiry).toLocaleString()
                                   : 'No cookie saved'}
                               </span>
                             </div>
                             <div className="space-y-1">
-                              <span className="block text-xs text-textSecondary">
+                              <span className="text-textSecondary block text-xs">
                                 Today&apos;s Auctions
                               </span>
-                              <span className="font-medium text-textPrimary">
+                              <span className="text-textPrimary font-medium">
                                 {auctionCounts.liveNowCount} live now ·{' '}
                                 {auctionCounts.laterTodayCount} later
                               </span>
                             </div>
                           </div>
 
-                          <div className="rounded-xl border border-border bg-background/70 p-3 text-sm text-textSecondary">
-                            <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wide text-textSecondary">
+                          <div className="border-border bg-background/70 text-textSecondary rounded-xl border p-3 text-sm">
+                            <div className="text-textSecondary flex flex-wrap items-center gap-2 text-xs tracking-wide uppercase">
                               <span>Session source</span>
                               <Badge
                                 tone={
@@ -591,7 +601,7 @@ export default function AuctionAccountsPage() {
                                     : 'Pending'}
                               </Badge>
                             </div>
-                            <p className="mt-2 text-textPrimary">
+                            <p className="text-textPrimary mt-2">
                               {account.lastExtractedValue ||
                                 "Link the Copart account to scrape the dashboard name and today's auction lanes."}
                             </p>
@@ -600,16 +610,16 @@ export default function AuctionAccountsPage() {
                             </p>
                           </div>
                           {account.dealer ? (
-                            <div className="grid gap-2 rounded border border-border bg-background/50 p-3 text-sm sm:grid-cols-2">
+                            <div className="border-border bg-background/50 grid gap-2 rounded border p-3 text-sm sm:grid-cols-2">
                               <div>
-                                <p className="text-xs text-textSecondary">Owner dealership</p>
-                                <p className="font-medium text-textPrimary">
+                                <p className="text-textSecondary text-xs">Owner dealership</p>
+                                <p className="text-textPrimary font-medium">
                                   {account.dealer.name}
                                 </p>
                               </div>
                               <div>
-                                <p className="text-xs text-textSecondary">Dealer owner</p>
-                                <p className="font-medium text-textPrimary">
+                                <p className="text-textSecondary text-xs">Dealer owner</p>
+                                <p className="text-textPrimary font-medium">
                                   {account.dealer.owner.name}
                                 </p>
                               </div>
@@ -620,7 +630,7 @@ export default function AuctionAccountsPage() {
                     })()}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
+                  <div className="border-border mt-4 flex items-center justify-between border-t pt-4 text-sm">
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                       {account.accessGrants?.slice(0, 3).map((grant) => {
                         const assignee = grant.broker ?? grant.customer;
@@ -630,22 +640,22 @@ export default function AuctionAccountsPage() {
                         return (
                           <div
                             key={grant.id}
-                            className="flex max-w-full items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs text-textPrimary"
+                            className="border-border bg-background text-textPrimary flex max-w-full items-center gap-1 rounded border px-2 py-1 text-xs"
                             title={`${assigneeType}: ${assigneeName} (${assignee?.user.email ?? 'email unavailable'})`}
                           >
-                            <Users size={13} className="shrink-0 text-gold" />
+                            <Users size={13} className="text-gold shrink-0" />
                             <span className="truncate">{assigneeName}</span>
                             <span className="text-textSecondary">{assigneeType}</span>
                           </div>
                         );
                       })}
                       {(account.accessGrants?.length ?? 0) > 3 && (
-                        <div className="ml-1 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-[10px] font-medium text-textSecondary">
+                        <div className="border-border bg-background text-textSecondary ml-1 flex h-7 w-7 items-center justify-center rounded-full border text-[10px] font-medium">
                           +{account.accessGrants!.length - 3}
                         </div>
                       )}
                       {(account.accessGrants?.length ?? 0) === 0 && (
-                        <span className="text-xs text-textSecondary">No assignments</span>
+                        <span className="text-textSecondary text-xs">No assignments</span>
                       )}
                     </div>
                     {isPrivileged ? (
@@ -656,7 +666,7 @@ export default function AuctionAccountsPage() {
                           className={
                             account.isDefault
                               ? 'h-8 px-3'
-                              : 'h-auto p-0 px-2 text-gold transition-opacity hover:text-gold/80'
+                              : 'text-gold hover:text-gold/80 h-auto p-0 px-2 transition-opacity'
                           }
                           onClick={() => onSetDefaultAccount(account.id)}
                           disabled={account.isDefault || defaultingId === account.id}
@@ -670,7 +680,7 @@ export default function AuctionAccountsPage() {
                         <Button
                           variant="link"
                           size="sm"
-                          className="h-auto p-0 px-2 text-gold transition-opacity hover:text-gold/80"
+                          className="text-gold hover:text-gold/80 h-auto p-0 px-2 transition-opacity"
                           onClick={() => setManagingAccount(account)}
                         >
                           Manage Access &rarr;
@@ -713,8 +723,8 @@ export default function AuctionAccountsPage() {
             />
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between bg-background pt-4">
-                <p className="text-sm text-textSecondary">
+              <div className="bg-background flex items-center justify-between pt-4">
+                <p className="text-textSecondary text-sm">
                   Page {currentPage} of {totalPages}
                 </p>
                 <div className="flex gap-2">

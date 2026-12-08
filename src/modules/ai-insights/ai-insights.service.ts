@@ -17,9 +17,9 @@ type ReviewableVehicle = {
   description?: string | null;
   imageUrls?: string[] | null;
   purchase?: {
-    finalPrice?: number | string | null;
-    fees?: number | string | null;
-    totalCost?: number | string | null;
+    finalPrice?: NumericInput;
+    fees?: NumericInput;
+    totalCost?: NumericInput;
   } | null;
 };
 
@@ -73,7 +73,10 @@ const EXTRACTION_ERROR_TEXT =
 const HTML_ARTIFACT = /<\/?[a-z][^>]*>/i;
 const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/i;
 
-const asAmount = (value?: number | string | null) => {
+// Accepts number-like values (including Prisma.Decimal) and normalizes them.
+type NumericInput = number | string | { toString(): string } | null;
+
+const asAmount = (value?: NumericInput) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };

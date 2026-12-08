@@ -1,6 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../../config/app-config.service';
 
+interface OxylabsScrapeResponse {
+  results?: Array<{
+    cookies?: Record<string, string>;
+    access_token?: string | null;
+  }>;
+}
+
 @Injectable()
 export class OxylabsScraperService {
   private readonly logger = new Logger(OxylabsScraperService.name);
@@ -11,7 +18,10 @@ export class OxylabsScraperService {
    * Fetches data from a provided Copart URL using Oxylabs Web Scraper API.
    * Leverages the 'shkrcopart' parser_preset and 'render: html' to get structured JSON natively.
    */
-  async scrapeCopartUrl(url: string, customBodyOptions: Record<string, any> = {}): Promise<any> {
+  async scrapeCopartUrl(
+    url: string,
+    customBodyOptions: Record<string, unknown> = {},
+  ): Promise<OxylabsScrapeResponse> {
     const username = this.configService.oxylabsUsername;
     const password = this.configService.oxylabsPassword;
 
@@ -56,8 +66,9 @@ export class OxylabsScraperService {
       const json = await response.json();
       this.logger.log(`Successfully extracted data for URL: ${url}`);
       return json;
-    } catch (error: any) {
-      this.logger.error(`Failed to execute Oxylabs query: ${error.message}`);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Failed to execute Oxylabs query: ${message}`);
       throw error;
     }
   }
@@ -69,7 +80,7 @@ export class OxylabsScraperService {
     url: string,
     copartUsername: string,
     copartPassword?: string,
-  ): Promise<{ cookies: Record<string, string>; accessToken?: string }> {
+  ): Promise<{ cookies: Record<string, string>; accessToken?: string | null }> {
     // In order to perform the login, we likely need to send an action via Oxylabs
     // or just let the backend scrape a locked URL, grab the returned Set-Cookie, and send it to the frontend.
     this.logger.log(`Extracting live lane sesson via Oxylabs for user: ${copartUsername}...`);
