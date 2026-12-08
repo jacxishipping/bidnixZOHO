@@ -29,6 +29,12 @@ import {
   normalizeCopartCookies,
   normalizeStoredCookieForPuppeteer,
 } from './copart/copart-cookies';
+import {
+  buildCopartG2AuctionUrl,
+  isCopartG2AuctionUrl,
+  normalizeCopartG2BuyerLoginUrl,
+  resolveCopartWebviewUpstreamReferer,
+} from './copart/copart-g2-urls';
 import type { CopartMobileSessionCookie } from './copart/copart-cookies';
 
 import {
@@ -1696,7 +1702,7 @@ export class CopartSessionService {
         session.page,
         effectiveRequestedTargetUrl,
       );
-      const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(
+      const upstreamReferer = resolveCopartWebviewUpstreamReferer(
         effectiveRequestedTargetUrl,
         targetUrl,
       );
@@ -1938,7 +1944,7 @@ export class CopartSessionService {
     request: ResolvedBrowserlessViewerRequest,
   ) {
     const targetUrl = request.requestedTargetUrl;
-    const upstreamReferer = this.resolveCopartWebviewUpstreamReferer(targetUrl, targetUrl);
+    const upstreamReferer = resolveCopartWebviewUpstreamReferer(targetUrl, targetUrl);
 
     if (
       this.normalizeUrlForComparison(session.targetUrl) ===
@@ -4894,7 +4900,7 @@ export class CopartSessionService {
         );
       }
 
-      return this.normalizeCopartG2BuyerLoginUrl(parsed.toString());
+      return normalizeCopartG2BuyerLoginUrl(parsed.toString());
     }
 
     if (lotNumber) {
@@ -4902,56 +4908,6 @@ export class CopartSessionService {
     }
 
     return this.configService.copartDashboardUrl;
-  }
-
-  private normalizeCopartG2BuyerLoginUrl(targetUrl: string): string {
-    try {
-      const parsedUrl = new URL(targetUrl);
-
-      if (!this.isCopartG2BuyerLoginUrl(targetUrl)) {
-        return parsedUrl.toString();
-      }
-
-      const loginTokenMatch = parsedUrl.pathname.match(/\/g2\/api\/v1\/buyer\/login\/([^/?#]+)/i);
-
-      if (!loginTokenMatch) {
-        return parsedUrl.toString();
-      }
-
-      const token = decodeURIComponent(loginTokenMatch[1] ?? '').trim();
-      const parsedToken = token.match(/^COPART(\d+)([A-Za-z][A-Za-z0-9-]*)$/i);
-
-      if (!parsedToken) {
-        return parsedUrl.toString();
-      }
-
-      const normalizedYard = parsedToken[1];
-      const normalizedLane = parsedToken[2].toUpperCase();
-      parsedUrl.pathname = `/g2/api/v1/buyer/login/COPART${normalizedYard}${normalizedLane}`;
-
-      if (!parsedUrl.searchParams.has('siteCode')) {
-        parsedUrl.searchParams.set('siteCode', '');
-      }
-
-      if (!parsedUrl.searchParams.has('language')) {
-        parsedUrl.searchParams.set('language', 'en');
-      }
-
-      return parsedUrl.toString();
-    } catch {
-      return targetUrl;
-    }
-  }
-
-  private resolveCopartWebviewUpstreamReferer(
-    requestedTargetUrl: string,
-    resolvedTargetUrl: string,
-  ) {
-    if (resolvedTargetUrl.includes('/auctionWidget/')) {
-      return requestedTargetUrl;
-    }
-
-    return resolvedTargetUrl;
   }
 
   private async resolvePreferredCopartAuctionUrl(page: any, targetUrl: string) {
@@ -5005,7 +4961,7 @@ export class CopartSessionService {
     yardNumber?: string | null,
     lane?: string | null,
   ): string | null {
-    if (!this.isCopartG2AuctionUrl(targetUrl)) {
+    if (!isCopartG2AuctionUrl(targetUrl)) {
       return null;
     }
 
@@ -5055,45 +5011,9 @@ export class CopartSessionService {
         return null;
       }
 
-      return this.buildCopartG2AuctionUrl(resolvedYard, resolvedLane);
+      return buildCopartG2AuctionUrl(resolvedYard, resolvedLane);
     } catch {
       return null;
-    }
-  }
-
-  private buildCopartG2AuctionUrl(yardNumber: string, lane: string): string {
-    const g2Url = new URL('https://g2auction.copart.com/g2/auctions.html');
-    g2Url.searchParams.set('siteLanguage', 'en');
-    g2Url.searchParams.set('appId', 'g2');
-    g2Url.searchParams.set('auctionId', yardNumber.trim());
-    g2Url.searchParams.set('lane', lane.trim());
-    return g2Url.toString();
-  }
-
-  private isCopartG2AuctionUrl(targetUrl: string): boolean {
-    try {
-      const parsedUrl = new URL(targetUrl);
-      const path = parsedUrl.pathname.toLowerCase();
-
-      return (
-        parsedUrl.hostname.toLowerCase() === 'g2auction.copart.com' &&
-        (path.includes('/g2/auctions.html') || path.includes('/g2/api/v1/buyer/login/'))
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  private isCopartG2BuyerLoginUrl(targetUrl: string): boolean {
-    try {
-      const parsedUrl = new URL(targetUrl);
-
-      return (
-        parsedUrl.hostname.toLowerCase() === 'g2auction.copart.com' &&
-        parsedUrl.pathname.toLowerCase().includes('/g2/api/v1/buyer/login/')
-      );
-    } catch {
-      return false;
     }
   }
 
