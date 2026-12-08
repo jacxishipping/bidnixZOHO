@@ -6847,12 +6847,6 @@ export class CopartSessionService {
       const location = values['Location'] ?? values['Yard'] ?? values['Sale name'] ?? null;
       const label = this.buildTodaysAuctionLabel(values);
 
-      const stableHash = Buffer.from(combinedText)
-        .toString('base64')
-        .replace(/[^a-zA-Z0-9]/g, '')
-        .substring(0, 10)
-        .toLowerCase();
-
       return {
         lotNumber: this.parseLotNumber(
           values['Lot #'] ??
