@@ -23,6 +23,13 @@ import { ActivityService } from '../activity/activity.service';
 import { AiInsightsService } from '../ai-insights/ai-insights.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BrowserlessCapacityService } from './browserless-capacity.service';
+import {
+  buildCookieHeader,
+  formatCookieForExtensionSchema,
+  normalizeCopartCookies,
+  normalizeStoredCookieForPuppeteer,
+} from './copart/copart-cookies';
+import type { CopartMobileSessionCookie } from './copart/copart-cookies';
 
 import {
   AuctionAutomationAccount,
@@ -177,20 +184,7 @@ type CopartSyncLockLease = {
   lockValue: string;
 };
 
-export type CopartMobileSessionCookie = {
-  name: string;
-  value: string;
-  domain?: string;
-  path?: string;
-  expires?: number;
-  expirationDate?: number | null;
-  hostOnly?: boolean;
-  httpOnly?: boolean;
-  secure?: boolean;
-  session?: boolean;
-  storeId?: string | null;
-  sameSite?: CookieParam['sameSite'] | 'strict' | 'lax' | 'none' | 'no_restriction' | null;
-};
+export type { CopartMobileSessionCookie };
 
 export type CopartMobileSessionResult = {
   accountId: string;
@@ -1403,7 +1397,7 @@ export class CopartSessionService {
       await this.auctionAccountsService.saveSessionState(request.account.id, {
         savedAt: new Date().toISOString(),
         expiresAt: cookieExpiresAt,
-        cookies: cookies.map((cookie) => this.formatCookieForExtensionSchema(cookie)),
+        cookies: cookies.map((cookie) => formatCookieForExtensionSchema(cookie)),
         copartEmail: request.account.email,
         linkedByUserId: actor.id,
         linkedByUserEmail: actor.email,
@@ -1707,10 +1701,10 @@ export class CopartSessionService {
         targetUrl,
       );
 
-      const cookies = this.normalizeCopartCookies(
+      const cookies = normalizeCopartCookies(
         await session.page.cookies(targetUrl, this.configService.copartDashboardUrl),
       );
-      const cookieHeader = this.buildCookieHeader(cookies);
+      const cookieHeader = buildCookieHeader(cookies);
 
       if (!cookieHeader) {
         throw new InternalServerErrorException(
@@ -1744,7 +1738,7 @@ export class CopartSessionService {
         cookieHeader,
         yardNumber: request.yardNumber,
         lane: request.lane,
-        cookies: cookies.map((cookie: CookieParam) => this.formatCookieForExtensionSchema(cookie)),
+        cookies: cookies.map((cookie: CookieParam) => formatCookieForExtensionSchema(cookie)),
       };
     } finally {
       await session.browser.close();
@@ -3599,7 +3593,7 @@ export class CopartSessionService {
       usedCachedSession = true;
       cookieExpiresAt = savedSession.expiresAt;
       await page.setCookie(
-        ...savedSession.cookies.map((cookie) => this.normalizeStoredCookieForPuppeteer(cookie)),
+        ...savedSession.cookies.map((cookie) => normalizeStoredCookieForPuppeteer(cookie)),
       );
       await this.safeGoto(page, cachedSessionValidationUrl, {
         waitUntil: sessionReadyWaitUntil,
@@ -3665,7 +3659,7 @@ export class CopartSessionService {
           savedAt: new Date().toISOString(),
           expiresAt: cookieExpiresAt,
           cookies: (await page.cookies()).map((cookie: CookieParam) =>
-            this.formatCookieForExtensionSchema(cookie),
+            formatCookieForExtensionSchema(cookie),
           ),
           ...(options.linkedByUser
             ? {
@@ -4355,7 +4349,7 @@ export class CopartSessionService {
       const g2Cookies = await page
         .cookies('https://g2auction.copart.com/')
         .catch(() => [] as CookieParam[]);
-      const mergedCookies = this.normalizeCopartCookies([...dashboardCookies, ...g2Cookies]);
+      const mergedCookies = normalizeCopartCookies([...dashboardCookies, ...g2Cookies]);
 
       const cookieExpiresAt =
         options.cookieExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS).toISOString();
@@ -4363,9 +4357,7 @@ export class CopartSessionService {
       await this.auctionAccountsService.saveSessionState(account.id, {
         savedAt: new Date().toISOString(),
         expiresAt: cookieExpiresAt,
-        cookies: mergedCookies.map((cookie: CookieParam) =>
-          this.formatCookieForExtensionSchema(cookie),
-        ),
+        cookies: mergedCookies.map((cookie: CookieParam) => formatCookieForExtensionSchema(cookie)),
         copartEmail: account.email,
         ...(options.linkedByUserId
           ? {
@@ -5132,100 +5124,6 @@ export class CopartSessionService {
       await this.safeGoto(page, fallbackUrl, options);
       return fallbackUrl;
     }
-  }
-
-  private formatCookieForExtensionSchema(cookie: CookieParam): CopartMobileSessionCookie {
-    const expires =
-      typeof cookie.expires === 'number' && cookie.expires > 0 ? cookie.expires : undefined;
-    const isSessionCookie = expires === undefined || expires === -1;
-    const domain = cookie.domain || '';
-    const isHostOnly = Boolean(domain) && !domain.startsWith('.');
-
-    let sameSiteValue: 'strict' | 'lax' | 'no_restriction' | null = null;
-    if (cookie.sameSite) {
-      const lower = cookie.sameSite.toLowerCase();
-      if (lower === 'strict') sameSiteValue = 'strict';
-      else if (lower === 'lax') sameSiteValue = 'lax';
-      else if (lower === 'none' || lower === 'no_restriction') sameSiteValue = 'no_restriction';
-    }
-
-    return {
-      domain: cookie.domain,
-      expirationDate: isSessionCookie ? null : expires,
-      hostOnly: isHostOnly,
-      httpOnly: Boolean(cookie.httpOnly),
-      name: cookie.name,
-      path: cookie.path || '/',
-      sameSite: sameSiteValue,
-      secure: Boolean(cookie.secure),
-      session: isSessionCookie,
-      storeId: null,
-      value: cookie.value,
-    };
-  }
-
-  private isCopartCookieDomain(domain?: string | null): boolean {
-    const normalizedDomain = domain?.trim().replace(/^\./, '').toLowerCase() ?? '';
-
-    return (
-      normalizedDomain.length > 0 &&
-      (normalizedDomain === 'copart.com' || normalizedDomain.endsWith('.copart.com'))
-    );
-  }
-
-  private getCookieDeduplicationKey(cookie: Pick<CookieParam, 'domain' | 'path' | 'name'>): string {
-    return [cookie.domain?.trim().toLowerCase() ?? '', cookie.path ?? '/', cookie.name]
-      .map((value) => value || '')
-      .join(':');
-  }
-
-  private normalizeCopartCookies(cookies: CookieParam[]): CookieParam[] {
-    const dedupedCookies = new Map<string, CookieParam>();
-
-    for (const cookie of cookies) {
-      if (!cookie?.name || typeof cookie.value !== 'string') {
-        continue;
-      }
-
-      if (!this.isCopartCookieDomain(cookie.domain)) {
-        continue;
-      }
-
-      dedupedCookies.set(this.getCookieDeduplicationKey(cookie), cookie);
-    }
-
-    return Array.from(dedupedCookies.values());
-  }
-
-  private normalizeStoredCookieForPuppeteer(cookie: AuctionSessionState['cookies'][number]) {
-    const { expirationDate, hostOnly, session, storeId, ...puppeteerCookie } = cookie;
-    const expires =
-      typeof cookie.expires === 'number'
-        ? cookie.expires
-        : typeof expirationDate === 'number'
-          ? expirationDate
-          : -1;
-    const sameSite =
-      cookie.sameSite === 'strict'
-        ? 'Strict'
-        : cookie.sameSite === 'lax'
-          ? 'Lax'
-          : cookie.sameSite === 'no_restriction' || cookie.sameSite === 'none'
-            ? 'None'
-            : cookie.sameSite;
-
-    return {
-      ...puppeteerCookie,
-      expires: session ? -1 : expires,
-      ...(sameSite ? { sameSite } : {}),
-    } as CookieParam;
-  }
-
-  private buildCookieHeader(cookies: CookieParam[]): string {
-    return this.normalizeCopartCookies(cookies)
-      .filter((cookie) => Boolean(cookie.name) && typeof cookie.value === 'string')
-      .map((cookie) => `${cookie.name}=${cookie.value}`)
-      .join('; ');
   }
 
   private async findTrackedVehicleForBid(

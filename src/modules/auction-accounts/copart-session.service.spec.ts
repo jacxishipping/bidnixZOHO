@@ -10,6 +10,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 
 import { AuctionAccountsService } from './auction-accounts.service';
 import { CopartSessionService } from './copart-session.service';
+import {
+  formatCookieForExtensionSchema,
+  normalizeStoredCookieForPuppeteer,
+} from './copart/copart-cookies';
 
 describe('CopartSessionService', () => {
   let prisma: {
@@ -569,7 +573,7 @@ describe('CopartSessionService', () => {
   });
 
   it('exports Copart cookies in browser cookie format and restores their expiry', () => {
-    const persistentCookie = (service as any).formatCookieForExtensionSchema({
+    const persistentCookie = formatCookieForExtensionSchema({
       name: 'g2usersessionid',
       value: 'token-value',
       domain: '.copart.com',
@@ -579,7 +583,7 @@ describe('CopartSessionService', () => {
       httpOnly: true,
       sameSite: 'None',
     });
-    const sessionCookie = (service as any).formatCookieForExtensionSchema({
+    const sessionCookie = formatCookieForExtensionSchema({
       name: 'G2JSESSIONID',
       value: 'session-value',
       domain: 'www.copart.com',
@@ -609,11 +613,11 @@ describe('CopartSessionService', () => {
       sameSite: null,
       session: true,
     });
-    expect((service as any).normalizeStoredCookieForPuppeteer(persistentCookie)).toMatchObject({
+    expect(normalizeStoredCookieForPuppeteer(persistentCookie)).toMatchObject({
       expires: 1785220059.24,
       sameSite: 'None',
     });
-    expect((service as any).normalizeStoredCookieForPuppeteer(sessionCookie)).toMatchObject({
+    expect(normalizeStoredCookieForPuppeteer(sessionCookie)).toMatchObject({
       expires: -1,
     });
   });
