@@ -107,8 +107,8 @@ jobs:
       - run: npm ci
       - run: npm run test:web -- --ci --coverage
 
-  desktop-tests:
-    name: Desktop Unit Tests
+  package-tests:
+    name: Desktop and Mobile Helper Tests
     runs-on: ubuntu-latest
     needs: [lint, typecheck]
     steps:
@@ -116,7 +116,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 20
+          cache: npm
+      - run: npm ci
       - run: npm run test:desktop
+      - run: npm run test:mobile
 
   build:
     name: Build Frontend and Backend

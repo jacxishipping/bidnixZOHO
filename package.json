@@ -26,6 +26,7 @@
     "test": "prisma generate && jest --config jest.config.cjs --runInBand",
     "test:web": "jest --config jest.frontend.config.cjs",
     "test:desktop": "node --test desktop/test/",
+    "test:mobile": "jest --config jest.mobile.config.cjs",
     "scrape:copart": "node scraper.js",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json && tsc --noEmit -p tsconfig.backend.json",
     "backend:typecheck": "tsc --noEmit -p tsconfig.backend.json",
