@@ -1,6 +1,7 @@
 import type { Page } from 'puppeteer';
 
 export const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
+export const ERROR_SCREENSHOT_PREFIX = 'error-copart';
 
 const COPART_BID_AMOUNT_PATTERNS = ['max bid', 'bid amount', 'your bid', 'pre-bid', 'my bid'];
 const COPART_BID_SUCCESS_PATTERNS = [

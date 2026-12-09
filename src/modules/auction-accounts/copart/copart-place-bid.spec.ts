@@ -14,7 +14,10 @@ import { safeCaptureScreenshot } from './copart-page-actions';
 import { collectAndPersistAccountSnapshot } from './copart-snapshot-collection';
 
 jest.mock('./copart-bid-submission', () => ({ submitBidOnLotPage: jest.fn() }));
-jest.mock('./copart-page-actions', () => ({ safeCaptureScreenshot: jest.fn() }));
+jest.mock('./copart-page-actions', () => ({
+  safeCaptureScreenshot: jest.fn(),
+  ERROR_SCREENSHOT_PREFIX: 'error-copart',
+}));
 jest.mock('./copart-snapshot-collection', () => ({
   collectAndPersistAccountSnapshot: jest.fn(),
 }));

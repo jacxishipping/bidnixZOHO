@@ -19,12 +19,10 @@ import type {
 import type { PlaceCopartBidDto } from '../dto/place-copart-bid.dto';
 import type { AuthenticatedCopartSession } from './copart-authenticated-session';
 import { submitBidOnLotPage } from './copart-bid-submission';
-import { safeCaptureScreenshot } from './copart-page-actions';
+import { ERROR_SCREENSHOT_PREFIX, safeCaptureScreenshot } from './copart-page-actions';
 import { buildCopartLotUrl } from './copart-parsing';
 import { collectAndPersistAccountSnapshot } from './copart-snapshot-collection';
 import type { CopartSnapshotCollectionContext } from './copart-snapshot-collection';
-
-export const ERROR_SCREENSHOT_PREFIX = 'error-copart';
 
 export type CopartBidExecutionResult = {
   accountId: string;
