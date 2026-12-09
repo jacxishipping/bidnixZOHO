@@ -48,6 +48,8 @@ import {
   redactToken,
   BROWSERLESS_PREWARM_TTL_MS,
 } from './copart/copart-browserless';
+import { randomDelay } from './copart/copart-delay';
+import { submitBidOnLotPage } from './copart/copart-bid-submission';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import {
   advanceCopartPagination,
@@ -369,18 +371,7 @@ const COPART_BID_TRIGGER_TEXT_PATTERNS = [
   'join auction',
   'bid',
 ];
-const COPART_BID_SUBMIT_TEXT_PATTERNS = [
-  'place bid',
-  'submit bid',
-  'continue',
-  'review bid',
-  'bid now',
-];
-const COPART_BID_CONFIRM_TEXT_PATTERNS = ['confirm', 'yes', 'submit', 'place bid', 'accept'];
 const COPART_LOGIN_ENTRY_TEXT_PATTERNS = ['member', 'sign in', 'login'];
-
-const randomDelay = (min: number, max: number) =>
-  new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * (max - min + 1)) + min));
 
 @Injectable()
 export class CopartSessionService {
@@ -3088,7 +3079,7 @@ export class CopartSessionService {
         'info',
         `Submitting upstream bid for $${dto.amount.toLocaleString()}.`,
       );
-      await this.submitBidOnLotPage(session.page, dto.amount, pushDiagnostic);
+      await submitBidOnLotPage(session.page, dto.amount, pushDiagnostic);
 
       const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
         startedAt,
@@ -4388,72 +4379,6 @@ export class CopartSessionService {
         : 'Bid entry controls were already visible or did not require an extra click.',
     );
     await randomDelay(700, 1400);
-  }
-
-  private async submitBidOnLotPage(
-    page: any,
-    amount: number,
-    pushDiagnostic?: (
-      step: string,
-      status: CopartBidDiagnosticEntry['status'],
-      message: string,
-    ) => void,
-  ): Promise<void> {
-    const typed = await fillBidAmountField(page, amount);
-
-    if (!typed) {
-      pushDiagnostic?.(
-        'bid-fill',
-        'error',
-        'Could not find a Copart bid amount field on the lot page.',
-      );
-      throw new Error('Unable to find the Copart bid amount field on the lot page.');
-    }
-    pushDiagnostic?.(
-      'bid-fill',
-      'success',
-      `Entered $${amount.toLocaleString()} into the Copart bid amount field.`,
-    );
-
-    await randomDelay(500, 900);
-
-    const submitted = await clickButtonByText(page, COPART_BID_SUBMIT_TEXT_PATTERNS);
-
-    if (!submitted) {
-      pushDiagnostic?.('bid-submit', 'error', 'Could not find a Copart bid submission button.');
-      throw new Error('Unable to find the Copart bid submission button.');
-    }
-    pushDiagnostic?.('bid-submit', 'success', 'Clicked the Copart bid submission button.');
-
-    await randomDelay(900, 1600);
-    const confirmed = await clickButtonByText(page, COPART_BID_CONFIRM_TEXT_PATTERNS).catch(
-      () => false,
-    );
-    pushDiagnostic?.(
-      'bid-confirm',
-      confirmed ? 'success' : 'info',
-      confirmed
-        ? 'Confirmed the Copart bid in the follow-up prompt.'
-        : 'No explicit follow-up confirmation prompt was detected.',
-    );
-    await randomDelay(2000, 3000);
-
-    const outcome = await readBidSubmissionOutcome(page);
-    pushDiagnostic?.(
-      'bid-outcome',
-      outcome === 'error' ? 'error' : outcome === 'success' ? 'success' : 'info',
-      outcome === 'error'
-        ? 'Copart displayed an error after bid submission.'
-        : outcome === 'success'
-          ? 'Copart displayed a success signal after bid submission.'
-          : 'Copart did not display an explicit success or error signal after bid submission.',
-    );
-
-    if (outcome === 'error') {
-      throw new Error(
-        'Copart rejected the bid on the lot page. Check the bid amount or account bidding eligibility.',
-      );
-    }
   }
 
   private async launchBrowser(
