@@ -54,6 +54,8 @@ import { searchCopartInventoryPage } from './copart/copart-inventory-search';
 import { syncCopartSnapshots } from './copart/copart-snapshot-sync';
 import { collectAndPersistAccountSnapshot } from './copart/copart-snapshot-collection';
 import type { CopartSnapshotCollectionContext } from './copart/copart-snapshot-collection';
+import { validateMobileBidForActor } from './copart/copart-mobile-bid-validation';
+import type { CopartMobileBidValidationContext } from './copart/copart-mobile-bid-validation';
 import { launchCopartBrowser } from './copart/copart-browser-launcher';
 import type { CopartBrowserLauncherContext } from './copart/copart-browser-launcher';
 import { extractPaginatedPageSnapshot } from './copart/copart-paginated-snapshot';
@@ -84,10 +86,7 @@ import {
   waitForPostLoginState,
 } from './copart/copart-page-actions';
 import { syncLockKey, buildSyncLockValue, isSyncLockStale } from './copart/copart-sync-lock';
-import {
-  buildCopartSaleTitle,
-  buildCopartLotUrl,
-} from './copart/copart-parsing';
+import { buildCopartSaleTitle, buildCopartLotUrl } from './copart/copart-parsing';
 import type { CopartMobileSessionCookie } from './copart/copart-cookies';
 
 import {
@@ -1462,138 +1461,7 @@ export class CopartSessionService {
     dto: ValidateCopartWebviewBidDto,
     actor: AuthUser,
   ): Promise<CopartMobileBidValidationResult> {
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
-      dto.accountId,
-      actor,
-    );
-
-    if (account.platform !== 'copart') {
-      throw new BadRequestException(
-        'Secure mobile WebView bid validation is only available for Copart accounts today',
-      );
-    }
-
-    const lotNumber = dto.lotNumber.trim();
-    const targetUrl = this.resolveCopartWebviewTargetUrl(dto.targetUrl, lotNumber);
-    const amount = Number(dto.amount);
-    const isJoinValidation = amount <= 0;
-    const vehicle = await this.findTrackedVehicleForBid(
-      account.dealerId,
-      account.id,
-      dto.vehicleId,
-      lotNumber,
-    );
-
-    let allowed = true;
-    let message = isJoinValidation
-      ? 'Live auction join approved for Copart handoff.'
-      : 'Bid approved for Copart handoff.';
-    let maxAllowedAmount: number | null = null;
-    let remainingDailyBids: number | null = null;
-    let brokerId: string | null = null;
-    let customerId: string | null = null;
-
-    if (actor.role === Role.BROKER) {
-      const broker = await this.prisma.broker.findUnique({
-        where: { userId: actor.id },
-        select: { id: true, dealerId: true },
-      });
-
-      if (!broker || broker.dealerId !== account.dealerId) {
-        throw new ForbiddenException('Broker profile not found for this Copart workspace');
-      }
-
-      brokerId = broker.id;
-    }
-
-    if (actor.role === Role.CUSTOMER) {
-      const customer = await this.prisma.customer.findUnique({
-        where: { userId: actor.id },
-        select: {
-          id: true,
-          dealerId: true,
-          policy: {
-            select: {
-              maxBidAmount: true,
-              maxDailyBids: true,
-              allowLiveBidding: true,
-            },
-          },
-        },
-      });
-
-      if (!customer || customer.dealerId !== account.dealerId) {
-        throw new ForbiddenException('Customer profile not found for this Copart workspace');
-      }
-
-      customerId = customer.id;
-      maxAllowedAmount =
-        customer.policy?.maxBidAmount != null ? Number(customer.policy.maxBidAmount) : null;
-
-      if (customer.policy && !customer.policy.allowLiveBidding) {
-        allowed = false;
-        message = 'Live bidding is disabled for this customer policy.';
-      } else if (!isJoinValidation && maxAllowedAmount != null && amount > maxAllowedAmount) {
-        allowed = false;
-        message = `Bid exceeds the configured customer limit of $${maxAllowedAmount.toLocaleString('en-US')}.`;
-      } else if (!isJoinValidation && customer.policy?.maxDailyBids != null) {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-
-        const todaysBidCount = await this.prisma.activityEvent.count({
-          where: {
-            dealerId: account.dealerId,
-            customerId: customer.id,
-            type: { in: ['bid_requested', 'bid_submitted'] },
-            createdAt: { gte: startOfDay },
-          },
-        });
-
-        remainingDailyBids = Math.max(customer.policy.maxDailyBids - todaysBidCount, 0);
-
-        if (todaysBidCount >= customer.policy.maxDailyBids) {
-          allowed = false;
-          message = 'Daily live bidding limit reached for this customer.';
-        }
-      }
-    }
-
-    if (!isJoinValidation) {
-      await this.activityService.record({
-        dealerId: account.dealerId,
-        actorUserId: actor.id,
-        brokerId,
-        customerId,
-        auctionAccountId: account.id,
-        vehicleId: vehicle?.id,
-        type: actor.role === Role.CUSTOMER ? 'bid_requested' : 'bid_submitted',
-        title: allowed ? 'Secure WebView bid approved' : 'Secure WebView bid blocked',
-        body: `${allowed ? 'Allowed' : 'Blocked'} $${amount.toLocaleString('en-US')} for lot ${lotNumber} from the mobile secure auction view.`,
-        metadata: {
-          channel: 'mobile',
-          source: 'secure_webview',
-          allowed,
-          targetUrl,
-          lotNumber,
-          amount,
-          vehicleId: vehicle?.id ?? dto.vehicleId ?? null,
-          maxAllowedAmount,
-          remainingDailyBids,
-          reason: message,
-        },
-      });
-    }
-
-    return {
-      accountId: account.id,
-      vehicleId: vehicle?.id ?? dto.vehicleId ?? null,
-      lotNumber,
-      amount,
-      allowed,
-      message,
-      maxAllowedAmount,
-      remainingDailyBids,
-    };
+    return validateMobileBidForActor(this.mobileBidValidationContext(), dto, actor);
   }
 
   async finalizeMobileBidForActor(
@@ -2657,6 +2525,18 @@ export class CopartSessionService {
     );
 
     return page;
+  }
+
+  private mobileBidValidationContext(): CopartMobileBidValidationContext {
+    return {
+      auctionAccountsService: this.auctionAccountsService,
+      prisma: this.prisma,
+      activityService: this.activityService,
+      resolveCopartWebviewTargetUrl: (targetUrl, lotNumber) =>
+        this.resolveCopartWebviewTargetUrl(targetUrl, lotNumber),
+      findTrackedVehicleForBid: (dealerId, auctionAccountId, vehicleId, lotNumber) =>
+        this.findTrackedVehicleForBid(dealerId, auctionAccountId, vehicleId, lotNumber),
+    };
   }
 
   private snapshotCollectionContext(): CopartSnapshotCollectionContext {
