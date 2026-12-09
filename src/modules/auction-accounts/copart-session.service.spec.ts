@@ -440,9 +440,6 @@ describe('CopartSessionService', () => {
       cookieExpiresAt: null,
     });
     const safeGotoSpy = jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
-    jest
-      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
-      .mockResolvedValue('https://www.copart.com/');
     const createSessionSpy = jest
       .spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession')
       .mockResolvedValue({
@@ -496,9 +493,6 @@ describe('CopartSessionService', () => {
         cookieExpiresAt: null,
       });
     const safeGotoSpy = jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
-    jest
-      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
-      .mockResolvedValue('https://www.copart.com/');
     const createSessionSpy = jest
       .spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession')
       .mockResolvedValue({
@@ -552,9 +546,6 @@ describe('CopartSessionService', () => {
         usedCachedSession: true,
         cookieExpiresAt: null,
       });
-    jest
-      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
-      .mockResolvedValue('https://www.copart.com/auctionDashboard');
 
     await service.prewarmMobileSessionForActor(
       { accountId: 'account-1' },
@@ -652,9 +643,6 @@ describe('CopartSessionService', () => {
         usedCachedSession: true,
         cookieExpiresAt: null,
       });
-    jest
-      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
-      .mockResolvedValue('https://www.copart.com/auctionDashboard');
 
     await service.prewarmMobileSessionForActor(
       { accountId: 'account-1' },
@@ -691,9 +679,6 @@ describe('CopartSessionService', () => {
       usedCachedSession: true,
       cookieExpiresAt: null,
     });
-    jest
-      .spyOn(service as any, 'resolvePreferredCopartAuctionUrl')
-      .mockResolvedValue('https://www.copart.com/auctionDashboard');
     jest
       .spyOn((service as any).copartLiveBrowserlessViewerService, 'createSession')
       .mockResolvedValue({

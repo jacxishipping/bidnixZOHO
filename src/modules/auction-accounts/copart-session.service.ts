@@ -50,6 +50,17 @@ import {
 } from './copart/copart-browserless';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import { shouldContinueCopartPagination } from './copart/copart-pagination';
+import {
+  clickButtonByText,
+  fillBidAmountField,
+  findFirstVisibleSelector,
+  LOGIN_SUCCESS_SELECTOR,
+  readBidSubmissionOutcome,
+  resetCopartPageState,
+  resolvePreferredCopartAuctionUrl,
+  safeCaptureScreenshot,
+  waitForPostLoginState,
+} from './copart/copart-page-actions';
 import { syncLockKey, buildSyncLockValue, isSyncLockStale } from './copart/copart-sync-lock';
 import {
   parseLotNumber,
@@ -95,7 +106,6 @@ const DEFAULT_USER_AGENT =
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
 const COPART_SYNC_LOCK_HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
-const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
 const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won', 'sale-list']);
 const COPART_MAX_TABLE_PAGES = 25;
 const FALLBACK_BROWSER_PATHS = [
@@ -360,7 +370,6 @@ const COPART_BID_TRIGGER_TEXT_PATTERNS = [
   'join auction',
   'bid',
 ];
-const COPART_BID_AMOUNT_PATTERNS = ['max bid', 'bid amount', 'your bid', 'pre-bid', 'my bid'];
 const COPART_BID_SUBMIT_TEXT_PATTERNS = [
   'place bid',
   'submit bid',
@@ -369,21 +378,6 @@ const COPART_BID_SUBMIT_TEXT_PATTERNS = [
   'bid now',
 ];
 const COPART_BID_CONFIRM_TEXT_PATTERNS = ['confirm', 'yes', 'submit', 'place bid', 'accept'];
-const COPART_BID_SUCCESS_PATTERNS = [
-  'your bid has been placed',
-  'bid placed',
-  'pre-bid submitted',
-  'you are winning',
-  'current bid',
-];
-const COPART_BID_ERROR_PATTERNS = [
-  'invalid bid',
-  'minimum bid',
-  'enter a valid',
-  'unable to place bid',
-  'not eligible',
-  'error',
-];
 const COPART_LOGIN_ENTRY_TEXT_PATTERNS = ['member', 'sign in', 'login'];
 
 const randomDelay = (min: number, max: number) =>
@@ -1705,7 +1699,7 @@ export class CopartSessionService {
         );
       }
 
-      const targetUrl = await this.resolvePreferredCopartAuctionUrl(
+      const targetUrl = await resolvePreferredCopartAuctionUrl(
         session.page,
         effectiveRequestedTargetUrl,
       );
@@ -1790,7 +1784,7 @@ export class CopartSessionService {
         );
       }
 
-      const targetUrl = await this.resolvePreferredCopartAuctionUrl(
+      const targetUrl = await resolvePreferredCopartAuctionUrl(
         session.page,
         effectiveRequestedTargetUrl,
       );
@@ -2664,7 +2658,7 @@ export class CopartSessionService {
       const message =
         error instanceof Error ? error.message : 'Unknown secure WebView bid reconciliation error';
       pushDiagnostic('failure', 'error', message);
-      await this.safeCaptureScreenshot(
+      await safeCaptureScreenshot(
         session.page,
         `${ERROR_SCREENSHOT_PREFIX}-secure-webview-${Date.now()}.png`,
       );
@@ -2813,7 +2807,7 @@ export class CopartSessionService {
           lastError = error instanceof Error ? error : new Error(String(error));
 
           if (session?.page) {
-            await this.safeCaptureScreenshot(
+            await safeCaptureScreenshot(
               session.page,
               `${ERROR_SCREENSHOT_PREFIX}-${Date.now()}.png`,
             );
@@ -3228,10 +3222,7 @@ export class CopartSessionService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown Copart bid placement error';
       pushDiagnostic('failure', 'error', message);
-      await this.safeCaptureScreenshot(
-        session.page,
-        `${ERROR_SCREENSHOT_PREFIX}-bid-${Date.now()}.png`,
-      );
+      await safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-bid-${Date.now()}.png`);
       const details = this.auctionAccountsService.parseAuctionRunDetails(
         await this.prisma.auctionAccount
           .findUnique({
@@ -3523,7 +3514,7 @@ export class CopartSessionService {
       if (!loggedIn) {
         usedCachedSession = false;
         cookieExpiresAt = null;
-        await this.resetCopartPageState(page);
+        await resetCopartPageState(page);
       } else if (authenticatedLandingUrl !== cachedSessionValidationUrl) {
         await this.safeGotoWithAuctionDashboardFallback(page, authenticatedLandingUrl, {
           waitUntil: 'domcontentloaded',
@@ -3549,7 +3540,7 @@ export class CopartSessionService {
       await randomDelay(500, 1200);
       await page.click(loginButtonSelector);
 
-      await this.waitForPostLoginState(page, options.isVerification);
+      await waitForPostLoginState(page, options.isVerification);
 
       const loggedIn = await this.hasReachedAuthenticatedState(page, {
         loginUrl: targetLoginUrl,
@@ -3642,51 +3633,6 @@ export class CopartSessionService {
     );
 
     return page;
-  }
-
-  private async resetCopartPageState(page: any) {
-    const existingCookies = await page.cookies().catch(() => []);
-
-    if (existingCookies.length > 0) {
-      await page.deleteCookie(...existingCookies).catch(() => undefined);
-    }
-
-    await page
-      .evaluate(async () => {
-        try {
-          window.localStorage?.clear();
-          window.sessionStorage?.clear();
-        } catch {
-          // Ignore storage access failures while resetting Copart state.
-        }
-
-        if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') {
-          return;
-        }
-
-        try {
-          const databases = await indexedDB.databases();
-          await Promise.all(
-            databases
-              .map((entry) => entry.name)
-              .filter((name): name is string => Boolean(name))
-              .map(
-                (name) =>
-                  new Promise<void>((resolve) => {
-                    const request = indexedDB.deleteDatabase(name);
-                    request.onsuccess = () => resolve();
-                    request.onerror = () => resolve();
-                    request.onblocked = () => resolve();
-                  }),
-              ),
-          );
-        } catch {
-          // Ignore IndexedDB cleanup failures while resetting Copart state.
-        }
-      })
-      .catch(() => undefined);
-
-    await page.goto('about:blank', { waitUntil: 'load', timeout: 15000 }).catch(() => undefined);
   }
 
   private async extractCopartLotDetail(page: any, lotNumber: string): Promise<CopartLotDetail> {
@@ -4421,7 +4367,7 @@ export class CopartSessionService {
     await randomDelay(1500, 2500);
     pushDiagnostic?.('lot-open', 'success', `Loaded lot page ${lotUrl}.`);
 
-    const cookieButtonSelector = await this.findFirstVisibleSelector(
+    const cookieButtonSelector = await findFirstVisibleSelector(
       page,
       this.configService.scraperCookieButtonSelectors,
       1200,
@@ -4432,7 +4378,7 @@ export class CopartSessionService {
       pushDiagnostic?.('cookies', 'info', 'Accepted Copart cookie prompt on lot page.');
     }
 
-    const triggered = await this.clickButtonByText(page, COPART_BID_TRIGGER_TEXT_PATTERNS).catch(
+    const triggered = await clickButtonByText(page, COPART_BID_TRIGGER_TEXT_PATTERNS).catch(
       () => false,
     );
     pushDiagnostic?.(
@@ -4454,7 +4400,7 @@ export class CopartSessionService {
       message: string,
     ) => void,
   ): Promise<void> {
-    const typed = await this.fillBidAmountField(page, amount);
+    const typed = await fillBidAmountField(page, amount);
 
     if (!typed) {
       pushDiagnostic?.(
@@ -4472,7 +4418,7 @@ export class CopartSessionService {
 
     await randomDelay(500, 900);
 
-    const submitted = await this.clickButtonByText(page, COPART_BID_SUBMIT_TEXT_PATTERNS);
+    const submitted = await clickButtonByText(page, COPART_BID_SUBMIT_TEXT_PATTERNS);
 
     if (!submitted) {
       pushDiagnostic?.('bid-submit', 'error', 'Could not find a Copart bid submission button.');
@@ -4481,7 +4427,7 @@ export class CopartSessionService {
     pushDiagnostic?.('bid-submit', 'success', 'Clicked the Copart bid submission button.');
 
     await randomDelay(900, 1600);
-    const confirmed = await this.clickButtonByText(page, COPART_BID_CONFIRM_TEXT_PATTERNS).catch(
+    const confirmed = await clickButtonByText(page, COPART_BID_CONFIRM_TEXT_PATTERNS).catch(
       () => false,
     );
     pushDiagnostic?.(
@@ -4493,7 +4439,7 @@ export class CopartSessionService {
     );
     await randomDelay(2000, 3000);
 
-    const outcome = await this.readBidSubmissionOutcome(page);
+    const outcome = await readBidSubmissionOutcome(page);
     pushDiagnostic?.(
       'bid-outcome',
       outcome === 'error' ? 'error' : outcome === 'success' ? 'success' : 'info',
@@ -4768,52 +4714,6 @@ export class CopartSessionService {
     return this.configService.copartDashboardUrl;
   }
 
-  private async resolvePreferredCopartAuctionUrl(page: any, targetUrl: string) {
-    if (targetUrl.includes('/auctionWidget/')) {
-      return targetUrl;
-    }
-
-    try {
-      const parsedTargetUrl = new URL(targetUrl);
-
-      if (parsedTargetUrl.hostname.toLowerCase() === 'g2auction.copart.com') {
-        return parsedTargetUrl.toString();
-      }
-    } catch {
-      // Keep evaluating page-derived fallback when target URL cannot be parsed.
-    }
-
-    try {
-      const widgetUrl = await page.evaluate(() => {
-        const candidates = Array.from(
-          document.querySelectorAll('iframe[src*="/auctionWidget/"], a[href*="/auctionWidget/"]'),
-        )
-          .map((element) => {
-            if (element instanceof HTMLIFrameElement) {
-              return element.src;
-            }
-
-            if (element instanceof HTMLAnchorElement) {
-              return element.href;
-            }
-
-            return null;
-          })
-          .filter((value): value is string => Boolean(value));
-
-        return candidates[0] ?? null;
-      });
-
-      if (typeof widgetUrl === 'string' && widgetUrl.trim().length > 0) {
-        return widgetUrl;
-      }
-    } catch {
-      // Keep the requested target when the widget cannot be resolved from the page.
-    }
-
-    return targetUrl;
-  }
-
   private async safeGotoWithAuctionDashboardFallback(
     page: any,
     targetUrl: string,
@@ -5017,18 +4917,6 @@ export class CopartSessionService {
     );
   }
 
-  private async safeCaptureScreenshot(page: any, filePath: string) {
-    if (!page || page.isClosed()) {
-      return;
-    }
-
-    try {
-      await page.screenshot({ path: filePath, fullPage: true });
-    } catch {
-      return;
-    }
-  }
-
   private normalizeUrlForComparison(value: string): string {
     try {
       const url = new URL(value);
@@ -5086,20 +4974,8 @@ export class CopartSessionService {
     return false;
   }
 
-  private async waitForPostLoginState(page: any, isVerification?: boolean) {
-    try {
-      const waitTimeout = isVerification ? 120000 : 30000;
-      await Promise.race([
-        page.waitForNavigation({ waitUntil: 'networkidle2', timeout: waitTimeout }),
-        page.waitForSelector(LOGIN_SUCCESS_SELECTOR, { timeout: waitTimeout }),
-      ]);
-    } catch {
-      return;
-    }
-  }
-
   private async acceptCopartCookieConsent(page: any): Promise<void> {
-    const cookieButtonSelector = await this.findFirstVisibleSelector(
+    const cookieButtonSelector = await findFirstVisibleSelector(
       page,
       this.configService.scraperCookieButtonSelectors,
       1200,
@@ -5129,7 +5005,7 @@ export class CopartSessionService {
     const timeoutAt = Date.now() + Math.max(minimumTimeoutMs, configuredTimeoutMs);
 
     while (Date.now() < timeoutAt) {
-      const cookieButtonSelector = await this.findFirstVisibleSelector(
+      const cookieButtonSelector = await findFirstVisibleSelector(
         page,
         options.cookieButtonSelectors,
         1000,
@@ -5139,19 +5015,19 @@ export class CopartSessionService {
         await randomDelay(400, 900);
       }
 
-      const usernameSelector = await this.findFirstVisibleSelector(
+      const usernameSelector = await findFirstVisibleSelector(
         page,
         options.usernameSelectors,
         1500,
       ).catch(() => null);
-      const passwordSelector = await this.findFirstVisibleSelector(
+      const passwordSelector = await findFirstVisibleSelector(
         page,
         options.passwordSelectors,
         1500,
       ).catch(() => null);
 
       if (usernameSelector && passwordSelector) {
-        const loginButtonSelector = await this.findFirstVisibleSelector(
+        const loginButtonSelector = await findFirstVisibleSelector(
           page,
           options.loginButtonSelectors,
           3000,
@@ -5165,7 +5041,7 @@ export class CopartSessionService {
         }
       }
 
-      await this.clickButtonByText(page, COPART_LOGIN_ENTRY_TEXT_PATTERNS).catch(() => false);
+      await clickButtonByText(page, COPART_LOGIN_ENTRY_TEXT_PATTERNS).catch(() => false);
       await randomDelay(800, 1500);
     }
 
@@ -5185,153 +5061,12 @@ export class CopartSessionService {
     throw new Error(`Copart login form did not become ready at ${currentUrl}`);
   }
 
-  private async findFirstVisibleSelector(
-    page: any,
-    selectors: string[],
-    timeout = 5000,
-  ): Promise<string> {
-    for (const selector of selectors) {
-      try {
-        await page.waitForSelector(selector, { visible: true, timeout });
-        return selector;
-      } catch {
-        continue;
-      }
-    }
-
-    throw new Error(`None of the selectors matched: ${selectors.join(' | ')}`);
-  }
-
   private async simulateHumanTyping(page: any, selector: string, text: string) {
     await page.waitForSelector(selector, { visible: true });
     await page.click(selector);
     for (const character of text) {
       await page.type(selector, character, { delay: Math.floor(Math.random() * 101) + 50 });
     }
-  }
-
-  private async clickButtonByText(page: any, patterns: string[]): Promise<boolean> {
-    return page.evaluate((inputPatterns: string[]) => {
-      const normalizedPatterns = inputPatterns.map((pattern) => pattern.toLowerCase());
-      const elements = Array.from(
-        document.querySelectorAll(
-          'button, a, [role="button"], input[type="submit"], input[type="button"]',
-        ),
-      );
-
-      const candidate = elements.find((element) => {
-        const htmlElement = element as HTMLElement;
-        const style = window.getComputedStyle(htmlElement);
-        const visible =
-          style.display !== 'none' &&
-          style.visibility !== 'hidden' &&
-          htmlElement.offsetParent !== null;
-
-        if (!visible) {
-          return false;
-        }
-
-        const haystack = [
-          htmlElement.innerText,
-          htmlElement.textContent,
-          htmlElement.getAttribute('aria-label'),
-          htmlElement.getAttribute('title'),
-          htmlElement.getAttribute('value'),
-          htmlElement.getAttribute('data-uname'),
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-
-        return normalizedPatterns.some((pattern) => haystack.includes(pattern));
-      });
-
-      if (!candidate) {
-        return false;
-      }
-
-      (candidate as HTMLElement).click();
-      return true;
-    }, patterns);
-  }
-
-  private async fillBidAmountField(page: any, amount: number): Promise<boolean> {
-    return page.evaluate(
-      (inputPatterns: string[], numericAmount: number) => {
-        const patterns = inputPatterns.map((pattern) => pattern.toLowerCase());
-        const inputs = Array.from(document.querySelectorAll('input, textarea'));
-
-        const candidate = inputs.find((element) => {
-          const htmlElement = element as HTMLInputElement | HTMLTextAreaElement;
-          const style = window.getComputedStyle(htmlElement);
-          const visible =
-            style.display !== 'none' &&
-            style.visibility !== 'hidden' &&
-            (htmlElement as HTMLElement).offsetParent !== null;
-
-          if (!visible || htmlElement.disabled || htmlElement.readOnly) {
-            return false;
-          }
-
-          const haystack = [
-            htmlElement.name,
-            htmlElement.id,
-            htmlElement.placeholder,
-            htmlElement.getAttribute('aria-label'),
-            htmlElement.getAttribute('data-uname'),
-            htmlElement.getAttribute('title'),
-            htmlElement.type,
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase();
-
-          return (
-            patterns.some((pattern) => haystack.includes(pattern)) ||
-            (htmlElement.type === 'number' && haystack.includes('bid')) ||
-            haystack.includes('max') ||
-            haystack.includes('prebid')
-          );
-        });
-
-        if (!candidate) {
-          return false;
-        }
-
-        const input = candidate as HTMLInputElement | HTMLTextAreaElement;
-        const value = String(numericAmount);
-        input.focus();
-        input.value = '';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.value = value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        input.blur();
-        return true;
-      },
-      COPART_BID_AMOUNT_PATTERNS,
-      amount,
-    );
-  }
-
-  private async readBidSubmissionOutcome(page: any): Promise<'success' | 'error' | 'unknown'> {
-    return page.evaluate(
-      (successPatterns: string[], errorPatterns: string[]) => {
-        const text = (document.body.innerText || '').replace(/\s+/g, ' ').toLowerCase();
-
-        if (errorPatterns.some((pattern) => text.includes(pattern))) {
-          return 'error';
-        }
-
-        if (successPatterns.some((pattern) => text.includes(pattern))) {
-          return 'success';
-        }
-
-        return 'unknown';
-      },
-      COPART_BID_SUCCESS_PATTERNS,
-      COPART_BID_ERROR_PATTERNS,
-    );
   }
 
   private normalizeExtractedData(value: string): string {
