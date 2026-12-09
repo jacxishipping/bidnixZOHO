@@ -45,7 +45,7 @@ type BrowserlessViewerScreencastFrame = {
   sessionId?: number;
 };
 
-type BrowserlessViewerPage = {
+export type BrowserlessViewerPage = {
   createCDPSession: () => Promise<BrowserlessViewerCdpSession>;
   goto: (
     url: string,

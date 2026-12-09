@@ -54,6 +54,11 @@ import { searchCopartInventoryPage } from './copart/copart-inventory-search';
 import { syncCopartSnapshots } from './copart/copart-snapshot-sync';
 import { collectAndPersistAccountSnapshot } from './copart/copart-snapshot-collection';
 import type { CopartSnapshotCollectionContext } from './copart/copart-snapshot-collection';
+import { createAuthenticatedSession } from './copart/copart-authenticated-session';
+import type {
+  AuthenticatedCopartSession,
+  CopartAuthenticatedSessionContext,
+} from './copart/copart-authenticated-session';
 import { validateMobileBidForActor } from './copart/copart-mobile-bid-validation';
 import type { CopartMobileBidValidationContext } from './copart/copart-mobile-bid-validation';
 import { launchCopartBrowser } from './copart/copart-browser-launcher';
@@ -101,6 +106,7 @@ import {
   CopartPageSnapshot,
 } from './auction-accounts.service';
 import {
+  BrowserlessViewerPage,
   BrowserlessViewerSessionResult,
   CopartLiveBrowserlessViewerService,
 } from './copart-live-browserless-viewer.service';
@@ -139,13 +145,6 @@ type CopartRunResult = {
   cookieExpiresAt: string | null;
   lastRunStatus: string;
   details: AuctionRunDetails;
-};
-
-type AuthenticatedCopartSession = {
-  browser: any;
-  page: any;
-  usedCachedSession: boolean;
-  cookieExpiresAt: string | null;
 };
 
 type CopartBidExecutionResult = {
@@ -923,7 +922,9 @@ export class CopartSessionService {
       viewerSession = await this.copartLiveBrowserlessViewerService.createSession({
         accountId: request.account.id,
         browser: session.browser,
-        page: session.page,
+        // Puppeteer's Page is a structural superset of the viewer's page surface; the CDP
+        // session typings differ, so narrow explicitly.
+        page: session.page as unknown as BrowserlessViewerPage,
         cookieExpiresAt: session.cookieExpiresAt,
       });
 
@@ -2349,150 +2350,7 @@ export class CopartSessionService {
       linkedByUser?: { id: string; email: string };
     } = {},
   ): Promise<AuthenticatedCopartSession> {
-    const targetLoginUrl = this.configService.copartLoginUrl;
-    const dashboardUrl = this.configService.copartDashboardUrl;
-    const userAgent = this.configService.scraperUserAgent || DEFAULT_USER_AGENT;
-    const usernameSelectors = this.configService.scraperUsernameSelectors;
-    const passwordSelectors = this.configService.scraperPasswordSelectors;
-    const loginButtonSelectors = this.configService.scraperLoginButtonSelectors;
-    const cookieButtonSelectors = this.configService.scraperCookieButtonSelectors;
-    const executablePath = this.resolveBrowserExecutablePath();
-
-    const viewportWidth = Math.floor(Math.random() * (1920 - 1366 + 1)) + 1366;
-    const viewportHeight = Math.floor(Math.random() * (1080 - 768 + 1)) + 768;
-    const browser = await launchCopartBrowser(
-      this.browserLauncherContext(),
-      executablePath,
-      viewportWidth,
-      viewportHeight,
-      {
-        dealerId: account.dealerId,
-        requireBrowserless: options.requireBrowserless,
-      },
-    );
-    const page = await this.createConfiguredPage(browser, {
-      viewportWidth,
-      viewportHeight,
-      userAgent,
-    });
-
-    let usedCachedSession = false;
-    let cookieExpiresAt: string | null = null;
-    const browserlessSession = options.requireBrowserless;
-    const sessionReadyWaitUntil = browserlessSession ? 'domcontentloaded' : 'networkidle2';
-    const cachedSessionValidationUrl = dashboardUrl;
-    const authenticatedLandingUrl =
-      browserlessSession && options.targetUrl ? options.targetUrl : dashboardUrl;
-
-    const savedSession = await this.auctionAccountsService.loadSessionState(account.id);
-    if (savedSession && savedSession.cookies.length > 0 && !options.isVerification) {
-      usedCachedSession = true;
-      cookieExpiresAt = savedSession.expiresAt;
-      await page.setCookie(
-        ...savedSession.cookies.map((cookie) => normalizeStoredCookieForPuppeteer(cookie)),
-      );
-      await this.safeGoto(page, cachedSessionValidationUrl, {
-        waitUntil: sessionReadyWaitUntil,
-        timeout: 60000,
-      });
-
-      const loggedIn = await this.hasReachedAuthenticatedState(page, {
-        loginUrl: targetLoginUrl,
-        dashboardUrl,
-        usernameSelectors,
-        passwordSelectors,
-      });
-
-      if (!loggedIn) {
-        usedCachedSession = false;
-        cookieExpiresAt = null;
-        await resetCopartPageState(page);
-      } else if (authenticatedLandingUrl !== cachedSessionValidationUrl) {
-        await this.safeGotoWithAuctionDashboardFallback(page, authenticatedLandingUrl, {
-          waitUntil: 'domcontentloaded',
-          timeout: 60000,
-        });
-      }
-    }
-
-    if (!usedCachedSession) {
-      await this.safeGoto(page, targetLoginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-
-      const { usernameSelector, passwordSelector, loginButtonSelector } =
-        await this.waitForLoginSurface(page, {
-          usernameSelectors,
-          passwordSelectors,
-          loginButtonSelectors,
-          cookieButtonSelectors,
-        });
-
-      await this.simulateHumanTyping(page, usernameSelector, account.email);
-      await randomDelay(800, 1500);
-      await this.simulateHumanTyping(page, passwordSelector, account.password);
-      await randomDelay(500, 1200);
-      await page.click(loginButtonSelector);
-
-      await waitForPostLoginState(page, options.isVerification);
-
-      const loggedIn = await this.hasReachedAuthenticatedState(page, {
-        loginUrl: targetLoginUrl,
-        dashboardUrl,
-        usernameSelectors,
-        passwordSelectors,
-      });
-
-      if (!loggedIn) {
-        throw new Error(
-          'Login did not reach an authenticated state. Check the stored credentials or Copart verification requirements.',
-        );
-      }
-
-      await this.acceptCopartCookieConsent(page);
-      cookieExpiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-      await this.auctionAccountsService.saveSessionState(
-        account.id,
-        {
-          savedAt: new Date().toISOString(),
-          expiresAt: cookieExpiresAt,
-          cookies: (await page.cookies()).map((cookie: CookieParam) =>
-            formatCookieForExtensionSchema(cookie),
-          ),
-          ...(options.linkedByUser
-            ? {
-                linkedByUserId: options.linkedByUser.id,
-                linkedByUserEmail: options.linkedByUser.email,
-                linkedAt: new Date().toISOString(),
-              }
-            : {}),
-          copartEmail: account.email,
-        } satisfies AuctionSessionState,
-        {
-          copartEmail: account.email,
-          copartPassword: account.password,
-          linkedByUserId: options.linkedByUser?.id,
-          linkedByUserEmail: options.linkedByUser?.email,
-        },
-      );
-      await this.safeGotoWithAuctionDashboardFallback(page, authenticatedLandingUrl, {
-        waitUntil: 'domcontentloaded',
-        timeout: 60000,
-      });
-    }
-
-    await this.acceptCopartCookieConsent(page);
-
-    if (browserlessSession) {
-      await randomDelay(250, usedCachedSession ? 500 : 900);
-    } else {
-      await randomDelay(2500, 4000);
-    }
-
-    return {
-      browser,
-      page,
-      usedCachedSession,
-      cookieExpiresAt,
-    };
+    return createAuthenticatedSession(this.authenticatedSessionContext(), account, options);
   }
 
   private async createConfiguredPage(
@@ -2525,6 +2383,26 @@ export class CopartSessionService {
     );
 
     return page;
+  }
+
+  private authenticatedSessionContext(): CopartAuthenticatedSessionContext {
+    return {
+      configService: this.configService,
+      auctionAccountsService: this.auctionAccountsService,
+      sessionTtlMs: SESSION_TTL_MS,
+      defaultUserAgent: DEFAULT_USER_AGENT,
+      resolveBrowserExecutablePath: () => this.resolveBrowserExecutablePath(),
+      browserLauncherContext: () => this.browserLauncherContext(),
+      createConfiguredPage: (browser, options) => this.createConfiguredPage(browser, options),
+      safeGoto: (page, url, options) => this.safeGoto(page, url, options),
+      safeGotoWithAuctionDashboardFallback: (page, targetUrl, options) =>
+        this.safeGotoWithAuctionDashboardFallback(page, targetUrl, options),
+      hasReachedAuthenticatedState: (page, options) =>
+        this.hasReachedAuthenticatedState(page, options),
+      waitForLoginSurface: (page, options) => this.waitForLoginSurface(page, options),
+      simulateHumanTyping: (page, selector, text) => this.simulateHumanTyping(page, selector, text),
+      acceptCopartCookieConsent: (page) => this.acceptCopartCookieConsent(page),
+    };
   }
 
   private mobileBidValidationContext(): CopartMobileBidValidationContext {
