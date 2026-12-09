@@ -1,3 +1,5 @@
+import type { Page } from 'puppeteer';
+
 export const LOGIN_SUCCESS_SELECTOR = 'button[data-uname="userMenuDropdown"]';
 
 const COPART_BID_AMOUNT_PATTERNS = ['max bid', 'bid amount', 'your bid', 'pre-bid', 'my bid'];
@@ -17,7 +19,7 @@ const COPART_BID_ERROR_PATTERNS = [
   'error',
 ];
 
-export async function resetCopartPageState(page: any) {
+export async function resetCopartPageState(page: Page) {
   const existingCookies = await page.cookies().catch(() => []);
 
   if (existingCookies.length > 0) {
@@ -62,7 +64,7 @@ export async function resetCopartPageState(page: any) {
   await page.goto('about:blank', { waitUntil: 'load', timeout: 15000 }).catch(() => undefined);
 }
 
-export async function resolvePreferredCopartAuctionUrl(page: any, targetUrl: string) {
+export async function resolvePreferredCopartAuctionUrl(page: Page, targetUrl: string) {
   if (targetUrl.includes('/auctionWidget/')) {
     return targetUrl;
   }
@@ -109,7 +111,7 @@ export async function resolvePreferredCopartAuctionUrl(page: any, targetUrl: str
 }
 
 export async function findFirstVisibleSelector(
-  page: any,
+  page: Page,
   selectors: string[],
   timeout = 5000,
 ): Promise<string> {
@@ -125,7 +127,7 @@ export async function findFirstVisibleSelector(
   throw new Error(`None of the selectors matched: ${selectors.join(' | ')}`);
 }
 
-export async function clickButtonByText(page: any, patterns: string[]): Promise<boolean> {
+export async function clickButtonByText(page: Page, patterns: string[]): Promise<boolean> {
   return page.evaluate((inputPatterns: string[]) => {
     const normalizedPatterns = inputPatterns.map((pattern) => pattern.toLowerCase());
     const elements = Array.from(
@@ -170,7 +172,7 @@ export async function clickButtonByText(page: any, patterns: string[]): Promise<
   }, patterns);
 }
 
-export async function fillBidAmountField(page: any, amount: number): Promise<boolean> {
+export async function fillBidAmountField(page: Page, amount: number): Promise<boolean> {
   return page.evaluate(
     (inputPatterns: string[], numericAmount: number) => {
       const patterns = inputPatterns.map((pattern) => pattern.toLowerCase());
@@ -230,7 +232,7 @@ export async function fillBidAmountField(page: any, amount: number): Promise<boo
 }
 
 export async function readBidSubmissionOutcome(
-  page: any,
+  page: Page,
 ): Promise<'success' | 'error' | 'unknown'> {
   return page.evaluate(
     (successPatterns: string[], errorPatterns: string[]) => {
@@ -251,7 +253,7 @@ export async function readBidSubmissionOutcome(
   );
 }
 
-export async function safeCaptureScreenshot(page: any, filePath: string) {
+export async function safeCaptureScreenshot(page: Page | null | undefined, filePath: string) {
   if (!page || page.isClosed()) {
     return;
   }
@@ -263,7 +265,7 @@ export async function safeCaptureScreenshot(page: any, filePath: string) {
   }
 }
 
-export async function waitForPostLoginState(page: any, isVerification?: boolean) {
+export async function waitForPostLoginState(page: Page, isVerification?: boolean) {
   try {
     const waitTimeout = isVerification ? 120000 : 30000;
     await Promise.race([
