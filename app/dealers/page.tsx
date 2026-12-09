@@ -353,6 +353,7 @@ export default function DealersPage() {
                     'Name',
                     'Owner',
                     'Owner Email',
+                    'Auction accounts',
                     'Created',
                     'Updated',
                     ...(isAdmin ? ['Actions'] : []),
