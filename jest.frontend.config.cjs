@@ -2,7 +2,13 @@
 module.exports = {
   displayName: 'web',
   testEnvironment: 'jsdom',
-  roots: ['<rootDir>/lib', '<rootDir>/components', '<rootDir>/hooks', '<rootDir>/store'],
+  roots: [
+    '<rootDir>/app',
+    '<rootDir>/lib',
+    '<rootDir>/components',
+    '<rootDir>/hooks',
+    '<rootDir>/store',
+  ],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   testRegex: '.*\\.spec\\.tsx?$',
   transform: {
