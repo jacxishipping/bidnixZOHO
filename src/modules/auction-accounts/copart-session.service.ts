@@ -36,6 +36,15 @@ import {
   resolveCopartWebviewUpstreamReferer,
 } from './copart/copart-g2-urls';
 import { normalizeCopartRow } from './copart/copart-row-normalizer';
+import {
+  getCopartGalleryAssetKey,
+  compareCopartGalleryImagePriority,
+} from './copart/copart-gallery';
+import {
+  normalizeBrowserlessTokenCandidate,
+  describeBrowserlessError,
+} from './copart/copart-browserless';
+import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import { syncLockKey, buildSyncLockValue, isSyncLockStale } from './copart/copart-sync-lock';
 import {
   parseLotNumber,
@@ -2147,7 +2156,7 @@ export class CopartSessionService {
           request.requestedTargetUrl,
         );
       } catch (error) {
-        const fallbackUrl = this.resolveCopartAuctionDashboardFallbackUrl(
+        const fallbackUrl = resolveCopartAuctionDashboardFallbackUrl(
           request.requestedTargetUrl,
           request.yardNumber,
           request.lane,
@@ -3364,50 +3373,15 @@ export class CopartSessionService {
     const preferredByAssetKey = new Map<string, string>();
 
     for (const imageUrl of imageUrls) {
-      const assetKey = this.getCopartGalleryAssetKey(imageUrl);
+      const assetKey = getCopartGalleryAssetKey(imageUrl);
       const currentImage = preferredByAssetKey.get(assetKey);
 
-      if (!currentImage || this.compareCopartGalleryImagePriority(imageUrl, currentImage) < 0) {
+      if (!currentImage || compareCopartGalleryImagePriority(imageUrl, currentImage) < 0) {
         preferredByAssetKey.set(assetKey, imageUrl);
       }
     }
 
     return Array.from(preferredByAssetKey.values());
-  }
-
-  private getCopartGalleryAssetKey(imageUrl: string) {
-    try {
-      const url = new URL(imageUrl);
-      const fileName = url.pathname.split('/').pop() ?? imageUrl;
-
-      return fileName.replace(/_(?:v?(?:thb|ful|hrs|big))(?=\.[a-z]+(?:\?|$))/i, '');
-    } catch {
-      return imageUrl.replace(/_(?:v?(?:thb|ful|hrs|big))(?=\.[a-z]+(?:\?|$))/i, '');
-    }
-  }
-
-  private compareCopartGalleryImagePriority(candidate: string, current: string) {
-    const variantRank = (value: string) => {
-      if (/_(?:v)?ful(?=\.[a-z]+(?:\?|$))/i.test(value)) {
-        return 0;
-      }
-
-      if (/_(?:v)?hrs(?=\.[a-z]+(?:\?|$))/i.test(value)) {
-        return 1;
-      }
-
-      if (/_(?:v)?big(?=\.[a-z]+(?:\?|$))/i.test(value)) {
-        return 2;
-      }
-
-      if (/_(?:v)?thb(?=\.[a-z]+(?:\?|$))/i.test(value)) {
-        return 3;
-      }
-
-      return 2;
-    };
-
-    return variantRank(candidate) - variantRank(current);
   }
 
   private async waitForCopartGalleryReadiness(
@@ -4640,7 +4614,7 @@ export class CopartSessionService {
           } catch (error) {
             browserlessError = error;
             candidateError = error;
-            const errorMessage = this.describeBrowserlessError(error);
+            const errorMessage = describeBrowserlessError(error);
 
             if (
               this.isBrowserlessRateLimitError(error) &&
@@ -4688,12 +4662,12 @@ export class CopartSessionService {
 
         if (this.isBrowserlessAuthError(browserlessError)) {
           throw new InternalServerErrorException(
-            `Browserless live viewer connection failed with authentication error. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${this.describeBrowserlessError(browserlessError)}`,
+            `Browserless live viewer connection failed with authentication error. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${describeBrowserlessError(browserlessError)}`,
           );
         }
 
         throw new InternalServerErrorException(
-          `Browserless live viewer connection failed. ${this.describeBrowserlessError(browserlessError)}`,
+          `Browserless live viewer connection failed. ${describeBrowserlessError(browserlessError)}`,
         );
       }
     }
@@ -4727,12 +4701,12 @@ export class CopartSessionService {
 
           if (this.isBrowserlessAuthError(browserlessError)) {
             throw new InternalServerErrorException(
-              `Browserless authentication failed and no local browser executable was found. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${this.describeBrowserlessError(browserlessError)}`,
+              `Browserless authentication failed and no local browser executable was found. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${describeBrowserlessError(browserlessError)}`,
             );
           }
 
           throw new InternalServerErrorException(
-            `Browserless connection failed and no local browser executable was found. ${this.describeBrowserlessError(browserlessError)}`,
+            `Browserless connection failed and no local browser executable was found. ${describeBrowserlessError(browserlessError)}`,
           );
         }
 
@@ -4746,7 +4720,7 @@ export class CopartSessionService {
   }
 
   private isBrowserlessRateLimitError(error: unknown): boolean {
-    return /429|too many requests/i.test(this.describeBrowserlessError(error));
+    return /429|too many requests/i.test(describeBrowserlessError(error));
   }
 
   private releaseBrowserlessCapacityWhenClosed(browser: any, releaseCapacity: () => Promise<void>) {
@@ -4761,40 +4735,11 @@ export class CopartSessionService {
     return browser;
   }
 
-  private normalizeBrowserlessTokenCandidate(rawValue: string | undefined): string | null {
-    if (!rawValue) {
-      return null;
-    }
-
-    let token = rawValue.trim();
-
-    if (!token) {
-      return null;
-    }
-
-    const hasWrappedDoubleQuotes = token.startsWith('"') && token.endsWith('"');
-    const hasWrappedSingleQuotes = token.startsWith("'") && token.endsWith("'");
-
-    if (hasWrappedDoubleQuotes || hasWrappedSingleQuotes) {
-      token = token.slice(1, -1).trim();
-    }
-
-    token = token.replace(/^\??token=/i, '').trim();
-
-    try {
-      token = decodeURIComponent(token);
-    } catch {
-      // Keep original token when it is not URL encoded.
-    }
-
-    return token || null;
-  }
-
   private resolveBrowserlessTokenCandidates(): string[] {
     const candidates: string[] = [];
 
     try {
-      const configuredToken = this.normalizeBrowserlessTokenCandidate(
+      const configuredToken = normalizeBrowserlessTokenCandidate(
         this.configService.browserlessToken,
       );
 
@@ -4805,8 +4750,8 @@ export class CopartSessionService {
       // Ignore config getter errors so we can still try raw env candidates.
     }
 
-    const envPrimary = this.normalizeBrowserlessTokenCandidate(process.env.BROWSERLESS_TOKEN);
-    const envAlias = this.normalizeBrowserlessTokenCandidate(process.env.TOKEN);
+    const envPrimary = normalizeBrowserlessTokenCandidate(process.env.BROWSERLESS_TOKEN);
+    const envAlias = normalizeBrowserlessTokenCandidate(process.env.TOKEN);
 
     if (envPrimary) {
       candidates.push(envPrimary);
@@ -4821,28 +4766,8 @@ export class CopartSessionService {
 
   private isBrowserlessAuthError(error: unknown): boolean {
     return /401|unauthorized|unexpected server response:\s*401/i.test(
-      this.describeBrowserlessError(error),
+      describeBrowserlessError(error),
     );
-  }
-
-  private describeBrowserlessError(error: unknown): string {
-    if (error instanceof Error && error.message.trim()) {
-      return error.message;
-    }
-
-    if (typeof error === 'object' && error !== null) {
-      const candidate = error as { message?: unknown; error?: unknown };
-
-      if (typeof candidate.message === 'string' && candidate.message.trim()) {
-        return candidate.message;
-      }
-
-      if (candidate.error instanceof Error && candidate.error.message.trim()) {
-        return candidate.error.message;
-      }
-    }
-
-    return 'Unknown Browserless connection error';
   }
 
   private resolveBrowserExecutablePath(): string | undefined {
@@ -4928,67 +4853,6 @@ export class CopartSessionService {
     return targetUrl;
   }
 
-  private resolveCopartAuctionDashboardFallbackUrl(
-    targetUrl: string,
-    yardNumber?: string | null,
-    lane?: string | null,
-  ): string | null {
-    if (!isCopartG2AuctionUrl(targetUrl)) {
-      return null;
-    }
-
-    try {
-      const parsedTargetUrl = new URL(targetUrl);
-      let resolvedYard =
-        yardNumber?.trim() || parsedTargetUrl.searchParams.get('auctionId')?.trim() || '';
-      let resolvedLane = lane?.trim() || parsedTargetUrl.searchParams.get('lane')?.trim() || '';
-
-      if ((!resolvedYard || !resolvedLane) && parsedTargetUrl.searchParams.has('auctionDetails')) {
-        const auctionDetails = parsedTargetUrl.searchParams.get('auctionDetails')?.trim() || '';
-        const separatorIndex = auctionDetails.indexOf('-');
-
-        if (separatorIndex > 0) {
-          if (!resolvedYard) {
-            resolvedYard = auctionDetails.slice(0, separatorIndex).trim();
-          }
-
-          if (!resolvedLane) {
-            resolvedLane = auctionDetails.slice(separatorIndex + 1).trim();
-          }
-        }
-      }
-
-      if (!resolvedYard || !resolvedLane) {
-        const loginTokenMatch = parsedTargetUrl.pathname.match(
-          /\/g2\/api\/v1\/buyer\/login\/([^/?#]+)/i,
-        );
-
-        if (loginTokenMatch) {
-          const token = decodeURIComponent(loginTokenMatch[1] ?? '').trim();
-          const parsedToken = token.match(/^COPART(\d+)([A-Za-z][A-Za-z0-9-]*)$/i);
-
-          if (parsedToken) {
-            if (!resolvedYard) {
-              resolvedYard = parsedToken[1];
-            }
-
-            if (!resolvedLane) {
-              resolvedLane = parsedToken[2];
-            }
-          }
-        }
-      }
-
-      if (!resolvedYard || !resolvedLane) {
-        return null;
-      }
-
-      return buildCopartG2AuctionUrl(resolvedYard, resolvedLane);
-    } catch {
-      return null;
-    }
-  }
-
   private async safeGotoWithAuctionDashboardFallback(
     page: any,
     targetUrl: string,
@@ -5000,11 +4864,7 @@ export class CopartSessionService {
       await this.safeGoto(page, targetUrl, options);
       return targetUrl;
     } catch (error) {
-      const fallbackUrl = this.resolveCopartAuctionDashboardFallbackUrl(
-        targetUrl,
-        yardNumber,
-        lane,
-      );
+      const fallbackUrl = resolveCopartAuctionDashboardFallbackUrl(targetUrl, yardNumber, lane);
 
       if (!fallbackUrl) {
         throw error;

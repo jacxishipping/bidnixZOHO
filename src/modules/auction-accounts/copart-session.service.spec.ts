@@ -10,6 +10,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 
 import { AuctionAccountsService } from './auction-accounts.service';
 import { CopartSessionService } from './copart-session.service';
+import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import {
   formatCookieForExtensionSchema,
   normalizeStoredCookieForPuppeteer,
@@ -723,7 +724,7 @@ describe('CopartSessionService', () => {
   });
 
   it('derives g2 auction fallback from a g2 buyer login token', () => {
-    const fallbackUrl = (service as any).resolveCopartAuctionDashboardFallbackUrl(
+    const fallbackUrl = resolveCopartAuctionDashboardFallbackUrl(
       'https://g2auction.copart.com/g2/api/v1/buyer/login/COPART881A?siteCode=&language=en',
     );
 
