@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import ActivityPage from './page';
 import type { PaginatedResponse } from '@/shared/types';
