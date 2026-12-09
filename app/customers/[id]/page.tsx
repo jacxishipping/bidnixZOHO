@@ -136,6 +136,12 @@ const statusToneMap = {
   lost: 'danger',
 } as const;
 
+const grantActionPastTense = {
+  revoke: 'revoked',
+  suspend: 'suspended',
+  reinstate: 'reinstated',
+} as const;
+
 export default function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { showToast } = useToast();
@@ -220,7 +226,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
     setGrantActionLoading(grantId);
     try {
       await post(`/auction-account-access-grants/${grantId}/${action}`, {});
-      showToast({ title: `Grant ${action}d`, variant: 'success' });
+      showToast({ title: `Grant ${grantActionPastTense[action]}`, variant: 'success' });
       setGrantVersion((v) => v + 1);
     } catch (err: any) {
       showToast({
