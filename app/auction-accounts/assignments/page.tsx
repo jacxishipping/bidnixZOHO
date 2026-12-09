@@ -126,17 +126,17 @@ export default function AssignmentsPage() {
   }, [error, showToast]);
 
   const handleAction = async (grantId: string, action: 'revoke' | 'suspend' | 'reinstate') => {
-    const labels: Record<string, string> = {
-      revoke: 'Revoke',
-      suspend: 'Suspend',
-      reinstate: 'Reinstate',
+    const completedLabels: Record<string, string> = {
+      revoke: 'revoked',
+      suspend: 'suspended',
+      reinstate: 'reinstated',
     };
     if (action === 'revoke' && !confirm(`Revoke this access grant? This action cannot be undone.`))
       return;
     setActionLoading(grantId);
     try {
       await post(`/auction-account-access-grants/${grantId}/${action}`, {});
-      showToast({ title: `Grant ${labels[action].toLowerCase()}d`, variant: 'success' });
+      showToast({ title: `Grant ${completedLabels[action]}`, variant: 'success' });
       setFetchKey((k) => k + 1);
     } catch (err: any) {
       showToast({
