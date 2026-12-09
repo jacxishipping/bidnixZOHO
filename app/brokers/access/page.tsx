@@ -103,7 +103,10 @@ export default function BrokerAccessPage() {
     setActionLoading(grantId);
     try {
       await post(`/auction-account-access-grants/${grantId}/${action}`, {});
-      showToast({ title: `Grant ${action}d`, variant: 'success' });
+      const pastTense = { revoke: 'revoked', suspend: 'suspended', reinstate: 'reinstated' }[
+        action
+      ];
+      showToast({ title: `Grant ${pastTense}`, variant: 'success' });
       setFetchKey((k) => k + 1);
     } catch (err: any) {
       showToast({
