@@ -8,6 +8,7 @@
   "scripts": {
     "start": "electron .",
     "lint": "node --check src/main.js && node --check src/preload.js && node --check src/auction-preload.js",
+    "test": "node --test test/",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win nsis"

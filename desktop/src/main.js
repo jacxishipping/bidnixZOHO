@@ -16,6 +16,16 @@ const { autoUpdater } = require('electron-updater');
 const fs = require('node:fs');
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+const {
+  isAllowedNavigation,
+  resolveAppUrl,
+  summarizeTargetUrl,
+  normalizeAuctionCookies,
+  toElectronSameSite,
+  getCookieUrl,
+  isAllowedCopartHost,
+  isAllowedAuctionUrl,
+} = require('./lib/copart-urls');
 
 // In development, use an alternate userData directory to avoid permission
 // issues with the installed app's cache folder. This must be set before
@@ -106,40 +116,6 @@ function ensureIcons() {
     }
   } catch (err) {
     console.warn('ensureIcons: unexpected error', err?.message || err);
-  }
-}
-
-function isAllowedNavigation(targetUrl) {
-  try {
-    const parsed = new URL(targetUrl);
-    return parsed.origin === allowedOrigin;
-  } catch {
-    return false;
-  }
-}
-
-function resolveAppUrl(targetUrl) {
-  try {
-    return new URL(targetUrl, APP_URL).toString();
-  } catch {
-    return null;
-  }
-}
-
-function summarizeTargetUrl(value) {
-  try {
-    const parsed = new URL(value);
-    return {
-      host: parsed.host,
-      path: parsed.pathname,
-      hasQuery: Boolean(parsed.search),
-    };
-  } catch {
-    return {
-      host: null,
-      path: null,
-      hasQuery: false,
-    };
   }
 }
 
@@ -408,108 +384,6 @@ const COPART_JOIN_AUCTION_SCRIPT = `
 
 const COPART_FOCUS_LAYOUT_BOOTSTRAP = `${COPART_FOCUS_LAYOUT_SCRIPT}\n${COPART_JOIN_AUCTION_SCRIPT}`;
 
-function isCopartCookieDomain(domain, parsedRoot) {
-  const normalizedDomain = String(domain || '')
-    .trim()
-    .replace(/^\./, '')
-    .toLowerCase();
-  const rootHost = parsedRoot.hostname.replace(/^\./, '').toLowerCase();
-
-  if (!normalizedDomain) {
-    return rootHost.endsWith('copart.com');
-  }
-
-  return normalizedDomain === 'copart.com' || normalizedDomain.endsWith('.copart.com');
-}
-
-function getAuctionCookieKey(cookie, fallbackDomain) {
-  return [
-    String(cookie.domain || fallbackDomain || '')
-      .trim()
-      .toLowerCase(),
-    String(cookie.path || '/'),
-    String(cookie.name || ''),
-  ].join(':');
-}
-
-function dedupeAuctionCookies(cookies, parsedRoot) {
-  const dedupedCookies = new Map();
-  const fallbackDomain = `.${parsedRoot.hostname.replace('www.', '')}`;
-
-  for (const cookie of cookies) {
-    if (!cookie || typeof cookie.name !== 'string' || typeof cookie.value !== 'string') {
-      continue;
-    }
-
-    const resolvedDomain =
-      typeof cookie.domain === 'string' && cookie.domain ? cookie.domain : fallbackDomain;
-
-    if (!isCopartCookieDomain(resolvedDomain, parsedRoot)) {
-      continue;
-    }
-
-    dedupedCookies.set(getAuctionCookieKey({ ...cookie, domain: resolvedDomain }, fallbackDomain), {
-      ...cookie,
-      domain: resolvedDomain,
-    });
-  }
-
-  return Array.from(dedupedCookies.values());
-}
-
-function normalizeAuctionCookies(cookies, _cookieHeader, parsedRoot) {
-  if (Array.isArray(cookies) && cookies.length > 0) {
-    return dedupeAuctionCookies(
-      cookies.map((cookie) => ({
-        name: cookie.name,
-        value: cookie.value,
-        domain: typeof cookie.domain === 'string' && cookie.domain ? cookie.domain : undefined,
-        path: typeof cookie.path === 'string' && cookie.path ? cookie.path : '/',
-        expires:
-          typeof cookie.expirationDate === 'number'
-            ? cookie.expirationDate
-            : typeof cookie.expires === 'number'
-              ? cookie.expires
-              : undefined,
-        secure: typeof cookie.secure === 'boolean' ? cookie.secure : true,
-        httpOnly: Boolean(cookie.httpOnly),
-        sameSite: typeof cookie.sameSite === 'string' ? cookie.sameSite : undefined,
-      })),
-      parsedRoot,
-    );
-  }
-
-  return [];
-}
-
-function toElectronSameSite(sameSite) {
-  switch (String(sameSite || '').toLowerCase()) {
-    case 'strict':
-      return 'strict';
-    case 'lax':
-      return 'lax';
-    case 'none':
-      return 'no_restriction';
-    default:
-      return 'unspecified';
-  }
-}
-
-function getCookieUrl(cookie, parsedRoot) {
-  let hostname = String(cookie.domain || '')
-    .trim()
-    .replace(/^\./, '');
-  if (!hostname) {
-    hostname = parsedRoot.hostname.replace(/^\./, '');
-  }
-
-  // If domain is .copart.com or copart.com, ensure hostname is www.copart.com or copart.com
-  // so set() accepts both domain-scoped and host-specific cookies without URL mismatched host error
-  const scheme = cookie.secure === false ? 'http' : 'https';
-  const pathname = cookie.path?.startsWith('/') ? cookie.path : `/${cookie.path || ''}`;
-  return `${scheme}://${hostname}${pathname}`;
-}
-
 async function fetchAndApplyCopartWarmupCookies(session, flowId) {
   const warmupUrl = 'https://www.copart.com/auctionDashboard?auctionDetails=23-CC';
   console.info(
@@ -651,29 +525,6 @@ async function applyAuctionWindowCookies(
 }
 
 let activeAuctionWindow = null;
-
-function isAllowedCopartHost(hostname) {
-  const normalized = String(hostname || '').toLowerCase();
-  return normalized === 'copart.com' || normalized.endsWith('.copart.com');
-}
-
-function isAllowedAuctionUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') {
-      return false;
-    }
-    const host = parsed.hostname.toLowerCase();
-    return (
-      host === 'copart.com' ||
-      host.endsWith('.copart.com') ||
-      host === 'hcaptcha.com' ||
-      host.endsWith('.hcaptcha.com')
-    );
-  } catch {
-    return false;
-  }
-}
 
 function openExternalSafe(rawUrl) {
   try {
@@ -1007,7 +858,7 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedNavigation(url)) {
+    if (isAllowedNavigation(url, allowedOrigin)) {
       return { action: 'allow' };
     }
 
@@ -1016,7 +867,7 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (isAllowedNavigation(url)) {
+    if (isAllowedNavigation(url, allowedOrigin)) {
       return;
     }
 
@@ -1027,7 +878,7 @@ function createMainWindow() {
   mainWindow.webContents.on(
     'did-fail-load',
     (_event, errorCode, errorDescription, validatedUrl) => {
-      if (validatedUrl && !isAllowedNavigation(validatedUrl)) {
+      if (validatedUrl && !isAllowedNavigation(validatedUrl, allowedOrigin)) {
         return;
       }
 
@@ -1144,7 +995,7 @@ function createTray() {
       label: 'Open Auction Window',
       click: () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.loadURL(resolveAppUrl('/live-bidding') || APP_URL);
+          mainWindow.loadURL(resolveAppUrl('/live-bidding', APP_URL) || APP_URL);
         }
       },
     },
@@ -1242,8 +1093,8 @@ function handleDeepLink(url) {
           mainWindow.show();
         }
 
-        const targetUrl = resolveAppUrl(fullPath);
-        if (targetUrl && isAllowedNavigation(targetUrl)) {
+        const targetUrl = resolveAppUrl(fullPath, APP_URL);
+        if (targetUrl && isAllowedNavigation(targetUrl, allowedOrigin)) {
           mainWindow.loadURL(targetUrl);
         }
       }
