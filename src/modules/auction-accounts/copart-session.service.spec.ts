@@ -11,8 +11,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuctionAccountsService } from './auction-accounts.service';
 import { CopartSessionService } from './copart-session.service';
 import { launchCopartBrowser } from './copart/copart-browser-launcher';
+import { collectAndPersistAccountSnapshot } from './copart/copart-snapshot-collection';
 
 jest.mock('./copart/copart-browser-launcher', () => ({ launchCopartBrowser: jest.fn() }));
+jest.mock('./copart/copart-snapshot-collection', () => ({
+  collectAndPersistAccountSnapshot: jest.fn(),
+}));
 import { normalizeCopartGalleryImages } from './copart/copart-gallery';
 import * as copartLotDetail from './copart/copart-lot-detail';
 import * as copartGalleryReadiness from './copart/copart-gallery-readiness';
@@ -270,7 +274,7 @@ describe('CopartSessionService', () => {
       cookieExpiresAt: null,
     });
     jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
-    jest.spyOn(service as any, 'collectAndPersistAccountSnapshot').mockResolvedValue({
+    (collectAndPersistAccountSnapshot as jest.Mock).mockResolvedValue({
       enrichedPageSnapshots: [],
       details: {
         checkedAt: '2026-07-19T00:00:00.000Z',
@@ -303,7 +307,8 @@ describe('CopartSessionService', () => {
   it('links an account without collecting Copart data', async () => {
     const close = jest.fn().mockResolvedValue(undefined);
     const page = { url: jest.fn().mockReturnValue('https://www.copart.com/auctionDashboard') };
-    const collectSnapshot = jest.spyOn(service as any, 'collectAndPersistAccountSnapshot');
+    const collectSnapshot = collectAndPersistAccountSnapshot as jest.Mock;
+    collectSnapshot.mockClear();
 
     jest.spyOn(service as any, 'acquireSyncLock').mockResolvedValue({
       owner: 'owner-1',

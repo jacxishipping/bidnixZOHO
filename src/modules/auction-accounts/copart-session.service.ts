@@ -52,6 +52,8 @@ import { submitBidOnLotPage } from './copart/copart-bid-submission';
 import { scrapeCopartAuctionCalendar } from './copart/copart-auction-calendar';
 import { searchCopartInventoryPage } from './copart/copart-inventory-search';
 import { syncCopartSnapshots } from './copart/copart-snapshot-sync';
+import { collectAndPersistAccountSnapshot } from './copart/copart-snapshot-collection';
+import type { CopartSnapshotCollectionContext } from './copart/copart-snapshot-collection';
 import { launchCopartBrowser } from './copart/copart-browser-launcher';
 import type { CopartBrowserLauncherContext } from './copart/copart-browser-launcher';
 import { extractPaginatedPageSnapshot } from './copart/copart-paginated-snapshot';
@@ -147,13 +149,6 @@ type AuthenticatedCopartSession = {
   page: any;
   usedCachedSession: boolean;
   cookieExpiresAt: string | null;
-};
-
-type CopartSnapshotResult = {
-  details: AuctionRunDetails;
-  extractedData: string;
-  enrichedPageSnapshots: CopartPageSnapshot[];
-  auctionCalendar: CopartAuctionCalendarResponse | null;
 };
 
 type CopartBidExecutionResult = {
@@ -762,14 +757,19 @@ export class CopartSessionService {
         isVerification: true,
         linkedByUser: { id: actor.id, email: actor.email },
       });
-      await this.collectAndPersistAccountSnapshot(account, session.page, {
-        startedAt,
-        usedCachedSession: session.usedCachedSession,
-        cookieExpiresAt: session.cookieExpiresAt,
-        syncVehiclesAndBids: true,
-        linkedByUserId: actor.id,
-        linkedByUserEmail: actor.email,
-      });
+      await collectAndPersistAccountSnapshot(
+        this.snapshotCollectionContext(),
+        account,
+        session.page,
+        {
+          startedAt,
+          usedCachedSession: session.usedCachedSession,
+          cookieExpiresAt: session.cookieExpiresAt,
+          syncVehiclesAndBids: true,
+          linkedByUserId: actor.id,
+          linkedByUserEmail: actor.email,
+        },
+      );
       this.logger.log(`Successfully verified Copart account ${account.id}`);
     } catch (e) {
       if (e instanceof Error) {
@@ -1877,14 +1877,19 @@ export class CopartSessionService {
       });
       await randomDelay(1200, 2000);
 
-      const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
-        startedAt,
-        usedCachedSession: session.usedCachedSession,
-        cookieExpiresAt: session.cookieExpiresAt,
-        syncVehiclesAndBids: false,
-        linkedByUserId: actor.id,
-        linkedByUserEmail: actor.email,
-      });
+      const snapshot = await collectAndPersistAccountSnapshot(
+        this.snapshotCollectionContext(),
+        account,
+        session.page,
+        {
+          startedAt,
+          usedCachedSession: session.usedCachedSession,
+          cookieExpiresAt: session.cookieExpiresAt,
+          syncVehiclesAndBids: false,
+          linkedByUserId: actor.id,
+          linkedByUserEmail: actor.email,
+        },
+      );
 
       const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
       const matchingRow = myBidsLane?.rows.find((row) => {
@@ -2108,15 +2113,20 @@ export class CopartSessionService {
             };
           }
 
-          const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
-            startedAt,
-            usedCachedSession: session.usedCachedSession,
-            cookieExpiresAt: session.cookieExpiresAt,
-            syncVehiclesAndBids: options.syncVehiclesAndBids ?? true,
-            includeHistoricalData: options.includeHistoricalData ?? true,
-            linkedByUserId: actor.id,
-            linkedByUserEmail: actor.email,
-          });
+          const snapshot = await collectAndPersistAccountSnapshot(
+            this.snapshotCollectionContext(),
+            account,
+            session.page,
+            {
+              startedAt,
+              usedCachedSession: session.usedCachedSession,
+              cookieExpiresAt: session.cookieExpiresAt,
+              syncVehiclesAndBids: options.syncVehiclesAndBids ?? true,
+              includeHistoricalData: options.includeHistoricalData ?? true,
+              linkedByUserId: actor.id,
+              linkedByUserEmail: actor.email,
+            },
+          );
 
           return {
             accountId: account.id,
@@ -2414,14 +2424,19 @@ export class CopartSessionService {
       );
       await submitBidOnLotPage(session.page, dto.amount, pushDiagnostic);
 
-      const snapshot = await this.collectAndPersistAccountSnapshot(account, session.page, {
-        startedAt,
-        usedCachedSession: session.usedCachedSession,
-        cookieExpiresAt: session.cookieExpiresAt,
-        syncVehiclesAndBids: false,
-        linkedByUserId: actor.id,
-        linkedByUserEmail: actor.email,
-      });
+      const snapshot = await collectAndPersistAccountSnapshot(
+        this.snapshotCollectionContext(),
+        account,
+        session.page,
+        {
+          startedAt,
+          usedCachedSession: session.usedCachedSession,
+          cookieExpiresAt: session.cookieExpiresAt,
+          syncVehiclesAndBids: false,
+          linkedByUserId: actor.id,
+          linkedByUserEmail: actor.email,
+        },
+      );
 
       const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
       const matchingRow = myBidsLane?.rows.find((row) => {
@@ -2846,145 +2861,21 @@ export class CopartSessionService {
     return page;
   }
 
-  private async collectAndPersistAccountSnapshot(
-    account: AuctionAutomationAccount,
-    page: any,
-    options: {
-      startedAt: Date;
-      usedCachedSession: boolean;
-      cookieExpiresAt: string | null;
-      syncVehiclesAndBids: boolean;
-      includeHistoricalData?: boolean;
-      linkedByUserId?: string;
-      linkedByUserEmail?: string;
-    },
-  ): Promise<CopartSnapshotResult> {
-    const extraction = await extractDashboardData(
-      page,
-      this.configService.scraperExtractionSelectors,
-    );
-    const pageSnapshots = options.includeHistoricalData
-      ? this.normalizePageSnapshots(
-          await extractPageSnapshots(this.pageSnapshotsContext(), page, COPART_PAGE_TARGETS),
-        )
-      : [];
-    if (options.includeHistoricalData) {
-      this.logCopartSnapshotMetrics(account.id, pageSnapshots);
-    }
-    const syncSummary = options.syncVehiclesAndBids
-      ? await syncCopartSnapshots(
-          this.snapshotSyncContext(),
-          account.dealerId,
-          account.id,
-          pageSnapshots,
-        )
-      : undefined;
-    const enrichedPageSnapshots = options.includeHistoricalData
-      ? await enrichPageSnapshotsWithLotDetails(this.enrichSnapshotsContext(), page, pageSnapshots)
-      : [];
-    const extractedData = extraction.summary;
-
-    // Scrape the auction calendar so it is available immediately after sync
-    // without requiring a separate on-demand browser launch.
-    let auctionCalendar: CopartAuctionCalendarResponse | null = null;
-    if (options.includeHistoricalData) {
-      try {
-        auctionCalendar = await scrapeCopartAuctionCalendar(page, this.auctionCalendarContext());
-        this.logger.log(
-          `Auction calendar synced for account ${account.id}: ${auctionCalendar.totalEntries} entries across ${auctionCalendar.days.length} days`,
-        );
-      } catch (calendarError) {
-        const calendarMessage =
-          calendarError instanceof Error ? calendarError.message : String(calendarError);
-        this.logger.warn(
-          `Auction calendar sync failed for account ${account.id}: ${calendarMessage}`,
-        );
-      }
-    }
-
-    // Capture g2auction cookies by navigating to the auction dashboard URL.
-    // Copart redirects authenticated users to the g2auction page and sets the
-    // g2auction cookies (e.g. G2JSESSIONID) in the process. We persist the
-    // merged cookie state (www.copart.com + g2auction.copart.com) back to the
-    // database so subsequent "Join Live Auctions" clicks reuse it.
-    try {
-      const dashboardTargetUrl = `${this.configService.copartDashboardUrl}?auctionDetails=23-CC`;
-      await this.safeGoto(page, dashboardTargetUrl, {
-        waitUntil: 'networkidle2',
-        timeout: 60000,
-      });
-      // Allow redirects to settle so g2auction cookies are fully issued.
-      await randomDelay(2000, 3500);
-
-      const dashboardCookies = await page.cookies(this.configService.copartDashboardUrl);
-      const g2Cookies = await page
-        .cookies('https://g2auction.copart.com/')
-        .catch(() => [] as CookieParam[]);
-      const mergedCookies = normalizeCopartCookies([...dashboardCookies, ...g2Cookies]);
-
-      const cookieExpiresAt =
-        options.cookieExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS).toISOString();
-
-      await this.auctionAccountsService.saveSessionState(account.id, {
-        savedAt: new Date().toISOString(),
-        expiresAt: cookieExpiresAt,
-        cookies: mergedCookies.map((cookie: CookieParam) => formatCookieForExtensionSchema(cookie)),
-        copartEmail: account.email,
-        ...(options.linkedByUserId
-          ? {
-              linkedByUserId: options.linkedByUserId,
-              linkedByUserEmail: options.linkedByUserEmail,
-              linkedAt: new Date().toISOString(),
-            }
-          : {}),
-      });
-
-      this.logger.log(
-        `Captured g2auction cookies during sync for account ${account.id}: dashboardCookieCount=${dashboardCookies.length}, g2CookieCount=${g2Cookies.length}`,
-      );
-    } catch (g2CookieError) {
-      const g2CookieMessage =
-        g2CookieError instanceof Error ? g2CookieError.message : String(g2CookieError);
-      this.logger.warn(
-        `g2auction cookie capture failed for account ${account.id}: ${g2CookieMessage}`,
-      );
-    }
-
-    const details: AuctionRunDetails = {
-      platform: 'copart',
-      authenticated: true,
-      usedCachedSession: options.usedCachedSession,
-      extractedData,
-      currentUrl: page.url(),
-      checkedAt: new Date().toISOString(),
-      cookieExpiresAt: options.cookieExpiresAt,
-      loginMode: options.usedCachedSession ? 'cached' : 'fresh',
-      accountName: extraction.accountName,
-      greeting: extraction.greeting,
-      selectorHits: extraction.selectorHits,
-      modules: extraction.modules,
-      dashboardCounters: extraction.dashboardCounters,
-      visibleSections: extraction.visibleSections,
-      pageSnapshots: enrichedPageSnapshots,
-      ...(syncSummary ? { syncSummary } : {}),
-      ...(options.linkedByUserId ? { linkedByUserId: options.linkedByUserId } : {}),
-      ...(options.linkedByUserEmail ? { linkedByUserEmail: options.linkedByUserEmail } : {}),
-      auctionCalendar,
-    };
-
-    await this.auctionAccountsService.updateRunMetadata(account.id, {
-      lastRunStatus: 'success',
-      lastExtractedValue: extractedData,
-      lastRunDetails: details,
-      lastSessionExpiresAt: options.cookieExpiresAt ? new Date(options.cookieExpiresAt) : null,
-      lastRunAt: options.startedAt,
-    });
-
+  private snapshotCollectionContext(): CopartSnapshotCollectionContext {
     return {
-      details,
-      extractedData,
-      enrichedPageSnapshots,
-      auctionCalendar,
+      logger: this.logger,
+      config: this.configService,
+      auctionAccountsService: this.auctionAccountsService,
+      sessionTtlMs: SESSION_TTL_MS,
+      pageTargets: COPART_PAGE_TARGETS,
+      normalizePageSnapshots: (pageSnapshots) => this.normalizePageSnapshots(pageSnapshots),
+      logCopartSnapshotMetrics: (accountId, pageSnapshots) =>
+        this.logCopartSnapshotMetrics(accountId, pageSnapshots),
+      safeGoto: (page, targetUrl, options) => this.safeGoto(page, targetUrl, options),
+      pageSnapshotsContext: () => this.pageSnapshotsContext(),
+      snapshotSyncContext: () => this.snapshotSyncContext(),
+      enrichSnapshotsContext: () => this.enrichSnapshotsContext(),
+      auctionCalendarContext: () => this.auctionCalendarContext(),
     };
   }
 
