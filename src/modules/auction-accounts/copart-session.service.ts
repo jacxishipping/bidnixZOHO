@@ -52,6 +52,8 @@ import { submitBidOnLotPage } from './copart/copart-bid-submission';
 import { scrapeCopartAuctionCalendar } from './copart/copart-auction-calendar';
 import { searchCopartInventoryPage } from './copart/copart-inventory-search';
 import { syncCopartSnapshots } from './copart/copart-snapshot-sync';
+import { launchCopartBrowser } from './copart/copart-browser-launcher';
+import type { CopartBrowserLauncherContext } from './copart/copart-browser-launcher';
 import { extractPaginatedPageSnapshot } from './copart/copart-paginated-snapshot';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import {
@@ -119,7 +121,6 @@ const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
 const COPART_SYNC_LOCK_HEARTBEAT_INTERVAL_MS = 60 * 1000;
-const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won', 'sale-list']);
 const FALLBACK_BROWSER_PATHS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -690,7 +691,12 @@ export class CopartSessionService {
       : null;
     const browser =
       authenticatedSession?.browser ??
-      (await this.launchBrowser(executablePath, viewportWidth, viewportHeight));
+      (await launchCopartBrowser(
+        this.browserLauncherContext(),
+        executablePath,
+        viewportWidth,
+        viewportHeight,
+      ));
     const page =
       authenticatedSession?.page ??
       (await this.createConfiguredPage(browser, {
@@ -2673,10 +2679,16 @@ export class CopartSessionService {
 
     const viewportWidth = Math.floor(Math.random() * (1920 - 1366 + 1)) + 1366;
     const viewportHeight = Math.floor(Math.random() * (1080 - 768 + 1)) + 768;
-    const browser = await this.launchBrowser(executablePath, viewportWidth, viewportHeight, {
-      dealerId: account.dealerId,
-      requireBrowserless: options.requireBrowserless,
-    });
+    const browser = await launchCopartBrowser(
+      this.browserLauncherContext(),
+      executablePath,
+      viewportWidth,
+      viewportHeight,
+      {
+        dealerId: account.dealerId,
+        requireBrowserless: options.requireBrowserless,
+      },
+    );
     const page = await this.createConfiguredPage(browser, {
       viewportWidth,
       viewportHeight,
@@ -3091,175 +3103,6 @@ export class CopartSessionService {
     await randomDelay(700, 1400);
   }
 
-  private async launchBrowser(
-    executablePath: string | undefined,
-    viewportWidth: number,
-    viewportHeight: number,
-    options: { dealerId?: string; requireBrowserless?: boolean } = {},
-  ) {
-    // Prefer Browserless remote connection if configured
-    const browserlessUrl = this.configService.browserlessUrl;
-    const useProxy = this.configService.useProxy;
-    const proxyServer = this.configService.proxyServer;
-    const proxyArgs = useProxy && proxyServer ? [`--proxy-server=${proxyServer}`] : [];
-    let browserlessError: unknown;
-    const releaseCapacity =
-      browserlessUrl && options.requireBrowserless && options.dealerId
-        ? await this.browserlessCapacity.acquire(options.dealerId)
-        : null;
-
-    if (browserlessUrl) {
-      const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs];
-      const launchOptions: { args: string[]; stealth?: boolean } = { args: launchArgs };
-      const puppeteerCore = await import('puppeteer-core');
-      const tokenCandidates = this.resolveBrowserlessTokenCandidates();
-
-      if (tokenCandidates.length === 0) {
-        tokenCandidates.push('');
-      }
-
-      for (let tokenIndex = 0; tokenIndex < tokenCandidates.length; tokenIndex += 1) {
-        const token = tokenCandidates[tokenIndex];
-        const wsUrl = new URL(browserlessUrl);
-
-        if (token) {
-          wsUrl.searchParams.set('token', token);
-        } else {
-          wsUrl.searchParams.delete('token');
-        }
-
-        wsUrl.searchParams.set('timeout', String(this.configService.browserlessTimeoutMs));
-
-        if (this.configService.browserlessBlockAdsEnabled) {
-          wsUrl.searchParams.set('blockAds', 'true');
-        }
-
-        if (this.configService.browserlessStealthEnabled) {
-          launchOptions.stealth = true;
-        }
-
-        wsUrl.searchParams.set('launch', JSON.stringify(launchOptions));
-
-        const wsEndpoint = wsUrl.toString();
-        let candidateError: unknown;
-
-        for (let attempt = 0; attempt <= BROWSERLESS_RETRY_DELAYS_MS.length; attempt += 1) {
-          try {
-            const browser = await puppeteerCore.default.connect({ browserWSEndpoint: wsEndpoint });
-            this.logger.log(
-              `Connected to Browserless remote browser${proxyArgs.length ? ' (with proxy)' : ''}`,
-            );
-            return releaseCapacity
-              ? this.releaseBrowserlessCapacityWhenClosed(browser, releaseCapacity)
-              : browser;
-          } catch (error) {
-            browserlessError = error;
-            candidateError = error;
-            const errorMessage = describeBrowserlessError(error);
-
-            if (
-              this.isBrowserlessRateLimitError(error) &&
-              attempt < BROWSERLESS_RETRY_DELAYS_MS.length
-            ) {
-              if (options.dealerId)
-                await this.browserlessCapacity.recordRateLimit(options.dealerId);
-              const delayMs = BROWSERLESS_RETRY_DELAYS_MS[attempt];
-              this.logger.warn(
-                `Browserless rejected the session with 429 on attempt ${attempt + 1}. Retrying in ${delayMs}ms: ${errorMessage}`,
-              );
-              await new Promise((resolve) => setTimeout(resolve, delayMs));
-              continue;
-            }
-
-            this.logger.warn(
-              `Browserless connection failed, falling back to local browser: ${errorMessage}`,
-            );
-            break;
-          }
-        }
-
-        if (
-          candidateError &&
-          this.isBrowserlessAuthError(candidateError) &&
-          tokenIndex < tokenCandidates.length - 1
-        ) {
-          this.logger.warn(
-            `Browserless authentication failed with token candidate ${tokenIndex + 1}/${tokenCandidates.length}. Retrying with alternate token source.`,
-          );
-          continue;
-        }
-
-        break;
-      }
-
-      await releaseCapacity?.();
-
-      if (options.requireBrowserless && browserlessError) {
-        if (this.isBrowserlessRateLimitError(browserlessError)) {
-          throw new InternalServerErrorException(
-            'Browserless is at capacity for the live viewer. Wait for a current viewer to finish or increase Browserless concurrency.',
-          );
-        }
-
-        if (this.isBrowserlessAuthError(browserlessError)) {
-          throw new InternalServerErrorException(
-            `Browserless live viewer connection failed with authentication error. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${describeBrowserlessError(browserlessError)}`,
-          );
-        }
-
-        throw new InternalServerErrorException(
-          `Browserless live viewer connection failed. ${describeBrowserlessError(browserlessError)}`,
-        );
-      }
-    }
-
-    if (options.requireBrowserless) {
-      throw new InternalServerErrorException(
-        'Browserless live viewer is unavailable because BROWSERLESS_URL is not configured.',
-      );
-    }
-
-    // Fallback to local Puppeteer
-    try {
-      return await puppeteer.launch({
-        headless: this.configService.scraperHeadless,
-        ...(executablePath ? { executablePath } : {}),
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          `--window-size=${viewportWidth},${viewportHeight}`,
-          ...proxyArgs,
-        ],
-      });
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('Could not find Chrome')) {
-        if (browserlessUrl && browserlessError) {
-          if (this.isBrowserlessRateLimitError(browserlessError)) {
-            throw new InternalServerErrorException(
-              'Browserless is at capacity and no local browser executable is available. Increase Browserless concurrency, wait for current sessions to finish, or set SCRAPER_EXECUTABLE_PATH for local fallback.',
-            );
-          }
-
-          if (this.isBrowserlessAuthError(browserlessError)) {
-            throw new InternalServerErrorException(
-              `Browserless authentication failed and no local browser executable was found. Verify BROWSERLESS_TOKEN on backend matches TOKEN on the Browserless service. ${describeBrowserlessError(browserlessError)}`,
-            );
-          }
-
-          throw new InternalServerErrorException(
-            `Browserless connection failed and no local browser executable was found. ${describeBrowserlessError(browserlessError)}`,
-          );
-        }
-
-        throw new InternalServerErrorException(
-          'No supported browser executable was found. Set BROWSERLESS_URL for remote browser or SCRAPER_EXECUTABLE_PATH for local.',
-        );
-      }
-
-      throw error;
-    }
-  }
-
   private isBrowserlessRateLimitError(error: unknown): boolean {
     return /429|too many requests/i.test(describeBrowserlessError(error));
   }
@@ -3309,6 +3152,19 @@ export class CopartSessionService {
     return /401|unauthorized|unexpected server response:\s*401/i.test(
       describeBrowserlessError(error),
     );
+  }
+
+  private browserLauncherContext(): CopartBrowserLauncherContext {
+    return {
+      logger: this.logger,
+      config: this.configService,
+      browserlessCapacity: this.browserlessCapacity,
+      resolveBrowserlessTokenCandidates: () => this.resolveBrowserlessTokenCandidates(),
+      releaseBrowserlessCapacityWhenClosed: (browser, releaseCapacity) =>
+        this.releaseBrowserlessCapacityWhenClosed(browser, releaseCapacity),
+      isBrowserlessRateLimitError: (error) => this.isBrowserlessRateLimitError(error),
+      isBrowserlessAuthError: (error) => this.isBrowserlessAuthError(error),
+    };
   }
 
   private resolveBrowserExecutablePath(): string | undefined {
@@ -3743,7 +3599,12 @@ export class CopartSessionService {
         options: { linkedByUser?: { id: string; email: string } },
       ) => this.createAuthenticatedSession(account, options),
       launchBrowser: (executablePath: string, viewportWidth: number, viewportHeight: number) =>
-        this.launchBrowser(executablePath, viewportWidth, viewportHeight),
+        launchCopartBrowser(
+          this.browserLauncherContext(),
+          executablePath,
+          viewportWidth,
+          viewportHeight,
+        ),
       createConfiguredPage: (
         browser: Browser,
         options: { viewportWidth?: number; viewportHeight?: number; userAgent?: string },

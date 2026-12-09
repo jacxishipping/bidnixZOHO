@@ -10,6 +10,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 
 import { AuctionAccountsService } from './auction-accounts.service';
 import { CopartSessionService } from './copart-session.service';
+import { launchCopartBrowser } from './copart/copart-browser-launcher';
+
+jest.mock('./copart/copart-browser-launcher', () => ({ launchCopartBrowser: jest.fn() }));
 import { normalizeCopartGalleryImages } from './copart/copart-gallery';
 import * as copartLotDetail from './copart/copart-lot-detail';
 import * as copartGalleryReadiness from './copart/copart-gallery-readiness';
@@ -408,7 +411,7 @@ describe('CopartSessionService', () => {
       }),
     };
 
-    jest.spyOn(service as any, 'launchBrowser').mockResolvedValue({ close });
+    (launchCopartBrowser as jest.Mock).mockResolvedValue({ close });
     jest.spyOn(service as any, 'createConfiguredPage').mockResolvedValue(page);
     jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
 
