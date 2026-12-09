@@ -5,6 +5,11 @@
     "moduleResolution": "node",
     "incremental": false,
     "isolatedModules": false,
-    "plugins": []
+    "plugins": [],
+    "types": [
+      "jest",
+      "node",
+      "@testing-library/jest-dom"
+    ]
   }
 }
