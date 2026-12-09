@@ -11,6 +11,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuctionAccountsService } from './auction-accounts.service';
 import { CopartSessionService } from './copart-session.service';
 import { normalizeCopartGalleryImages } from './copart/copart-gallery';
+import * as copartLotDetail from './copart/copart-lot-detail';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import {
   formatCookieForExtensionSchema,
@@ -339,7 +340,7 @@ describe('CopartSessionService', () => {
     });
     jest.spyOn(service as any, 'safeGoto').mockResolvedValue(undefined);
     jest.spyOn(service as any, 'waitForCopartGalleryReadiness').mockResolvedValue(undefined);
-    jest.spyOn(service as any, 'extractCopartLotDetail').mockResolvedValue({
+    jest.spyOn(copartLotDetail, 'extractCopartLotDetail').mockResolvedValue({
       lotNumber: '74029845',
       sourceUrl: 'https://www.copart.com/lot/74029845/Photos/example',
       year: 2014,
