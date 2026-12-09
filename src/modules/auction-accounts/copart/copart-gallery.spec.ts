@@ -1,4 +1,8 @@
-import { compareCopartGalleryImagePriority, getCopartGalleryAssetKey } from './copart-gallery';
+import {
+  compareCopartGalleryImagePriority,
+  getCopartGalleryAssetKey,
+  normalizeCopartGalleryImages,
+} from './copart-gallery';
 
 describe('getCopartGalleryAssetKey', () => {
   it('strips the size variant from a URL file name', () => {
@@ -26,5 +30,22 @@ describe('compareCopartGalleryImagePriority', () => {
   it('treats unknown variants as big and identical variants as equal', () => {
     expect(compareCopartGalleryImagePriority('a.jpg', 'a_big.jpg')).toBe(0);
     expect(compareCopartGalleryImagePriority('a_ful.jpg', 'a_ful.jpg')).toBe(0);
+  });
+});
+
+describe('normalizeCopartGalleryImages', () => {
+  it('dedupes variants by asset key keeping the highest priority image', () => {
+    expect(
+      normalizeCopartGalleryImages([
+        'https://cs.copart.com/a_thb.jpg',
+        'https://cs.copart.com/b_ful.jpg',
+        'https://cs.copart.com/a_ful.jpg',
+        'https://cs.copart.com/b_thb.jpg',
+      ]),
+    ).toEqual(['https://cs.copart.com/a_ful.jpg', 'https://cs.copart.com/b_ful.jpg']);
+  });
+
+  it('returns an empty list for no images', () => {
+    expect(normalizeCopartGalleryImages([])).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 
 import { AuctionAccountsService } from './auction-accounts.service';
 import { CopartSessionService } from './copart-session.service';
+import { normalizeCopartGalleryImages } from './copart/copart-gallery';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import {
   formatCookieForExtensionSchema,
@@ -116,7 +117,7 @@ describe('CopartSessionService', () => {
   });
 
   it('keeps only the best resolution for each Copart gallery asset', () => {
-    const images = (service as any).normalizeCopartGalleryImages([
+    const images = normalizeCopartGalleryImages([
       'https://images.copart.com/lot/12345_vthb.jpg',
       'https://images.copart.com/lot/12345_vhrs.jpg',
       'https://images.copart.com/lot/12345_vful.jpg',

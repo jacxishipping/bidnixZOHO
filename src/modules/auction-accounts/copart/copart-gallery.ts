@@ -32,3 +32,18 @@ export function compareCopartGalleryImagePriority(candidate: string, current: st
 
   return variantRank(candidate) - variantRank(current);
 }
+
+export function normalizeCopartGalleryImages(imageUrls: string[]) {
+  const preferredByAssetKey = new Map<string, string>();
+
+  for (const imageUrl of imageUrls) {
+    const assetKey = getCopartGalleryAssetKey(imageUrl);
+    const currentImage = preferredByAssetKey.get(assetKey);
+
+    if (!currentImage || compareCopartGalleryImagePriority(imageUrl, currentImage) < 0) {
+      preferredByAssetKey.set(assetKey, imageUrl);
+    }
+  }
+
+  return Array.from(preferredByAssetKey.values());
+}

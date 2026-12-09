@@ -39,12 +39,17 @@ import { normalizeCopartRow } from './copart/copart-row-normalizer';
 import {
   getCopartGalleryAssetKey,
   compareCopartGalleryImagePriority,
+  normalizeCopartGalleryImages,
 } from './copart/copart-gallery';
 import {
   normalizeBrowserlessTokenCandidate,
   describeBrowserlessError,
+  resolveBrowserlessViewerPrewarmExpiry,
+  redactToken,
+  BROWSERLESS_PREWARM_TTL_MS,
 } from './copart/copart-browserless';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
+import { shouldContinueCopartPagination } from './copart/copart-pagination';
 import { syncLockKey, buildSyncLockValue, isSyncLockStale } from './copart/copart-sync-lock';
 import {
   parseLotNumber,
@@ -82,7 +87,6 @@ import { ValidateCopartWebviewBidDto } from './dto/validate-copart-webview-bid.d
 puppeteer.use(StealthPlugin());
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const BROWSERLESS_PREWARM_TTL_MS = 10 * 60 * 1000;
 const BROWSERLESS_KEEPWARM_LEASE_TTL_MS = 12 * 60 * 1000;
 const BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS = 30 * 1000;
 const ERROR_SCREENSHOT_PREFIX = 'error-copart';
@@ -1514,7 +1518,7 @@ export class CopartSessionService {
       token = '';
     }
 
-    const tokenPreview = this.redactToken(token);
+    const tokenPreview = redactToken(token);
 
     let browserlessOrigin: string | null = null;
     let metadataEndpoint: string | null = null;
@@ -1606,18 +1610,6 @@ export class CopartSessionService {
         },
       };
     }
-  }
-
-  private redactToken(token: string): string | null {
-    if (!token) {
-      return null;
-    }
-
-    if (token.length <= 8) {
-      return `${token.slice(0, 2)}...${token.slice(-2)}`;
-    }
-
-    return `${token.slice(0, 4)}...${token.slice(-4)}`;
   }
 
   private async resolveBrowserlessViewerRequest(
@@ -1923,7 +1915,7 @@ export class CopartSessionService {
 
         if (activeEntry === entry) {
           entry.session = session;
-          entry.expiresAtMs = this.resolveBrowserlessViewerPrewarmExpiry(session.cookieExpiresAt);
+          entry.expiresAtMs = resolveBrowserlessViewerPrewarmExpiry(session.cookieExpiresAt);
           return session;
         }
 
@@ -2089,7 +2081,7 @@ export class CopartSessionService {
 
         if (activeEntry === entry) {
           entry.session = session;
-          entry.expiresAtMs = this.resolveBrowserlessViewerPrewarmExpiry(session.cookieExpiresAt);
+          entry.expiresAtMs = resolveBrowserlessViewerPrewarmExpiry(session.cookieExpiresAt);
           this.scheduleContinuousBrowserlessViewerRefresh(key, entry.expiresAtMs);
           return session;
         }
@@ -2283,7 +2275,7 @@ export class CopartSessionService {
         key,
         promise: Promise.resolve(nextSession),
         session: nextSession,
-        expiresAtMs: this.resolveBrowserlessViewerPrewarmExpiry(nextSession.cookieExpiresAt),
+        expiresAtMs: resolveBrowserlessViewerPrewarmExpiry(nextSession.cookieExpiresAt),
         claimed: false,
       };
 
@@ -2345,22 +2337,6 @@ export class CopartSessionService {
         void this.disposePrewarmedBrowserlessViewerSession(prewarmedEntry);
       }
     }
-  }
-
-  private resolveBrowserlessViewerPrewarmExpiry(cookieExpiresAt: string | null) {
-    const fallback = Date.now() + BROWSERLESS_PREWARM_TTL_MS;
-
-    if (!cookieExpiresAt) {
-      return fallback;
-    }
-
-    const parsed = new Date(cookieExpiresAt).getTime();
-
-    if (!Number.isFinite(parsed)) {
-      return fallback;
-    }
-
-    return Math.max(Date.now() + 30_000, Math.min(parsed, fallback));
   }
 
   async validateMobileBidForActor(
@@ -3363,25 +3339,10 @@ export class CopartSessionService {
 
   private collectLotDetailGalleryImages(detail: CopartLotDetail) {
     return detail.imageUrls.length > 0
-      ? this.normalizeCopartGalleryImages(detail.imageUrls)
+      ? normalizeCopartGalleryImages(detail.imageUrls)
       : detail.imageUrl
-        ? this.normalizeCopartGalleryImages([detail.imageUrl])
+        ? normalizeCopartGalleryImages([detail.imageUrl])
         : [];
-  }
-
-  private normalizeCopartGalleryImages(imageUrls: string[]) {
-    const preferredByAssetKey = new Map<string, string>();
-
-    for (const imageUrl of imageUrls) {
-      const assetKey = getCopartGalleryAssetKey(imageUrl);
-      const currentImage = preferredByAssetKey.get(assetKey);
-
-      if (!currentImage || compareCopartGalleryImagePriority(imageUrl, currentImage) < 0) {
-        preferredByAssetKey.set(assetKey, imageUrl);
-      }
-    }
-
-    return Array.from(preferredByAssetKey.values());
   }
 
   private async waitForCopartGalleryReadiness(
@@ -5791,7 +5752,7 @@ export class CopartSessionService {
         emptyMessage: mergedRows.length > 0 ? null : baseSnapshot.emptyMessage,
       };
 
-      if (!this.shouldContinueCopartPagination(target.key, snapshot, mergedRows.length)) {
+      if (!shouldContinueCopartPagination(target.key, snapshot, mergedRows.length)) {
         return collectedSnapshot;
       }
 
@@ -5826,18 +5787,6 @@ export class CopartSessionService {
           rowCount: 0,
           emptyMessage: null,
         };
-  }
-
-  private shouldContinueCopartPagination(
-    targetKey: string,
-    snapshot: CopartPageSnapshot,
-    collectedRowCount: number,
-  ): boolean {
-    return (
-      COPART_PAGINATED_PAGE_KEYS.has(targetKey) &&
-      snapshot.rows.length > 0 &&
-      snapshot.rowCount > collectedRowCount
-    );
   }
 
   private async advanceCopartPagination(page: any, snapshot: CopartPageSnapshot): Promise<boolean> {
