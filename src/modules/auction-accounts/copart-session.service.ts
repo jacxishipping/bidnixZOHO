@@ -52,6 +52,7 @@ import { submitBidOnLotPage } from './copart/copart-bid-submission';
 import { scrapeCopartAuctionCalendar } from './copart/copart-auction-calendar';
 import { searchCopartInventoryPage } from './copart/copart-inventory-search';
 import { syncCopartSnapshots } from './copart/copart-snapshot-sync';
+import { extractPaginatedPageSnapshot } from './copart/copart-paginated-snapshot';
 import { resolveCopartAuctionDashboardFallbackUrl } from './copart/copart-auction-urls';
 import {
   advanceCopartPagination,
@@ -120,7 +121,6 @@ const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
 const COPART_SYNC_LOCK_HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const BROWSERLESS_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 const COPART_PAGINATED_PAGE_KEYS = new Set(['my-bids', 'lots-won', 'sale-list']);
-const COPART_MAX_TABLE_PAGES = 25;
 const FALLBACK_BROWSER_PATHS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
@@ -3767,100 +3767,8 @@ export class CopartSessionService {
       safeGoto: (page: Page, targetUrl: string, options: Record<string, unknown>) =>
         this.safeGoto(page, targetUrl, options),
       extractPaginatedPageSnapshot: (page: Page, target: CopartPageTarget) =>
-        this.extractPaginatedPageSnapshot(page, target),
+        extractPaginatedPageSnapshot({ logger: this.logger }, page, target),
     };
-  }
-
-  private async extractPaginatedPageSnapshot(
-    page: any,
-    target: CopartPageTarget,
-  ): Promise<CopartPageSnapshot> {
-    let mergedSnapshot: CopartPageSnapshot | null = null;
-    const seenRows = new Set<string>();
-    const mergedRows: CopartPageRow[] = [];
-
-    for (let pageIndex = 0; pageIndex < COPART_MAX_TABLE_PAGES; pageIndex += 1) {
-      const snapshot = await extractSinglePageSnapshot(page, target);
-
-      if (mergedSnapshot) {
-        const previousSnapshot = mergedSnapshot;
-        mergedSnapshot = {
-          key: previousSnapshot.key,
-          label: previousSnapshot.label,
-          url: snapshot.url,
-          headers:
-            snapshot.headers.length >= previousSnapshot.headers.length
-              ? snapshot.headers
-              : previousSnapshot.headers,
-          rows: previousSnapshot.rows,
-          rowCount: Math.max(previousSnapshot.rowCount, snapshot.rowCount),
-          emptyMessage:
-            mergedRows.length > 0 || snapshot.rows.length > 0
-              ? null
-              : (previousSnapshot.emptyMessage ?? snapshot.emptyMessage),
-        };
-      } else {
-        mergedSnapshot = snapshot;
-      }
-
-      for (const row of snapshot.rows) {
-        const fingerprint = JSON.stringify([
-          row.values,
-          row.primaryUrl ?? null,
-          row.viewListUrl ?? null,
-          row.imageUrl ?? null,
-        ]);
-        if (seenRows.has(fingerprint)) {
-          continue;
-        }
-
-        seenRows.add(fingerprint);
-        mergedRows.push(row);
-      }
-
-      const baseSnapshot: CopartPageSnapshot = mergedSnapshot ?? snapshot;
-      const collectedSnapshot: CopartPageSnapshot = {
-        ...baseSnapshot,
-        rows: mergedRows,
-        rowCount: Math.max(baseSnapshot.rowCount, mergedRows.length),
-        emptyMessage: mergedRows.length > 0 ? null : baseSnapshot.emptyMessage,
-      };
-
-      if (!shouldContinueCopartPagination(target.key, snapshot, mergedRows.length)) {
-        return collectedSnapshot;
-      }
-
-      const advanced = await advanceCopartPagination(page, snapshot);
-      if (!advanced) {
-        this.logger.warn(
-          `Stopped Copart pagination early for "${target.key}" after collecting ${mergedRows.length} of ${snapshot.rowCount} rows.`,
-        );
-        return collectedSnapshot;
-      }
-
-      await randomDelay(1200, 2200);
-    }
-
-    this.logger.warn(
-      `Reached Copart pagination safety cap for "${target.key}" at ${COPART_MAX_TABLE_PAGES} pages.`,
-    );
-
-    return mergedSnapshot
-      ? {
-          ...mergedSnapshot,
-          rows: mergedRows,
-          rowCount: Math.max(mergedSnapshot.rowCount, mergedRows.length),
-          emptyMessage: mergedRows.length > 0 ? null : mergedSnapshot.emptyMessage,
-        }
-      : {
-          key: target.key,
-          label: target.label,
-          url: target.url,
-          headers: [],
-          rows: [],
-          rowCount: 0,
-          emptyMessage: null,
-        };
   }
 
   private normalizePageSnapshots(pageSnapshots: CopartPageSnapshot[]): CopartPageSnapshot[] {
