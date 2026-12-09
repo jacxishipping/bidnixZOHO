@@ -105,7 +105,7 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npm run test:web -- --ci
+      - run: npm run test:web -- --ci --coverage
 
   build:
     name: Build Frontend and Backend

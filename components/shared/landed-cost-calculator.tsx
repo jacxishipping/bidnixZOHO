@@ -53,7 +53,7 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 
 const roundCents = (value: number) => Math.round(value * 100) / 100;
 
-function computeBuyerFee(bidAmount: number, paymentMethod: PaymentMethod): number {
+export function computeBuyerFee(bidAmount: number, paymentMethod: PaymentMethod): number {
   const amount = Math.max(0, Number.isFinite(bidAmount) ? bidAmount : 0);
   let securedFee: number;
   if (amount < 100) securedFee = 1;
@@ -91,7 +91,7 @@ function computeBuyerFee(bidAmount: number, paymentMethod: PaymentMethod): numbe
     : roundCents(securedFee);
 }
 
-function computeVirtualBidFee(bidAmount: number): number {
+export function computeVirtualBidFee(bidAmount: number): number {
   const amount = Math.max(0, Number.isFinite(bidAmount) ? bidAmount : 0);
   if (amount < 100) return 0;
   if (amount < 500) return 39;
@@ -104,7 +104,7 @@ function computeVirtualBidFee(bidAmount: number): number {
   return 129;
 }
 
-function computeLocalValuation(params: {
+export function computeLocalValuation(params: {
   year?: number | null;
   odometer?: string | null;
   damage?: string | null;
