@@ -16,10 +16,10 @@ module.exports = {
   collectCoverageFrom: ['lib/**/*.ts', 'components/**/*.tsx', 'hooks/**/*.ts', 'store/**/*.ts'],
   coverageThreshold: {
     global: {
-      statements: 24,
-      branches: 20,
-      functions: 19,
-      lines: 23,
+      statements: 30,
+      branches: 22,
+      functions: 23,
+      lines: 29,
     },
   },
 };
