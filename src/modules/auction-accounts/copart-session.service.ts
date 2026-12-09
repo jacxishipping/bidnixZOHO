@@ -12,7 +12,7 @@ import { BidSource, BidStatus, Prisma, VehicleStatus } from '@prisma/client';
 import puppeteer from 'puppeteer-extra';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import StealthPlugin = require('puppeteer-extra-plugin-stealth');
-import type { CookieParam } from 'puppeteer';
+import type { CookieParam, Page } from 'puppeteer';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -57,6 +57,7 @@ import {
 } from './copart/copart-pagination';
 import { extractSinglePageSnapshot } from './copart/copart-page-extraction';
 import { extractDashboardData } from './copart/copart-dashboard-extraction';
+import { extractPageSnapshots } from './copart/copart-page-snapshots';
 import { waitForCopartGalleryReadiness } from './copart/copart-gallery-readiness';
 import { extractCopartLotDetail } from './copart/copart-lot-detail';
 import type { CopartLotDetail } from './copart/copart-lot-detail';
@@ -396,7 +397,7 @@ export class CopartSessionService {
 
       // We use the existing `extractTableRows` logic we already have for other lists.
       // But we just fetch that exact page and return its table parsing result.
-      const snapshot = await this.extractPageSnapshots(session.page, [
+      const snapshot = await extractPageSnapshots(this.pageSnapshotsContext(), session.page, [
         {
           key: 'sale-list',
           label: 'Sale List Extract',
@@ -3497,7 +3498,9 @@ export class CopartSessionService {
       this.configService.scraperExtractionSelectors,
     );
     const pageSnapshots = options.includeHistoricalData
-      ? this.normalizePageSnapshots(await this.extractPageSnapshots(page, COPART_PAGE_TARGETS))
+      ? this.normalizePageSnapshots(
+          await extractPageSnapshots(this.pageSnapshotsContext(), page, COPART_PAGE_TARGETS),
+        )
       : [];
     if (options.includeHistoricalData) {
       this.logCopartSnapshotMetrics(account.id, pageSnapshots);
@@ -4341,125 +4344,14 @@ export class CopartSessionService {
     }
   }
 
-  private async extractPageSnapshots(
-    page: any,
-    pageTargets: CopartPageTarget[],
-  ): Promise<CopartPageSnapshot[]> {
-    const snapshots: CopartPageSnapshot[] = [];
-
-    for (const target of pageTargets) {
-      // Skip duplicate keys if we already got rows for this key
-      const existingWithRows = snapshots.find((s) => s.key === target.key && s.rows.length > 0);
-      if (existingWithRows) {
-        this.logger.debug(
-          `Skipping ${target.url} — already have ${existingWithRows.rows.length} rows for key "${target.key}"`,
-        );
-        continue;
-      }
-
-      const isG2Target = target.url.includes('g2auction.copart.com/g2/#/');
-      await this.safeGoto(page, target.url, {
-        waitUntil: isG2Target ? 'domcontentloaded' : 'networkidle2',
-        timeout: 60000,
-      });
-      await randomDelay(1500, 2500);
-
-      // For today's auctions, wait longer for SPA content to render
-      if (target.key === 'todays-auctions') {
-        try {
-          await page.waitForFunction(
-            (useG2Signals: boolean) => {
-              const body = document.body?.innerText?.toLowerCase() ?? '';
-
-              if (useG2Signals) {
-                const g2Rows = document.querySelectorAll(
-                  '.list-view__row, .auction-lane-container, .widget-container, .lane-widget, [data-auction-id], [data-sale-id]',
-                ).length;
-
-                return (
-                  g2Rows > 0 ||
-                  body.includes('join auction') ||
-                  body.includes('no auctions available') ||
-                  body.includes('no live auctions') ||
-                  body.includes('later today')
-                );
-              }
-
-              return (
-                body.includes('lane') ||
-                body.includes('auction') ||
-                body.includes('lot') ||
-                document.querySelectorAll('table tr').length > 1 ||
-                document.querySelectorAll('a[href*="/lot/"]').length > 0 ||
-                body.includes('no auctions available')
-              );
-            },
-            { timeout: 15000 },
-            isG2Target,
-          );
-          await randomDelay(2000, 3000);
-        } catch {
-          this.logger.warn(
-            `Today's auctions page at ${target.url} did not render expected content within timeout`,
-          );
-        }
-      }
-
-      const snapshot = await this.extractPaginatedPageSnapshot(page, target);
-
-      if (target.key === 'todays-auctions' && isG2Target) {
-        const rowsWithYardAndLane = snapshot.rows.filter((row) => {
-          const yard = row.values['Yard number'] || row.values['Yard Number'] || row.values['Yard'];
-          const lane = row.values['Lane'] || row.values['Auction Lane'];
-          return Boolean(yard && lane);
-        }).length;
-
-        const laneSamples = snapshot.rows
-          .map((row) => {
-            const yard =
-              row.values['Yard number'] || row.values['Yard Number'] || row.values['Yard'];
-            const lane = row.values['Lane'] || row.values['Auction Lane'];
-            if (!yard || !lane) {
-              return null;
-            }
-
-            return `${yard}-${lane}`;
-          })
-          .filter((value): value is string => Boolean(value))
-          .slice(0, 8);
-
-        this.logger.log(
-          `G2 todays-auctions scrape from ${target.url}: rows=${snapshot.rows.length}, rowsWithYardAndLane=${rowsWithYardAndLane}, emptyMessage=${snapshot.emptyMessage ?? 'none'}, laneSamples=${laneSamples.join(', ') || 'none'}`,
-        );
-      }
-
-      this.logger.log(
-        `Page snapshot "${target.key}" from ${target.url}: ${snapshot.rows.length} rows, ${snapshot.headers.length} headers, emptyMessage=${snapshot.emptyMessage ?? 'none'}`,
-      );
-      snapshots.push(snapshot);
-    }
-
-    // Merge snapshots with the same key (e.g. todays-auctions from multiple URLs).
-    // Keep the snapshot with the most rows; if both have rows, combine them.
-    const mergedMap = new Map<string, CopartPageSnapshot>();
-    for (const snapshot of snapshots) {
-      const existing = mergedMap.get(snapshot.key);
-      if (!existing) {
-        mergedMap.set(snapshot.key, snapshot);
-      } else if (existing.rows.length === 0 && snapshot.rows.length > 0) {
-        mergedMap.set(snapshot.key, snapshot);
-      } else if (existing.rows.length > 0 && snapshot.rows.length > 0) {
-        const existingLots = new Set(existing.rows.map((r) => JSON.stringify(r.values)));
-        const newRows = snapshot.rows.filter((r) => !existingLots.has(JSON.stringify(r.values)));
-        mergedMap.set(snapshot.key, {
-          ...existing,
-          rows: [...existing.rows, ...newRows],
-          rowCount: existing.rows.length + newRows.length,
-        });
-      }
-    }
-
-    return Array.from(mergedMap.values());
+  private pageSnapshotsContext() {
+    return {
+      logger: this.logger,
+      safeGoto: (page: Page, targetUrl: string, options: Record<string, unknown>) =>
+        this.safeGoto(page, targetUrl, options),
+      extractPaginatedPageSnapshot: (page: Page, target: CopartPageTarget) =>
+        this.extractPaginatedPageSnapshot(page, target),
+    };
   }
 
   private async extractPaginatedPageSnapshot(
