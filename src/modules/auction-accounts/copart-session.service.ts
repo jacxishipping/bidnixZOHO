@@ -12,7 +12,7 @@ import { BidSource, BidStatus, Prisma, VehicleStatus } from '@prisma/client';
 import puppeteer from 'puppeteer-extra';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import StealthPlugin = require('puppeteer-extra-plugin-stealth');
-import type { CookieParam, Page } from 'puppeteer';
+import type { Browser, CookieParam, Page } from 'puppeteer';
 
 import { Role } from '../../common/enums/role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -58,6 +58,7 @@ import {
 import { extractSinglePageSnapshot } from './copart/copart-page-extraction';
 import { extractDashboardData } from './copart/copart-dashboard-extraction';
 import { extractPageSnapshots } from './copart/copart-page-snapshots';
+import { enrichPageSnapshotsWithLotDetails } from './copart/copart-snapshot-enrichment';
 import { waitForCopartGalleryReadiness } from './copart/copart-gallery-readiness';
 import { extractCopartLotDetail } from './copart/copart-lot-detail';
 import type { CopartLotDetail } from './copart/copart-lot-detail';
@@ -91,10 +92,8 @@ import {
   CopartBidExecutionAudit,
   AuctionRunDetails,
   CopartDashboardCounter,
-  CopartDetectedModule,
   CopartPageRow,
   CopartPageSnapshot,
-  CopartSelectorHit,
   CopartSyncSummary,
 } from './auction-accounts.service';
 import {
@@ -406,7 +405,8 @@ export class CopartSessionService {
       ]);
 
       const normalizedSnapshots = this.normalizePageSnapshots(snapshot);
-      const enrichedSnapshots = await this.enrichPageSnapshotsWithLotDetails(
+      const enrichedSnapshots = await enrichPageSnapshotsWithLotDetails(
+        this.enrichSnapshotsContext(),
         session.page,
         normalizedSnapshots,
         {
@@ -3509,7 +3509,7 @@ export class CopartSessionService {
       ? await this.syncCopartSnapshots(account.dealerId, account.id, pageSnapshots)
       : undefined;
     const enrichedPageSnapshots = options.includeHistoricalData
-      ? await this.enrichPageSnapshotsWithLotDetails(page, pageSnapshots)
+      ? await enrichPageSnapshotsWithLotDetails(this.enrichSnapshotsContext(), page, pageSnapshots)
       : [];
     const extractedData = extraction.summary;
 
@@ -4344,6 +4344,20 @@ export class CopartSessionService {
     }
   }
 
+  private enrichSnapshotsContext() {
+    return {
+      logger: this.logger,
+      safeGoto: (page: Page, targetUrl: string, options: Record<string, unknown>) =>
+        this.safeGoto(page, targetUrl, options),
+      isRecoverablePageNavigationError: (error: unknown) =>
+        this.isRecoverablePageNavigationError(error),
+      createConfiguredPage: (
+        browser: Browser,
+        options: { viewportWidth?: number; viewportHeight?: number },
+      ) => this.createConfiguredPage(browser, options),
+    };
+  }
+
   private pageSnapshotsContext() {
     return {
       logger: this.logger,
@@ -4453,163 +4467,6 @@ export class CopartSessionService {
         ...row,
         normalized: normalizeCopartRow(snapshot.key, row),
       })),
-    }));
-  }
-
-  private async enrichPageSnapshotsWithLotDetails(
-    page: any,
-    pageSnapshots: CopartPageSnapshot[],
-    options: { onlyWhenMissingImage?: boolean } = {},
-  ): Promise<CopartPageSnapshot[]> {
-    const lotTargets = Array.from(
-      new Map(
-        pageSnapshots
-          .flatMap((snapshot) => snapshot.rows)
-          .map((row) => {
-            const lotNumber =
-              typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
-            const currentImageUrl =
-              typeof row.normalized?.imageUrl === 'string' ? row.normalized.imageUrl : row.imageUrl;
-
-            if (!lotNumber || (options.onlyWhenMissingImage && currentImageUrl)) {
-              return null;
-            }
-
-            const sourceUrl = buildCopartLotUrl(lotNumber);
-
-            return [lotNumber, { lotNumber, sourceUrl }] as const;
-          })
-          .filter(Boolean) as Array<readonly [string, { lotNumber: string; sourceUrl: string }]>,
-      ).values(),
-    );
-
-    const detailsByLotNumber = new Map<string, CopartLotDetail>();
-    let detailPage = page;
-
-    for (const target of lotTargets) {
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
-        try {
-          await this.safeGoto(detailPage, target.sourceUrl, {
-            waitUntil: 'domcontentloaded',
-            timeout: 60000,
-          });
-          await randomDelay(1200, 2200);
-
-          const detail = await extractCopartLotDetail(detailPage, target.lotNumber);
-
-          detailsByLotNumber.set(target.lotNumber, detail);
-          break;
-        } catch (error) {
-          if (attempt < 2 && this.isRecoverablePageNavigationError(error)) {
-            const viewport =
-              typeof detailPage?.viewport === 'function' ? detailPage.viewport() : null;
-
-            this.logger.warn(
-              `Recovering Copart lot-detail page after navigation failure for ${target.sourceUrl}: ${error instanceof Error ? error.message : error}`,
-            );
-
-            detailPage = await this.createConfiguredPage(detailPage.browser(), {
-              viewportWidth: viewport?.width,
-              viewportHeight: viewport?.height,
-            });
-            continue;
-          }
-
-          break;
-        }
-      }
-    }
-
-    return pageSnapshots.map((snapshot) => ({
-      ...snapshot,
-      rows: snapshot.rows.map((row) => {
-        const lotNumber =
-          typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
-
-        if (!lotNumber) {
-          return row;
-        }
-
-        const detail = detailsByLotNumber.get(lotNumber);
-
-        if (!detail) {
-          return row;
-        }
-
-        const fallbackSaleTitle = buildCopartSaleTitle({
-          year: typeof row.normalized?.year === 'number' ? row.normalized.year : null,
-          make: typeof row.normalized?.make === 'string' ? row.normalized.make : null,
-          model: typeof row.normalized?.model === 'string' ? row.normalized.model : null,
-          auctionDate:
-            typeof row.normalized?.auctionDate === 'string' ? row.normalized.auctionDate : null,
-          location: typeof row.normalized?.location === 'string' ? row.normalized.location : null,
-        });
-
-        return {
-          ...row,
-          imageUrl: detail.imageUrl ?? row.imageUrl ?? null,
-          primaryUrl: detail.sourceUrl ?? row.primaryUrl,
-          normalized: {
-            ...(row.normalized ?? {}),
-            lotNumber: row.normalized?.lotNumber ?? detail.lotNumber,
-            year:
-              snapshot.key === 'sale-list' && detail.year !== null
-                ? detail.year
-                : (row.normalized?.year ?? null),
-            make:
-              snapshot.key === 'sale-list' && detail.make
-                ? detail.make
-                : (row.normalized?.make ?? null),
-            model:
-              snapshot.key === 'sale-list' && detail.model
-                ? detail.model
-                : (row.normalized?.model ?? null),
-            vin:
-              snapshot.key === 'sale-list' && detail.vin
-                ? detail.vin
-                : (row.normalized?.vin ?? null),
-            location:
-              snapshot.key === 'sale-list' && detail.location
-                ? detail.location
-                : (row.normalized?.location ?? null),
-            titleCode:
-              snapshot.key === 'sale-list' && detail.titleCode
-                ? detail.titleCode
-                : (row.normalized?.titleCode ?? null),
-            damage:
-              snapshot.key === 'sale-list' && detail.damage
-                ? detail.damage
-                : (row.normalized?.damage ?? null),
-            odometer:
-              snapshot.key === 'sale-list' && detail.odometer
-                ? detail.odometer
-                : (row.normalized?.odometer ?? null),
-            estimatedValue:
-              snapshot.key === 'sale-list' && detail.estimatedValue !== null
-                ? detail.estimatedValue
-                : (row.normalized?.estimatedValue ?? null),
-            auctionDate:
-              snapshot.key === 'sale-list' && detail.auctionDate
-                ? detail.auctionDate
-                : (row.normalized?.auctionDate ?? null),
-            description:
-              snapshot.key === 'sale-list' && detail.description
-                ? detail.description
-                : (row.normalized?.description ?? null),
-            sourceUrl: detail.sourceUrl ?? row.normalized?.sourceUrl ?? row.primaryUrl,
-            imageUrl: detail.imageUrl ?? row.normalized?.imageUrl ?? row.imageUrl ?? null,
-            imageUrls:
-              detail.imageUrls.length > 0
-                ? detail.imageUrls
-                : [detail.imageUrl ?? row.imageUrl ?? row.normalized?.imageUrl].filter(
-                    (value): value is string => typeof value === 'string' && Boolean(value),
-                  ),
-            sellerName: detail.sellerName,
-            saleTitle: detail.saleTitle ?? fallbackSaleTitle,
-            sellerHighlights: detail.sellerHighlights,
-          },
-        };
-      }),
     }));
   }
 
