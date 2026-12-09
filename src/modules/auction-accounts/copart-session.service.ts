@@ -61,6 +61,13 @@ import { placeCopartBidForActor } from './copart/copart-place-bid';
 import type { CopartBidExecutionResult, CopartPlaceBidContext } from './copart/copart-place-bid';
 import { finalizeSecureWebviewBid } from './copart/copart-mobile-bid-finalization';
 import type { CopartMobileBidFinalizationContext } from './copart/copart-mobile-bid-finalization';
+import { runCopartAccountAutomation } from './copart/copart-run';
+import type {
+  CopartRunContext,
+  CopartRunOptions,
+  CopartRunResult,
+  CopartSyncLockLease,
+} from './copart/copart-run';
 import { validateMobileBidForActor } from './copart/copart-mobile-bid-validation';
 import type { CopartMobileBidValidationContext } from './copart/copart-mobile-bid-validation';
 import { launchCopartBrowser } from './copart/copart-browser-launcher';
@@ -89,9 +96,7 @@ import {
   readBidSubmissionOutcome,
   resetCopartPageState,
   resolvePreferredCopartAuctionUrl,
-  safeCaptureScreenshot,
   waitForPostLoginState,
-  ERROR_SCREENSHOT_PREFIX,
 } from './copart/copart-page-actions';
 import { syncLockKey, buildSyncLockValue, isSyncLockStale } from './copart/copart-sync-lock';
 import { buildCopartSaleTitle, buildCopartLotUrl } from './copart/copart-parsing';
@@ -135,24 +140,6 @@ const FALLBACK_BROWSER_PATHS = [
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ];
-
-type CopartRunResult = {
-  accountId: string;
-  platform: 'copart';
-  authenticated: boolean;
-  usedCachedSession: boolean;
-  extractedData: string;
-  checkedAt: string;
-  currentUrl: string;
-  cookieExpiresAt: string | null;
-  lastRunStatus: string;
-  details: AuctionRunDetails;
-};
-
-type CopartSyncLockLease = {
-  owner: string;
-  lockValue: string;
-};
 
 export type { CopartMobileSessionCookie };
 
@@ -1458,166 +1445,22 @@ export class CopartSessionService {
   async runForAccount(
     id: string,
     actor: AuthUser,
-    options: {
-      syncVehiclesAndBids?: boolean;
-      includeHistoricalData?: boolean;
-      loginOnly?: boolean;
-    } = {},
+    options: CopartRunOptions = {},
   ): Promise<CopartRunResult> {
-    const account = await this.auctionAccountsService.getAutomationAccount(id, actor);
+    return runCopartAccountAutomation(this.copartRunContext(), id, actor, options);
+  }
 
-    if (account.platform !== 'copart') {
-      throw new BadRequestException('Copart automation is only available for Copart accounts');
-    }
-
-    const lockOwner = `${account.id}:${actor.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-    const lockLease = await this.acquireSyncLock(account.id, lockOwner);
-
-    if (!lockLease) {
-      throw new ConflictException('Auction account sync already in progress');
-    }
-
-    const stopSyncLockHeartbeat = this.startSyncLockHeartbeat(account.id, lockLease);
-
-    const maxRetries = 3;
-    let lastError: Error | null = null;
-
-    try {
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        const startedAt = new Date();
-        let session: AuthenticatedCopartSession | null = null;
-
-        try {
-          session = await this.createAuthenticatedSession(account, {
-            linkedByUser: { id: actor.id, email: actor.email },
-          });
-
-          if (options.loginOnly) {
-            const checkedAt = new Date().toISOString();
-            const details: AuctionRunDetails = {
-              platform: 'copart',
-              authenticated: true,
-              usedCachedSession: session.usedCachedSession,
-              extractedData: 'Copart account linked. Session credentials stored.',
-              currentUrl: session.page.url(),
-              checkedAt,
-              cookieExpiresAt: session.cookieExpiresAt,
-              loginMode: session.usedCachedSession ? 'cached' : 'fresh',
-              linkedByUserId: actor.id,
-              linkedByUserEmail: actor.email,
-            };
-
-            await this.auctionAccountsService.updateRunMetadata(account.id, {
-              lastRunStatus: 'success',
-              lastExtractedValue: details.extractedData,
-              lastRunDetails: details,
-              lastSessionExpiresAt: session.cookieExpiresAt
-                ? new Date(session.cookieExpiresAt)
-                : null,
-              lastRunAt: startedAt,
-            });
-
-            return {
-              accountId: account.id,
-              platform: 'copart',
-              authenticated: true,
-              usedCachedSession: session.usedCachedSession,
-              extractedData: details.extractedData,
-              checkedAt,
-              currentUrl: details.currentUrl,
-              cookieExpiresAt: session.cookieExpiresAt,
-              lastRunStatus: 'success',
-              details,
-            };
-          }
-
-          const snapshot = await collectAndPersistAccountSnapshot(
-            this.snapshotCollectionContext(),
-            account,
-            session.page,
-            {
-              startedAt,
-              usedCachedSession: session.usedCachedSession,
-              cookieExpiresAt: session.cookieExpiresAt,
-              syncVehiclesAndBids: options.syncVehiclesAndBids ?? true,
-              includeHistoricalData: options.includeHistoricalData ?? true,
-              linkedByUserId: actor.id,
-              linkedByUserEmail: actor.email,
-            },
-          );
-
-          return {
-            accountId: account.id,
-            platform: 'copart',
-            authenticated: true,
-            usedCachedSession: session.usedCachedSession,
-            extractedData: snapshot.extractedData,
-            checkedAt: snapshot.details.checkedAt,
-            currentUrl: snapshot.details.currentUrl,
-            cookieExpiresAt: session.cookieExpiresAt,
-            lastRunStatus: 'success',
-            details: snapshot.details,
-          };
-        } catch (error) {
-          lastError = error instanceof Error ? error : new Error(String(error));
-
-          if (session?.page) {
-            await safeCaptureScreenshot(
-              session.page,
-              `${ERROR_SCREENSHOT_PREFIX}-${Date.now()}.png`,
-            );
-          }
-
-          if (attempt < maxRetries) {
-            const backoffMs = attempt * 10000;
-            this.logger.warn(
-              `runForAccount attempt ${attempt}/${maxRetries} failed for ${account.id}: ${lastError.message}. Retrying in ${backoffMs}ms…`,
-            );
-
-            if (session?.usedCachedSession) {
-              await this.auctionAccountsService.clearSessionState(account.id);
-            }
-
-            await new Promise((resolve) => setTimeout(resolve, backoffMs));
-          } else {
-            const failureDetails: AuctionRunDetails = {
-              platform: 'copart',
-              authenticated: false,
-              usedCachedSession: session?.usedCachedSession ?? false,
-              extractedData: lastError.message,
-              currentUrl: session?.page?.url?.() ?? 'unknown',
-              checkedAt: new Date().toISOString(),
-              cookieExpiresAt: session?.cookieExpiresAt ?? null,
-              loginMode: session?.usedCachedSession ? 'cached' : 'fresh',
-            };
-            await this.auctionAccountsService.updateRunMetadata(account.id, {
-              lastRunStatus: 'failed',
-              lastExtractedValue: lastError.message,
-              lastRunDetails: failureDetails,
-              lastSessionExpiresAt: session?.cookieExpiresAt
-                ? new Date(session.cookieExpiresAt)
-                : null,
-              lastRunAt: startedAt,
-            });
-
-            throw new InternalServerErrorException(lastError.message);
-          }
-        } finally {
-          if (session?.browser) {
-            try {
-              await session.browser.close();
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-      }
-    } finally {
-      stopSyncLockHeartbeat();
-      await this.releaseSyncLock(account.id, lockLease.lockValue);
-    }
-
-    throw new InternalServerErrorException(lastError?.message ?? 'Unknown Copart automation error');
+  private copartRunContext(): CopartRunContext {
+    return {
+      auctionAccountsService: this.auctionAccountsService,
+      logger: this.logger,
+      acquireSyncLock: (accountId, lockOwner) => this.acquireSyncLock(accountId, lockOwner),
+      startSyncLockHeartbeat: (accountId, lease) => this.startSyncLockHeartbeat(accountId, lease),
+      releaseSyncLock: (accountId, lockValue) => this.releaseSyncLock(accountId, lockValue),
+      createAuthenticatedSession: (account, options) =>
+        this.createAuthenticatedSession(account, options),
+      snapshotCollectionContext: () => this.snapshotCollectionContext(),
+    };
   }
 
   private startSyncLockHeartbeat(accountId: string, lease: CopartSyncLockLease): () => void {
