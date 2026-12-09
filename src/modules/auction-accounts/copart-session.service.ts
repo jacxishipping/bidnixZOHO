@@ -47,7 +47,6 @@ import {
   BROWSERLESS_PREWARM_TTL_MS,
 } from './copart/copart-browserless';
 import { randomDelay } from './copart/copart-delay';
-import { submitBidOnLotPage } from './copart/copart-bid-submission';
 import { scrapeCopartAuctionCalendar } from './copart/copart-auction-calendar';
 import { buildCopartSaleListResult } from './copart/copart-sale-list';
 import { searchCopartInventoryPage } from './copart/copart-inventory-search';
@@ -59,6 +58,8 @@ import type {
   AuthenticatedCopartSession,
   CopartAuthenticatedSessionContext,
 } from './copart/copart-authenticated-session';
+import { ERROR_SCREENSHOT_PREFIX, placeCopartBidForActor } from './copart/copart-place-bid';
+import type { CopartBidExecutionResult, CopartPlaceBidContext } from './copart/copart-place-bid';
 import { validateMobileBidForActor } from './copart/copart-mobile-bid-validation';
 import type { CopartMobileBidValidationContext } from './copart/copart-mobile-bid-validation';
 import { launchCopartBrowser } from './copart/copart-browser-launcher';
@@ -121,7 +122,6 @@ puppeteer.use(StealthPlugin());
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const BROWSERLESS_KEEPWARM_LEASE_TTL_MS = 12 * 60 * 1000;
 const BROWSERLESS_KEEPWARM_REFRESH_BUFFER_MS = 30 * 1000;
-const ERROR_SCREENSHOT_PREFIX = 'error-copart';
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 const COPART_SYNC_LOCK_TTL_SECONDS = 30 * 60;
@@ -144,25 +144,6 @@ type CopartRunResult = {
   currentUrl: string;
   cookieExpiresAt: string | null;
   lastRunStatus: string;
-  details: AuctionRunDetails;
-};
-
-type CopartBidExecutionResult = {
-  accountId: string;
-  vehicleId: string;
-  lotNumber: string;
-  amount: number;
-  remoteAccepted: boolean;
-  message: string;
-  usedCachedSession: boolean;
-  checkedAt: string;
-  currentUrl: string;
-  cookieExpiresAt: string | null;
-  liveBidStatus: string | null;
-  liveCurrentBid: number | null;
-  liveMaxBid: number | null;
-  localBidId: string;
-  diagnostics: CopartBidDiagnosticEntry[];
   details: AuctionRunDetails;
 };
 
@@ -2008,267 +1989,7 @@ export class CopartSessionService {
     dto: PlaceCopartBidDto,
     actor: AuthUser,
   ): Promise<CopartBidExecutionResult> {
-    if (actor.role !== Role.BROKER) {
-      throw new ForbiddenException('Only broker users can place remote Copart bids from mobile');
-    }
-
-    const account = await this.auctionAccountsService.getAccessibleAutomationAccount(
-      dto.accountId,
-      actor,
-    );
-
-    if (account.platform !== 'copart') {
-      throw new BadRequestException('Remote bidding is only available for Copart accounts');
-    }
-
-    const brokerProfile = await this.prisma.broker.findUnique({
-      where: { userId: actor.id },
-      select: { id: true, dealerId: true },
-    });
-
-    if (!brokerProfile) {
-      throw new ForbiddenException('Broker profile not found');
-    }
-
-    const vehicle = await this.prisma.vehicle.findUnique({
-      where: { id: dto.vehicleId },
-      select: {
-        id: true,
-        dealerId: true,
-        customerId: true,
-        lotNumber: true,
-        sourceUrl: true,
-      },
-    });
-
-    if (!vehicle) {
-      throw new BadRequestException('Vehicle not found');
-    }
-
-    if (
-      vehicle.dealerId !== brokerProfile.dealerId ||
-      account.dealerId !== brokerProfile.dealerId
-    ) {
-      throw new ForbiddenException(
-        'Broker, vehicle, and Copart account must belong to the same dealer',
-      );
-    }
-
-    const startedAt = new Date();
-    const session = await this.createAuthenticatedSession(account, {
-      linkedByUser: { id: actor.id, email: actor.email },
-    });
-    const lotNumber = dto.lotNumber?.trim() || vehicle.lotNumber;
-    const lotUrl = vehicle.sourceUrl?.trim() || buildCopartLotUrl(lotNumber);
-    const diagnostics: CopartBidDiagnosticEntry[] = [];
-    const pushDiagnostic = (
-      step: string,
-      status: CopartBidDiagnosticEntry['status'],
-      message: string,
-    ) => {
-      diagnostics.push({
-        step,
-        status,
-        message,
-        at: new Date().toISOString(),
-      });
-    };
-
-    try {
-      pushDiagnostic(
-        'session',
-        'success',
-        session.usedCachedSession
-          ? 'Reused cached Copart session.'
-          : 'Started fresh Copart session.',
-      );
-      pushDiagnostic('lot-open', 'info', `Opening lot ${lotNumber} on Copart.`);
-      await this.openLotAndPrepareBidEntry(session.page, lotUrl, pushDiagnostic);
-      pushDiagnostic(
-        'bid-fill',
-        'info',
-        `Submitting upstream bid for $${dto.amount.toLocaleString()}.`,
-      );
-      await submitBidOnLotPage(session.page, dto.amount, pushDiagnostic);
-
-      const snapshot = await collectAndPersistAccountSnapshot(
-        this.snapshotCollectionContext(),
-        account,
-        session.page,
-        {
-          startedAt,
-          usedCachedSession: session.usedCachedSession,
-          cookieExpiresAt: session.cookieExpiresAt,
-          syncVehiclesAndBids: false,
-          linkedByUserId: actor.id,
-          linkedByUserEmail: actor.email,
-        },
-      );
-
-      const myBidsLane = snapshot.enrichedPageSnapshots.find((entry) => entry.key === 'my-bids');
-      const matchingRow = myBidsLane?.rows.find((row) => {
-        const normalizedLotNumber =
-          typeof row.normalized?.lotNumber === 'string' ? row.normalized.lotNumber : null;
-        return normalizedLotNumber === lotNumber;
-      });
-
-      const remoteAccepted = Boolean(matchingRow);
-      const liveCurrentBid =
-        typeof matchingRow?.normalized?.currentBid === 'number'
-          ? matchingRow.normalized.currentBid
-          : null;
-      const liveMaxBid =
-        typeof matchingRow?.normalized?.myMaxBid === 'number'
-          ? matchingRow.normalized.myMaxBid
-          : null;
-      const liveBidStatus =
-        typeof matchingRow?.normalized?.bidStatus === 'string'
-          ? matchingRow.normalized.bidStatus
-          : null;
-      const confirmedStatus =
-        liveBidStatus && Object.values(BidStatus).includes(liveBidStatus as BidStatus)
-          ? (liveBidStatus as BidStatus)
-          : BidStatus.submitted;
-      pushDiagnostic(
-        'snapshot',
-        remoteAccepted ? 'success' : 'error',
-        remoteAccepted
-          ? `Copart reflected the lot in My Bids${liveMaxBid ? ` with max bid $${liveMaxBid.toLocaleString()}` : ''}.`
-          : 'Copart did not reflect the lot in My Bids after submission.',
-      );
-
-      if (!remoteAccepted) {
-        await this.persistBidExecutionAudit(
-          account,
-          snapshot.details,
-          {
-            lotNumber,
-            vehicleId: vehicle.id,
-            amount: dto.amount,
-            accepted: false,
-            message:
-              'Copart did not show the lot in My Bids after submission. The upstream bid could not be confirmed.',
-            checkedAt: snapshot.details.checkedAt,
-            currentUrl: snapshot.details.currentUrl,
-            liveBidStatus,
-            liveCurrentBid,
-            liveMaxBid,
-            diagnostics,
-          },
-          startedAt,
-          session.cookieExpiresAt,
-        );
-        throw new Error(
-          'Copart did not show the lot in My Bids after submission. The upstream bid could not be confirmed.',
-        );
-      }
-
-      const { bidId, created } = await this.createOrReuseTrackedLocalBid({
-        accountId: account.id,
-        vehicleId: vehicle.id,
-        brokerId: brokerProfile.id,
-        customerId: vehicle.customerId,
-        lotNumber,
-        amount: dto.amount,
-        status: confirmedStatus,
-        enteredByUserId: actor.id,
-      });
-      pushDiagnostic(
-        'local-sync',
-        created ? 'success' : 'info',
-        created
-          ? `Recorded successful bid locally for vehicle ${vehicle.id}.`
-          : `Reused the recent live-lane bid record for vehicle ${vehicle.id}.`,
-      );
-
-      const bidAudit: CopartBidExecutionAudit = {
-        lotNumber,
-        vehicleId: vehicle.id,
-        amount: dto.amount,
-        accepted: true,
-        message: liveMaxBid
-          ? `Copart accepted the bid and now shows a tracked max bid of $${liveMaxBid.toLocaleString()}.`
-          : 'Copart accepted the bid and the lot is now visible in My Bids.',
-        checkedAt: snapshot.details.checkedAt,
-        currentUrl: snapshot.details.currentUrl,
-        liveBidStatus,
-        liveCurrentBid,
-        liveMaxBid,
-        diagnostics,
-      };
-      await this.persistBidExecutionAudit(
-        account,
-        snapshot.details,
-        bidAudit,
-        startedAt,
-        session.cookieExpiresAt,
-      );
-
-      return {
-        accountId: account.id,
-        vehicleId: vehicle.id,
-        lotNumber,
-        amount: dto.amount,
-        remoteAccepted: true,
-        message: liveMaxBid
-          ? `Copart accepted the bid and now shows a tracked max bid of $${liveMaxBid.toLocaleString()}.`
-          : 'Copart accepted the bid and the lot is now visible in My Bids.',
-        usedCachedSession: session.usedCachedSession,
-        checkedAt: snapshot.details.checkedAt,
-        currentUrl: snapshot.details.currentUrl,
-        cookieExpiresAt: session.cookieExpiresAt,
-        liveBidStatus,
-        liveCurrentBid,
-        liveMaxBid,
-        localBidId: bidId,
-        diagnostics,
-        details: snapshot.details,
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown Copart bid placement error';
-      pushDiagnostic('failure', 'error', message);
-      await safeCaptureScreenshot(session.page, `${ERROR_SCREENSHOT_PREFIX}-bid-${Date.now()}.png`);
-      const details = this.auctionAccountsService.parseAuctionRunDetails(
-        await this.prisma.auctionAccount
-          .findUnique({
-            where: { id: account.id },
-            select: { lastRunDetails: true },
-          })
-          .then((entry) => entry?.lastRunDetails ?? null),
-      ) ?? {
-        platform: 'copart',
-        authenticated: false,
-        usedCachedSession: session.usedCachedSession,
-        extractedData: message,
-        currentUrl: session.page.url(),
-        checkedAt: new Date().toISOString(),
-        cookieExpiresAt: session.cookieExpiresAt,
-        loginMode: session.usedCachedSession ? 'cached' : 'fresh',
-      };
-      const bidAudit: CopartBidExecutionAudit = {
-        lotNumber,
-        vehicleId: vehicle.id,
-        amount: dto.amount,
-        accepted: false,
-        message,
-        checkedAt: new Date().toISOString(),
-        currentUrl: session.page.url(),
-        liveBidStatus: null,
-        liveCurrentBid: null,
-        liveMaxBid: null,
-        diagnostics,
-      };
-      await this.persistBidExecutionAudit(
-        account,
-        details,
-        bidAudit,
-        startedAt,
-        session.cookieExpiresAt,
-      );
-      throw new InternalServerErrorException(message);
-    } finally {
-      await session.browser.close();
-    }
+    return placeCopartBidForActor(this.placeBidContext(), dto, actor);
   }
 
   async fetchLotImageGallery(
@@ -2432,6 +2153,21 @@ export class CopartSessionService {
       snapshotSyncContext: () => this.snapshotSyncContext(),
       enrichSnapshotsContext: () => this.enrichSnapshotsContext(),
       auctionCalendarContext: () => this.auctionCalendarContext(),
+    };
+  }
+
+  private placeBidContext(): CopartPlaceBidContext {
+    return {
+      prisma: this.prisma,
+      auctionAccountsService: this.auctionAccountsService,
+      createAuthenticatedSession: (account, options) =>
+        this.createAuthenticatedSession(account, options),
+      snapshotCollectionContext: () => this.snapshotCollectionContext(),
+      persistBidExecutionAudit: (account, details, audit, startedAt, cookieExpiresAt) =>
+        this.persistBidExecutionAudit(account, details, audit, startedAt, cookieExpiresAt),
+      createOrReuseTrackedLocalBid: (params) => this.createOrReuseTrackedLocalBid(params),
+      openLotAndPrepareBidEntry: (page, lotUrl, pushDiagnostic) =>
+        this.openLotAndPrepareBidEntry(page, lotUrl, pushDiagnostic),
     };
   }
 
