@@ -1082,9 +1082,11 @@ function handleDeepLink(url) {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === 'jxbidding:') {
+      // Links arrive as either `jxbidding:///route` or `jxbidding://route`;
+      // in the latter case URL puts the first segment into the hostname.
       const path = parsed.pathname;
       const search = parsed.search;
-      const fullPath = path + search;
+      const fullPath = `${parsed.host ? `/${parsed.host}` : ''}${path === '/' ? '' : path}${search}`;
 
       if (mainWindow && !mainWindow.isDestroyed()) {
         if (mainWindow.isVisible()) {
