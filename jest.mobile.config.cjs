@@ -7,7 +7,12 @@ module.exports = {
   roots: ['<rootDir>/mobile/lib'],
   testRegex: '.*\\.spec\\.ts$',
   transform: {
-    '^.+\\.(t|j)sx?$': ['ts-jest', { tsconfig: 'tsconfig.jest.json' }],
+    // TS2307 is ignored because mobile's native deps (expo-router, react-native)
+    // are compiled away or resolved on device and are not installed at the repo root.
+    '^.+\\.(t|j)sx?$': [
+      'ts-jest',
+      { tsconfig: 'tsconfig.jest.json', diagnostics: { ignoreCodes: ['TS2307'] } },
+    ],
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'json'],
 };

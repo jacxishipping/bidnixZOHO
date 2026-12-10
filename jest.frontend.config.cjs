@@ -8,6 +8,7 @@ module.exports = {
     '<rootDir>/components',
     '<rootDir>/hooks',
     '<rootDir>/store',
+    '<rootDir>/shared',
   ],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   testRegex: '.*\\.spec\\.tsx?$',
