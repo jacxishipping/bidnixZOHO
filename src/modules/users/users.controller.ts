@@ -1,9 +1,21 @@
-import { Body, Controller, Get, Param, Patch, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { AdminOnlyGuard } from '../../common/guards/admin-only.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 
+import { CreateUserDto } from './dto/create-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UsersService } from './users.service';
@@ -16,6 +28,16 @@ export class UsersController {
   @Get()
   findAll(@Query() query: UserQueryDto) {
     return this.usersService.findAll(query);
+  }
+
+  @Post()
+  create(@Req() req: { user: AuthUser }, @Body() dto: CreateUserDto) {
+    return this.usersService.create(dto, req.user);
+  }
+
+  @Delete(':id')
+  remove(@Req() req: { user: AuthUser }, @Param('id') id: string) {
+    return this.usersService.remove(id, req.user);
   }
 
   @Patch(':id/verify')

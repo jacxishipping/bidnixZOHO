@@ -122,6 +122,79 @@ export class UsersService {
     return this.prisma.user.findUnique({ where: { email } });
   }
 
+  async create(dto: CreateUserDto, actor: AuthUser): Promise<UserListItem> {
+    const email = dto.email.trim().toLowerCase();
+    const name = dto.name.trim();
+    if (!name) {
+      throw new BadRequestException('Name cannot be blank');
+    }
+
+    const duplicate = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new BadRequestException('Email is already registered');
+    }
+
+    const password = await bcrypt.hash(dto.password, 10);
+    let user: Omit<UserListItem, 'activeSessionCount' | 'lastSessionAt'>;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          name,
+          email,
+          password,
+          role: dto.role ?? Role.CUSTOMER,
+          emailVerifiedAt: new Date(),
+        },
+        select: this.userListSelect(),
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new BadRequestException('Email is already registered');
+      }
+
+      throw error;
+    }
+
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: ActivityEventType.user_updated,
+      title: 'User account created',
+      metadata: { targetUserId: user.id, role: user.role, created: true },
+    });
+
+    return this.withSessionInfo(user);
+  }
+
+  async remove(id: string, actor: AuthUser): Promise<{ message: string }> {
+    const target = await this.ensureLifecycleTarget(id, actor, true);
+    try {
+      await this.prisma.user.delete({ where: { id } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new BadRequestException(
+          'This user is linked to other records and cannot be deleted. Archive the account instead.',
+        );
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException('User not found');
+      }
+
+      throw error;
+    }
+
+    await this.activityService.record({
+      actorUserId: actor.id,
+      type: ActivityEventType.user_updated,
+      title: 'User account deleted',
+      metadata: { targetUserId: target.id, targetEmail: target.email, deleted: true },
+    });
+
+    return { message: 'User deleted' };
+  }
+
   async verifyUser(id: string): Promise<UserListItem> {
     try {
       const [user, sessions] = await Promise.all([
