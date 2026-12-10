@@ -43,8 +43,9 @@ export class AiInsightsController {
     @Query('model') model?: string,
     @Query('year') year?: string,
   ) {
-    if (vin?.trim()) {
-      return this.vinDecoderService.getSafetyRecallsByVin(vin);
+    const trimmedVin = vin?.trim();
+    if (trimmedVin) {
+      return this.vinDecoderService.getSafetyRecallsByVin(trimmedVin);
     }
 
     return this.vinDecoderService.getSafetyRecalls({
