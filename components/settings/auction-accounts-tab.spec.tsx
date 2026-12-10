@@ -168,6 +168,14 @@ describe('AuctionAccountsTab', () => {
     expect(useGet).toHaveBeenCalledWith('/auction-accounts?dealerId=dealer-2&limit=8&offset=0');
   });
 
+  it('explains to a dealer without a dealership why no account can be connected', () => {
+    mockSignedInUser('dealer', 'owner-2');
+    dealersPage = { data: [], total: 0, limit: 100, offset: 0 };
+    render(<AuctionAccountsTab />);
+
+    expect(screen.getByText(/No dealership is linked to your account yet/)).toBeInTheDocument();
+  });
+
   it('stores a non-Copart account, normalizes the email, and reports success', async () => {
     (post as jest.Mock).mockResolvedValue({
       ...accounts[1],

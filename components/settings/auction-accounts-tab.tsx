@@ -344,7 +344,11 @@ export function AuctionAccountsTab() {
                 ? currentUser?.role === 'dealer'
                   ? `Managing ${selectedDealer.name} auction integrations.`
                   : `Managing ${selectedDealer.name}.`
-                : 'Select a dealer to manage stored auction credentials.'}
+                : visibleDealers.length === 0
+                  ? currentUser?.role === 'dealer'
+                    ? 'No dealership is linked to your account yet. Ask an administrator to create your dealership, then connect your auction account here.'
+                    : 'No dealerships exist yet. Create a dealer before adding an auction account.'
+                  : 'Select a dealer to manage stored auction credentials.'}
             </p>
           </div>
           <div className="w-full md:w-[320px]">
