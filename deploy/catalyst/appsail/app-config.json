@@ -1,0 +1,23 @@
+{
+  "command": "node start.js",
+  "build_path": "./build",
+  "stack": "node22",
+  "memory": 2048,
+  "catalyst_auth": false,
+  "env_variables": {
+    "NODE_ENV": "production",
+    "DATABASE_URL": "postgresql://USER:PASSWORD@HOST:5432/bidnix?sslmode=require",
+    "REDIS_URL": "rediss://USER:PASSWORD@HOST:6379",
+    "JWT_SECRET": "REPLACE_WITH_A_LONG_RANDOM_SECRET",
+    "JWT_EXPIRES_IN": "7d",
+    "AUCTION_CREDENTIALS_ENCRYPTION_KEY": "REPLACE_WITH_32_BYTE_BASE64_KEY",
+    "CORS_ORIGINS": "https://YOUR-SLATE-SUBDOMAIN.onslate.com",
+    "AUTH_COOKIE_SECURE": "true",
+    "TRUST_PROXY": "true",
+    "SKIP_STARTUP_MIGRATIONS": "true",
+    "BROWSERLESS_URL": "wss://SMARTBROWZ_CDP_ENDPOINT",
+    "BROWSERLESS_APPEND_QUERY_PARAMS": "false",
+    "AUCTION_SYNC_ENABLED": "true",
+    "AUCTION_SYNC_CRON": "*/15 * * * *"
+  }
+}

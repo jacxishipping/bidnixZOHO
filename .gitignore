@@ -91,3 +91,6 @@ Thumbs.db
 
 # VSCode/editor swap files seen in this repo
 tsconfig.json.*
+
+# Catalyst AppSail managed-runtime build output (generated, ~1.1 GB)
+deploy/catalyst/appsail/build/

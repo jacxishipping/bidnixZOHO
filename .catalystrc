@@ -1,0 +1,30 @@
+{
+  "defaults": {
+    "project": 1,
+    "env": 1
+  },
+  "actives": {
+    "project": 1,
+    "env": 1
+  },
+  "projects": [
+    {
+      "idx": 1,
+      "id": "146292000000054391",
+      "name": "copart",
+      "domain": {
+        "id": "10141201519",
+        "name": "copart-946670848.development"
+      },
+      "timezone": "America/Chicago",
+      "env": [
+        {
+          "idx": 1,
+          "id": "946670848",
+          "name": "Development",
+          "type": 3
+        }
+      ]
+    }
+  ]
+}

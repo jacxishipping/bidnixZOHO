@@ -1,0 +1,12 @@
+{
+  "appsail": {
+    "targets": ["bidnix-backend"],
+    "source": "appsail"
+  },
+  "slate": [
+    {
+      "name": "bidnix-web",
+      "source": "/absolute/path/to/bidnix"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+# AppSail (Zoho Catalyst) backend image for the NestJS API.
+#
+# Build from the repository root (Catalyst only accepts linux/amd64 OCI images):
+#   docker build --platform linux/amd64 \
+#     -f deploy/catalyst/Dockerfile.appsail \
+#     -t bidnix-backend:latest .
+#
+# The Copart browser runs remotely (SmartBrowz Headless / CDP), so no Chromium
+# is bundled here and Puppeteer's download is skipped.
+
+FROM node:26-alpine AS builder
+
+WORKDIR /app
+
+ENV PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+
+COPY package*.json ./
+COPY tsconfig*.json ./
+COPY nest-cli.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+
+RUN npm ci
+
+COPY src ./src
+COPY shared ./shared
+
+RUN npm run backend:build
+
+FROM node:26-alpine
+
+WORKDIR /app
+
+RUN apk add --no-cache dumb-init openssl curl
+
+RUN addgroup -g 1001 -S nodejs \
+ && adduser -S -u 1001 -G nodejs nestjs \
+ && mkdir -p /app/logs \
+ && chown -R nestjs:nodejs /app/logs
+
+COPY --chown=nestjs:nodejs package*.json ./
+COPY tsconfig*.json ./
+
+# Keep the full dependency tree: the startup script uses the Prisma CLI.
+COPY --from=builder /app/node_modules ./node_modules
+
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --chown=nestjs:nodejs prisma ./prisma
+COPY --chown=nestjs:nodejs prisma.config.ts ./
+
+COPY docker/start-backend.sh /usr/local/bin/start-backend.sh
+COPY deploy/catalyst/start-appsail.sh /usr/local/bin/start-appsail.sh
+
+RUN sed -i 's/\r$//' /usr/local/bin/start-backend.sh /usr/local/bin/start-appsail.sh \
+    && chmod +x /usr/local/bin/start-backend.sh /usr/local/bin/start-appsail.sh
+
+USER nestjs
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD curl -f http://localhost:8080/api/health/ready || exit 1
+
+ENTRYPOINT ["dumb-init", "--"]
+CMD ["/usr/local/bin/start-appsail.sh"]

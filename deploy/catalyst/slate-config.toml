@@ -1,0 +1,10 @@
+# Slate build configuration for the Next.js frontend.
+#
+# Slate reads this from inside the build output directory, under .catalyst/:
+#   mkdir -p .next/.catalyst
+#   cp deploy/catalyst/slate-config.toml .next/.catalyst/slate-config.toml
+# Clean builds delete it, so recreate it after every `next build`.
+# See deploy/catalyst/README.md.
+
+framework = "nextjs"
+deployment_name = "default"

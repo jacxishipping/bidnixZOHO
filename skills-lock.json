@@ -1,0 +1,138 @@
+{
+  "skills": {
+    "catalyst-appsail": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "cfc6f85a2e3064f8a38d62f861b2f16095adafc1db65a7539a482451f2eccbfd",
+      "skillPath": "skills/catalyst-appsail/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-authentication": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "4bdfc222e3b96f7def34a506404465e15a9574590c866bf64ef83b57d0c04e87",
+      "skillPath": "skills/catalyst-authentication/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-basics": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "cc7229db2a4565261b883c2c4f48be57ee7c98197a84cf253f643dba096e2445",
+      "skillPath": "skills/catalyst-basics/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-by-zoho": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "c1eebe5148157552b33a32ec95f32e87e2eccc7ad28cf3cfafbad0cba9c2a97c",
+      "skillPath": "skills/catalyst-by-zoho/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-cache": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "fa0961efd13aeba3d730c2f5a548fb1623f3c33259f674021e57009c0a7464a8",
+      "skillPath": "skills/catalyst-cache/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-datastore": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "da8ece34e55cbefc55e8070c945053ef34518254c2a70478253b0ed4df14c5da",
+      "skillPath": "skills/catalyst-datastore/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-datastreams": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "67cd25e82e89ed7b34cb0dcd278d3a7135c48d5595d65ae0849b3f65d030ffca",
+      "skillPath": "skills/catalyst-datastreams/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-functions": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "923b82f3d7d8b7dfc01086af4f3b514d41a8182dbe4998c12934da6d06cb1532",
+      "skillPath": "skills/catalyst-functions/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-job-scheduling": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "2e6c8278ba317b605e9c33219d6865b55a657063f6e859118b76d2d8f7104fab",
+      "skillPath": "skills/catalyst-job-scheduling/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-nosql": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "7d5fa5514e97fba484b07024c2eb43a6164d3d78ba91f795f4dabd55eddffecf",
+      "skillPath": "skills/catalyst-nosql/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-pricing": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "24af15781db0dea91631287854746bf9c5a6fad6e1448dd5e08a4cce8970903f",
+      "skillPath": "skills/catalyst-pricing/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-quickml": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "4ae5941b3c6b1c9e083b852cddb7727980508afaef4e4c2403503b467f04b458",
+      "skillPath": "skills/catalyst-quickml/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-sdk": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "4271b2146601c9b2a15a96838c84f69ae2a2706742e99b885cbc99845f180f00",
+      "skillPath": "skills/catalyst-sdk/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-signals": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "c875fac6025a84e3b644ee58b178d51828464701b5c8255d52624c107df6b56a",
+      "skillPath": "skills/catalyst-signals/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-slate": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "d6e062fae08d3a9e6220dcca39d01c92836e405757fd911150bc4db7f8e6a378",
+      "skillPath": "skills/catalyst-slate/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-smartbrowz": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "208fb04b53d8edf9d30befe83e7bf7a60e2608205e79aae8f131ab470086b0b6",
+      "skillPath": "skills/catalyst-smartbrowz/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-stratus": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "4a19394d21cc6fc313815ab1b81bdd6d02844e3d0fa48156be9f0179e635c673",
+      "skillPath": "skills/catalyst-stratus/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-zia": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "ffb5ad89c919cdbf2f77ebcc54ad1ee257187672a9505358b22e318d155fab27",
+      "skillPath": "skills/catalyst-zia/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    },
+    "catalyst-zoho-mcp": {
+      "commit": "87c18dca7ee4a24281a81fe1bf39823842524798",
+      "computedHash": "b78999501c821b2d56a444176f6c953510c83e79c52cd52398201309128892c0",
+      "skillPath": "skills/catalyst-zoho-mcp/SKILL.md",
+      "source": "catalystbyzoho/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
