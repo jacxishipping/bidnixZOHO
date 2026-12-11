@@ -89,4 +89,16 @@ describe('validateEnvironment', () => {
 
     expect(() => validateEnvironment()).not.toThrow();
   });
+
+  it('accepts a grid hub CDP path for Browserless', () => {
+    setProductionEnv({ BROWSERLESS_URL: 'wss://grid.example.com/hub?project-id=1' });
+
+    expect(() => validateEnvironment()).not.toThrow();
+  });
+
+  it('rejects unsupported Browserless CDP paths', () => {
+    setProductionEnv({ BROWSERLESS_URL: 'wss://grid.example.com/not-a-cdp-path' });
+
+    expect(() => validateEnvironment()).toThrow(/Puppeteer\/CDP Browserless path/);
+  });
 });

@@ -108,6 +108,32 @@ describe('launchCopartBrowser', () => {
     expect(context.logger.log).toHaveBeenCalledWith('Connected to Browserless remote browser');
   });
 
+  it('connects without Browserless query parameters when they are disabled', async () => {
+    const browser = createBrowser();
+    puppeteerCore.connect.mockResolvedValue(browser);
+    const { context } = createContext({
+      config: {
+        browserlessUrl: 'wss://grid.test/hub?api-key=secret',
+        browserlessBlockAdsEnabled: true,
+        browserlessStealthEnabled: true,
+        browserlessAppendQueryParams: false,
+      },
+    });
+
+    const result = await launchCopartBrowser(context, undefined, 1000, 800);
+
+    expect(result).toBe(browser);
+    expect(puppeteerCore.connect).toHaveBeenCalledTimes(1);
+    const endpoint = new URL(puppeteerCore.connect.mock.calls[0][0].browserWSEndpoint);
+    expect(endpoint.searchParams.get('api-key')).toBe('secret');
+    expect(endpoint.searchParams.has('token')).toBe(false);
+    expect(endpoint.searchParams.has('timeout')).toBe(false);
+    expect(endpoint.searchParams.has('blockAds')).toBe(false);
+    expect(JSON.parse(endpoint.searchParams.get('launch') ?? '{}')).toEqual({
+      args: ['--window-size=1000,800'],
+    });
+  });
+
   it('acquires capacity for required Browserless sessions and releases it on close', async () => {
     const browser = createBrowser();
     puppeteerCore.connect.mockResolvedValue(browser);

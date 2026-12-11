@@ -27,6 +27,8 @@ const SUPPORTED_BROWSERLESS_CDP_PATHS = new Set([
   '/stealth',
   '/chromium/stealth',
   '/chrome/stealth',
+  // Selenium-style grid hubs expose CDP under /hub (e.g. Browser360).
+  '/hub',
 ]);
 
 const validateRequiredUrl = (envName: 'TARGET_LOGIN_URL' | 'DASHBOARD_URL') => {

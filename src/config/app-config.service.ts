@@ -377,6 +377,15 @@ export class AppConfigService {
     return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_TIMEOUT_MS'), 180 * 1000);
   }
 
+  /**
+   * Whether to append Browserless-specific query parameters (token, timeout,
+   * blockAds) to BROWSERLESS_URL. CDP providers that reject unknown query
+   * parameters should set BROWSERLESS_APPEND_QUERY_PARAMS=false.
+   */
+  get browserlessAppendQueryParams(): boolean {
+    return parseBooleanEnv(getOptionalEnv('BROWSERLESS_APPEND_QUERY_PARAMS'), true);
+  }
+
   get browserlessDealerConcurrency(): number {
     return parsePositiveIntegerEnv(getOptionalEnv('BROWSERLESS_DEALER_CONCURRENT'), 2);
   }

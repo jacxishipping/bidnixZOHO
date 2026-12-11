@@ -69,4 +69,32 @@ describe('HealthController', () => {
     expect(result.status).toBe('degraded');
     expect(result.dependencies.redis).toEqual({ status: 'error' });
   });
+
+  it('treats a definitive HTTP answer from the browser endpoint as reachable', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 403 } as Response);
+    const { controller, response } = createController(true);
+
+    const result = await controller.check(response as never);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.OK);
+    expect(result.status).toBe('ok');
+    expect(result.dependencies).toEqual({
+      redis: expect.objectContaining({ status: 'ok' }),
+      browserless: expect.objectContaining({ status: 'ok' }),
+    });
+  });
+
+  it('reports browser endpoint server errors as unhealthy', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 503 } as Response);
+    const { controller, response } = createController(true);
+
+    const result = await controller.check(response as never);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.OK);
+    expect(result.status).toBe('degraded');
+    expect(result.dependencies).toEqual({
+      redis: expect.objectContaining({ status: 'ok' }),
+      browserless: { status: 'error' },
+    });
+  });
 });

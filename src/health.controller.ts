@@ -170,11 +170,10 @@ export class HealthController {
       const response = await fetch(healthUrl, { signal: controller.signal });
       const latencyMs = Date.now() - start;
 
-      if (response.ok) {
-        return { status: 'ok', latencyMs };
-      }
-
-      return { status: 'error' };
+      // Some CDP providers (e.g. grid hubs served under /hub) do not expose the
+      // Browserless metadata endpoint. Any definitive HTTP answer still proves the
+      // endpoint is reachable, so only server errors count as failures.
+      return response.status < 500 ? { status: 'ok', latencyMs } : { status: 'error' };
     } catch {
       return { status: 'error' };
     } finally {

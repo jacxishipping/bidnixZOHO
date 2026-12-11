@@ -15,6 +15,7 @@ export type CopartBrowserLauncherConfig = {
   browserlessTimeoutMs: number;
   browserlessBlockAdsEnabled: boolean;
   browserlessStealthEnabled: boolean;
+  browserlessAppendQueryParams?: boolean;
   scraperHeadless: boolean;
   proxyServer?: string | null;
   useProxy: boolean;
@@ -55,7 +56,9 @@ export async function launchCopartBrowser(
     const launchArgs = [`--window-size=${viewportWidth},${viewportHeight}`, ...proxyArgs];
     const launchOptions: { args: string[]; stealth?: boolean } = { args: launchArgs };
     const puppeteerCore = await import('puppeteer-core');
-    const tokenCandidates = context.resolveBrowserlessTokenCandidates();
+    // Some CDP providers reject Browserless-specific query parameters, so they can be disabled.
+    const appendQueryParams = context.config.browserlessAppendQueryParams !== false;
+    const tokenCandidates = appendQueryParams ? context.resolveBrowserlessTokenCandidates() : [];
 
     if (tokenCandidates.length === 0) {
       tokenCandidates.push('');
@@ -65,20 +68,22 @@ export async function launchCopartBrowser(
       const token = tokenCandidates[tokenIndex];
       const wsUrl = new URL(browserlessUrl);
 
-      if (token) {
-        wsUrl.searchParams.set('token', token);
-      } else {
-        wsUrl.searchParams.delete('token');
-      }
+      if (appendQueryParams) {
+        if (token) {
+          wsUrl.searchParams.set('token', token);
+        } else {
+          wsUrl.searchParams.delete('token');
+        }
 
-      wsUrl.searchParams.set('timeout', String(context.config.browserlessTimeoutMs));
+        wsUrl.searchParams.set('timeout', String(context.config.browserlessTimeoutMs));
 
-      if (context.config.browserlessBlockAdsEnabled) {
-        wsUrl.searchParams.set('blockAds', 'true');
-      }
+        if (context.config.browserlessBlockAdsEnabled) {
+          wsUrl.searchParams.set('blockAds', 'true');
+        }
 
-      if (context.config.browserlessStealthEnabled) {
-        launchOptions.stealth = true;
+        if (context.config.browserlessStealthEnabled) {
+          launchOptions.stealth = true;
+        }
       }
 
       wsUrl.searchParams.set('launch', JSON.stringify(launchOptions));
