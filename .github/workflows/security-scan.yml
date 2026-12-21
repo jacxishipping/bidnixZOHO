@@ -22,7 +22,7 @@ permissions:
 jobs:
   gitleaks:
     name: Secret scan (Gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -39,7 +39,7 @@ jobs:
 
   trivy-fs:
     name: Filesystem + IaC scan (Trivy)
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -72,7 +72,7 @@ jobs:
 
   hadolint:
     name: Dockerfile lint (Hadolint)
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     timeout-minutes: 5
     strategy:
       fail-fast: false
