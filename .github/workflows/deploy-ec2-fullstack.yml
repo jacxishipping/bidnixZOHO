@@ -41,7 +41,7 @@ concurrency:
 jobs:
   deploy:
     name: Deploy Full Stack To EC2
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     timeout-minutes: 30
     environment:
       name: ec2-production
